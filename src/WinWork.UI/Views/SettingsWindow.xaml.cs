@@ -487,7 +487,9 @@ public partial class SettingsWindow : Window
             appName = await settingsService.GetSettingAsync("ApplicationName") ?? "WinWork";
             autoSave = await settingsService.GetSettingAsync<bool>("AutoSave") ?? true;
             confirmDelete = await settingsService.GetSettingAsync<bool>("ConfirmBeforeDelete") ?? true;
-            backupInterval = await settingsService.GetSettingAsync<int>("AutoBackupInterval") ?? 30;
+            // AutoBackupInterval is stored in hours, convert to minutes for display
+            int backupIntervalHours = await settingsService.GetSettingAsync<int>("AutoBackupInterval") ?? 24;
+            backupInterval = backupIntervalHours * 60; // Convert hours to minutes
         }
         
         AddTextSetting("Application Name:", appName);
@@ -931,7 +933,7 @@ public partial class SettingsWindow : Window
         AddTextSetting("Default database path:", defaultDbPath);
     }
 
-    private void LoadDataSettings()
+    private async void LoadDataSettings()
     {
         AddSectionHeader("Data & Storage");
         AddDescription("Manage your data storage and synchronization settings.");
@@ -943,9 +945,24 @@ public partial class SettingsWindow : Window
         
         AddSeparator();
         AddSectionSubHeader("Auto-backup Settings");
-        AddCheckBox("Enable automatic backups", true);
-        AddNumericSetting("Backup interval (hours):", 24);
-        AddTextSetting("Backup location:", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + "\\WinWork\\Backups");
+        
+        // Load actual values from settings service
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var settingsService = mainWindow?.ViewModel?.SettingsService;
+        bool autoBackupEnabled = true;
+        int backupIntervalHours = 24;
+        string backupLocation = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + "\\WinWork\\Backups";
+        
+        if (settingsService != null)
+        {
+            autoBackupEnabled = await settingsService.GetSettingAsync<bool>("AutoBackup") ?? true;
+            backupIntervalHours = await settingsService.GetSettingAsync<int>("AutoBackupInterval") ?? 24;
+            backupLocation = await settingsService.GetSettingAsync("BackupFolder") ?? backupLocation;
+        }
+        
+        AddCheckBox("Enable automatic backups", autoBackupEnabled);
+        AddNumericSetting("Backup interval (hours):", backupIntervalHours);
+        AddTextSetting("Backup location:", backupLocation);
     }
 
     private async void LoadDatabaseSettings()
@@ -1007,21 +1024,34 @@ public partial class SettingsWindow : Window
         AddInfoSection("LinkTags Table Records:", linkTagsCount.ToString());
     }
 
-    private void LoadBackupSettings()
+    private async void LoadBackupSettings()
     {
     AddSectionHeader("Backup Settings");
     AddDescription("Configure automatic backup and restore options.");
 
     var mainWindow = Application.Current.MainWindow as MainWindow;
     var settingsService = mainWindow?.ViewModel?.SettingsService;
-    string backupFolder = settingsService != null ? (settingsService.GetSettingAsync("BackupFolder").Result ?? "") : "";
+    
+    // Load actual values from settings service
+    bool autoBackupEnabled = true;
+    int backupIntervalHours = 24;
+    int retentionDays = 30;
+    string backupFolder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + "\\WinWork\\Backups";
+    
+    if (settingsService != null)
+    {
+        autoBackupEnabled = await settingsService.GetSettingAsync<bool>("AutoBackup") ?? true;
+        backupIntervalHours = await settingsService.GetSettingAsync<int>("AutoBackupInterval") ?? 24;
+        retentionDays = await settingsService.GetSettingAsync<int>("BackupRetentionDays") ?? 30;
+        backupFolder = await settingsService.GetSettingAsync("BackupFolder") ?? backupFolder;
+    }
 
-    AddCheckBox("Enable automatic backups", true);
-    AddNumericSetting("Backup interval (hours):", 24);
-    AddNumericSetting("Keep backups for (days):", 30);
+    AddCheckBox("Enable automatic backups", autoBackupEnabled);
+    AddNumericSetting("Backup interval (hours):", backupIntervalHours);
+    AddNumericSetting("Keep backups for (days):", retentionDays);
 
     // Show the current backup folder path in a file-path style control
-    AddFilePathSetting("Backup folder:", string.IsNullOrWhiteSpace(backupFolder) ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + "\\WinWork\\Backups" : backupFolder);
+    AddFilePathSetting("Backup folder:", backupFolder);
 
     // Browse and Create Backup actions
     AddButton("📂 Choose Backup Folder", () => ChooseBackupFolder());
@@ -1222,6 +1252,9 @@ public partial class SettingsWindow : Window
             case "Load last opened database":
                 await settingsService.SetSettingAsync("LoadLastDatabase", value);
                 break;
+            case "Enable automatic backups":
+                await settingsService.SetSettingAsync("AutoBackup", value);
+                break;
         }
     }
 
@@ -1266,11 +1299,20 @@ public partial class SettingsWindow : Window
         var settingsService = mainWindow?.ViewModel?.SettingsService;
         if (settingsService == null) return;
 
-        var settingKey = label.Replace(":", "").Trim().Replace("(", "").Replace(")", "").Replace(" ", "");
-        switch (settingKey)
+        // Normalize the label to match against different backup interval formats
+        var normalizedLabel = label.Replace(":", "").Trim().Replace("(", "").Replace(")", "").Replace(" ", "").Replace("-", "").ToLower();
+        
+        switch (normalizedLabel)
         {
-            case "Auto-backupintervalminutes":
-                await settingsService.SetSettingAsync("AutoBackupInterval", (int)value);
+            case "autobackupintervalminutes":
+                // Convert minutes to hours for storage (AutoBackupInterval is stored in hours)
+                await settingsService.SetSettingAsync("AutoBackupInterval", Math.Max(1, (int)(value / 60.0)));
+                break;
+            case "backupintervalhours":
+                await settingsService.SetSettingAsync("AutoBackupInterval", Math.Max(1, (int)value));
+                break;
+            case "keepbackupsfordays":
+                await settingsService.SetSettingAsync("BackupRetentionDays", Math.Max(1, (int)value));
                 break;
         }
     }

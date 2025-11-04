@@ -23,6 +23,12 @@ WinWork is a WPF application for managing links, folders, and notes. It uses MVV
 - **"Parent Folder" renamed to "Parent Item"** (can be any type)
 - **Export includes timestamp**
 
+### What's New (2025-10-24)
+- Unified system tray menu: Hotnavs (tree) and Hotclicks (favorites) now available from a single tray icon. The tray mirrors the left-tree hierarchy so you can navigate folders and open links directly.
+- Start-with-Windows support: enable in Settings to create a Run registry entry. When Windows launches the app at login it starts silently in the tray (main window hidden) and shows a brief balloon notification.
+- Backup persistence fix: backup interval and related backup settings now persist correctly in the database.
+- Published as a single-file self-contained .exe (PowerShell publish automation included).
+
 ## Architecture
 
 # Implementation & Build Improvements (2025-10-24)

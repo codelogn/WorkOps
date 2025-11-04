@@ -267,3 +267,26 @@ This document tracks all improvements, bug fixes, and feature additions to WinWo
 **Status**: All improvements implemented and tested successfully ✅
 **Build**: Successful with standard .NET 9 compatibility warnings
 **Runtime**: Application running and ready for user testing
+
+---
+
+## 🔔 Version 1.2.1a - October 24, 2025 (Hotnavs / Hotclicks, Tray & Startup)
+
+### **System Tray: Hotnavs + Hotclicks**
+- Added unified system tray menu that includes both "Hotnavs" (folder/tree navigation) and "Hotclicks" (flat favorite links). The tray renders the same hierarchical folder structure as the left-tree and opens links directly when a link menu item is clicked. The tray uses the existing link data so no duplication is required.
+
+### **Hotclicks Manager & Menu Labels**
+- Tray menu now includes quick actions: "Hotnavs Manager" and "Hotclicks Manager" to open the respective management windows. The exit command is labeled "Exit WinWork" for clarity.
+
+### **Start with Windows (silent tray start)**
+- Implemented real Start-with-Windows support. When enabled in Settings the app writes a Run key under HKCU\Software\Microsoft\Windows\CurrentVersion\Run with the application path and a `--startup` flag. When launched by Windows at login the app starts silently in the system tray (main window is not shown) and displays a brief balloon notification.
+
+### **Backup settings persistence**
+- Fixed a bug where the backup interval and related backup settings were not persisted. The UI and storage agree on units (UI shows minutes; the setting is stored in hours) and changes to Auto Backup, Backup Interval, Retention Days and Backup Folder are saved to the database immediately.
+
+### **Publish & Packaging**
+- Confirmed the PowerShell publish workflow (`run_and_publish.ps1`) produces a single-file, self-contained executable (~180MB) with the app icon embedded and no console window. See the README for troubleshooting tips when icons do not refresh.
+
+---
+
+*Notes*: These changes focus on system integration and usability. If you'd like, I can also add screenshots for the tray menu and a short troubleshooting section for startup permission issues.

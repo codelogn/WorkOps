@@ -29,6 +29,9 @@ public partial class App : Application
     {
         try
         {
+            // Check if launched at Windows startup
+            bool isStartupLaunch = e.Args != null && e.Args.Contains("--startup");
+
             // Create and configure host
             _host = CreateHost();
             
@@ -70,22 +73,46 @@ public partial class App : Application
                 }
             }
 
-            // Show main window after database is ready
+            // Show main window after database is ready (unless launched at startup)
             var mainWindow = _host.Services.GetRequiredService<MainWindow>();
-            mainWindow.Show();
+            if (!isStartupLaunch)
+            {
+                mainWindow.Show();
+            }
 
-            // Initialize HotNavs tray service (separate tray icon)
+            // Load the application's bundled icon (winwork-logo.ico) for tray services
+            System.Drawing.Icon trayIcon = System.Drawing.SystemIcons.Application;
+            try
+            {
+                // The icon is included in the WinWork.UI project as a Resource (winwork-logo.ico)
+                // Use Pack URI to read it from application resources
+                var uri = new System.Uri("pack://application:,,,/winwork-logo.ico", System.UriKind.Absolute);
+                var info = Application.GetResourceStream(uri);
+                if (info != null)
+                {
+                    using (var s = info.Stream)
+                    {
+                        trayIcon = new System.Drawing.Icon(s);
+                    }
+                }
+            }
+            catch
+            {
+                // fallback to default icon on any failure
+                trayIcon = System.Drawing.SystemIcons.Application;
+            }
+
+            // Initialize HotNavs tray service (now includes both Hotnavs and Hotclicks)
             try
             {
                 var hotNavsTray = _host.Services.GetService<WinWork.Core.Services.HotNavsTrayService>();
                 if (hotNavsTray != null)
                 {
-                    // Provide a simple action that opens the HotNavsWindow via DI
-                    Action openMgr = () =>
+                    // Provide actions for opening manager windows
+                    Action openHotNavsMgr = () =>
                     {
                         try
                         {
-                            // Ensure window creation/showing happens on the WPF UI thread
                             Application.Current?.Dispatcher.Invoke(() =>
                             {
                                 try
@@ -95,7 +122,6 @@ public partial class App : Application
                                 }
                                 catch (Exception ex)
                                 {
-                                    // Surface any errors
                                     ShowErrorDialog("HotNavs Manager Error", "Failed to open HotNavs manager.", ex.ToString());
                                 }
                             });
@@ -103,29 +129,51 @@ public partial class App : Application
                         catch { }
                     };
 
-                    // Try to load the application's bundled icon (winwork-logo.ico) and use it for the tray
-                    System.Drawing.Icon trayIcon = System.Drawing.SystemIcons.Application;
-                    try
+                    Action openMainWindow = () =>
                     {
-                        // The icon is included in the WinWork.UI project as a Resource (winwork-logo.ico)
-                        // Use Pack URI to read it from application resources
-                        var uri = new System.Uri("pack://application:,,,/winwork-logo.ico", System.UriKind.Absolute);
-                        var info = Application.GetResourceStream(uri);
-                        if (info != null)
+                        try
                         {
-                            using (var s = info.Stream)
+                            Application.Current?.Dispatcher.Invoke(() =>
                             {
-                                trayIcon = new System.Drawing.Icon(s);
-                            }
+                                try
+                                {
+                                    var mainWin = _host.Services.GetRequiredService<MainWindow>();
+                                    if (mainWin.IsVisible)
+                                    {
+                                        mainWin.Activate();
+                                        mainWin.Focus();
+                                    }
+                                    else
+                                    {
+                                        mainWin.Show();
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    ShowErrorDialog("Main Window Error", "Failed to open main window.", ex.ToString());
+                                }
+                            });
                         }
-                    }
-                    catch
-                    {
-                        // fallback to default icon on any failure
-                        trayIcon = System.Drawing.SystemIcons.Application;
-                    }
+                        catch { }
+                    };
 
-                    await hotNavsTray.InitializeAsync(trayIcon, openMgr);
+                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openMainWindow);
+                    
+                    // Show notification if started at Windows startup
+                    if (isStartupLaunch && hotNavsTray != null)
+                    {
+                        // Give a small delay to ensure tray is fully initialized
+                        await Task.Delay(1000);
+                        try
+                        {
+                            // Show a brief notification that WinWork is running in tray
+                            System.Windows.Forms.NotifyIcon? tray = typeof(WinWork.Core.Services.HotNavsTrayService)
+                                .GetField("_notifyIcon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?
+                                .GetValue(hotNavsTray) as System.Windows.Forms.NotifyIcon;
+                            tray?.ShowBalloonTip(3000, "WinWork", "Started and running in system tray", System.Windows.Forms.ToolTipIcon.Info);
+                        }
+                        catch { }
+                    }
                 }
             }
             catch { }

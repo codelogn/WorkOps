@@ -120,7 +120,7 @@ CREATE INDEX IF NOT EXISTS ""IX_HotNavRoots_HotNavId"" ON ""HotNavRoots""(""HotN
         {
             // Log and show an error dialog so the user can see what went wrong instead of the UI freezing silently
             try { System.Diagnostics.Debug.WriteLine($"HotNavsWindow_Loaded error: {ex}"); } catch { }
-            try { App.ShowErrorDialog("HotNavs Load Error", "Failed to load Hot Navs. See details.", ex.ToString()); } catch { }
+            try { App.ShowErrorDialog("Hotnavs Load Error", "Failed to load Hotnavs. See details.", ex.ToString()); } catch { }
         }
     }
 

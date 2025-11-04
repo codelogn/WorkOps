@@ -160,10 +160,10 @@
                 ToolTip="Open Hotclicks manager"
                 Click="Hotclicks_Click"/>
 
-                    <Button Content="📁 Hot Navs"
+                    <Button Content="📁 Hotnavs"
                         Style="{StaticResource ModernButtonStyle}"
                         Margin="4,0"
-                        ToolTip="Manage Hot Navs"
+                        ToolTip="Manage Hotnavs"
                         Click="HotNavs_Click"/>
 
             <Button Content="⚙️ Settings" 

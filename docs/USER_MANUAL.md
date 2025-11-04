@@ -13,7 +13,32 @@
 
 ---
 
-## 🚀 Getting Started
+## � System Tray & Startup
+
+- WinWork runs a single system tray icon that provides quick access to your links. The tray menu contains two primary sections:
+  - "📁 Hotnavs": A hierarchical, tree-style menu that mirrors the left-tree folder structure in the main window. Expand folders in the tray menu to reveal nested folders and links.
+  - "🔗 Hotclicks": A flat favorites-style list for frequently-used links.
+
+- Clicking a link from either section opens it using the same logic as double-clicking in the main UI (web links open in your default browser, files/folders open in Explorer or their associated app, and application links launch with arguments when specified).
+
+- Quick actions included in the tray menu:
+  - "Hotnavs Manager" — opens the Hotnavs management window (main navigation editor).
+  - "Hotclicks Manager" — opens the Hotclicks/favorites manager window.
+  - "Exit WinWork" — cleanly exits the application.
+
+- Start with Windows behavior:
+  - Enabling "Start with Windows" in Settings creates a Run registry entry under HKCU that launches WinWork with a `--startup` argument. When the app is launched with `--startup` (for example by Windows at user login), it starts silently in the system tray and does not show the main window.
+  - The app will display a short balloon/notification from the tray when started this way to confirm successful startup.
+
+**Troubleshooting startup**:
+- If "Start with Windows" does not appear to work:
+  1. Ensure the setting is enabled in Settings and saved.
+  2. Check that the application path in the Run registry value points to the correct executable (the published `WinWork.UI.exe` if you published the app).
+  3. Some antivirus or security policies can block automatic startup entries — test by running the registered command manually (open Run -> paste the command) to confirm it launches correctly.
+
+---
+
+## �🚀 Getting Started
 - **Runtime**: .NET 9 Runtime ([Download here](https://dotnet.microsoft.com/download/dotnet/9.0))
 - **Storage**: ~50MB for application + your database size
 - **Memory**: 100MB+ RAM recommended

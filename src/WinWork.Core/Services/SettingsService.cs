@@ -1,5 +1,6 @@
 using WinWork.Models;
 using WinWork.Data.Repositories;
+using Microsoft.Win32;
 
 namespace WinWork.Core.Services;
 
@@ -271,31 +272,30 @@ public class SettingsService : ISettingsService
 
     private async Task UpdateWindowsStartupAsync(bool enable)
     {
-        // This would be implemented to actually modify Windows registry
-        // for startup behavior. For now, it's a placeholder.
-        await Task.Delay(1); // Placeholder
-        
-        /*
-        try
+        await Task.Run(() =>
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-            if (enable)
+            try
             {
-                var appPath = Process.GetCurrentProcess().MainModule?.FileName;
-                if (appPath != null)
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
+                if (enable)
                 {
-                    key?.SetValue("LinkerApp", appPath);
+                    var appPath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+                    if (appPath != null)
+                    {
+                        // Add --startup flag to indicate it was launched at Windows startup
+                        key?.SetValue("WinWork", $"\"{appPath}\" --startup");
+                    }
+                }
+                else
+                {
+                    key?.DeleteValue("WinWork", false);
                 }
             }
-            else
+            catch (Exception ex)
             {
-                key?.DeleteValue("LinkerApp", false);
+                // Log registry access errors but don't throw
+                System.Diagnostics.Debug.WriteLine($"Registry update failed: {ex.Message}");
             }
-        }
-        catch
-        {
-            // Handle registry access errors
-        }
-        */
+        });
     }
 }
