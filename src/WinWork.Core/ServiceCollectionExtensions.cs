@@ -23,7 +23,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IImportExportService, ImportExportService>();
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
         services.AddSingleton<IGlobalHotkeysService, GlobalHotkeysService>();
-    services.AddSingleton<HotNavsTrayService>();
+    services.AddSingleton<HotNavsTrayService>(provider => 
+        new HotNavsTrayService(
+            provider.GetRequiredService<IHotNavService>(),
+            provider.GetRequiredService<WinWork.Core.Interfaces.ILinkService>(),
+            provider.GetRequiredService<ILinkOpenerService>()
+        ));
+    services.AddSingleton<HotclicksTrayService>();
+    services.AddSingleton<UnifiedTrayService>();
 
         return services;
     }
