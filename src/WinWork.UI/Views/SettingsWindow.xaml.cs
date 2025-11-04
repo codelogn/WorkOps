@@ -1135,16 +1135,187 @@ public partial class SettingsWindow : Window
         AddButton("🔐 Change Master Password", () => ChangeMasterPassword());
     }
 
-    private void LoadLoggingSettings()
+    private async void LoadLoggingSettings()
     {
         AddSectionHeader("Logging Settings");
         AddDescription("Configure application logging and debugging options.");
-        
-        AddComboBoxSetting("Log level:", new[] { "Error", "Warning", "Info", "Debug" }, "Info");
-        AddCheckBox("Log to file", true);
-        AddNumericSetting("Log file size limit (MB):", 10);
-        AddNumericSetting("Keep log files for (days):", 7);
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var settingsService = mainWindow?.ViewModel?.SettingsService;
+
+        // Read persisted settings (best-effort)
+        string storedLevel = "Info";
+        bool logToFile = true;
+        int fileSizeLimit = 10;
+        int retentionDays = 7;
+        string logsDir = FileLogger.GetLogsDirectory();
+
+        try
+        {
+            if (settingsService != null)
+            {
+                var lvl = await settingsService.GetSettingAsync("LogLevel");
+                if (!string.IsNullOrWhiteSpace(lvl))
+                {
+                    // Map possible stored enum values to our friendly combo options
+                    if (lvl.Equals("Information", StringComparison.OrdinalIgnoreCase)) storedLevel = "Info";
+                    else if (lvl.Equals("Warning", StringComparison.OrdinalIgnoreCase)) storedLevel = "Warning";
+                    else if (lvl.Equals("Error", StringComparison.OrdinalIgnoreCase)) storedLevel = "Error";
+                    else if (lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase)) storedLevel = "Debug";
+                    else storedLevel = lvl;
+                }
+
+                logToFile = await settingsService.GetSettingAsync<bool>("LogToFile") ?? true;
+                fileSizeLimit = await settingsService.GetSettingAsync<int>("LogFileSizeLimitMB") ?? 10;
+                retentionDays = await settingsService.GetSettingAsync<int>("LogRetentionDays") ?? 7;
+                logsDir = await settingsService.GetSettingAsync("LogsDirectory") ?? logsDir;
+            }
+        }
+        catch { }
+
+        // Provide editable fields
+        AddComboBoxSetting("Log level:", new[] { "Error", "Warning", "Info", "Debug" }, storedLevel);
+        AddCheckBox("Log to file", logToFile);
+        AddFilePathSetting("Log directory:", logsDir);
+        AddNumericSetting("Log file size limit (MB):", fileSizeLimit);
+        AddNumericSetting("Keep log files for (days):", retentionDays);
         AddButton("📄 Open Log Folder", () => OpenLogFolder());
+
+        // Save button to persist logging settings
+        AddButton("💾 Save Logging Settings", async () =>
+        {
+            try
+            {
+                if (settingsService == null)
+                {
+                    MessageBox.Show("Settings service unavailable. Cannot save.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                string newLevel = GetComboBoxValue("Log level:");
+                string newLogsDir = GetTextBoxValue("Log directory:");
+                string fileSizeStr = GetTextBoxValue("Log file size limit (MB):");
+                string retentionStr = GetTextBoxValue("Keep log files for (days):");
+                bool newLogToFile = false;
+                // Read checkbox value
+                foreach (var child in SettingsContentPanel.Children)
+                {
+                    if (child is CheckBox ch && ch.Content is string c && c == "Log to file")
+                    {
+                        newLogToFile = ch.IsChecked ?? false;
+                        break;
+                    }
+                }
+
+                // Map friendly names to enum values used by FileLogger
+                string levelSetting = newLevel switch
+                {
+                    "Info" => "Information",
+                    _ => newLevel
+                };
+
+                await settingsService.SetSettingAsync("LogLevel", levelSetting);
+                await settingsService.SetSettingAsync("LogToFile", newLogToFile);
+                if (!string.IsNullOrWhiteSpace(newLogsDir)) await settingsService.SetSettingAsync("LogsDirectory", newLogsDir);
+
+                if (int.TryParse(fileSizeStr, out var fs)) await settingsService.SetSettingAsync("LogFileSizeLimitMB", Math.Max(1, fs));
+                if (int.TryParse(retentionStr, out var rd)) await settingsService.SetSettingAsync("LogRetentionDays", Math.Max(1, rd));
+
+                // Reinitialize FileLogger with updated settings
+                try
+                {
+                    await FileLogger.InitializeAsync(settingsService);
+                }
+                catch { }
+
+                MessageBox.Show("Logging settings saved.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to save logging settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+    }
+
+    // Class-level helpers to find form values by label in SettingsContentPanel
+    private string GetTextBoxValue(string label)
+    {
+        try
+        {
+            foreach (var child in SettingsContentPanel.Children)
+            {
+                if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
+                {
+                    var target = FindChildTextBox(sp.Children[1]);
+                    if (target != null) return target.Text ?? string.Empty;
+                }
+            }
+        }
+        catch { }
+        return string.Empty;
+    }
+
+    private string GetComboBoxValue(string label)
+    {
+        try
+        {
+            foreach (var child in SettingsContentPanel.Children)
+            {
+                if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
+                {
+                    var cb = FindChildComboBox(sp.Children[1]);
+                    if (cb != null && cb.SelectedItem != null) return cb.SelectedItem.ToString() ?? string.Empty;
+                }
+            }
+        }
+        catch { }
+        return string.Empty;
+    }
+
+    // Class-level recursive search helpers (used by GetTextBoxValue/GetComboBoxValue)
+    private System.Windows.Controls.TextBox? FindChildTextBox(object? obj)
+    {
+        if (obj == null) return null;
+        if (obj is System.Windows.Controls.TextBox tb) return tb;
+        if (obj is System.Windows.DependencyObject dobj)
+        {
+            if (dobj is System.Windows.Controls.Panel panel)
+            {
+                foreach (var child in panel.Children)
+                {
+                    var found = FindChildTextBox(child);
+                    if (found != null) return found;
+                }
+            }
+            if (dobj is System.Windows.Controls.ContentControl cc && cc.Content != null)
+            {
+                var found = FindChildTextBox(cc.Content);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private System.Windows.Controls.ComboBox? FindChildComboBox(object? obj)
+    {
+        if (obj == null) return null;
+        if (obj is System.Windows.Controls.ComboBox cb) return cb;
+        if (obj is System.Windows.DependencyObject dobj)
+        {
+            if (dobj is System.Windows.Controls.Panel panel)
+            {
+                foreach (var child in panel.Children)
+                {
+                    var found = FindChildComboBox(child);
+                    if (found != null) return found;
+                }
+            }
+            if (dobj is System.Windows.Controls.ContentControl cc && cc.Content != null)
+            {
+                var found = FindChildComboBox(cc.Content);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private void LoadAboutSettings()
@@ -2422,11 +2593,35 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void OpenLogFolder()
+    private async void OpenLogFolder()
     {
         try
         {
-            var logFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinWork", "Logs");
+            string logFolder;
+            
+            // First try to get the configured logs directory from settings
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            var settingsService = mainWindow?.ViewModel?.SettingsService;
+            
+            if (settingsService != null)
+            {
+                try
+                {
+                    var configuredDir = await settingsService.GetSettingAsync("LogsDirectory");
+                    logFolder = !string.IsNullOrWhiteSpace(configuredDir) ? configuredDir : FileLogger.GetLogsDirectory();
+                }
+                catch
+                {
+                    // Fallback to FileLogger's current directory if settings read fails
+                    logFolder = FileLogger.GetLogsDirectory();
+                }
+            }
+            else
+            {
+                // Fallback to FileLogger's current directory if no settings service
+                logFolder = FileLogger.GetLogsDirectory();
+            }
+            
             if (!Directory.Exists(logFolder))
             {
                 Directory.CreateDirectory(logFolder);

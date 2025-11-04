@@ -8,6 +8,7 @@ using WinWork.UI.Services;
 using WinWork.UI.ViewModels;
 using WinWork.Core.Services;
 using System.Runtime.InteropServices;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI;
 
@@ -37,6 +38,23 @@ public partial class App : Application
             
             // Start the host
             await _host.StartAsync();
+
+            // Initialize FileLogger with user settings (if available) and write a diagnostic startup entry
+            try
+            {
+                var settingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                if (settingsService != null)
+                {
+                    await WinWork.UI.Utils.FileLogger.InitializeAsync(settingsService);
+                }
+
+                FileLogger.Log($"STARTUP: isStartupLaunch={isStartupLaunch}, BaseDir={AppDomain.CurrentDomain.BaseDirectory}, LogsDir={FileLogger.GetLogsDirectory()}, LogFile={FileLogger.GetLogFilePath()}");
+            }
+            catch (Exception ex)
+            {
+                // If FileLogger initialization fails, attempt to write to EventLog
+                try { System.Diagnostics.EventLog.WriteEntry("WinWork", $"FileLogger startup error: {ex}", System.Diagnostics.EventLogEntryType.Error); } catch { }
+            }
 
             // Initialize database before showing UI
             using (var scope = _host.Services.CreateScope())
