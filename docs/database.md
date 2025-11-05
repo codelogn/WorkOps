@@ -113,7 +113,11 @@ public class LinkTag {
 ---
 
 ## Notes
+## Notes
 
+### November 4, 2025 - Database notes
+- **No schema changes required**: The recent system tray and startup behavior changes are UI and startup logic only and did not require any schema migrations. If you are only updating the UI/publish artifacts you do not need to run any migration steps.
+- **Seed logic refinement**: Database initialization logic was improved so that default seed data (sample folders and tags) is only created when the database is empty. The app no longer clears user data during startup. This reduces accidental overwrite during development or automated testing.
 ## Latest Features & Changes (v1.2.0)
 - Notes type (freeform text, no URL required)
 - Tagging system with color-coded tags

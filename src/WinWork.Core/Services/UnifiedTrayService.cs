@@ -11,6 +11,7 @@ public class UnifiedTrayService : IDisposable
     private NotifyIcon? _notifyIcon;
     private Action? _openHotNavsManager;
     private Action? _openMainWindow;
+    private Action? _openHotclicksManager;
 
     public UnifiedTrayService(HotNavsTrayService hotNavsTray, HotclicksTrayService hotclicksTray)
     {
@@ -19,15 +20,16 @@ public class UnifiedTrayService : IDisposable
     }
 
     /// <summary>
-    /// Initialize the unified tray icon with combined Hotnavs and Hotclicks menu.
+    /// Initialize the unified tray icon with combined Hotnavs, WinWork, and Hotclicks menu.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openHotNavsManager = null, Action? openMainWindow = null)
+    public async Task InitializeAsync(Icon icon, Action? openHotNavsManager = null, Action? openMainWindow = null, Action? openHotclicksManager = null)
     {
         if (_notifyIcon != null)
             return;
 
         _openHotNavsManager = openHotNavsManager;
         _openMainWindow = openMainWindow;
+        _openHotclicksManager = openHotclicksManager;
 
         _notifyIcon = new NotifyIcon
         {
@@ -71,11 +73,33 @@ public class UnifiedTrayService : IDisposable
             // Add separator
             menu.Items.Add(new ToolStripSeparator());
 
-            // Add Hotclicks section  
-            var hotclicksHeader = new ToolStripMenuItem("🔗 Hotclicks") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            // Add WinWork section (renamed from old Hotclicks - shows all links)  
+            var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            menu.Items.Add(winWorkHeader);
+            
+            // Get WinWork items (all links like the old Hotclicks menu)
+            var winWorkMenu = await CreateWinWorkMenuAsync();
+            foreach (ToolStripItem item in winWorkMenu.Items)
+            {
+                // Skip separators and management items from the individual menus
+                if (item is ToolStripSeparator || 
+                    item.Text.Contains("Manager") || 
+                    item.Text.Contains("Exit"))
+                    continue;
+                    
+                var clonedItem = CloneMenuItem(item as ToolStripMenuItem);
+                if (clonedItem != null)
+                    winWorkHeader.DropDownItems.Add(clonedItem);
+            }
+
+            // Add separator
+            menu.Items.Add(new ToolStripSeparator());
+
+            // Add new Hotclicks section (only links with IsHotclick = true)
+            var hotclicksHeader = new ToolStripMenuItem("� Hotclicks") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
             menu.Items.Add(hotclicksHeader);
             
-            // Get Hotclicks items
+            // Get Hotclicks items (only IsHotclick = true)
             var hotclicksMenu = await CreateHotclicksMenuAsync();
             foreach (ToolStripItem item in hotclicksMenu.Items)
             {
@@ -97,12 +121,20 @@ public class UnifiedTrayService : IDisposable
             hotNavsMgrItem.Click += (s, e) => { _openHotNavsManager?.Invoke(); };
             menu.Items.Add(hotNavsMgrItem);
 
+            var hotclicksMgrItem = new ToolStripMenuItem("Hotclicks Manager");
+            hotclicksMgrItem.Click += (s, e) => { _openHotclicksManager?.Invoke(); };
+            menu.Items.Add(hotclicksMgrItem);
+
             var mainWindowItem = new ToolStripMenuItem("Open Main Window");
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
 
-            var exitItem = new ToolStripMenuItem("Exit");
-            exitItem.Click += (s, e) => { _notifyIcon?.Dispose(); };
+            var exitItem = new ToolStripMenuItem("Exit WinWork");
+            exitItem.Click += (s, e) => { 
+                _notifyIcon?.Dispose(); 
+                // Exit the entire application process
+                Environment.Exit(0);
+            };
             menu.Items.Add(exitItem);
         }
         catch (Exception ex)
@@ -164,13 +196,13 @@ public class UnifiedTrayService : IDisposable
         return menu;
     }
 
-    private async Task<ContextMenuStrip> CreateHotclicksMenuAsync()
+    private async Task<ContextMenuStrip> CreateWinWorkMenuAsync()
     {
         var menu = new ContextMenuStrip();
         
         try
         {
-            // Get Link service and build menu items  
+            // Get Link service and build menu items (all links like the old Hotclicks menu)
             var linkService = GetLinkService();
             if (linkService != null)
             {
@@ -179,6 +211,31 @@ public class UnifiedTrayService : IDisposable
                 foreach (var link in rootLinks.OrderBy(l => l.SortOrder))
                 {
                     var linkItem = await CreateLinkMenuItemAsync(link);
+                    menu.Items.Add(linkItem);
+                }
+            }
+        }
+        catch { }
+
+        return menu;
+    }
+
+    private async Task<ContextMenuStrip> CreateHotclicksMenuAsync()
+    {
+        var menu = new ContextMenuStrip();
+        
+        try
+        {
+            // Get Link service and build menu items (only IsHotclick = true links)
+            var linkService = GetLinkService();
+            if (linkService != null)
+            {
+                var allLinks = await linkService.GetAllLinksAsync();
+                var hotclickLinks = allLinks.Where(l => l.IsHotclick).OrderBy(l => l.SortOrder);
+                
+                foreach (var link in hotclickLinks)
+                {
+                    var linkItem = await CreateHotclickLinkMenuItemAsync(link);
                     menu.Items.Add(linkItem);
                 }
             }
@@ -289,6 +346,26 @@ public class UnifiedTrayService : IDisposable
                 };
             }
         }
+
+        return item;
+    }
+
+    private async Task<ToolStripMenuItem> CreateHotclickLinkMenuItemAsync(WinWork.Models.Link link)
+    {
+        var item = new ToolStripMenuItem(GetIconForLinkType(link.Type) + " " + link.Name);
+        item.Tag = link;
+
+        // Hotclick items are typically direct links (no children hierarchy needed for hotclicks)
+        var linkOpenerService = GetLinkOpenerService();
+        item.Click += async (s, e) =>
+        {
+            try
+            {
+                if (linkOpenerService != null)
+                    await linkOpenerService.OpenAsync(link);
+            }
+            catch { }
+        };
 
         return item;
     }

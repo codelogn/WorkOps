@@ -281,11 +281,22 @@ This document tracks all improvements, bug fixes, and feature additions to WinWo
 ### **Start with Windows (silent tray start)**
 - Implemented real Start-with-Windows support. When enabled in Settings the app writes a Run key under HKCU\Software\Microsoft\Windows\CurrentVersion\Run with the application path and a `--startup` flag. When launched by Windows at login the app starts silently in the system tray (main window is not shown) and displays a brief balloon notification.
 
+### **Startup behavior refinement (November 4, 2025)**
+- Improved startup logic: when WinWork is launched with the `--startup` flag (for example by the Run key at login), the application now reads the persisted "Start with Windows" setting before deciding whether to show the main window. If the setting is enabled the app starts tray-only; if the setting is disabled the app will show the main window even when started with `--startup` (useful for scripted/test launches).
+
 ### **Backup settings persistence**
 - Fixed a bug where the backup interval and related backup settings were not persisted. The UI and storage agree on units (UI shows minutes; the setting is stored in hours) and changes to Auto Backup, Backup Interval, Retention Days and Backup Folder are saved to the database immediately.
 
 ### **Publish & Packaging**
 - Confirmed the PowerShell publish workflow (`run_and_publish.ps1`) produces a single-file, self-contained executable (~180MB) with the app icon embedded and no console window. See the README for troubleshooting tips when icons do not refresh.
+
+### **Publish notes (November 4, 2025)**
+- The automated publish script `run_and_publish.ps1` publishes a single-file, self-contained executable by default and outputs the artifact to `C:\bin\WinWork` (example: `C:\bin\WinWork\WinWork.UI.exe`).
+- Packaging gotcha: when publishing as a single-file bundled exe, the bundler needs to overwrite the target file. If a previous instance of the application or another process has the EXE locked the bundling step will fail. Ensure no running instances of WinWork (or file locks on the output path) before publish — close the app or stop any background processes that may be using the output file.
+
+### **System tray interaction refinements**
+- Hotnavs menu behavior: folder menu items now support direct opening on left-click in addition to expanding to show child items. This makes the tray more discoverable and faster to use for common folder workflows.
+- Minimize-to-tray: Closing the main window now hides it and keeps the tray icon and menu active (app shutdown is explicit via the tray Exit command). A brief balloon/tooltip confirms when the app is hidden to tray.
 
 ---
 

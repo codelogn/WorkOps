@@ -18,6 +18,14 @@ namespace WinWork.UI;
 public partial class App : Application
 {
     private IHost? _host;
+    private System.Threading.Mutex? _singleInstanceMutex;
+
+    // Windows API declarations for single instance functionality
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     /// <summary>
     /// Expose IServiceProvider from the Host so other parts of the app can resolve services.
@@ -30,6 +38,37 @@ public partial class App : Application
     {
         try
         {
+            // Single instance check - prevent multiple WinWork instances
+            bool isNewInstance;
+            _singleInstanceMutex = new System.Threading.Mutex(true, "WinWork_SingleInstance_Mutex", out isNewInstance);
+            
+            if (!isNewInstance)
+            {
+                // Another instance is already running, try to bring it to front and exit
+                try
+                {
+                    // Find existing WinWork window and activate it
+                    var processes = System.Diagnostics.Process.GetProcessesByName("WinWork.UI");
+                    foreach (var process in processes)
+                    {
+                        if (process.Id != System.Diagnostics.Process.GetCurrentProcess().Id)
+                        {
+                            // Try to show/activate the existing window
+                            if (process.MainWindowHandle != IntPtr.Zero)
+                            {
+                                ShowWindow(process.MainWindowHandle, 9); // SW_RESTORE
+                                SetForegroundWindow(process.MainWindowHandle);
+                            }
+                        }
+                    }
+                }
+                catch { }
+                
+                // Exit this instance
+                Shutdown(0);
+                return;
+            }
+
             // Check if launched at Windows startup
             bool isStartupLaunch = e.Args != null && e.Args.Contains("--startup");
 
@@ -91,9 +130,31 @@ public partial class App : Application
                 }
             }
 
-            // Show main window after database is ready (unless launched at startup)
+            // Show main window after database is ready (check startup setting if launched with --startup)
             var mainWindow = _host.Services.GetRequiredService<MainWindow>();
-            if (!isStartupLaunch)
+            bool shouldShowMainWindow = true;
+            
+            if (isStartupLaunch)
+            {
+                // When launched with --startup, check if "Start with Windows" setting is enabled
+                // Only start in tray-only mode if the setting is actually enabled
+                try
+                {
+                    var settingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                    if (settingsService != null)
+                    {
+                        bool startWithWindowsEnabled = await settingsService.GetStartWithWindowsAsync();
+                        shouldShowMainWindow = !startWithWindowsEnabled;  // Hide window only if setting is enabled
+                    }
+                }
+                catch
+                {
+                    // If settings can't be read, default to showing main window
+                    shouldShowMainWindow = true;
+                }
+            }
+            
+            if (shouldShowMainWindow)
             {
                 mainWindow.Show();
             }
@@ -147,6 +208,49 @@ public partial class App : Application
                         catch { }
                     };
 
+                    Action openHotclicksManager = () =>
+                    {
+                        try
+                        {
+                            Application.Current?.Dispatcher.Invoke(() =>
+                            {
+                                try
+                                {
+                                    var mainWin = _host.Services.GetRequiredService<MainWindow>();
+                                    
+                                    // Get the services needed to create HotclicksWindow
+                                    if (mainWin.DataContext is MainWindowViewModel mainVm)
+                                    {
+                                        var linkService = mainVm.LinkService;
+                                        var opener = mainVm.LinkOpenerService;
+
+                                        var vm = new WinWork.UI.ViewModels.HotclicksViewModel(linkService, opener);
+                                        var hotclicksWin = new WinWork.UI.Views.HotclicksWindow(vm);
+                                        hotclicksWin.Show();
+                                    }
+                                    else
+                                    {
+                                        // Fallback to opening main window if ViewModel is not available
+                                        if (mainWin.IsVisible)
+                                        {
+                                            mainWin.Activate();
+                                            mainWin.Focus();
+                                        }
+                                        else
+                                        {
+                                            mainWin.Show();
+                                        }
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    ShowErrorDialog("Hotclicks Manager Error", "Failed to open Hotclicks manager.", ex.ToString());
+                                }
+                            });
+                        }
+                        catch { }
+                    };
+
                     Action openMainWindow = () =>
                     {
                         try
@@ -175,7 +279,7 @@ public partial class App : Application
                         catch { }
                     };
 
-                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openMainWindow);
+                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow);
                     
                     // Show notification if started at Windows startup
                     if (isStartupLaunch && hotNavsTray != null)
@@ -257,6 +361,10 @@ public partial class App : Application
             await _host.StopAsync();
             _host.Dispose();
         }
+        
+        // Release single instance mutex
+        _singleInstanceMutex?.ReleaseMutex();
+        _singleInstanceMutex?.Dispose();
         
         base.OnExit(e);
     }

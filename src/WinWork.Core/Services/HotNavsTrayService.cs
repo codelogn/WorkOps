@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Models;
 
 namespace WinWork.Core.Services;
@@ -10,26 +11,30 @@ public class HotNavsTrayService : IDisposable
     private readonly IHotNavService _hotNavService;
     private readonly WinWork.Core.Interfaces.ILinkService? _linkService;
     private readonly ILinkOpenerService? _linkOpenerService;
+    private readonly ITagService? _tagService;
     private NotifyIcon? _notifyIcon;
     private Action? _openManager;
+    private Action? _openHotclicksManager;
     private Action? _openMainWindow;
 
-    public HotNavsTrayService(IHotNavService hotNavService, WinWork.Core.Interfaces.ILinkService? linkService = null, ILinkOpenerService? linkOpenerService = null)
+    public HotNavsTrayService(IHotNavService hotNavService, WinWork.Core.Interfaces.ILinkService? linkService = null, ILinkOpenerService? linkOpenerService = null, ITagService? tagService = null)
     {
         _hotNavService = hotNavService;
         _linkService = linkService;
         _linkOpenerService = linkOpenerService;
+        _tagService = tagService;
     }
 
     /// <summary>
     /// Initialize the tray icon. Provide optional actions to open manager windows.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openMainWindow = null)
+    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null)
     {
         if (_notifyIcon != null)
             return;
 
         _openManager = openManager;
+        _openHotclicksManager = openHotclicksManager;
         _openMainWindow = openMainWindow;
 
         _notifyIcon = new NotifyIcon
@@ -98,22 +103,42 @@ public class HotNavsTrayService : IDisposable
         // Add separator
         menu.Items.Add(new ToolStripSeparator());
 
-        // Add Hotclicks section if service is available
+        // Add WinWork section (all links) if service is available
         if (_linkService != null && _linkOpenerService != null)
         {
-            var hotclicksHeader = new ToolStripMenuItem("🔗 Hotclicks") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
             try
             {
                 var rootLinks = await _linkService.GetRootLinksAsync();
                 foreach (var link in rootLinks.OrderBy(l => l.SortOrder))
                 {
                     var linkItem = await CreateLinkMenuItemAsync(link);
-                    hotclicksHeader.DropDownItems.Add(linkItem);
+                    winWorkHeader.DropDownItems.Add(linkItem);
                 }
             }
             catch { 
                 // If there's an error, add an error item
-                hotclicksHeader.DropDownItems.Add(new ToolStripMenuItem("Error loading links") { Enabled = false });
+                winWorkHeader.DropDownItems.Add(new ToolStripMenuItem("Error loading links") { Enabled = false });
+            }
+            menu.Items.Add(winWorkHeader);
+            menu.Items.Add(new ToolStripSeparator());
+
+            // Add Hotclicks section (tags with hotclick links)
+            var hotclicksHeader = new ToolStripMenuItem("🔥 Hotclicks") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            try
+            {
+                if (_tagService != null)
+                {
+                    await CreateHotclicksTagMenuAsync(hotclicksHeader);
+                }
+                else
+                {
+                    hotclicksHeader.DropDownItems.Add(new ToolStripMenuItem("Tag service not available") { Enabled = false });
+                }
+            }
+            catch { 
+                // If there's an error, add an error item
+                hotclicksHeader.DropDownItems.Add(new ToolStripMenuItem("Error loading hotclicks") { Enabled = false });
             }
             menu.Items.Add(hotclicksHeader);
             menu.Items.Add(new ToolStripSeparator());
@@ -123,15 +148,26 @@ public class HotNavsTrayService : IDisposable
         settingsItem.Click += (s, e) => { _openManager?.Invoke(); };
         menu.Items.Add(settingsItem);
 
+        if (_openHotclicksManager != null)
+        {
+            var hotclicksManagerItem = new ToolStripMenuItem("Hotclicks Manager");
+            hotclicksManagerItem.Click += (s, e) => { _openHotclicksManager?.Invoke(); };
+            menu.Items.Add(hotclicksManagerItem);
+        }
+
         if (_openMainWindow != null)
         {
-            var mainWindowItem = new ToolStripMenuItem("Hotclicks Manager");
+            var mainWindowItem = new ToolStripMenuItem("Open Main Window");
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
         }
 
         var exitItem = new ToolStripMenuItem("Exit WinWork");
-        exitItem.Click += (s, e) => { _notifyIcon?.Dispose(); };
+        exitItem.Click += (s, e) => { 
+            _notifyIcon?.Dispose(); 
+            // Exit the entire application process
+            Environment.Exit(0);
+        };
         menu.Items.Add(exitItem);
 
         // Show menu next to tray icon
@@ -170,6 +206,12 @@ public class HotNavsTrayService : IDisposable
             {
                 var sub = new ToolStripMenuItem(Path.GetFileName(d)) { Tag = new { Path = d, Depth = 1 } };
                 sub.DropDownOpening += async (s, e) => await PopulateSubMenuAsync(sub, d, includeFiles, 1, maxDepth);
+                // Add left-click handler to open folder directly
+                sub.Click += (s, e) => { 
+                    try { 
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d) { UseShellExecute = true }); 
+                    } catch { } 
+                };
                 item.DropDownItems.Add(sub);
             }
 
@@ -222,6 +264,12 @@ public class HotNavsTrayService : IDisposable
             {
                 var child = new ToolStripMenuItem(Path.GetFileName(d));
                 child.DropDownOpening += async (s, e) => await PopulateSubMenuAsync(child, d, includeFiles, currentDepth + 1, maxDepth);
+                // Add left-click handler to open folder directly
+                child.Click += (s, e) => { 
+                    try { 
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d) { UseShellExecute = true }); 
+                    } catch { } 
+                };
                 menuItem.DropDownItems.Add(child);
             }
 
@@ -302,6 +350,131 @@ public class HotNavsTrayService : IDisposable
         }
 
         return item;
+    }
+
+    private async Task<ToolStripMenuItem> CreateHotclickLinkMenuItemAsync(Link link)
+    {
+        var item = new ToolStripMenuItem(GetIconForLinkType(link.Type) + " " + link.Name);
+        item.Tag = link;
+
+        // Hotclick items are typically direct links (no children hierarchy needed for hotclicks)
+        item.Click += async (s, e) =>
+        {
+            try
+            {
+                if (_linkOpenerService != null)
+                    await _linkOpenerService.OpenAsync(link);
+            }
+            catch { }
+        };
+
+        return item;
+    }
+
+    private async Task CreateHotclicksTagMenuAsync(ToolStripMenuItem hotclicksHeader)
+    {
+        // Get all hotclick links
+        var allLinks = await _linkService!.GetAllLinksAsync();
+        var hotclickLinks = allLinks.Where(l => l.IsHotclick).ToList();
+
+        if (!hotclickLinks.Any())
+        {
+            hotclicksHeader.DropDownItems.Add(new ToolStripMenuItem("No hotclick items") { Enabled = false });
+            return;
+        }
+
+        // Group hotclick links by tags (similar to HotclicksViewModel logic)
+        var tagGroups = new Dictionary<string, List<Link>>();
+
+        foreach (var link in hotclickLinks)
+        {
+            var linkTags = GetTagsFromLink(link);
+
+            if (linkTags.Any())
+            {
+                foreach (var tag in linkTags)
+                {
+                    if (!tagGroups.ContainsKey(tag))
+                        tagGroups[tag] = new List<Link>();
+
+                    tagGroups[tag].Add(link);
+                }
+            }
+            else
+            {
+                // Add to "Untagged" category if no tags
+                const string untaggedKey = "Untagged";
+                if (!tagGroups.ContainsKey(untaggedKey))
+                    tagGroups[untaggedKey] = new List<Link>();
+
+                tagGroups[untaggedKey].Add(link);
+            }
+        }
+
+        // Create menu items for each tag
+        foreach (var tagGroup in tagGroups.OrderBy(kvp => kvp.Key))
+        {
+            var tagName = tagGroup.Key;
+            var linksInTag = tagGroup.Value;
+
+            var tagMenuItem = new ToolStripMenuItem($"🏷️ {tagName}");
+            
+            // Add left-click behavior: open all links in this tag (like main window hotclicks)
+            tagMenuItem.Click += async (s, e) =>
+            {
+                foreach (var link in linksInTag)
+                {
+                    try
+                    {
+                        if (_linkOpenerService != null)
+                            await _linkOpenerService.OpenAsync(link);
+                    }
+                    catch { }
+                }
+            };
+            
+            // Add links under this tag as subitems for dropdown navigation
+            foreach (var link in linksInTag.OrderBy(l => l.SortOrder))
+            {
+                var linkItem = await CreateHotclickLinkMenuItemAsync(link);
+                tagMenuItem.DropDownItems.Add(linkItem);
+            }
+
+            // Add "Open All" option if there are multiple links (redundant but provides explicit option)
+            if (linksInTag.Count > 1)
+            {
+                tagMenuItem.DropDownItems.Add(new ToolStripSeparator());
+                var openAllItem = new ToolStripMenuItem("🚀 Open All");
+                openAllItem.Click += async (s, e) =>
+                {
+                    foreach (var link in linksInTag)
+                    {
+                        try
+                        {
+                            if (_linkOpenerService != null)
+                                await _linkOpenerService.OpenAsync(link);
+                        }
+                        catch { }
+                    }
+                };
+                tagMenuItem.DropDownItems.Add(openAllItem);
+            }
+
+            hotclicksHeader.DropDownItems.Add(tagMenuItem);
+        }
+    }
+
+    private List<string> GetTagsFromLink(Link link)
+    {
+        // Get tags from the LinkTags navigation property (similar to HotclicksViewModel)
+        if (link.LinkTags == null || !link.LinkTags.Any())
+            return new List<string>();
+
+        return link.LinkTags
+            .Where(lt => lt.Tag != null)
+            .Select(lt => lt.Tag.Name)
+            .Where(tagName => !string.IsNullOrWhiteSpace(tagName))
+            .ToList();
     }
 
     private static string GetIconForLinkType(LinkType type) => type switch
