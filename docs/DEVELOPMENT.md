@@ -17,17 +17,15 @@
 # WinWork Development Guide
 
 ## Latest Features & Changes (v1.2.0)
-- Unified add/edit dialog for all item types (Links, Folders, Notes)
-- Notes type (freeform text, no URL required)
-- Tagging system with color-coded tags
-- Hierarchical folders and subfolders (unlimited nesting)
-- Browse buttons for applications, files, folders
-- Application links with command-line arguments
-- Context menu with Open/Edit/Add/Delete
-- Real-time search includes Notes field
-- Loading spinner for async operations
-- "Parent Folder" renamed to "Parent Item" (can be any type)
-- Export includes timestamp
+## Additional Notes (November 4, 2025)
+
+- **System Tray Enhancements**: The application now includes unified tray support (Hotnavs + Hotclicks). Folder items in the Hotnavs submenu can be left-clicked to open directly in Explorer or to launch their default action. The tray remains functional when the main window is hidden.
+
+- **Startup Behavior**: The `--startup` launch path is handled intelligently: the app consults the stored "Start with Windows" setting to decide whether to run tray-only or show the main window. This behavior helps avoid surprising the user when launching from scripts or during development.
+
+- **Publish Output**: The `run_and_publish.ps1` script publishes a self-contained single-file executable to the configured output folder (commonly `C:\bin\WinWork`). Ensure the target output file is not locked by a running process when publishing.
+
+- **Database Initialization**: The app's initialization logic now only seeds default data when the database is empty; it no longer clears user data on startup. This reduces accidental data loss during development and testing.
 
 ## Prerequisites
 

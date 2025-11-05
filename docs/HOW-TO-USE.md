@@ -476,6 +476,20 @@ When reporting problems, include:
 
 ---
 
+## 🔔 System Tray & Startup (v1.2.1)
+
+- **Tray Behavior**: WinWork places an icon in the system tray. Use the tray menu for quick access to Hotnavs (folder-based navigation) and Hotclicks (flat favorites). Folder items now support left-click to open the folder directly in Explorer as well as submenu expansion.
+
+- **Minimize to Tray**: Closing the main window hides it to the tray instead of exiting. To fully exit, use the tray menu's "Exit WinWork" command. A brief balloon or notification confirms when the app is hidden to tray.
+
+- **Start with Windows**: When you enable Settings → Startup → "Start with Windows" the app writes a Run key with `--startup`. On login the app will start silently in the tray if the setting is enabled. If the setting is disabled but the app is launched with `--startup` (for testing or scripted launches), the main window will be shown.
+
+## 📦 Publish & Packaging Notes
+
+- The `run_and_publish.ps1` script publishes a self-contained single-file executable. Output location example: `C:\bin\WinWork\WinWork.UI.exe`.
+- Packaging gotcha: the bundler requires overwriting the output executable. If the file is locked by a running process (for example a running WinWork instance), the publish step will fail with an IOException. Ensure no running instances before publishing.
+
+
 ## 🎯 Quick Start Checklist (v1.2.0)
 
 ### **Essential First Steps**

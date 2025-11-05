@@ -27,7 +27,8 @@ public static class ServiceCollectionExtensions
         new HotNavsTrayService(
             provider.GetRequiredService<IHotNavService>(),
             provider.GetRequiredService<WinWork.Core.Interfaces.ILinkService>(),
-            provider.GetRequiredService<ILinkOpenerService>()
+            provider.GetRequiredService<ILinkOpenerService>(),
+            provider.GetRequiredService<ITagService>()
         ));
     services.AddSingleton<HotclicksTrayService>();
     services.AddSingleton<UnifiedTrayService>();

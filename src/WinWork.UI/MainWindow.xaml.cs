@@ -77,6 +77,9 @@ public partial class MainWindow : Window
         // Defer appending version until content is rendered (ViewModel Title binding is applied)
         this.ContentRendered += (s, e) => AppendVersionToTitle();
         this.DataContextChanged += MainWindow_DataContextChanged;
+        
+        // Override closing behavior to minimize to tray instead of exiting app
+        this.Closing += MainWindow_Closing;
     }
 
     public MainWindow(MainWindowViewModel viewModel) : this()
@@ -157,6 +160,33 @@ public partial class MainWindow : Window
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        // Cancel the closing and hide the window instead to minimize to tray
+        e.Cancel = true;
+        this.Hide();
+        
+        // Optional: Show a balloon tip to let user know the app is still running
+        try
+        {
+            var app = App.Current as App;
+            var services = app?.Services;
+            if (services != null)
+            {
+                var hotNavsTray = services.GetService<WinWork.Core.Services.HotNavsTrayService>();
+                if (hotNavsTray != null)
+                {
+                    // Use reflection to access the private _notifyIcon field and show balloon tip
+                    var trayField = typeof(WinWork.Core.Services.HotNavsTrayService)
+                        .GetField("_notifyIcon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    var notifyIcon = trayField?.GetValue(hotNavsTray) as System.Windows.Forms.NotifyIcon;
+                    notifyIcon?.ShowBalloonTip(2000, "WinWork", "Application minimized to system tray", System.Windows.Forms.ToolTipIcon.Info);
+                }
+            }
+        }
+        catch { }
     }
 
     private void HotNavs_Click(object sender, RoutedEventArgs e)
