@@ -19,5 +19,6 @@ namespace WinWork.Core.Interfaces
     Task OpenLinkAsync(int linkId);
     Task<IEnumerable<Link>> SearchLinksAsync(string searchTerm);
     Task<bool> DeleteLinkAsync(int id);
+    Task<IEnumerable<Link>> GetStartupEnabledLinksAsync();
     }
 }

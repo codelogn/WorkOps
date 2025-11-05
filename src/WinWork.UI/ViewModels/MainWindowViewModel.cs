@@ -84,6 +84,7 @@ public class MainWindowViewModel : ViewModelBase
     private string _editCommand = string.Empty;
     private string _editTerminalType = string.Empty;
     private bool _editIsHotclick = false;
+    private bool _editIsWinStartEnabled = false;
     private bool _isEditingItem = false;
     private Link? _originalLinkForEdit;
     private LinkTreeItemViewModel? _editParentItem;
@@ -346,6 +347,12 @@ public class MainWindowViewModel : ViewModelBase
     {
         get => _editIsHotclick;
         set => SetProperty(ref _editIsHotclick, value);
+    }
+
+    public bool EditIsWinStartEnabled
+    {
+        get => _editIsWinStartEnabled;
+        set => SetProperty(ref _editIsWinStartEnabled, value);
     }
 
     public bool IsEditingItem
@@ -751,6 +758,7 @@ public class MainWindowViewModel : ViewModelBase
             EditNotes = _selectedLink.Link.Notes ?? string.Empty;
             EditType = _selectedLink.Link.Type;
             EditIsHotclick = _selectedLink.Link.IsHotclick;
+            EditIsWinStartEnabled = _selectedLink.Link.IsWinStartEnabled;
             // If terminal, load terminal-specific fields
             EditTerminalType = _selectedLink.Link.TerminalType ?? string.Empty;
             EditCommand = _selectedLink.Link.Command ?? string.Empty;
@@ -779,6 +787,7 @@ public class MainWindowViewModel : ViewModelBase
         EditNotes = string.Empty;
         EditType = LinkType.WebUrl;
         EditIsHotclick = false;
+        EditIsWinStartEnabled = false;
         EditParentItem = null;
         EditCommand = string.Empty;
         EditTerminalType = string.Empty;
@@ -962,6 +971,7 @@ public class MainWindowViewModel : ViewModelBase
             _originalLinkForEdit.Notes = EditType == LinkType.Notes ? (string.IsNullOrWhiteSpace(EditNotes) ? null : EditNotes.Trim()) : null;
             _originalLinkForEdit.Type = EditType;
             _originalLinkForEdit.IsHotclick = EditIsHotclick;
+            _originalLinkForEdit.IsWinStartEnabled = EditIsWinStartEnabled;
             if (EditType == LinkType.Terminal)
             {
                 _originalLinkForEdit.Command = string.IsNullOrWhiteSpace(EditCommand) ? null : EditCommand.Trim();

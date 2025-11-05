@@ -116,19 +116,41 @@ public class LinkOpenerService : ILinkOpenerService
 
     private async Task<bool> OpenWebUrlAsync(string url)
     {
-        // Ensure URL has protocol
-        if (!url.StartsWith("http://") && !url.StartsWith("https://"))
+        try
         {
-            url = "https://" + url;
+            // Ensure URL has protocol
+            if (!url.StartsWith("http://") && !url.StartsWith("https://"))
+            {
+                url = "https://" + url;
+            }
+
+            // Validate the URL format
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || 
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                Console.WriteLine($"[LinkOpener] Invalid URL format: {url}");
+                return false;
+            }
+
+            Console.WriteLine($"[LinkOpener] Opening web URL: {url}");
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true,
+                ErrorDialog = false,
+                CreateNoWindow = true
+            };
+
+            var result = await StartProcessAsync(psi);
+            Console.WriteLine($"[LinkOpener] Web URL open result: {result} for {url}");
+            return result;
         }
-
-        var psi = new ProcessStartInfo
+        catch (Exception ex)
         {
-            FileName = url,
-            UseShellExecute = true
-        };
-
-        return await StartProcessAsync(psi);
+            Console.WriteLine($"[LinkOpener] Error opening web URL {url}: {ex.Message}");
+            return false;
+        }
     }
 
     private async Task<bool> OpenFilePathAsync(string filePath)
@@ -218,11 +240,15 @@ public class LinkOpenerService : ILinkOpenerService
         {
             try
             {
+                Console.WriteLine($"[LinkOpener] Starting process: {psi.FileName} {psi.Arguments}");
                 using var process = Process.Start(psi);
-                return process != null;
+                var success = process != null;
+                Console.WriteLine($"[LinkOpener] Process start result: {success}");
+                return success;
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"[LinkOpener] Process start failed for {psi.FileName}: {ex.Message}");
                 return false;
             }
         });

@@ -203,4 +203,10 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         }
         return false;
     }
+
+    public async Task<IEnumerable<Link>> GetStartupEnabledLinksAsync()
+    {
+        var allLinks = await _linkRepository.GetAllAsync();
+        return allLinks.Where(link => link.IsWinStartEnabled && link.Type != LinkType.Folder);
+    }
 }

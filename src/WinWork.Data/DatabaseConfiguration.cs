@@ -180,6 +180,19 @@ public static class DatabaseConfiguration
             {
                 Console.WriteLine($"Warning: failed to probe database contents for seeding: {ex.Message}");
             }
+            // Ensure critical schema updates for existing deployments
+            try
+            {
+                Console.WriteLine("Checking for required schema updates...");
+                await EnsureSchemaUpdatesAsync(context);
+                Console.WriteLine("Schema updates completed successfully.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Schema update failed: {ex.Message}");
+                // Don't throw here - prefer app to continue with potentially missing columns
+            }
+
             Console.WriteLine("Database initialization completed successfully.");
         }
         catch (Exception ex)
@@ -193,6 +206,43 @@ public static class DatabaseConfiguration
             Console.WriteLine(errorMessage);
             Console.WriteLine($"Stack trace: {ex.StackTrace}");
             throw new ApplicationException(errorMessage, ex);
+        }
+    }
+
+    /// <summary>
+    /// Ensure critical schema updates for existing deployments
+    /// This method handles schema updates that can't be easily handled by migrations
+    /// </summary>
+    private static async Task EnsureSchemaUpdatesAsync(WinWorkDbContext context)
+    {
+        try
+        {
+            // Use Entity Framework's ExecuteSqlRaw for safer database operations
+            Console.WriteLine("Checking for required schema updates...");
+            
+            // Try to add IsWinStartEnabled column using ALTER TABLE with IF NOT EXISTS logic
+            // SQLite doesn't support IF NOT EXISTS for columns, so we'll use a try-catch approach
+            try
+            {
+                Console.WriteLine("Attempting to add IsWinStartEnabled column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN IsWinStartEnabled INTEGER NOT NULL DEFAULT 0");
+                Console.WriteLine("IsWinStartEnabled column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("IsWinStartEnabled column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning: {ex.Message}");
+                // Don't throw here - we want the app to continue even if schema update fails
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Schema update error: {ex.Message}");
+            // Don't throw here - prefer app to continue with potentially missing columns
         }
     }
     
