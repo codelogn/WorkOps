@@ -281,6 +281,82 @@ public partial class App : Application
 
                     await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow);
                     
+                    // Open startup-enabled links if launched at Windows startup
+                    if (isStartupLaunch)
+                    {
+                        try
+                        {
+                            var linkService = _host.Services.GetService<WinWork.Core.Interfaces.ILinkService>();
+                            if (linkService != null)
+                            {
+                                var startupLinks = await linkService.GetStartupEnabledLinksAsync();
+                                FileLogger.Log($"STARTUP: Found {startupLinks.Count()} startup-enabled links to open");
+                                
+                                // Group links by type for better timing control
+                                var applicationLinks = startupLinks.Where(l => l.Type == WinWork.Models.LinkType.Application).ToList();
+                                var webLinks = startupLinks.Where(l => l.Type == WinWork.Models.LinkType.WebUrl).ToList();
+                                var otherLinks = startupLinks.Where(l => l.Type != WinWork.Models.LinkType.Application && l.Type != WinWork.Models.LinkType.WebUrl).ToList();
+                                
+                                // Open applications first (they tend to be faster to start)
+                                foreach (var link in applicationLinks)
+                                {
+                                    try
+                                    {
+                                        await linkService.OpenLinkAsync(link.Id);
+                                        FileLogger.Log($"STARTUP: Opened startup-enabled application '{link.Name}' ({link.Type}) - URL: {link.Url}");
+                                        // Small delay between applications to prevent resource conflicts
+                                        await Task.Delay(500);
+                                    }
+                                    catch (Exception linkEx)
+                                    {
+                                        FileLogger.Log($"STARTUP ERROR: Failed to open startup application '{link.Name}': {linkEx.Message}");
+                                    }
+                                }
+                                
+                                // Add longer delay before opening web links to ensure applications have initialized
+                                if (webLinks.Any())
+                                {
+                                    await Task.Delay(1500);
+                                }
+                                
+                                // Open web links with delays between them to prevent browser conflicts
+                                foreach (var link in webLinks)
+                                {
+                                    try
+                                    {
+                                        await linkService.OpenLinkAsync(link.Id);
+                                        FileLogger.Log($"STARTUP: Opened startup-enabled web link '{link.Name}' ({link.Type}) - URL: {link.Url}");
+                                        // Delay between web links to allow browser to process each one
+                                        await Task.Delay(800);
+                                    }
+                                    catch (Exception linkEx)
+                                    {
+                                        FileLogger.Log($"STARTUP ERROR: Failed to open startup web link '{link.Name}': {linkEx.Message}");
+                                    }
+                                }
+                                
+                                // Open other types of links last
+                                foreach (var link in otherLinks)
+                                {
+                                    try
+                                    {
+                                        await linkService.OpenLinkAsync(link.Id);
+                                        FileLogger.Log($"STARTUP: Opened startup-enabled link '{link.Name}' ({link.Type}) - URL: {link.Url}");
+                                        await Task.Delay(300);
+                                    }
+                                    catch (Exception linkEx)
+                                    {
+                                        FileLogger.Log($"STARTUP ERROR: Failed to open startup link '{link.Name}': {linkEx.Message}");
+                                    }
+                                }
+                            }
+                        }
+                        catch (Exception startupEx)
+                        {
+                            FileLogger.Log($"STARTUP ERROR: Failed to process startup links: {startupEx.Message}");
+                        }
+                    }
+                    
                     // Show notification if started at Windows startup
                     if (isStartupLaunch && hotNavsTray != null)
                     {

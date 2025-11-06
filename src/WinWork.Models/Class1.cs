@@ -93,6 +93,11 @@ public class Link
     /// </summary>
     public bool IsHotclick { get; set; }
     
+    /// <summary>
+    /// Whether this item should be automatically opened when Windows starts
+    /// </summary>
+    public bool IsWinStartEnabled { get; set; }
+    
     // Navigation properties
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; } = new List<Link>();
