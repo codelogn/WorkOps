@@ -101,16 +101,99 @@ public partial class App : Application
                 try
                 {
                     var dbContext = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
-                    
+
                     // Get database path for error reporting
                     var dbPath = DatabaseConfiguration.GetDefaultDatabasePath();
-                    
+
+                    // Decide whether a visible setup step is needed. If the DB file doesn't exist
+                    // or there are pending migrations, display a small setup window while we run
+                    // initialization so the user sees progress (rather than a frozen UI).
+                    bool needsSetupWindow = false;
+                    try
+                    {
+                        var dbFileExists = System.IO.File.Exists(dbPath);
+                        IEnumerable<string>? pending = null;
+                        try
+                        {
+                            pending = dbContext.Database.GetPendingMigrations();
+                        }
+                        catch
+                        {
+                            // If migrations cannot be enumerated (e.g., missing design-time
+                            // artifacts in a single-file publish), fall back to using the
+                            // presence of the DB file as the indicator.
+                            pending = null;
+                        }
+
+                        needsSetupWindow = !dbFileExists || (pending != null && pending.Any());
+                    }
+                    catch
+                    {
+                        needsSetupWindow = true; // be conservative and show setup if anything goes wrong
+                    }
+
+                    Window? setupWindow = null;
+                    System.Windows.Controls.TextBlock? setupText = null;
+                    if (needsSetupWindow)
+                    {
+                        // Create a minimal non-modal setup window to inform the user that work is in progress
+                        setupWindow = new Window
+                        {
+                            Title = "Setting up application...",
+                            Width = 420,
+                            Height = 120,
+                            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                            ResizeMode = ResizeMode.NoResize,
+                            WindowStyle = WindowStyle.ToolWindow,
+                            ShowInTaskbar = false,
+                            Topmost = true,
+                            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(30, 30, 30))
+                        };
+
+                        var grid = new System.Windows.Controls.Grid { Margin = new Thickness(12) };
+                        setupText = new System.Windows.Controls.TextBlock
+                        {
+                            Text = "Setting up application...",
+                            Foreground = System.Windows.Media.Brushes.White,
+                            FontSize = 14,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            TextWrapping = TextWrapping.Wrap
+                        };
+                        grid.Children.Add(setupText);
+                        setupWindow.Content = grid;
+
+                        try
+                        {
+                            setupWindow.Show();
+                        }
+                        catch
+                        {
+                            // If the UI cannot show the setup window for any reason, continue silently
+                            setupWindow = null;
+                            setupText = null;
+                        }
+                    }
+
                     try
                     {
                         await DatabaseConfiguration.InitializeDatabaseAsync(dbContext);
+
+                        if (setupWindow != null && setupText != null)
+                        {
+                            try
+                            {
+                                setupText.Text = "Setup complete";
+                                // show message briefly so user can see completion
+                                await Task.Delay(700);
+                            }
+                            catch { }
+                        }
                     }
                     catch (Exception dbEx)
                     {
+                        // Close setup window before showing an error dialog
+                        try { setupWindow?.Close(); } catch { }
+
                         ShowErrorDialog(
                             "Database Initialization Error",
                             $"Failed to initialize database at {dbPath}. The application will now exit.",
@@ -118,6 +201,9 @@ public partial class App : Application
                         Shutdown(1);
                         return;
                     }
+
+                    // Close the setup window now that initialization has finished
+                    try { setupWindow?.Close(); } catch { }
                 }
                 catch (Exception scopeEx)
                 {
