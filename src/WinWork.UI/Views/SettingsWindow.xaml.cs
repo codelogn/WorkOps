@@ -2255,27 +2255,37 @@ public partial class SettingsWindow : Window
 
     private void AddInfoSection(string label, string value)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        
+        // Use a Grid so the label column stays fixed and the value column can wrap / take remaining space
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
         var labelBlock = new TextBlock
         {
             Text = label,
             Foreground = GetForegroundBrush(),
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
-            Width = 120
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Top
         };
-        
+
         var valueBlock = new TextBlock
         {
             Text = value,
             Foreground = GetSecondaryForegroundBrush(),
-            FontSize = 14
+            FontSize = 14,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Top
         };
-        
-        panel.Children.Add(labelBlock);
-        panel.Children.Add(valueBlock);
-    SettingsContentPanel.Children.Add(panel);
+
+        Grid.SetColumn(labelBlock, 0);
+        Grid.SetColumn(valueBlock, 1);
+
+        grid.Children.Add(labelBlock);
+        grid.Children.Add(valueBlock);
+
+        SettingsContentPanel.Children.Add(grid);
     }
 
     #endregion
