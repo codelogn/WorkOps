@@ -12,10 +12,9 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddWinWorkUI(this IServiceCollection services)
     {
-        // Register UI services here as we create them
-        // services.AddSingleton<IThemeService, ThemeService>();
-        // services.AddSingleton<ISystemTrayService, SystemTrayService>();
-        // services.AddSingleton<IGlobalHotkeyService, GlobalHotkeyService>();
+        // Register UI services and ViewModels
+        services.AddSingleton<ViewModels.GlobalSearchViewModel>();
+        services.AddSingleton<Views.GlobalSearchWindow>();
         
         return services;
     }

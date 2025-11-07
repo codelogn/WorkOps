@@ -181,85 +181,53 @@ public partial class App : Application
                 trayIcon = System.Drawing.SystemIcons.Application;
             }
 
-            // Initialize HotNavs tray service (now includes both Hotnavs and Hotclicks)
+            // Initialize UnifiedTrayService for combined menu with global search support
             try
             {
-                var hotNavsTray = _host.Services.GetService<WinWork.Core.Services.HotNavsTrayService>();
-                if (hotNavsTray != null)
+                // Provide actions for opening manager windows
+                Action openHotNavsMgr = () =>
                 {
-                    // Provide actions for opening manager windows
-                    Action openHotNavsMgr = () =>
+                    try
                     {
-                        try
+                        Application.Current?.Dispatcher.Invoke(() =>
                         {
-                            Application.Current?.Dispatcher.Invoke(() =>
+                            try
                             {
-                                try
-                                {
-                                    var win = _host.Services.GetRequiredService<WinWork.UI.Views.HotNavsWindow>();
-                                    win.Show();
-                                }
-                                catch (Exception ex)
-                                {
-                                    ShowErrorDialog("HotNavs Manager Error", "Failed to open HotNavs manager.", ex.ToString());
-                                }
-                            });
-                        }
-                        catch { }
-                    };
+                                var win = _host.Services.GetRequiredService<WinWork.UI.Views.HotNavsWindow>();
+                                win.Show();
+                            }
+                            catch (Exception ex)
+                            {
+                                ShowErrorDialog("HotNavs Manager Error", "Failed to open HotNavs manager.", ex.ToString());
+                            }
+                        });
+                    }
+                    catch { }
+                };
 
-                    Action openHotclicksManager = () =>
+                Action openHotclicksManager = () =>
+                {
+                    try
                     {
-                        try
+                        Application.Current?.Dispatcher.Invoke(() =>
                         {
-                            Application.Current?.Dispatcher.Invoke(() =>
+                            try
                             {
-                                try
+                                var mainWin = _host.Services.GetRequiredService<MainWindow>();
+                                
+                                // Get the services needed to create HotclicksWindow
+                                if (mainWin.DataContext is MainWindowViewModel mainVm)
                                 {
-                                    var mainWin = _host.Services.GetRequiredService<MainWindow>();
-                                    
-                                    // Get the services needed to create HotclicksWindow
-                                    if (mainWin.DataContext is MainWindowViewModel mainVm)
-                                    {
-                                        var linkService = mainVm.LinkService;
-                                        var opener = mainVm.LinkOpenerService;
+                                    var linkService = mainVm.LinkService;
+                                    var opener = mainVm.LinkOpenerService;
 
-                                        var vm = new WinWork.UI.ViewModels.HotclicksViewModel(linkService, opener);
-                                        var hotclicksWin = new WinWork.UI.Views.HotclicksWindow(vm);
-                                        hotclicksWin.Show();
-                                    }
-                                    else
-                                    {
-                                        // Fallback to opening main window if ViewModel is not available
-                                        if (mainWin.IsVisible)
-                                        {
-                                            mainWin.Activate();
-                                            mainWin.Focus();
-                                        }
-                                        else
-                                        {
-                                            mainWin.Show();
-                                        }
-                                    }
+                                    var vm = new WinWork.UI.ViewModels.HotclicksViewModel(linkService, opener);
+                                    var hotclicksWin = new WinWork.UI.Views.HotclicksWindow(vm);
+                                    hotclicksWin.Show();
                                 }
-                                catch (Exception ex)
+                                else
                                 {
-                                    ShowErrorDialog("Hotclicks Manager Error", "Failed to open Hotclicks manager.", ex.ToString());
-                                }
-                            });
-                        }
-                        catch { }
-                    };
-
-                    Action openMainWindow = () =>
-                    {
-                        try
-                        {
-                            Application.Current?.Dispatcher.Invoke(() =>
-                            {
-                                try
-                                {
-                                    var mainWin = _host.Services.GetRequiredService<MainWindow>();
+                                    // Fallback to opening main window if ViewModel is not available
                                     if (mainWin.IsVisible)
                                     {
                                         mainWin.Activate();
@@ -270,16 +238,86 @@ public partial class App : Application
                                         mainWin.Show();
                                     }
                                 }
-                                catch (Exception ex)
-                                {
-                                    ShowErrorDialog("Main Window Error", "Failed to open main window.", ex.ToString());
-                                }
-                            });
-                        }
-                        catch { }
-                    };
+                            }
+                            catch (Exception ex)
+                            {
+                                ShowErrorDialog("Hotclicks Manager Error", "Failed to open Hotclicks manager.", ex.ToString());
+                            }
+                        });
+                    }
+                    catch { }
+                };
 
-                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow);
+                Action openMainWindow = () =>
+                {
+                    try
+                    {
+                        Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            try
+                            {
+                                var mainWin = _host.Services.GetRequiredService<MainWindow>();
+                                if (mainWin.IsVisible)
+                                {
+                                    mainWin.Activate();
+                                    mainWin.Focus();
+                                }
+                                else
+                                {
+                                    mainWin.Show();
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                ShowErrorDialog("Main Window Error", "Failed to open main window.", ex.ToString());
+                            }
+                        });
+                    }
+                    catch { }
+                };
+
+                Action openGlobalSearch = () =>
+                {
+                    try
+                    {
+                        Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            try
+                            {
+                                var globalSearchWindow = _host.Services.GetRequiredService<WinWork.UI.Views.GlobalSearchWindow>();
+                                globalSearchWindow.ShowSearchWindow();
+                            }
+                            catch (Exception ex)
+                            {
+                                ShowErrorDialog("Global Search Error", "Failed to open global search.", ex.ToString());
+                            }
+                        });
+                    }
+                    catch { }
+                };
+
+                // Use HotNavsTrayService with global search support
+                var hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
+                await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch);
+                    
+                    // Initialize global hotkey service for search functionality
+                    try
+                    {
+                        var globalHotkeyService = _host.Services.GetService<WinWork.UI.Services.IGlobalHotkeyService>();
+                        if (globalHotkeyService != null)
+                        {
+                            // Register Ctrl+Shift+W for global search
+                            globalHotkeyService.RegisterHotkey(
+                                System.Windows.Input.Key.W, 
+                                System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift, 
+                                openGlobalSearch);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        // Log error but don't crash the app
+                        System.Diagnostics.Debug.WriteLine($"Failed to initialize global hotkey service: {ex.Message}");
+                    }
                     
                     // Open startup-enabled links if launched at Windows startup
                     if (isStartupLaunch)
@@ -358,7 +396,7 @@ public partial class App : Application
                     }
                     
                     // Show notification if started at Windows startup
-                    if (isStartupLaunch && hotNavsTray != null)
+                    if (isStartupLaunch)
                     {
                         // Give a small delay to ensure tray is fully initialized
                         await Task.Delay(1000);
@@ -372,7 +410,6 @@ public partial class App : Application
                         }
                         catch { }
                     }
-                }
             }
             catch { }
 
@@ -432,6 +469,17 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        // Cleanup global hotkey service
+        try
+        {
+            var globalHotkeyService = _host?.Services.GetService<WinWork.UI.Services.IGlobalHotkeyService>();
+            if (globalHotkeyService is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+        catch { }
+        
         if (_host != null)
         {
             await _host.StopAsync();
