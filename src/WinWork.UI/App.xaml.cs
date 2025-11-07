@@ -319,6 +319,21 @@ public partial class App : Application
                         System.Diagnostics.Debug.WriteLine($"Failed to initialize global hotkey service: {ex.Message}");
                     }
                     
+                    // Setup Notes window opening handler
+                    try
+                    {
+                        var linkOpenerService = _host.Services.GetService<WinWork.Core.Services.ILinkOpenerService>();
+                        if (linkOpenerService != null)
+                        {
+                            linkOpenerService.NotesOpenRequested += OnNotesOpenRequested;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        // Log error but don't crash the app
+                        System.Diagnostics.Debug.WriteLine($"Failed to setup Notes window handler: {ex.Message}");
+                    }
+                    
                     // Open startup-enabled links if launched at Windows startup
                     if (isStartupLaunch)
                     {
@@ -507,10 +522,12 @@ public partial class App : Application
                 // Configure UI services
                 services.AddWinWorkUI();
                 
-                // Register main window
+                // Register main window and other windows
                 services.AddTransient<MainWindow>();
                 services.AddTransient<MainWindowViewModel>();
                 services.AddTransient<WinWork.UI.Views.HotNavsWindow>();
+                services.AddTransient<WinWork.UI.Views.GlobalSearchWindow>();
+                // NotesWindow is not registered in DI since it requires specific Link parameter
             })
             .Build();
     }
@@ -794,6 +811,37 @@ public partial class App : Application
         catch (Exception)
         {
             // Ignore seed data errors silently
+        }
+    }
+    
+    /// <summary>
+    /// Handle Notes open request by creating and showing Notes window
+    /// </summary>
+    private void OnNotesOpenRequested(object? sender, WinWork.Core.Services.NotesOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    if (_host?.Services != null)
+                    {
+                        var linkService = _host.Services.GetRequiredService<WinWork.Core.Interfaces.ILinkService>();
+                        var notesWindow = new WinWork.UI.Views.NotesWindow(linkService, e.Link);
+                        notesWindow.Show();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("Notes Window Error", "Failed to open notes window.", ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            // Log error but don't crash
+            System.Diagnostics.Debug.WriteLine($"Failed to handle Notes open request: {ex.Message}");
         }
     }
 }

@@ -16,6 +16,11 @@ public class LinkOpenerService : ILinkOpenerService
         _settingsService = settingsService;
     }
 
+    /// <summary>
+    /// Event fired when a Notes link needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<NotesOpenRequestEventArgs>? NotesOpenRequested;
+
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
     {
@@ -46,6 +51,13 @@ public class LinkOpenerService : ILinkOpenerService
             // For Terminal type, use TerminalType first; fallback to Url for older entries
             var shell = !string.IsNullOrWhiteSpace(link.TerminalType) ? link.TerminalType : (link.Url ?? string.Empty);
             return await OpenTerminalAsync(shell, link.Command);
+        }
+
+        if (link.Type == LinkType.Notes)
+        {
+            // For Notes type, fire event to let UI layer handle window opening
+            NotesOpenRequested?.Invoke(this, new NotesOpenRequestEventArgs(link));
+            return true; // Assume success since we fired the event
         }
 
         if (string.IsNullOrWhiteSpace(link.Url))
@@ -92,6 +104,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.Application => true,
             LinkType.WindowsStoreApp => true,
             LinkType.SystemLocation => true,
+            LinkType.Notes => true,
             LinkType.Terminal => true,
             _ => false
         };
@@ -100,7 +113,10 @@ public class LinkOpenerService : ILinkOpenerService
     public bool ValidateLink(string url, LinkType type)
     {
         if (string.IsNullOrWhiteSpace(url))
-            return false;
+        {
+            // Notes type can have empty content
+            return type == LinkType.Notes;
+        }
 
         return type switch
         {
@@ -110,6 +126,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.Application => ValidateApplicationPath(url),
             LinkType.WindowsStoreApp => ValidateWindowsStoreApp(url),
             LinkType.SystemLocation => ValidateSystemLocation(url),
+            LinkType.Notes => true, // Notes can contain any text content
             _ => false
         };
     }
