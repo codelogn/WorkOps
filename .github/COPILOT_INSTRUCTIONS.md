@@ -21,6 +21,7 @@ Theme behavior
 Commits and tests
 - When implementing bug fixes, include a short test plan in the PR description explaining how to verify the fix manually.
 - If changes are larger than a single file, run the project's tests (if present) and include `dotnet build` results in the PR description.
+- When a function or a feature is deprecated or removed, ensure that any references to it in documentation and code are also updated or removed. If a code or file is no longer needed, delete it to keep the codebase clean. But get confirmation for the changes are in working state and ensure no other parts of the code depend on it.
 
 Contact
 - If unsure about a design decision, open an issue or ask in a PR discussion before making large changes.

@@ -1,0 +1,228 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using WinWork.UI.ViewModels;
+
+namespace WinWork.UI.Views
+{
+    public partial class TaskbarSearchBar : Window
+    {
+        #region Windows API for positioning and behavior
+        
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+        
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, ref RECT rectangle);
+        
+        [DllImport("shell32.dll")]
+        private static extern IntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
+        
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+        private const uint ABM_GETTASKBARPOS = 0x00000005;
+        
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT
+        {
+            public int Left;
+            public int Top; 
+            public int Right;
+            public int Bottom;
+        }
+        
+        [StructLayout(LayoutKind.Sequential)]
+        public struct APPBARDATA
+        {
+            public uint cbSize;
+            public IntPtr hWnd;
+            public uint uCallbackMessage;
+            public uint uEdge;
+            public RECT rc;
+            public int lParam;
+        }
+        
+        #endregion
+        
+        private readonly GlobalSearchViewModel _viewModel;
+        private bool _isExpanded = false;
+        private bool _isMouseOver = false;
+        
+        public TaskbarSearchBar(GlobalSearchViewModel viewModel)
+        {
+            InitializeComponent();
+            _viewModel = viewModel;
+            DataContext = _viewModel;
+            
+            // Subscribe to search results changes
+            _viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            
+            // Position window near taskbar
+            Loaded += TaskbarSearchBar_Loaded;
+            
+            // Handle focus and activation
+            Deactivated += TaskbarSearchBar_Deactivated;
+        }
+        
+        private void TaskbarSearchBar_Loaded(object sender, RoutedEventArgs e)
+        {
+            PositionNearTaskbar();
+            
+            // Make window always on top
+            var hwnd = new WindowInteropHelper(this).Handle;
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        }
+        
+        private void PositionNearTaskbar()
+        {
+            try
+            {
+                // Get taskbar position
+                var taskbarData = new APPBARDATA
+                {
+                    cbSize = (uint)Marshal.SizeOf(typeof(APPBARDATA))
+                };
+                
+                SHAppBarMessage(ABM_GETTASKBARPOS, ref taskbarData);
+                
+                var taskbarRect = taskbarData.rc;
+                var screenWidth = SystemParameters.PrimaryScreenWidth;
+                var screenHeight = SystemParameters.PrimaryScreenHeight;
+                
+                // Position search bar in bottom-right corner, above taskbar
+                var margin = 10;
+                this.Left = screenWidth - this.Width - margin;
+                this.Top = taskbarRect.Top - this.Height - margin;
+            }
+            catch
+            {
+                // Fallback positioning
+                this.Left = SystemParameters.PrimaryScreenWidth - this.Width - 10;
+                this.Top = SystemParameters.PrimaryScreenHeight - this.Height - 50;
+            }
+        }
+        
+        private void ViewModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(GlobalSearchViewModel.SearchResults))
+            {
+                // Show popup if there are results and search text is not empty
+                SearchResultsPopup.IsOpen = _viewModel.SearchResults.Count > 0 && 
+                                           !string.IsNullOrWhiteSpace(_viewModel.SearchText);
+            }
+        }
+        
+        private void Window_MouseEnter(object sender, MouseEventArgs e)
+        {
+            _isMouseOver = true;
+            ExpandSearchBar();
+        }
+        
+        private void Window_MouseLeave(object sender, MouseEventArgs e)
+        {
+            _isMouseOver = false;
+            
+            // Delay collapse to allow for clicking
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_isMouseOver && !SearchBox.IsFocused)
+                {
+                    CollapseSearchBar();
+                }
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+        
+        private void SearchBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                if (_viewModel.SearchResults.Count > 0)
+                {
+                    // Open first result directly
+                    _viewModel.OpenItemCommand.Execute(_viewModel.SearchResults[0]);
+                    ClearAndCollapse();
+                }
+            }
+            else if (e.Key == Key.Escape)
+            {
+                ClearAndCollapse();
+            }
+        }
+        
+        private void SearchButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!string.IsNullOrWhiteSpace(_viewModel.SearchText) && _viewModel.SearchResults.Count > 0)
+            {
+                _viewModel.OpenItemCommand.Execute(_viewModel.SearchResults[0]);
+                ClearAndCollapse();
+            }
+        }
+        
+        private void TaskbarSearchBar_Deactivated(object sender, EventArgs e)
+        {
+            if (!_isMouseOver)
+            {
+                CollapseSearchBar();
+            }
+        }
+        
+        private void ExpandSearchBar()
+        {
+            if (!_isExpanded)
+            {
+                _isExpanded = true;
+                this.Width = 300;
+                this.Opacity = 1.0;
+                SearchBox.Focus();
+            }
+        }
+        
+        private void CollapseSearchBar()
+        {
+            if (_isExpanded && string.IsNullOrWhiteSpace(_viewModel.SearchText))
+            {
+                _isExpanded = false;
+                this.Width = 60; // Show just the icon
+                this.Opacity = 0.7;
+                SearchResultsPopup.IsOpen = false;
+                SearchBox.Clear();
+            }
+        }
+        
+        private void ClearAndCollapse()
+        {
+            _viewModel.SearchText = string.Empty;
+            SearchResultsPopup.IsOpen = false;
+            CollapseSearchBar();
+        }
+        
+        // Method to show search bar (called from global hotkey or tray)
+        public void ShowAndFocus()
+        {
+            this.Show();
+            this.Activate();
+            ExpandSearchBar();
+            SearchBox.Focus();
+        }
+        
+        // Method to toggle visibility
+        public void ToggleVisibility()
+        {
+            if (this.IsVisible)
+            {
+                this.Hide();
+            }
+            else
+            {
+                ShowAndFocus();
+            }
+        }
+    }
+}

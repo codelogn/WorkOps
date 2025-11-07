@@ -16,6 +16,7 @@ public class HotNavsTrayService : IDisposable
     private Action? _openManager;
     private Action? _openHotclicksManager;
     private Action? _openMainWindow;
+    private Action? _openGlobalSearch;
 
     public HotNavsTrayService(IHotNavService hotNavService, WinWork.Core.Interfaces.ILinkService? linkService = null, ILinkOpenerService? linkOpenerService = null, ITagService? tagService = null)
     {
@@ -28,7 +29,7 @@ public class HotNavsTrayService : IDisposable
     /// <summary>
     /// Initialize the tray icon. Provide optional actions to open manager windows.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null)
+    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null)
     {
         if (_notifyIcon != null)
             return;
@@ -36,6 +37,7 @@ public class HotNavsTrayService : IDisposable
         _openManager = openManager;
         _openHotclicksManager = openHotclicksManager;
         _openMainWindow = openMainWindow;
+        _openGlobalSearch = openGlobalSearch;
 
         _notifyIcon = new NotifyIcon
         {
@@ -141,6 +143,15 @@ public class HotNavsTrayService : IDisposable
                 hotclicksHeader.DropDownItems.Add(new ToolStripMenuItem("Error loading hotclicks") { Enabled = false });
             }
             menu.Items.Add(hotclicksHeader);
+            menu.Items.Add(new ToolStripSeparator());
+        }
+
+        // Add Global Search option if available
+        if (_openGlobalSearch != null)
+        {
+            var globalSearchItem = new ToolStripMenuItem("🔍 Search WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            globalSearchItem.Click += (s, e) => { _openGlobalSearch?.Invoke(); };
+            menu.Items.Add(globalSearchItem);
             menu.Items.Add(new ToolStripSeparator());
         }
 

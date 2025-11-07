@@ -12,6 +12,7 @@ public class UnifiedTrayService : IDisposable
     private Action? _openHotNavsManager;
     private Action? _openMainWindow;
     private Action? _openHotclicksManager;
+    private Action? _openGlobalSearch;
 
     public UnifiedTrayService(HotNavsTrayService hotNavsTray, HotclicksTrayService hotclicksTray)
     {
@@ -22,7 +23,7 @@ public class UnifiedTrayService : IDisposable
     /// <summary>
     /// Initialize the unified tray icon with combined Hotnavs, WinWork, and Hotclicks menu.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openHotNavsManager = null, Action? openMainWindow = null, Action? openHotclicksManager = null)
+    public async Task InitializeAsync(Icon icon, Action? openHotNavsManager = null, Action? openMainWindow = null, Action? openHotclicksManager = null, Action? openGlobalSearch = null)
     {
         if (_notifyIcon != null)
             return;
@@ -30,6 +31,7 @@ public class UnifiedTrayService : IDisposable
         _openHotNavsManager = openHotNavsManager;
         _openMainWindow = openMainWindow;
         _openHotclicksManager = openHotclicksManager;
+        _openGlobalSearch = openGlobalSearch;
 
         _notifyIcon = new NotifyIcon
         {
@@ -114,6 +116,13 @@ public class UnifiedTrayService : IDisposable
                     hotclicksHeader.DropDownItems.Add(clonedItem);
             }
 
+            // Add separator and search option
+            menu.Items.Add(new ToolStripSeparator());
+            
+            var searchItem = new ToolStripMenuItem("🔍 Search WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            searchItem.Click += (s, e) => { _openGlobalSearch?.Invoke(); };
+            menu.Items.Add(searchItem);
+            
             // Add separator and management options
             menu.Items.Add(new ToolStripSeparator());
             

@@ -1,0 +1,31 @@
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.UI.Services;
+using WinWork.UI.ViewModels;
+using WinWork.UI.Views;
+
+namespace WinWork.UI;
+
+/// <summary>
+/// Extension methods for registering UI services and ViewModels
+/// </summary>
+public static class ServiceCollectionExtensions
+{
+    /// <summary>
+    /// Register all UI services and ViewModels
+    /// </summary>
+    public static IServiceCollection AddWinWorkUI(this IServiceCollection services)
+    {
+        // Register UI services
+        services.AddSingleton<IGlobalHotkeyService, GlobalHotkeyService>();
+        
+        // Register ViewModels
+        services.AddTransient<GlobalSearchViewModel>();
+        services.AddTransient<MainWindowViewModel>();
+        
+        // Register Windows/Views
+        services.AddTransient<GlobalSearchWindow>();
+        services.AddTransient<TaskbarSearchBar>();
+        
+        return services;
+    }
+}
