@@ -84,37 +84,50 @@ public static class DatabaseConfiguration
     {
         try
         {
-            Console.WriteLine("Starting database initialization...");
             var dbPath = GetDefaultDatabasePath();
-            Console.WriteLine($"Database path: {dbPath}");
-            Console.WriteLine($"Database directory exists: {Directory.Exists(Path.GetDirectoryName(dbPath))}");
-            Console.WriteLine($"Database file exists: {File.Exists(dbPath)}");
+            var dbDir = Path.GetDirectoryName(dbPath) ?? Path.GetTempPath();
+            var logFile = Path.Combine(dbDir, "winwork_db_init.log");
+
+            async Task LogAsync(string msg)
+            {
+                try
+                {
+                    var timestamped = $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ssZ}] {msg}";
+                    try { Console.WriteLine(timestamped); } catch { }
+                    try { await File.AppendAllTextAsync(logFile, timestamped + Environment.NewLine); } catch { }
+                }
+                catch { }
+            }
+
+            await LogAsync("Starting database initialization...");
+            await LogAsync($"Database path: {dbPath}");
+            await LogAsync($"Database directory exists: {Directory.Exists(Path.GetDirectoryName(dbPath))}");
+            await LogAsync($"Database file exists: {File.Exists(dbPath)}");
 
             // First check if database exists and is accessible
-            Console.WriteLine("Checking database connection...");
+            await LogAsync("Checking database connection...");
             bool dbExists = await context.Database.CanConnectAsync();
-            Console.WriteLine($"Can connect to database: {dbExists}");
-            
+            await LogAsync($"Can connect to database: {dbExists}");
+
             // Use migrations to bring database up-to-date without destructive operations
-            Console.WriteLine("Checking migrations available in assembly...");
+            await LogAsync("Checking migrations available in assembly...");
             try
             {
                 var allMigrations = context.Database.GetMigrations();
                 var pending = context.Database.GetPendingMigrations();
-                Console.WriteLine($"All migrations: {string.Join(", ", allMigrations)}");
-                Console.WriteLine($"Pending migrations: {string.Join(", ", pending)}");
+                await LogAsync($"All migrations: {string.Join(", ", allMigrations)}");
+                await LogAsync($"Pending migrations: {string.Join(", ", pending)}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Warning: failed to enumerate migrations: {ex.Message}");
+                await LogAsync($"Warning: failed to enumerate migrations: {ex.ToString()}");
             }
 
-            Console.WriteLine("Applying pending migrations (if any)...");
+            await LogAsync("Applying pending migrations (if any)...");
 
             // Acquire a short file-based exclusive lock to avoid multiple app instances
             // trying to apply migrations concurrently on the same DB file. This is a
             // soft lock used only during startup migration application.
-            var dbDir = Path.GetDirectoryName(dbPath) ?? Path.GetTempPath();
             var lockPath = Path.Combine(dbDir, "winwork_migrate.lock");
             const int maxAttempts = 6;
             const int delayMs = 2000;
@@ -129,23 +142,23 @@ public static class DatabaseConfiguration
                     if (!Directory.Exists(dbDir)) Directory.CreateDirectory(dbDir);
 
                     lockFs = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                    Console.WriteLine($"Acquired migration lock (attempt {attempt}). Running MigrateAsync...");
+                    await LogAsync($"Acquired migration lock (attempt {attempt}). Running MigrateAsync...");
 
                     // Run migrations non-destructively. If migrations fail, we log and continue
                     // so the user does not lose data. However, failures here should be investigated.
                     await context.Database.MigrateAsync();
                     migrated = true;
-                    Console.WriteLine("Migrations applied successfully.");
+                    await LogAsync("Migrations applied successfully.");
                     break;
                 }
                 catch (IOException)
                 {
-                    Console.WriteLine($"Migration lock busy (attempt {attempt}). Waiting {delayMs}ms...");
+                    await LogAsync($"Migration lock busy (attempt {attempt}). Waiting {delayMs}ms...");
                     await Task.Delay(delayMs);
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Warning: failed to apply migrations on attempt {attempt}: {ex.Message}");
+                    await LogAsync($"Warning: failed to apply migrations on attempt {attempt}: {ex.ToString()}");
                     // Don't throw here — we prefer the app to try to continue without data loss.
                     break;
                 }
@@ -157,7 +170,79 @@ public static class DatabaseConfiguration
 
             if (!migrated)
             {
-                Console.WriteLine("Migrations were not applied (lock contention or error). Continuing startup without destructive changes.");
+                await LogAsync("Migrations were not applied (lock contention or error). Continuing startup without destructive changes.");
+            }
+
+            // Verify schema — if migrations did not create the tables (for example
+            // when migrations are not present in the published binary), fall back to
+            // EnsureCreated which will create the schema from the current model.
+            try
+            {
+                var schemaOk = await VerifySchemaAsync(context);
+                if (!schemaOk)
+                {
+                    Console.WriteLine("Schema verification failed after migrations — attempting EnsureCreated fallback...");
+                    try
+                    {
+                        // Creates the database and schema for the current model if they do not exist.
+                        var ensureCreatedResult = await context.Database.EnsureCreatedAsync();
+                        await LogAsync($"EnsureCreated result: {ensureCreatedResult}");
+                    }
+                    catch (Exception ex)
+                    {
+                        await LogAsync($"Warning: EnsureCreated failed: {ex.ToString()}");
+                    }
+
+                    // Re-check schema and log if still missing
+                    schemaOk = await VerifySchemaAsync(context);
+                    if (!schemaOk)
+                    {
+                        await LogAsync("Schema still missing after EnsureCreated fallback.");
+
+                        // As a last-resort fallback, generate the create script from the current EF model
+                        // and execute it directly. This is only used when EnsureCreated did not create tables
+                        // (which can happen in some single-file publish scenarios). We log the generated
+                        // script (truncated) for diagnostics and attempt to run it.
+                        try
+                        {
+                            await LogAsync("Attempting GenerateCreateScript fallback...");
+                            var createSql = context.Database.GenerateCreateScript();
+                            // Log a truncated portion of the script to avoid extremely large logs
+                            var truncated = createSql.Length > 4000 ? createSql.Substring(0, 4000) + "...[truncated]" : createSql;
+                            await LogAsync($"Generated create script (truncated): {truncated}");
+
+                            await context.Database.ExecuteSqlRawAsync(createSql);
+                            await LogAsync("Executed generated create script.");
+                        }
+                        catch (Exception ex)
+                        {
+                            await LogAsync($"Warning: GenerateCreateScript fallback failed: {ex.ToString()}");
+                        }
+
+                        // Re-check again
+                        schemaOk = await VerifySchemaAsync(context);
+                        if (!schemaOk)
+                        {
+                            await LogAsync("Schema still missing after GenerateCreateScript fallback.");
+                        }
+                        else
+                        {
+                            await LogAsync("Schema present after GenerateCreateScript fallback.");
+                        }
+                    }
+                    else
+                    {
+                        await LogAsync("Schema verified present after migrations/EnsureCreated.");
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("Schema verified present after migrations.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: schema verification encountered an error: {ex.Message}");
             }
 
             // Optionally seed initial data only when key tables are empty
@@ -167,45 +252,47 @@ public static class DatabaseConfiguration
                 var anyLinks = await context.Links.AnyAsync();
                 if (!anySettings && !anyLinks)
                 {
-                    Console.WriteLine("Database appears new or empty; seeding initial data...");
+                    await LogAsync("Database appears new or empty; seeding initial data...");
                     await SeedInitialDataAsync(context);
-                    Console.WriteLine("Seed data added successfully.");
+                    await LogAsync("Seed data added successfully.");
                 }
                 else
                 {
-                    Console.WriteLine("Existing data detected; skipping initial seed.");
+                    await LogAsync("Existing data detected; skipping initial seed.");
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Warning: failed to probe database contents for seeding: {ex.Message}");
+                await LogAsync($"Warning: failed to probe database contents for seeding: {ex.ToString()}");
             }
             // Ensure critical schema updates for existing deployments
             try
             {
-                Console.WriteLine("Checking for required schema updates...");
+                await LogAsync("Checking for required schema updates...");
                 await EnsureSchemaUpdatesAsync(context);
-                Console.WriteLine("Schema updates completed successfully.");
+                await LogAsync("Schema updates completed successfully.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Warning: Schema update failed: {ex.Message}");
+                await LogAsync($"Warning: Schema update failed: {ex.ToString()}");
                 // Don't throw here - prefer app to continue with potentially missing columns
             }
-
-            Console.WriteLine("Database initialization completed successfully.");
+            await LogAsync("Database initialization completed successfully.");
         }
         catch (Exception ex)
         {
-            var errorMessage = $"Database initialization failed: {ex.Message}\n";
-            if (ex.InnerException != null)
+            try
             {
-                errorMessage += $"Inner exception: {ex.InnerException.Message}\n";
-                errorMessage += $"Inner stack trace: {ex.InnerException.StackTrace}";
+                var dbPath = GetDefaultDatabasePath();
+                var dbDir = Path.GetDirectoryName(dbPath) ?? Path.GetTempPath();
+                var logFile = Path.Combine(dbDir, "winwork_db_init.log");
+                var full = ex.ToString();
+                try { Console.WriteLine($"Database initialization failed: {full}"); } catch { }
+                try { File.AppendAllText(logFile, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ssZ}] Database initialization failed: {full}{Environment.NewLine}"); } catch { }
             }
-            Console.WriteLine(errorMessage);
-            Console.WriteLine($"Stack trace: {ex.StackTrace}");
-            throw new ApplicationException(errorMessage, ex);
+            catch { }
+
+            throw new ApplicationException("Database initialization failed", ex);
         }
     }
 
