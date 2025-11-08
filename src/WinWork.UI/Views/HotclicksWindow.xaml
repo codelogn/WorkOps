@@ -164,7 +164,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" Margin="4">
-                                            <TextBlock Text="🏷️" Margin="0,0,4,0" Foreground="#99FFFFFF"/>
+                                            <TextBlock Text="🏷️" Margin="0,0,4,0" Foreground="{DynamicResource SearchResultIconBrush}"/>
                                             <TextBlock Text="{Binding}" Foreground="White"/>
                                         </StackPanel>
                                     </DataTemplate>

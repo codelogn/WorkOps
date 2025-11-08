@@ -1,4 +1,9 @@
+using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Navigation;
+using Microsoft.VisualBasic;
 using WinWork.UI.ViewModels;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
@@ -21,6 +26,33 @@ public partial class NotesWindow : Window
         
         // Set focus to notes name field
         Loaded += (s, e) => NotesNameTextBox.Focus();
+        
+        // Load FlowDocument if saved as XAML package in link.Notes
+        Loaded += (s, e) =>
+        {
+            try
+            {
+                var doc = NotesViewModel.DeserializeFlowDocumentFromXaml(link.Notes);
+                if (doc != null)
+                {
+                    NotesRichTextBox.Document = doc;
+                }
+                else
+                {
+                    // if not XAML, just put plain text
+                    NotesRichTextBox.Document.Blocks.Clear();
+                    NotesRichTextBox.Document.Blocks.Add(new Paragraph(new Run(_viewModel.NotesContent ?? string.Empty)));
+                }
+            }
+            catch
+            {
+                NotesRichTextBox.Document.Blocks.Clear();
+                NotesRichTextBox.Document.Blocks.Add(new Paragraph(new Run(_viewModel.NotesContent ?? string.Empty)));
+            }
+
+            // Provide the ViewModel with a delegate to obtain the current document
+            _viewModel.GetCurrentDocument = () => NotesRichTextBox.Document;
+        };
     }
 
     private void OnCloseRequested()
@@ -59,5 +91,73 @@ public partial class NotesWindow : Window
         }
         
         base.OnClosing(e);
+    }
+
+    private void BoldButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NotesRichTextBox.Selection;
+        if (selection != null)
+        {
+            var weight = selection.GetPropertyValue(TextElement.FontWeightProperty);
+            if (weight != DependencyProperty.UnsetValue && (FontWeight)weight == FontWeights.Bold)
+                selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Normal);
+            else
+                selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
+        }
+    }
+
+    private void ItalicButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NotesRichTextBox.Selection;
+        if (selection != null)
+        {
+            var style = selection.GetPropertyValue(TextElement.FontStyleProperty);
+            if (style != DependencyProperty.UnsetValue && (FontStyle)style == FontStyles.Italic)
+                selection.ApplyPropertyValue(TextElement.FontStyleProperty, FontStyles.Normal);
+            else
+                selection.ApplyPropertyValue(TextElement.FontStyleProperty, FontStyles.Italic);
+        }
+    }
+
+    private void UnderlineButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NotesRichTextBox.Selection;
+        if (selection != null)
+        {
+            var decorations = selection.GetPropertyValue(Inline.TextDecorationsProperty);
+            if (decorations != DependencyProperty.UnsetValue && decorations == TextDecorations.Underline)
+                selection.ApplyPropertyValue(Inline.TextDecorationsProperty, null);
+            else
+                selection.ApplyPropertyValue(Inline.TextDecorationsProperty, TextDecorations.Underline);
+        }
+    }
+
+    private void InsertLinkButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NotesRichTextBox.Selection;
+        if (selection != null && !selection.IsEmpty)
+        {
+            var url = Microsoft.VisualBasic.Interaction.InputBox("Enter URL:", "Insert Link", "https://");
+            if (!string.IsNullOrWhiteSpace(url))
+            {
+                try
+                {
+                    var hyperlink = new Hyperlink(selection.Start, selection.End) { NavigateUri = new Uri(url) };
+                    hyperlink.RequestNavigate += (s, args) =>
+                    {
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(args.Uri.AbsoluteUri) { UseShellExecute = true }); }
+                        catch { }
+                    };
+                }
+                catch { /* ignore invalid URIs */ }
+            }
+        }
+    }
+
+    private void CopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        // Use the ViewModel command for copy (so it preserves the CopyButtonText behavior)
+        if (_viewModel.CopyToClipboardCommand.CanExecute(null))
+            _viewModel.CopyToClipboardCommand.Execute(null);
     }
 }

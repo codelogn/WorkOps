@@ -23,7 +23,7 @@
                         Width="16" Height="16" 
                         Margin="0,0,8,0">
                     <TextBlock Text="{Binding Icon}" 
-                               Foreground="White" 
+                               Foreground="{DynamicResource SearchResultIconBrush}" 
                                FontSize="10" 
                                FontWeight="Bold"
                                HorizontalAlignment="Center" 

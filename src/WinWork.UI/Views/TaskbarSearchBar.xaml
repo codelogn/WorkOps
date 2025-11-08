@@ -147,7 +147,7 @@
                                         <!-- Link Type Icon -->
                                         <TextBlock Text="{Binding TypeIcon}" 
                                                    FontSize="14" 
-                                                   Foreground="#FFD700" 
+                                                   Foreground="{DynamicResource SearchResultIconBrush}" 
                                                    VerticalAlignment="Center"
                                                    Margin="0,0,8,0"/>
                                         
