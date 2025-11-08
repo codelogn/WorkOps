@@ -2,6 +2,9 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Documents;
+using System.IO;
+using System.Text;
 using System.Windows.Input;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
@@ -24,7 +27,7 @@ public class NotesViewModel : INotifyPropertyChanged
         
         // Initialize with existing link data
         NotesName = link.Name;
-        NotesContent = link.Notes ?? string.Empty; // Load from Notes field
+        NotesContent = link.Notes ?? string.Empty; // Load from Notes field (XAML or plain text)
         WindowTitle = $"Notes - {link.Name}";
         
         // Initialize commands
@@ -32,6 +35,9 @@ public class NotesViewModel : INotifyPropertyChanged
         CancelCommand = new RelayCommand(ExecuteCancel);
         CopyToClipboardCommand = new RelayCommand(ExecuteCopyToClipboard, CanExecuteCopyToClipboard);
     }
+
+    // Delegate supplied by the view to obtain the current FlowDocument from the RichTextBox
+    public Func<FlowDocument?>? GetCurrentDocument { get; set; }
 
     public string NotesName
     {
@@ -83,7 +89,23 @@ public class NotesViewModel : INotifyPropertyChanged
         {
             // Update the link with new values
             _link.Name = NotesName;
-            _link.Notes = NotesContent; // Store notes content in Notes field
+            // If view provided a FlowDocument, serialize it to XAML package; otherwise store plain NotesContent
+            if (GetCurrentDocument != null)
+            {
+                var doc = GetCurrentDocument();
+                if (doc != null)
+                {
+                    _link.Notes = SerializeFlowDocumentToXaml(doc);
+                }
+                else
+                {
+                    _link.Notes = NotesContent;
+                }
+            }
+            else
+            {
+                _link.Notes = NotesContent;
+            }
             
             // Save to database
             await _linkService.UpdateLinkAsync(_link);
@@ -137,17 +159,41 @@ public class NotesViewModel : INotifyPropertyChanged
     {
         try
         {
+            // Prefer copying formatted content if available
+            if (GetCurrentDocument != null)
+            {
+                var doc = GetCurrentDocument();
+                if (doc != null)
+                {
+                    var range = new TextRange(doc.ContentStart, doc.ContentEnd);
+                    using var ms = new MemoryStream();
+                    range.Save(ms, DataFormats.Xaml);
+                    ms.Position = 0;
+                    var xaml = Encoding.UTF8.GetString(ms.ToArray());
+
+                    Application.Current?.Dispatcher.Invoke(() =>
+                    {
+                        var data = new DataObject();
+                        data.SetData(DataFormats.Xaml, xaml);
+                        data.SetData(DataFormats.Text, range.Text);
+                        Clipboard.SetDataObject(data, true);
+                    });
+
+                    CopyButtonText = "✅ Copied!";
+                    await Task.Delay(1500);
+                    CopyButtonText = "📋 Copy";
+                    return;
+                }
+            }
+
+            // Fallback to plain text
             if (!string.IsNullOrEmpty(NotesContent))
             {
                 Application.Current?.Dispatcher.Invoke(() =>
                 {
                     Clipboard.SetText(NotesContent);
                 });
-                
-                // Update button text to show success
                 CopyButtonText = "✅ Copied!";
-                
-                // Wait for 1.5 seconds then restore original text
                 await Task.Delay(1500);
                 CopyButtonText = "📋 Copy";
             }
@@ -182,6 +228,33 @@ public class NotesViewModel : INotifyPropertyChanged
         field = value;
         OnPropertyChanged(propertyName);
         return true;
+    }
+
+    private string SerializeFlowDocumentToXaml(FlowDocument doc)
+    {
+        var range = new TextRange(doc.ContentStart, doc.ContentEnd);
+        using var ms = new MemoryStream();
+        range.Save(ms, DataFormats.XamlPackage);
+        ms.Position = 0;
+        return Convert.ToBase64String(ms.ToArray());
+    }
+
+    public static FlowDocument? DeserializeFlowDocumentFromXaml(string? base64)
+    {
+        if (string.IsNullOrEmpty(base64)) return null;
+        try
+        {
+            var bytes = Convert.FromBase64String(base64);
+            using var ms = new MemoryStream(bytes);
+            var doc = new FlowDocument();
+            var range = new TextRange(doc.ContentStart, doc.ContentEnd);
+            range.Load(ms, DataFormats.XamlPackage);
+            return doc;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }
 

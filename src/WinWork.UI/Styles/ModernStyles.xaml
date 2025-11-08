@@ -203,6 +203,9 @@
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}"/>
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}"/>
 
+    <!-- Shared brush for search result icons (theme-able) -->
+    <SolidColorBrush x:Key="SearchResultIconBrush" Color="#FFFFFFFF" />
+
     <!-- BasedOn variants for common button types -->
     <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
         <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>

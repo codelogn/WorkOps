@@ -119,15 +119,27 @@
                     Height="28"/>
         </Grid>
 
-        <!-- Notes Content -->
-        <TextBox Grid.Row="3"
-                 Text="{Binding NotesContent, UpdateSourceTrigger=PropertyChanged}"
-                 Style="{StaticResource ModernTextBox}"
-                 TextWrapping="Wrap"
-                 AcceptsReturn="True"
-                 VerticalScrollBarVisibility="Auto"
-                 HorizontalScrollBarVisibility="Auto"
-                 SpellCheck.IsEnabled="True"/>
+        <!-- Formatting toolbar + RichTextBox for Notes Content -->
+        <StackPanel Grid.Row="3" Orientation="Vertical">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                <ToggleButton x:Name="BtnBold" ToolTip="Bold" Width="34" Height="28" Click="BoldButton_Click">B</ToggleButton>
+                <ToggleButton x:Name="BtnItalic" ToolTip="Italic" Width="34" Height="28" Click="ItalicButton_Click"><TextBlock FontStyle="Italic">I</TextBlock></ToggleButton>
+                <ToggleButton x:Name="BtnUnderline" ToolTip="Underline" Width="34" Height="28" Click="UnderlineButton_Click"><TextBlock TextDecorations="Underline">U</TextBlock></ToggleButton>
+                <Button ToolTip="Insert Link" Width="34" Height="28" Click="InsertLinkButton_Click">🔗</Button>
+                <Button x:Name="CopyButton" Content="{Binding CopyButtonText}" Style="{StaticResource CopyButton}" Width="120" Height="28" Margin="8,0,0,0" Click="CopyButton_Click"/>
+            </StackPanel>
+
+            <Border Background="#2D2D30" BorderBrush="#3E3E42" BorderThickness="1" CornerRadius="4">
+                <RichTextBox x:Name="NotesRichTextBox"
+                             Margin="2"
+                             AcceptsTab="True"
+                             VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Auto"
+                             SpellCheck.IsEnabled="True"
+                             Foreground="White"
+                             Background="#2D2D30"/>
+            </Border>
+        </StackPanel>
 
         <!-- Action Buttons -->
         <StackPanel Grid.Row="4"
