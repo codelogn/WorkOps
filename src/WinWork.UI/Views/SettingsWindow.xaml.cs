@@ -904,6 +904,18 @@ public partial class SettingsWindow : Window
                         }
                     }
                 }
+                else if (window is NotesWindow notesWindow)
+                {
+                    // Apply to notes window main border
+                    if (notesWindow.Content is System.Windows.FrameworkElement element)
+                    {
+                        var mainBorder = FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
+                        if (mainBorder != null)
+                        {
+                            mainBorder.Background = brush;
+                        }
+                    }
+                }
                 // Note: We don't need to update the settings window here since it's updated directly above
             }
         }

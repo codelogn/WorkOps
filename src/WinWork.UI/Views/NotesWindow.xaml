@@ -6,9 +6,11 @@
         Width="800"
         MinHeight="400"
         MinWidth="500"
-        Background="#1E1E1E"
+        Background="Transparent"
         Foreground="White"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        AllowsTransparency="True"
+        WindowStyle="None">
     
     <Window.Resources>
         <!-- Button Style -->
@@ -80,7 +82,62 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="20">
+    <Border x:Name="MainBorder"
+            Background="#E6000000"
+            CornerRadius="12"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1"
+            Padding="0">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20"
+                              ShadowDepth="0"
+                              Color="Black"
+                              Opacity="0.5"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Title Bar -->
+            <Border Grid.Row="0"
+                    Background="#33FFFFFF"
+                    CornerRadius="12,12,0,0"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding WindowTitle}"
+                               Foreground="White"
+                               FontSize="14"
+                               FontWeight="Medium"
+                               VerticalAlignment="Center"
+                               Margin="16,0,0,0"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="MinimizeButton"
+                                Content="🗕"
+                                Style="{StaticResource WindowControlButtonStyle}"
+                                Click="MinimizeButton_Click"/>
+                        <Button x:Name="MaximizeButton"
+                                Content="{Binding RelativeSource={RelativeSource Self}, Path=Tag}"
+                                Tag="🗖"
+                                Style="{StaticResource WindowControlButtonStyle}"
+                                Click="MaximizeButton_Click"/>
+                        <Button x:Name="CloseButton"
+                                Content="✕"
+                                Style="{StaticResource WindowControlButtonStyle}"
+                                Click="CloseButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Content -->
+            <Grid Grid.Row="1" Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -172,5 +229,7 @@
                 </Button.Style>
             </Button>
         </StackPanel>
-    </Grid>
+            </Grid>
+        </Grid>
+    </Border>
 </Window>
