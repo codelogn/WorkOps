@@ -7,6 +7,7 @@ using Microsoft.VisualBasic;
 using WinWork.UI.ViewModels;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
 
@@ -17,7 +18,10 @@ public partial class NotesWindow : Window
     public NotesWindow(ILinkService linkService, Link link)
     {
         InitializeComponent();
-        
+
+        // Apply consistent styling to match other windows (background + opacity)
+        ApplyConsistentStyling();
+
         _viewModel = new NotesViewModel(linkService, link);
         DataContext = _viewModel;
         
@@ -53,6 +57,56 @@ public partial class NotesWindow : Window
             // Provide the ViewModel with a delegate to obtain the current document
             _viewModel.GetCurrentDocument = () => NotesRichTextBox.Document;
         };
+    }
+
+    private async void ApplyConsistentStyling()
+    {
+        try
+        {
+            // Obtain settings service from main window view model if available
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            var settingsService = mainWindow?.ViewModel?.SettingsService;
+
+            // Apply modern chrome (drop shadow, etc.) if helper method exists
+            try { WindowStylingHelper.ApplyModernChrome(this); } catch { }
+
+            // Apply consistent background and opacity using helper
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Left)
+        {
+            try { DragMove(); } catch { }
+        }
+    }
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void MaximizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleMaximize();
+    }
+
+    private void ToggleMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        var maximizeButton = this.FindName("MaximizeButton") as System.Windows.Controls.Button;
+        if (maximizeButton != null)
+        {
+            maximizeButton.Tag = WindowState == WindowState.Maximized ? "🗗" : "🗖";
+        }
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
     }
 
     private void OnCloseRequested()
