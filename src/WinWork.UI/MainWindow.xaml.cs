@@ -15,6 +15,8 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Linq;
 using System;
 using System.Collections.ObjectModel;
+using System.Windows.Interop;
+using System.Runtime.InteropServices;
 
 namespace WinWork.UI
 {
@@ -116,6 +118,52 @@ public partial class MainWindow : Window
                 // If all fails, leave default icon
             }
         }
+    }
+
+    // Windows message handling for single instance communication
+    [DllImport("user32.dll")]
+    private static extern uint RegisterWindowMessage(string lpString);
+    
+    private static readonly uint WM_WINWORK_SHOW = RegisterWindowMessage("WM_WINWORK_SHOW_MAIN_WINDOW");
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        
+        // Add hook to handle custom messages
+        HwndSource source = PresentationSource.FromVisual(this) as HwndSource;
+        source?.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_WINWORK_SHOW)
+        {
+            // Another instance is requesting to show this window
+            try
+            {
+                // Show and activate the window
+                if (!IsVisible)
+                {
+                    Show();
+                }
+                
+                // Restore if minimized
+                if (WindowState == WindowState.Minimized)
+                {
+                    WindowState = WindowState.Normal;
+                }
+                
+                // Bring to front and activate
+                Activate();
+                Focus();
+                
+                handled = true;
+            }
+            catch { }
+        }
+        
+        return IntPtr.Zero;
     }
 
     #region Window Controls

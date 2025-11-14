@@ -8,6 +8,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using System.Data.Common;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
 
@@ -20,6 +21,26 @@ public partial class HotNavsWindow : Window
         InitializeComponent();
         _hotNavService = hotNavService;
         Loaded += HotNavsWindow_Loaded;
+        
+        // Apply consistent styling to match other windows
+        ApplyConsistentStyling();
+    }
+    
+    private async void ApplyConsistentStyling()
+    {
+        try
+        {
+            // Get settings service from the main window if available
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            var settingsService = mainWindow?.ViewModel?.SettingsService;
+
+            // Apply modern chrome effects
+            WindowStylingHelper.ApplyModernChrome(this);
+
+            // Apply consistent background and opacity
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
     }
 
     private async void HotNavsWindow_Loaded(object sender, RoutedEventArgs e)

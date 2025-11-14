@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using WinWork.UI.ViewModels;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views
 {
@@ -21,6 +22,26 @@ namespace WinWork.UI.Views
                 SearchTextBox.Focus();
                 SearchTextBox.SelectAll();
             };
+            
+            // Apply consistent styling to match other windows
+            ApplyConsistentStyling();
+        }
+        
+        private async void ApplyConsistentStyling()
+        {
+            try
+            {
+                // Get settings service from the main window if available
+                var mainWindow = Application.Current.MainWindow as MainWindow;
+                var settingsService = mainWindow?.ViewModel?.SettingsService;
+
+                // Apply modern chrome effects
+                WindowStylingHelper.ApplyModernChrome(this);
+
+                // Apply consistent background and opacity
+                WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+            }
+            catch { }
         }
 
         public GlobalSearchWindow(GlobalSearchViewModel viewModel) : this()

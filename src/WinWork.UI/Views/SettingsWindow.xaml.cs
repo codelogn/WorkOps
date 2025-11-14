@@ -880,6 +880,30 @@ public partial class SettingsWindow : Window
                         }
                     }
                 }
+                else if (window is HotNavsWindow hotNavsWindow)
+                {
+                    // Apply to hotnavs window main border
+                    if (hotNavsWindow.Content is System.Windows.FrameworkElement element)
+                    {
+                        var mainBorder = FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
+                        if (mainBorder != null)
+                        {
+                            mainBorder.Background = brush;
+                        }
+                    }
+                }
+                else if (window is GlobalSearchWindow globalSearchWindow)
+                {
+                    // Apply to global search window main border
+                    if (globalSearchWindow.Content is System.Windows.FrameworkElement element)
+                    {
+                        var mainBorder = FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
+                        if (mainBorder != null)
+                        {
+                            mainBorder.Background = brush;
+                        }
+                    }
+                }
                 // Note: We don't need to update the settings window here since it's updated directly above
             }
         }
