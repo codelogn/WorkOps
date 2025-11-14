@@ -26,6 +26,18 @@ public partial class App : Application
     
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+    
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+    
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    
+    [DllImport("user32.dll")]
+    private static extern uint RegisterWindowMessage(string lpString);
+    
+    // Custom message for bringing app to front
+    private static readonly uint WM_WINWORK_SHOW = RegisterWindowMessage("WM_WINWORK_SHOW_MAIN_WINDOW");
 
     /// <summary>
     /// Expose IServiceProvider from the Host so other parts of the app can resolve services.
@@ -47,13 +59,17 @@ public partial class App : Application
                 // Another instance is already running, try to bring it to front and exit
                 try
                 {
-                    // Find existing WinWork window and activate it
+                    // Send custom message to existing instance to show main window
+                    // This works even when the main window is hidden in system tray
+                    PostMessage(new IntPtr(0xFFFF), WM_WINWORK_SHOW, IntPtr.Zero, IntPtr.Zero); // HWND_BROADCAST
+                    
+                    // Also try the old method as fallback
                     var processes = System.Diagnostics.Process.GetProcessesByName("WinWork.UI");
                     foreach (var process in processes)
                     {
                         if (process.Id != System.Diagnostics.Process.GetCurrentProcess().Id)
                         {
-                            // Try to show/activate the existing window
+                            // Try to show/activate the existing window if it has a visible handle
                             if (process.MainWindowHandle != IntPtr.Zero)
                             {
                                 ShowWindow(process.MainWindowHandle, 9); // SW_RESTORE
