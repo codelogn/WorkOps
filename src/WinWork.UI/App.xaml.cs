@@ -378,6 +378,26 @@ public partial class App : Application
                     catch { }
                 };
 
+                Action openSettings = () =>
+                {
+                    try
+                    {
+                        Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            try
+                            {
+                                var settingsWindow = new WinWork.UI.Views.SettingsWindow();
+                                settingsWindow.Show();
+                            }
+                            catch (Exception ex)
+                            {
+                                ShowErrorDialog("Settings Error", "Failed to open settings window.", ex.ToString());
+                            }
+                        });
+                    }
+                    catch { }
+                };
+
                 Action openGlobalSearch = () =>
                 {
                     try
@@ -400,7 +420,7 @@ public partial class App : Application
 
                 // Use HotNavsTrayService with global search support
                 var hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
-                await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch);
+                await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openSettings);
                     
                     // Initialize global hotkey service for search functionality
                     try

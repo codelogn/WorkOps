@@ -17,6 +17,7 @@ public class HotNavsTrayService : IDisposable
     private Action? _openHotclicksManager;
     private Action? _openMainWindow;
     private Action? _openGlobalSearch;
+    private Action? _openSettings;
 
     public HotNavsTrayService(IHotNavService hotNavService, WinWork.Core.Interfaces.ILinkService? linkService = null, ILinkOpenerService? linkOpenerService = null, ITagService? tagService = null)
     {
@@ -29,7 +30,7 @@ public class HotNavsTrayService : IDisposable
     /// <summary>
     /// Initialize the tray icon. Provide optional actions to open manager windows.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null)
+    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null, Action? openSettings = null)
     {
         if (_notifyIcon != null)
             return;
@@ -38,6 +39,7 @@ public class HotNavsTrayService : IDisposable
         _openHotclicksManager = openHotclicksManager;
         _openMainWindow = openMainWindow;
         _openGlobalSearch = openGlobalSearch;
+        _openSettings = openSettings;
 
         _notifyIcon = new NotifyIcon
         {
@@ -155,9 +157,9 @@ public class HotNavsTrayService : IDisposable
             menu.Items.Add(new ToolStripSeparator());
         }
 
-        var settingsItem = new ToolStripMenuItem("Hotnavs Manager");
-        settingsItem.Click += (s, e) => { _openManager?.Invoke(); };
-        menu.Items.Add(settingsItem);
+        var hotNavsMgrItem = new ToolStripMenuItem("Hotnavs Manager");
+        hotNavsMgrItem.Click += (s, e) => { _openManager?.Invoke(); };
+        menu.Items.Add(hotNavsMgrItem);
 
         if (_openHotclicksManager != null)
         {
@@ -171,6 +173,13 @@ public class HotNavsTrayService : IDisposable
             var mainWindowItem = new ToolStripMenuItem("Open Main Window");
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
+        }
+
+        if (_openSettings != null)
+        {
+            var settingsMenuItem = new ToolStripMenuItem("Settings");
+            settingsMenuItem.Click += (s, e) => { _openSettings?.Invoke(); };
+            menu.Items.Add(settingsMenuItem);
         }
 
         var exitItem = new ToolStripMenuItem("Exit WinWork");
