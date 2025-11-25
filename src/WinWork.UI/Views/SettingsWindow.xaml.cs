@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WinWork.UI.Utils;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Utils;
 
 namespace WinWork.UI.Views
 {
@@ -1359,8 +1360,13 @@ public partial class SettingsWindow : Window
         AddSectionHeader("About WinWork");
         AddDescription("Information about this application.");
         
+        // Get commit hash for build number
+        string commitHash = GitVersionHelper.GetCommitHash();
+        string buildDate = GitVersionHelper.GetBuildDate();
+        
         AddInfoSection("Version:", "1.2.0");
-        AddInfoSection("Build Date:", "October 21, 2025");
+        AddInfoSection("Build Number:", commitHash);
+        AddInfoSection("Build Date:", buildDate);
         AddInfoSection("Framework:", ".NET 9");
         AddInfoSection("Database:", "SQLite");
         
