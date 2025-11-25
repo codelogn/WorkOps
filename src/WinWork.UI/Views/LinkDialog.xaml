@@ -17,6 +17,31 @@
         ResizeMode="CanResize"
         ShowInTaskbar="False">
 
+    <Window.Resources>
+        <!-- Context Menu Style -->
+        <Style x:Key="DarkContextMenuStyle" TargetType="ContextMenu">
+            <Setter Property="Background" Value="#CC000000"/>
+            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="2"/>
+        </Style>
+        
+        <!-- Menu Item Style -->
+        <Style x:Key="DarkMenuItemStyle" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Margin" Value="1"/>
+            <Style.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                    <Setter Property="Background" Value="#33FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="#66FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
     <Border x:Name="MainBorder"
             Background="#E6000000" 
             CornerRadius="12" 
@@ -337,26 +362,6 @@
                         </Grid>
                     </StackPanel>
                     
-                    <!-- Notes (Only for Notes type) - Moved to top for Notes items -->
-                    <StackPanel Margin="0,0,0,16">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsNotesType}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-                        <TextBlock Text="Notes *" 
-                                   Foreground="White" 
-                                   FontWeight="Medium"
-                                   Margin="0,0,0,8"/>
-                        <controls:MarkdownTextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                                                  ControlHeight="120"/>
-                    </StackPanel>
-                    
                     <!-- Parent Item Selection -->
                     <StackPanel Margin="0,0,0,16">
                         <TextBlock Text="Parent Item" 
@@ -467,6 +472,58 @@
                                    FontSize="11"
                                    FontStyle="Italic"
                                    Margin="0,4,0,0"/>
+                    </StackPanel>
+                    
+                    <!-- Order -->
+                    <StackPanel Margin="0,0,0,16">
+                        <TextBlock Text="Order" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <TextBox Text="{Binding SortOrder, UpdateSourceTrigger=PropertyChanged}"
+                                 Padding="12,8"
+                                 Background="#33FFFFFF"
+                                 Foreground="White"
+                                 BorderBrush="#66FFFFFF"
+                                 BorderThickness="1"
+                                 FontSize="14"
+                                 ToolTip="Display order (lower numbers appear first)"/>
+                        <TextBlock Text="Lower numbers appear first (e.g., 1, 2, 3...)" 
+                                   Foreground="#99FFFFFF" 
+                                   FontSize="11"
+                                   Margin="0,4,0,0"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                    
+                    <!-- Notes (Only for Notes type) -->
+                    <StackPanel Margin="0,0,0,16">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsNotesType}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Notes *" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <controls:MarkdownTextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                                  ControlHeight="120">
+                            <controls:MarkdownTextBox.ContextMenu>
+                                <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                    <MenuItem Header="Open in Browser" 
+                                              Click="OpenInBrowser_Click"
+                                              Style="{StaticResource DarkMenuItemStyle}"/>
+                                    <MenuItem Header="Open in Terminal" 
+                                              Click="OpenInTerminal_Click"
+                                              Style="{StaticResource DarkMenuItemStyle}"/>
+                                </ContextMenu>
+                            </controls:MarkdownTextBox.ContextMenu>
+                        </controls:MarkdownTextBox>
                     </StackPanel>
                     
                     <!-- URL/Path (Hidden for Folders and Notes) -->
@@ -592,7 +649,18 @@
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
                         <controls:MarkdownTextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
-                                                  ControlHeight="80"/>
+                                                  ControlHeight="80">
+                            <controls:MarkdownTextBox.ContextMenu>
+                                <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                    <MenuItem Header="Open in Browser" 
+                                              Click="OpenInBrowser_Click"
+                                              Style="{StaticResource DarkMenuItemStyle}"/>
+                                    <MenuItem Header="Open in Terminal" 
+                                              Click="OpenInTerminal_Click"
+                                              Style="{StaticResource DarkMenuItemStyle}"/>
+                                </ContextMenu>
+                            </controls:MarkdownTextBox.ContextMenu>
+                        </controls:MarkdownTextBox>
                     </StackPanel>
 
                     

@@ -31,6 +31,7 @@ public class LinkDialogViewModel : ViewModelBase
     private bool _isHotclick = false;
     private bool _isWinStartEnabled = false;
     private string _validationMessage = string.Empty;
+    private int _sortOrder = 0;
 
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParents { get; }
@@ -296,6 +297,12 @@ public class LinkDialogViewModel : ViewModelBase
         set => SetProperty(ref _isWinStartEnabled, value);
     }
 
+    public int SortOrder
+    {
+        get => _sortOrder;
+        set => SetProperty(ref _sortOrder, value);
+    }
+
     public string ValidationMessage
     {
         get => _validationMessage;
@@ -444,6 +451,7 @@ public class LinkDialogViewModel : ViewModelBase
         Command = link.Command ?? string.Empty;
         IsHotclick = link.IsHotclick;
         IsWinStartEnabled = link.IsWinStartEnabled;
+        SortOrder = link.SortOrder;
 
         // Ensure visibility properties and terminal selection bind correctly
         OnPropertyChanged(nameof(IsTerminalType));
@@ -714,6 +722,7 @@ public class LinkDialogViewModel : ViewModelBase
         link.Type = _selectedLinkType;
         link.IsHotclick = _isHotclick;
         link.IsWinStartEnabled = _isWinStartEnabled;
+        link.SortOrder = _sortOrder;
         if (_selectedLinkType == LinkType.Terminal)
         {
             // Store chosen terminal type/profile in TerminalType and store commands in Command
