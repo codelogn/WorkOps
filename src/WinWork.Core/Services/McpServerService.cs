@@ -20,22 +20,15 @@ namespace WinWork.Core.Services;
 /// </summary>
 public class McpServerService : IMcpServerService
 {
-    private readonly ILinkService _linkService;
-    private readonly ITagService _tagService;
-    private readonly IImportExportService _importExportService;
+    private readonly IServiceProvider _serviceProvider;
     private IHost? _host;
     private string? _apiKey;
 
     public bool IsRunning => _host != null;
 
-    public McpServerService(
-        ILinkService linkService,
-        ITagService tagService,
-        IImportExportService importExportService)
+    public McpServerService(IServiceProvider serviceProvider)
     {
-        _linkService = linkService;
-        _tagService = tagService;
-        _importExportService = importExportService;
+        _serviceProvider = serviceProvider;
     }
 
     public string GenerateApiKey()
@@ -64,9 +57,8 @@ public class McpServerService : IMcpServerService
             options.Listen(IPAddress.Parse(host), port);
         });
 
-        builder.Services.AddSingleton(_linkService);
-        builder.Services.AddSingleton(_tagService);
-        builder.Services.AddSingleton(_importExportService);
+        // Register the main service provider so we can create scopes
+        builder.Services.AddSingleton(_serviceProvider);
         builder.Services.AddSingleton(this);
         
         builder.Logging.ClearProviders();
@@ -201,7 +193,9 @@ public class McpServerService : IMcpServerService
 
     private async Task<object> HandleListLinks()
     {
-        var links = await _linkService.GetAllLinksAsync();
+        using var scope = _serviceProvider.CreateScope();
+        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
+        var links = await linkService.GetAllLinksAsync();
         return new
         {
             links = links.Select(l => new
@@ -228,8 +222,10 @@ public class McpServerService : IMcpServerService
             throw new Exception("Missing 'id' parameter");
         }
 
+        using var scope = _serviceProvider.CreateScope();
+        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
         var id = idElement.GetInt32();
-        var link = await _linkService.GetLinkAsync(id);
+        var link = await linkService.GetLinkAsync(id);
 
         if (link == null)
         {
@@ -259,8 +255,10 @@ public class McpServerService : IMcpServerService
             throw new Exception("Missing 'query' parameter");
         }
 
+        using var scope = _serviceProvider.CreateScope();
+        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
         var query = queryElement.GetString() ?? "";
-        var links = await _linkService.SearchLinksAsync(query);
+        var links = await linkService.SearchLinksAsync(query);
 
         return new
         {
@@ -304,7 +302,9 @@ public class McpServerService : IMcpServerService
             UpdatedAt = DateTime.UtcNow
         };
 
-        var newLink = await _linkService.CreateLinkAsync(link);
+        using var scope = _serviceProvider.CreateScope();
+        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
+        var newLink = await linkService.CreateLinkAsync(link);
 
         return new
         {
@@ -321,8 +321,10 @@ public class McpServerService : IMcpServerService
             throw new Exception("Missing 'id' parameter");
         }
 
+        using var scope = _serviceProvider.CreateScope();
+        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
         var id = idElement.GetInt32();
-        var link = await _linkService.GetLinkAsync(id);
+        var link = await linkService.GetLinkAsync(id);
 
         if (link == null)
         {
@@ -345,7 +347,7 @@ public class McpServerService : IMcpServerService
         }
 
         link.UpdatedAt = DateTime.UtcNow;
-        await _linkService.UpdateLinkAsync(link);
+        await linkService.UpdateLinkAsync(link);
 
         return new
         {
@@ -361,8 +363,10 @@ public class McpServerService : IMcpServerService
             throw new Exception("Missing 'id' parameter");
         }
 
+        using var scope = _serviceProvider.CreateScope();
+        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
         var id = idElement.GetInt32();
-        await _linkService.DeleteLinkAsync(id);
+        await linkService.DeleteLinkAsync(id);
 
         return new
         {
@@ -373,7 +377,9 @@ public class McpServerService : IMcpServerService
 
     private async Task<object> HandleListTags()
     {
-        var tags = await _tagService.GetAllTagsAsync();
+        using var scope = _serviceProvider.CreateScope();
+        var tagService = scope.ServiceProvider.GetRequiredService<ITagService>();
+        var tags = await tagService.GetAllTagsAsync();
         return new
         {
             tags = tags.Select(t => new
@@ -402,7 +408,9 @@ public class McpServerService : IMcpServerService
             Color = color ?? "#3B82F6"
         };
 
-        var newTag = await _tagService.CreateTagAsync(tag);
+        using var scope = _serviceProvider.CreateScope();
+        var tagService = scope.ServiceProvider.GetRequiredService<ITagService>();
+        var newTag = await tagService.CreateTagAsync(tag);
 
         return new
         {
@@ -414,9 +422,12 @@ public class McpServerService : IMcpServerService
 
     private async Task<object> HandleExportData()
     {
-        var links = await _linkService.GetAllLinksAsync();
+        using var scope = _serviceProvider.CreateScope();
+        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
+        var importExportService = scope.ServiceProvider.GetRequiredService<IImportExportService>();
+        var links = await linkService.GetAllLinksAsync();
         var tempPath = Path.Combine(Path.GetTempPath(), $"winwork-export-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
-        await _importExportService.ExportToCsvAsync(links, tempPath);
+        await importExportService.ExportToCsvAsync(links, tempPath);
         
         return new
         {
