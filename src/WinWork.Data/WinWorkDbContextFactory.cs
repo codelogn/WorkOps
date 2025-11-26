@@ -12,8 +12,8 @@ public class WinWorkDbContextFactory : IDesignTimeDbContextFactory<WinWorkDbCont
     {
         var optionsBuilder = new DbContextOptionsBuilder<WinWorkDbContext>();
         
-        // Use a default connection string for design time
-        var connectionString = $"Data Source={DatabaseConfiguration.GetDefaultDatabasePath()}";
+        // Use the configured database path (custom or default)
+        var connectionString = $"Data Source={DatabaseConfiguration.GetDatabasePath()}";
         optionsBuilder.UseSqlite(connectionString);
 
         return new WinWorkDbContext(optionsBuilder.Options);

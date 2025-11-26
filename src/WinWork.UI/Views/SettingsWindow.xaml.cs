@@ -976,7 +976,7 @@ public partial class SettingsWindow : Window
         AddDescription("Manage your data storage and synchronization settings.");
         
         AddButton("📁 Open Data Folder", () => OpenDataFolder());
-        AddButton("💾 Create Backup Now", () => CreateBackupNow());
+        AddButton("💾 Create Backup Now", async () => await CreateBackupNowAsync());
         AddButton("📤 Export All Data", () => ExportAllData());
         AddButton("📥 Import Data", () => ImportData());
         
@@ -1093,7 +1093,7 @@ public partial class SettingsWindow : Window
     // Browse and Create Backup actions
     AddButton("📂 Choose Backup Folder", () => ChooseBackupFolder());
     AddButton("🛟 Create Backup Now", async () => {
-        await Task.Run(() => CreateBackupNow());
+        await CreateBackupNowAsync();
         // Refresh the backup settings UI to show updated last backup timestamp
         LoadBackupSettings();
     });
@@ -2336,10 +2336,10 @@ public partial class SettingsWindow : Window
 
     private string GetCurrentDatabasePath()
     {
-        // Use the application's default database path (AppData\WinWork\winwork.db)
+        // Use the configured database path (checks for custom path first, then falls back to default)
         try
         {
-            return WinWork.Data.DatabaseConfiguration.GetDefaultDatabasePath();
+            return WinWork.Data.DatabaseConfiguration.GetDatabasePath();
         }
         catch
         {
@@ -2463,11 +2463,27 @@ public partial class SettingsWindow : Window
 
         if (openFileDialog.ShowDialog() == true)
         {
-            pathTextBox.Text = openFileDialog.FileName;
+            var newPath = openFileDialog.FileName;
+            pathTextBox.Text = newPath;
+            
+            // Save the new database path using DatabaseConfiguration
+            try
+            {
+                WinWork.Data.DatabaseConfiguration.SetDatabasePath(newPath);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Failed to save database path: {ex.Message}",
+                    "Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return;
+            }
             
             // Show confirmation message
             MessageBox.Show(
-                $"Database path updated to:\n{openFileDialog.FileName}\n\nRestart the application to use the new database file.",
+                $"Database path updated to:\n{newPath}\n\nRestart the application to use the new database file.",
                 "Database Path Updated",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -2599,24 +2615,23 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            var saveFileDialog = new SaveFileDialog();
-            saveFileDialog.Title = "Select backup folder location";
-            saveFileDialog.Filter = "Folders|*.*";
-            saveFileDialog.FileName = "Select this folder";
-            saveFileDialog.CheckFileExists = false;
-            saveFileDialog.CheckPathExists = true;
+            using var dialog = new Microsoft.WindowsAPICodePack.Dialogs.CommonOpenFileDialog
+            {
+                Title = "Select backup folder location",
+                IsFolderPicker = true
+            };
             
             // Set initial directory
             var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             var defaultBackupPath = Path.Combine(documentsPath, "WinWork", "Backups");
             if (Directory.Exists(defaultBackupPath))
             {
-                saveFileDialog.InitialDirectory = defaultBackupPath;
+                dialog.InitialDirectory = defaultBackupPath;
             }
             
-            if (saveFileDialog.ShowDialog() == true)
+            if (dialog.ShowDialog() == Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialogResult.Ok)
             {
-                var selectedPath = Path.GetDirectoryName(saveFileDialog.FileName) ?? "";
+                var selectedPath = dialog.FileName;
                 if (!string.IsNullOrWhiteSpace(selectedPath))
                 {
                     // Persist selected backup folder to settings
@@ -2635,6 +2650,9 @@ public partial class SettingsWindow : Window
 
                     MessageBox.Show($"Backup folder set to:\n{selectedPath}", 
                         "Backup Folder Updated", MessageBoxButton.OK, MessageBoxImage.Information);
+                    
+                    // Refresh the UI to show the updated backup folder path
+                    LoadBackupSettings();
                 }
             }
         }
@@ -2688,33 +2706,46 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void CreateBackupNow()
+    private async Task CreateBackupNowAsync()
     {
+        string? result = null;
+        Exception? error = null;
+
         try
         {
             var mainWindow = Application.Current.MainWindow as MainWindow;
             var settingsService = mainWindow?.ViewModel?.SettingsService;
 
-            var result = BackupHelper.CreateBackupAsync().GetAwaiter().GetResult();
+            // Run backup on background thread
+            result = await Task.Run(async () => await BackupHelper.CreateBackupAsync());
+
             if (!string.IsNullOrWhiteSpace(result))
             {
                 // Record last backup time in settings
                 try
                 {
-                    settingsService?.SetSettingAsync("LastBackupUtc", DateTime.UtcNow.ToString("o")).Wait();
+                    await settingsService?.SetSettingAsync("LastBackupUtc", DateTime.UtcNow.ToString("o"))!;
                 }
                 catch { }
-
-                MessageBox.Show($"Backup created:\n{result}", "Backup Created", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            else
-            {
-                MessageBox.Show("Failed to create backup. See logs for details.", "Backup Failed", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to create backup: {ex.Message}", "Backup Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            error = ex;
+        }
+
+        // Show message boxes on UI thread
+        if (error != null)
+        {
+            MessageBox.Show($"Failed to create backup: {error.Message}", "Backup Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        else if (!string.IsNullOrWhiteSpace(result))
+        {
+            MessageBox.Show($"Backup created:\n{result}", "Backup Created", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        else
+        {
+            MessageBox.Show("Failed to create backup. See logs for details.", "Backup Failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

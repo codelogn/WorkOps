@@ -1,0 +1,152 @@
+<UserControl x:Class="WinWork.UI.Controls.MarkdownTextBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             mc:Ignorable="d" 
+             d:DesignHeight="200" d:DesignWidth="400">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        
+        <!-- Toggle buttons -->
+        <Border Grid.Row="0" 
+                Background="#22FFFFFF" 
+                BorderBrush="#44FFFFFF" 
+                BorderThickness="1,1,1,0"
+                CornerRadius="4,4,0,0">
+            <StackPanel Orientation="Horizontal" 
+                        HorizontalAlignment="Right" 
+                        Margin="4">
+                <ToggleButton x:Name="EditModeButton" 
+                              Content="✏️ Edit" 
+                              Checked="EditModeButton_Checked"
+                              MinWidth="60"
+                              Height="24"
+                              Padding="8,2"
+                              Margin="0,0,4,0"
+                              Foreground="White"
+                              FontSize="12">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton">
+                            <Setter Property="Background" Value="#33FFFFFF"/>
+                            <Setter Property="BorderBrush" Value="#66FFFFFF"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="3"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" 
+                                                            VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter Property="Background" Value="#66FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#4DFFFFFF"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
+                
+                <ToggleButton x:Name="PreviewModeButton" 
+                              Content="👁️ Preview" 
+                              IsChecked="False"
+                              Checked="PreviewModeButton_Checked"
+                              MinWidth="75"
+                              Height="24"
+                              Padding="8,2"
+                              Foreground="White"
+                              FontSize="12">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton">
+                            <Setter Property="Background" Value="#33FFFFFF"/>
+                            <Setter Property="BorderBrush" Value="#66FFFFFF"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="3"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" 
+                                                            VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter Property="Background" Value="#66FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#4DFFFFFF"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
+            </StackPanel>
+        </Border>
+        
+        <!-- Content area -->
+        <Border Grid.Row="1"
+                Background="{Binding ElementName=EditTextBox, Path=Background}"
+                BorderBrush="{Binding ElementName=EditTextBox, Path=BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="0,0,4,4">
+            <Grid>
+                <!-- Edit mode -->
+                <TextBox x:Name="EditTextBox"
+                         TextChanged="EditTextBox_TextChanged"
+                         Padding="12,8"
+                         Background="#33FFFFFF"
+                         Foreground="White"
+                         BorderBrush="Transparent"
+                         BorderThickness="0"
+                         FontSize="14"
+                         TextWrapping="Wrap"
+                         AcceptsReturn="True"
+                         VerticalScrollBarVisibility="Auto"
+                         Visibility="Visible"/>
+                
+                <!-- Preview mode -->
+                <ScrollViewer x:Name="PreviewScrollViewer"
+                              VerticalScrollBarVisibility="Auto"
+                              Visibility="Collapsed"
+                              Padding="12,8"
+                              Background="#33FFFFFF">
+                    <FlowDocumentScrollViewer x:Name="PreviewDocumentViewer"
+                                              VerticalScrollBarVisibility="Disabled"
+                                              Background="Transparent"
+                                              Foreground="White">
+                        <FlowDocumentScrollViewer.Document>
+                            <FlowDocument x:Name="PreviewDocument"
+                                        FontSize="14"
+                                        FontFamily="Segoe UI"
+                                        Foreground="White"
+                                        Background="Transparent">
+                                <Paragraph>
+                                    <Run Text="Preview will appear here..."/>
+                                </Paragraph>
+                            </FlowDocument>
+                        </FlowDocumentScrollViewer.Document>
+                    </FlowDocumentScrollViewer>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

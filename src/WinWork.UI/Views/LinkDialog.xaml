@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="clr-namespace:WinWork.UI.ViewModels"
     xmlns:models="clr-namespace:WinWork.Models;assembly=WinWork.Models"
+    xmlns:controls="clr-namespace:WinWork.UI.Controls"
     mc:Ignorable="d"
         Title="Add New"
         Height="650" Width="800"
@@ -352,18 +353,8 @@
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                                 Padding="12,8"
-                                 Background="#33FFFFFF"
-                                 Foreground="White"
-                                 BorderBrush="#66FFFFFF"
-                                 BorderThickness="1"
-                                 FontSize="14"
-                                 Height="120"
-                                 TextWrapping="Wrap"
-                                 AcceptsReturn="True"
-                                 VerticalScrollBarVisibility="Auto"
-                                 FontFamily="Consolas"/>
+                        <controls:MarkdownTextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                                  ControlHeight="120"/>
                     </StackPanel>
                     
                     <!-- Parent Item Selection -->
@@ -600,17 +591,8 @@
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
-                                 Padding="12,8"
-                                 Background="#33FFFFFF"
-                                 Foreground="White"
-                                 BorderBrush="#66FFFFFF"
-                                 BorderThickness="1"
-                                 FontSize="14"
-                                 Height="80"
-                                 TextWrapping="Wrap"
-                                 AcceptsReturn="True"
-                                 VerticalScrollBarVisibility="Auto"/>
+                        <controls:MarkdownTextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
+                                                  ControlHeight="80"/>
                     </StackPanel>
 
                     
