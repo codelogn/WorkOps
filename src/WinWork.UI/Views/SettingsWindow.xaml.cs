@@ -1292,6 +1292,10 @@ public partial class SettingsWindow : Window
         string mcpHost = "127.0.0.1";
         int mcpPort = 5837;
         
+        bool mcpUseHttps = false;
+        string mcpCertPath = "";
+        string mcpCertPassword = "";
+        
         try
         {
             if (settingsService != null)
@@ -1300,6 +1304,9 @@ public partial class SettingsWindow : Window
                 mcpApiKey = await settingsService.GetSettingAsync("McpServerApiKey") ?? "";
                 mcpHost = await settingsService.GetSettingAsync("McpServerHost") ?? "127.0.0.1";
                 mcpPort = await settingsService.GetSettingAsync<int>("McpServerPort") ?? 5837;
+                mcpUseHttps = await settingsService.GetSettingAsync<bool>("McpServerUseHttps") ?? false;
+                mcpCertPath = await settingsService.GetSettingAsync("McpServerCertPath") ?? "";
+                mcpCertPassword = await settingsService.GetSettingAsync("McpServerCertPassword") ?? "";
             }
         }
         catch { }
@@ -1347,8 +1354,13 @@ public partial class SettingsWindow : Window
                         
                         if (int.TryParse(portStr, out var port))
                         {
-                            await mcpService.StartAsync(host, port, apiKey);
-                            MessageBox.Show($"MCP Server started successfully on {host}:{port}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                            var useHttps = GetCheckBoxValue("Enable HTTPS:");
+                            var certPath = GetTextBoxValue("Certificate Path:");
+                            var certPassword = GetPasswordBoxValue("Certificate Password:");
+                            
+                            await mcpService.StartAsync(host, port, apiKey, useHttps, certPath, certPassword);
+                            var protocol = useHttps ? "https" : "http";
+                            MessageBox.Show($"MCP Server started successfully on {protocol}://{host}:{port}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
                             LoadSettingsContent("McpServer"); // Refresh to show running status
                         }
                     }
@@ -1368,6 +1380,73 @@ public partial class SettingsWindow : Window
         
         AddTextSetting("Listening Address:", mcpHost);
         AddNumericSetting("Port:", mcpPort);
+        
+        // HTTPS Settings
+        AddCheckBox("Enable HTTPS:", mcpUseHttps, async (isChecked) =>
+        {
+            try
+            {
+                if (settingsService != null)
+                {
+                    await settingsService.SetSettingAsync("McpServerUseHttps", isChecked);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to save HTTPS setting: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+        
+        // Certificate Path with file picker
+        var certPathPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 8) };
+        
+        var certPathLabel = new TextBlock
+        {
+            Text = "Certificate Path:",
+            Width = 150,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = GetForegroundBrush()
+        };
+        
+        var certPathTextBox = new TextBox
+        {
+            Text = mcpCertPath,
+            Width = 300,
+            Padding = new Thickness(4),
+            Background = GetBackgroundBrush(),
+            Foreground = GetForegroundBrush(),
+            BorderBrush = GetControlBorderBrush()
+        };
+        
+        var browseButton = new Button
+        {
+            Content = "Browse...",
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(12, 4, 12, 4)
+        };
+        
+        browseButton.Click += (s, e) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Select Certificate File",
+                Filter = "Certificate Files (*.pfx;*.p12)|*.pfx;*.p12|All Files (*.*)|*.*",
+                CheckFileExists = true
+            };
+            
+            if (dialog.ShowDialog() == true)
+            {
+                certPathTextBox.Text = dialog.FileName;
+            }
+        };
+        
+        certPathPanel.Children.Add(certPathLabel);
+        certPathPanel.Children.Add(certPathTextBox);
+        certPathPanel.Children.Add(browseButton);
+        SettingsContentPanel.Children.Add(certPathPanel);
+        
+        // Certificate Password
+        AddPasswordSetting("Certificate Password:", mcpCertPassword);
         
         // API Key field with masked password style
         AddPasswordSetting("API Key:", mcpApiKey);
@@ -1414,6 +1493,9 @@ public partial class SettingsWindow : Window
                 var host = GetTextBoxValue("Listening Address:");
                 var portStr = GetTextBoxValue("Port:");
                 var apiKey = GetPasswordBoxValue("API Key:");
+                var useHttps = GetCheckBoxValue("Enable HTTPS:");
+                var certPath = GetTextBoxValue("Certificate Path:");
+                var certPassword = GetPasswordBoxValue("Certificate Password:");
                 
                 await settingsService.SetSettingAsync("McpServerHost", host);
                 if (int.TryParse(portStr, out var port))
@@ -1425,6 +1507,10 @@ public partial class SettingsWindow : Window
                 {
                     await settingsService.SetSettingAsync("McpServerApiKey", apiKey);
                 }
+                
+                await settingsService.SetSettingAsync("McpServerUseHttps", useHttps);
+                await settingsService.SetSettingAsync("McpServerCertPath", certPath);
+                await settingsService.SetSettingAsync("McpServerCertPassword", certPassword);
 
                 MessageBox.Show("MCP Server settings saved successfully.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
                 
@@ -1516,6 +1602,25 @@ public partial class SettingsWindow : Window
         }
         catch { }
         return string.Empty;
+    }
+
+    private bool GetCheckBoxValue(string label)
+    {
+        try
+        {
+            foreach (var child in SettingsContentPanel.Children)
+            {
+                if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
+                {
+                    if (sp.Children[1] is CheckBox cb)
+                    {
+                        return cb.IsChecked ?? false;
+                    }
+                }
+            }
+        }
+        catch { }
+        return false;
     }
 
     // Class-level recursive search helpers (used by GetTextBoxValue/GetComboBoxValue)

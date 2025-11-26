@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Models;
 
@@ -7,15 +8,13 @@ namespace WinWork.Core.Services;
 
 public class HotclicksTrayService : IDisposable
 {
-    private readonly ILinkService _linkService;
-    private readonly ILinkOpenerService _linkOpenerService;
+    private readonly IServiceProvider _serviceProvider;
     private NotifyIcon? _notifyIcon;
     private Action? _openManager;
 
-    public HotclicksTrayService(ILinkService linkService, ILinkOpenerService linkOpenerService)
+    public HotclicksTrayService(IServiceProvider serviceProvider)
     {
-        _linkService = linkService;
-        _linkOpenerService = linkOpenerService;
+        _serviceProvider = serviceProvider;
     }
 
     /// <summary>
@@ -57,26 +56,32 @@ public class HotclicksTrayService : IDisposable
         
         try
         {
-            // Get all root links (top-level items in the tree)
-            var rootLinks = await _linkService.GetRootLinksAsync();
-            
-            foreach (var link in rootLinks.OrderBy(l => l.SortOrder))
+            using (var scope = _serviceProvider.CreateScope())
             {
-                var linkItem = await CreateLinkMenuItemAsync(link);
-                menu.Items.Add(linkItem);
-            }
-
-            // Add separator and management options
-            if (rootLinks.Any())
-                menu.Items.Add(new ToolStripSeparator());
+                var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
+                var linkOpenerService = scope.ServiceProvider.GetRequiredService<ILinkOpenerService>();
                 
-            var managerItem = new ToolStripMenuItem("Open Hotclicks Manager");
-            managerItem.Click += (s, e) => { _openManager?.Invoke(); };
-            menu.Items.Add(managerItem);
+                // Get all root links (top-level items in the tree)
+                var rootLinks = await linkService.GetRootLinksAsync();
+                
+                foreach (var link in rootLinks.OrderBy(l => l.SortOrder))
+                {
+                    var linkItem = await CreateLinkMenuItemAsync(link, linkService, linkOpenerService);
+                    menu.Items.Add(linkItem);
+                }
 
-            var exitItem = new ToolStripMenuItem("Exit Hotclicks");
-            exitItem.Click += (s, e) => { _notifyIcon?.Dispose(); };
-            menu.Items.Add(exitItem);
+                // Add separator and management options
+                if (rootLinks.Any())
+                    menu.Items.Add(new ToolStripSeparator());
+                    
+                var managerItem = new ToolStripMenuItem("Open Hotclicks Manager");
+                managerItem.Click += (s, e) => { _openManager?.Invoke(); };
+                menu.Items.Add(managerItem);
+
+                var exitItem = new ToolStripMenuItem("Exit Hotclicks");
+                exitItem.Click += (s, e) => { _notifyIcon?.Dispose(); };
+                menu.Items.Add(exitItem);
+            }
         }
         catch (Exception ex)
         {
@@ -95,7 +100,7 @@ public class HotclicksTrayService : IDisposable
         _ = ShowMenuAsync();
     }
 
-    private async Task<ToolStripMenuItem> CreateLinkMenuItemAsync(Link link)
+    private async Task<ToolStripMenuItem> CreateLinkMenuItemAsync(Link link, ILinkService linkService, ILinkOpenerService linkOpenerService)
     {
         var item = new ToolStripMenuItem(link.Name);
         item.Tag = link;
@@ -104,7 +109,7 @@ public class HotclicksTrayService : IDisposable
         item.Text = GetIconForLinkType(link.Type) + " " + link.Name;
 
         // Check if this link has children
-        var children = await _linkService.GetChildLinksAsync(link.Id);
+        var children = await linkService.GetChildLinksAsync(link.Id);
         
         if (children.Any())
         {
@@ -113,7 +118,7 @@ public class HotclicksTrayService : IDisposable
             {
                 if (item.DropDownItems.Count == 0)
                 {
-                    await PopulateSubMenuAsync(item, link);
+                    await PopulateSubMenuAsync(item, link, linkService, linkOpenerService);
                 }
             };
         }
@@ -124,7 +129,7 @@ public class HotclicksTrayService : IDisposable
             {
                 try
                 {
-                    await _linkOpenerService.OpenAsync(link);
+                    await linkOpenerService.OpenAsync(link);
                 }
                 catch (Exception ex)
                 {
@@ -137,7 +142,7 @@ public class HotclicksTrayService : IDisposable
         return item;
     }
 
-    private async Task PopulateSubMenuAsync(ToolStripMenuItem menuItem, Link parentLink)
+    private async Task PopulateSubMenuAsync(ToolStripMenuItem menuItem, Link parentLink, ILinkService linkService, ILinkOpenerService linkOpenerService)
     {
         try
         {
@@ -145,11 +150,11 @@ public class HotclicksTrayService : IDisposable
             if (menuItem.DropDownItems.Count > 0)
                 return;
 
-            var children = await _linkService.GetChildLinksAsync(parentLink.Id);
+            var children = await linkService.GetChildLinksAsync(parentLink.Id);
             
             foreach (var child in children.OrderBy(l => l.SortOrder))
             {
-                var childItem = await CreateLinkMenuItemAsync(child);
+                var childItem = await CreateLinkMenuItemAsync(child, linkService, linkOpenerService);
                 menuItem.DropDownItems.Add(childItem);
             }
 
@@ -161,7 +166,7 @@ public class HotclicksTrayService : IDisposable
                 {
                     try
                     {
-                        await _linkOpenerService.OpenAsync(parentLink);
+                        await linkOpenerService.OpenAsync(parentLink);
                     }
                     catch (Exception ex)
                     {

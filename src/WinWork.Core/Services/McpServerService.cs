@@ -23,6 +23,9 @@ public class McpServerService : IMcpServerService
     private readonly IServiceProvider _serviceProvider;
     private IHost? _host;
     private string? _apiKey;
+    private bool _useHttps;
+    private string? _certPath;
+    private string? _certPassword;
 
     public bool IsRunning => _host != null;
 
@@ -41,7 +44,7 @@ public class McpServerService : IMcpServerService
         return Convert.ToBase64String(bytes).Replace("+", "").Replace("/", "").Replace("=", "")[..32];
     }
 
-    public async Task StartAsync(string host, int port, string apiKey)
+    public async Task StartAsync(string host, int port, string apiKey, bool useHttps = false, string? certPath = null, string? certPassword = null)
     {
         if (IsRunning)
         {
@@ -49,12 +52,25 @@ public class McpServerService : IMcpServerService
         }
 
         _apiKey = apiKey;
+        _useHttps = useHttps;
+        _certPath = certPath;
+        _certPassword = certPassword;
 
         var builder = WebApplication.CreateBuilder();
         
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.Listen(IPAddress.Parse(host), port);
+            if (useHttps && !string.IsNullOrEmpty(certPath) && File.Exists(certPath))
+            {
+                options.Listen(IPAddress.Parse(host), port, listenOptions =>
+                {
+                    listenOptions.UseHttps(certPath, certPassword ?? string.Empty);
+                });
+            }
+            else
+            {
+                options.Listen(IPAddress.Parse(host), port);
+            }
         });
 
         // Register the main service provider so we can create scopes
@@ -256,21 +272,26 @@ public class McpServerService : IMcpServerService
         }
 
         using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
+        var linkService = scope.ServiceProvider.GetRequiredService<WinWork.Core.Interfaces.ILinkService>();
         var query = queryElement.GetString() ?? "";
         var links = await linkService.SearchLinksAsync(query);
 
         return new
         {
             query,
-            results = links.Select(l => new
+            links = links.Select(l => new
             {
                 l.Id,
                 l.Name,
                 l.Url,
                 type = l.Type.ToString(),
                 l.Description,
-                l.ParentId
+                l.Notes,
+                l.ParentId,
+                l.SortOrder,
+                l.IsHotclick,
+                l.CreatedAt,
+                l.UpdatedAt
             })
         };
     }

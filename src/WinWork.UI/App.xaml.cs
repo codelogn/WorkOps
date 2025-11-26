@@ -557,6 +557,38 @@ public partial class App : Application
             }
             catch { }
 
+            // Auto-start MCP server if enabled
+            try
+            {
+                var settingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                var mcpService = _host.Services.GetService<WinWork.Core.Interfaces.IMcpServerService>();
+                
+                if (settingsService != null && mcpService != null)
+                {
+                    var mcpEnabled = await settingsService.GetSettingAsync<bool>("McpServerEnabled") ?? false;
+                    
+                    if (mcpEnabled)
+                    {
+                        var host = await settingsService.GetSettingAsync("McpServerHost") ?? "127.0.0.1";
+                        var port = await settingsService.GetSettingAsync<int>("McpServerPort") ?? 5837;
+                        var apiKey = await settingsService.GetSettingAsync("McpServerApiKey") ?? "";
+                        var useHttps = await settingsService.GetSettingAsync<bool>("McpServerUseHttps") ?? false;
+                        var certPath = await settingsService.GetSettingAsync("McpServerCertPath");
+                        var certPassword = await settingsService.GetSettingAsync("McpServerCertPassword");
+                        
+                        if (!string.IsNullOrWhiteSpace(apiKey))
+                        {
+                            await mcpService.StartAsync(host, port, apiKey, useHttps, certPath, certPassword);
+                            FileLogger.Log($"MCP Server auto-started on {(useHttps ? "https" : "http")}://{host}:{port}/mcp");
+                        }
+                    }
+                }
+            }
+            catch (Exception mcpEx)
+            {
+                FileLogger.Log($"MCP Server auto-start failed: {mcpEx.Message}");
+            }
+
             // Start auto-backup background task
             _ = Task.Run(async () =>
             {

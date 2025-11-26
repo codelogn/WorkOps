@@ -1,11 +1,15 @@
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Utils;
 
 namespace WinWork.Core.Services;
 
 public class UnifiedTrayService : IDisposable
 {
+    private readonly IServiceProvider _serviceProvider;
     private readonly HotNavsTrayService _hotNavsTray;
     private readonly HotclicksTrayService _hotclicksTray;
     private NotifyIcon? _notifyIcon;
@@ -15,8 +19,9 @@ public class UnifiedTrayService : IDisposable
     private Action? _openGlobalSearch;
     private Action? _openSettings;
 
-    public UnifiedTrayService(HotNavsTrayService hotNavsTray, HotclicksTrayService hotclicksTray)
+    public UnifiedTrayService(IServiceProvider serviceProvider, HotNavsTrayService hotNavsTray, HotclicksTrayService hotclicksTray)
     {
+        _serviceProvider = serviceProvider;
         _hotNavsTray = hotNavsTray;
         _hotclicksTray = hotclicksTray;
     }
@@ -57,11 +62,36 @@ public class UnifiedTrayService : IDisposable
             return;
 
         var menu = new ContextMenuStrip();
+        
+        // Apply dark theme renderer and styling
+        menu.RenderMode = ToolStripRenderMode.Professional;
+        menu.Renderer = new DarkToolStripRenderer();
+        menu.BackColor = Color.FromArgb(30, 30, 30); // Dark background
+        menu.ForeColor = Color.White;
+        menu.ShowImageMargin = false; // Cleaner look without image margin
 
         try
         {
             // Add Hotnavs section
-            var hotNavsHeader = new ToolStripMenuItem("📁 Hotnavs") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            var hotNavsHeader = new ToolStripMenuItem("📁 Hotnavs") 
+            { 
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                ForeColor = Color.White
+            };
+            
+            // Add event handler to style dropdown when it opens
+            hotNavsHeader.DropDownOpening += (s, e) =>
+            {
+                if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+                {
+                    dropdown.RenderMode = ToolStripRenderMode.Professional;
+                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                    dropdown.ForeColor = Color.White;
+                    dropdown.ShowImageMargin = false;
+                }
+            };
+            
             menu.Items.Add(hotNavsHeader);
             
             // Get Hotnavs items
@@ -71,14 +101,43 @@ public class UnifiedTrayService : IDisposable
                 // Clone the item to avoid issues with parent assignment
                 var clonedItem = CloneMenuItem(item as ToolStripMenuItem);
                 if (clonedItem != null)
+                {
                     hotNavsHeader.DropDownItems.Add(clonedItem);
+                    ApplyForeColorRecursively(clonedItem);
+                }
+            }
+            
+            // Apply dark theme to the dropdown after items are added
+            if (hotNavsHeader.DropDown is ToolStripDropDownMenu hotNavsDropdown)
+            {
+                hotNavsDropdown.Renderer = new DarkToolStripRenderer();
+                hotNavsDropdown.BackColor = Color.FromArgb(30, 30, 30);
+                hotNavsDropdown.ForeColor = Color.White;
             }
 
             // Add separator
             menu.Items.Add(new ToolStripSeparator());
 
             // Add WinWork section (renamed from old Hotclicks - shows all links)  
-            var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") 
+            { 
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                ForeColor = Color.White
+            };
+            
+            // Add event handler to style dropdown when it opens
+            winWorkHeader.DropDownOpening += (s, e) =>
+            {
+                if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+                {
+                    dropdown.RenderMode = ToolStripRenderMode.Professional;
+                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                    dropdown.ForeColor = Color.White;
+                    dropdown.ShowImageMargin = false;
+                }
+            };
+            
             menu.Items.Add(winWorkHeader);
             
             // Get WinWork items (all links like the old Hotclicks menu)
@@ -93,14 +152,43 @@ public class UnifiedTrayService : IDisposable
                     
                 var clonedItem = CloneMenuItem(item as ToolStripMenuItem);
                 if (clonedItem != null)
+                {
                     winWorkHeader.DropDownItems.Add(clonedItem);
+                    ApplyForeColorRecursively(clonedItem);
+                }
+            }
+            
+            // Apply dark theme to the dropdown after items are added
+            if (winWorkHeader.DropDown is ToolStripDropDownMenu winWorkDropdown)
+            {
+                winWorkDropdown.Renderer = new DarkToolStripRenderer();
+                winWorkDropdown.BackColor = Color.FromArgb(30, 30, 30);
+                winWorkDropdown.ForeColor = Color.White;
             }
 
             // Add separator
             menu.Items.Add(new ToolStripSeparator());
 
             // Add new Hotclicks section (only links with IsHotclick = true)
-            var hotclicksHeader = new ToolStripMenuItem("� Hotclicks") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            var hotclicksHeader = new ToolStripMenuItem("⚡ Hotclicks") 
+            { 
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                ForeColor = Color.White
+            };
+            
+            // Add event handler to style dropdown when it opens
+            hotclicksHeader.DropDownOpening += (s, e) =>
+            {
+                if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+                {
+                    dropdown.RenderMode = ToolStripRenderMode.Professional;
+                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                    dropdown.ForeColor = Color.White;
+                    dropdown.ShowImageMargin = false;
+                }
+            };
+            
             menu.Items.Add(hotclicksHeader);
             
             // Get Hotclicks items (only IsHotclick = true)
@@ -115,36 +203,51 @@ public class UnifiedTrayService : IDisposable
                     
                 var clonedItem = CloneMenuItem(item as ToolStripMenuItem);
                 if (clonedItem != null)
+                {
                     hotclicksHeader.DropDownItems.Add(clonedItem);
+                    ApplyForeColorRecursively(clonedItem);
+                }
+            }
+            
+            // Apply dark theme to the dropdown after items are added
+            if (hotclicksHeader.DropDown is ToolStripDropDownMenu hotclicksDropdown)
+            {
+                hotclicksDropdown.Renderer = new DarkToolStripRenderer();
+                hotclicksDropdown.BackColor = Color.FromArgb(30, 30, 30);
+                hotclicksDropdown.ForeColor = Color.White;
             }
 
             // Add separator and search option
             menu.Items.Add(new ToolStripSeparator());
             
-            var searchItem = new ToolStripMenuItem("🔍 Search WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            var searchItem = new ToolStripMenuItem("🔍 Search WinWork") 
+            { 
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                ForeColor = Color.White
+            };
             searchItem.Click += (s, e) => { _openGlobalSearch?.Invoke(); };
             menu.Items.Add(searchItem);
             
             // Add separator and management options
             menu.Items.Add(new ToolStripSeparator());
             
-            var hotNavsMgrItem = new ToolStripMenuItem("Hotnavs Manager");
+            var hotNavsMgrItem = new ToolStripMenuItem("Hotnavs Manager") { ForeColor = Color.White };
             hotNavsMgrItem.Click += (s, e) => { _openHotNavsManager?.Invoke(); };
             menu.Items.Add(hotNavsMgrItem);
 
-            var hotclicksMgrItem = new ToolStripMenuItem("Hotclicks Manager");
+            var hotclicksMgrItem = new ToolStripMenuItem("Hotclicks Manager") { ForeColor = Color.White };
             hotclicksMgrItem.Click += (s, e) => { _openHotclicksManager?.Invoke(); };
             menu.Items.Add(hotclicksMgrItem);
 
-            var mainWindowItem = new ToolStripMenuItem("Open Main Window");
+            var mainWindowItem = new ToolStripMenuItem("Open Main Window") { ForeColor = Color.White };
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
 
-            var settingsItem = new ToolStripMenuItem("Settings");
+            var settingsItem = new ToolStripMenuItem("Settings") { ForeColor = Color.White };
             settingsItem.Click += (s, e) => { _openSettings?.Invoke(); };
             menu.Items.Add(settingsItem);
 
-            var exitItem = new ToolStripMenuItem("Exit WinWork");
+            var exitItem = new ToolStripMenuItem("Exit WinWork") { ForeColor = Color.White };
             exitItem.Click += (s, e) => { 
                 _notifyIcon?.Dispose(); 
                 // Exit the entire application process
@@ -171,8 +274,9 @@ public class UnifiedTrayService : IDisposable
         
         try
         {
-            // Get HotNavs service and build menu items
-            var hotNavService = GetHotNavService();
+            using var scope = _serviceProvider.CreateScope();
+            var hotNavService = scope.ServiceProvider.GetService<IHotNavService>();
+            
             if (hotNavService != null)
             {
                 var hotnavs = await hotNavService.GetAllAsync();
@@ -217,15 +321,17 @@ public class UnifiedTrayService : IDisposable
         
         try
         {
-            // Get Link service and build menu items (all links like the old Hotclicks menu)
-            var linkService = GetLinkService();
+            using var scope = _serviceProvider.CreateScope();
+            var linkService = scope.ServiceProvider.GetService<ILinkService>();
+            var linkOpenerService = scope.ServiceProvider.GetService<ILinkOpenerService>();
+            
             if (linkService != null)
             {
                 var rootLinks = await linkService.GetRootLinksAsync();
                 
                 foreach (var link in rootLinks.OrderBy(l => l.SortOrder))
                 {
-                    var linkItem = await CreateLinkMenuItemAsync(link);
+                    var linkItem = await CreateLinkMenuItemAsync(link, linkService, linkOpenerService);
                     menu.Items.Add(linkItem);
                 }
             }
@@ -241,8 +347,10 @@ public class UnifiedTrayService : IDisposable
         
         try
         {
-            // Get Link service and build menu items (only IsHotclick = true links)
-            var linkService = GetLinkService();
+            using var scope = _serviceProvider.CreateScope();
+            var linkService = scope.ServiceProvider.GetService<ILinkService>();
+            var linkOpenerService = scope.ServiceProvider.GetService<ILinkOpenerService>();
+            
             if (linkService != null)
             {
                 var allLinks = await linkService.GetAllLinksAsync();
@@ -250,7 +358,7 @@ public class UnifiedTrayService : IDisposable
                 
                 foreach (var link in hotclickLinks)
                 {
-                    var linkItem = await CreateHotclickLinkMenuItemAsync(link);
+                    var linkItem = await CreateHotclickLinkMenuItemAsync(link, linkOpenerService);
                     menu.Items.Add(linkItem);
                 }
             }
@@ -260,26 +368,14 @@ public class UnifiedTrayService : IDisposable
         return menu;
     }
 
-    private IHotNavService? GetHotNavService()
-    {
-        // Access the service from the HotNavsTrayService
-        var field = typeof(HotNavsTrayService).GetField("_hotNavService", 
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        return field?.GetValue(_hotNavsTray) as IHotNavService;
-    }
-
-    private ILinkService? GetLinkService()
-    {
-        // Access the service from the HotclicksTrayService
-        var field = typeof(HotclicksTrayService).GetField("_linkService", 
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        return field?.GetValue(_hotclicksTray) as ILinkService;
-    }
-
     private async Task<ToolStripMenuItem> CreatePathMenuItemAsync(string path, bool includeFiles, int maxDepth)
     {
         // Reuse the logic from HotNavsTrayService
-        var item = new ToolStripMenuItem(Path.GetFileName(path) != string.Empty ? Path.GetFileName(path) : path);
+        var item = new ToolStripMenuItem(Path.GetFileName(path) != string.Empty ? Path.GetFileName(path) : path)
+        {
+            ForeColor = Color.White
+        };
+        ApplyForeColorRecursively(item);
         
         try
         {
@@ -290,7 +386,7 @@ public class UnifiedTrayService : IDisposable
                 return item;
             }
 
-            var openItem = new ToolStripMenuItem("Open in Explorer");
+            var openItem = new ToolStripMenuItem("Open in Explorer") { ForeColor = Color.White };
             openItem.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch { } };
             item.DropDownItems.Add(openItem);
             item.DropDownItems.Add(new ToolStripSeparator());
@@ -300,7 +396,7 @@ public class UnifiedTrayService : IDisposable
 
             foreach (var d in dirs)
             {
-                var sub = new ToolStripMenuItem(Path.GetFileName(d));
+                var sub = new ToolStripMenuItem(Path.GetFileName(d)) { ForeColor = Color.White };
                 sub.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d) { UseShellExecute = true }); } catch { } };
                 item.DropDownItems.Add(sub);
             }
@@ -309,7 +405,7 @@ public class UnifiedTrayService : IDisposable
             {
                 foreach (var f in files)
                 {
-                    var fileItem = new ToolStripMenuItem(Path.GetFileName(f));
+                    var fileItem = new ToolStripMenuItem(Path.GetFileName(f)) { ForeColor = Color.White };
                     fileItem.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(f) { UseShellExecute = true }); } catch { } };
                     item.DropDownItems.Add(fileItem);
                 }
@@ -323,12 +419,15 @@ public class UnifiedTrayService : IDisposable
         return item;
     }
 
-    private async Task<ToolStripMenuItem> CreateLinkMenuItemAsync(WinWork.Models.Link link)
+    private async Task<ToolStripMenuItem> CreateLinkMenuItemAsync(WinWork.Models.Link link, ILinkService? linkService, ILinkOpenerService? linkOpenerService)
     {
-        var item = new ToolStripMenuItem(GetIconForLinkType(link.Type) + " " + link.Name);
-        item.Tag = link;
+        var item = new ToolStripMenuItem(GetIconForLinkType(link.Type) + " " + link.Name)
+        {
+            Tag = link,
+            ForeColor = Color.White
+        };
+        ApplyForeColorRecursively(item);
 
-        var linkService = GetLinkService();
         if (linkService != null)
         {
             var children = await linkService.GetChildLinksAsync(link.Id);
@@ -341,7 +440,7 @@ public class UnifiedTrayService : IDisposable
                     {
                         foreach (var child in children.OrderBy(l => l.SortOrder))
                         {
-                            var childItem = await CreateLinkMenuItemAsync(child);
+                            var childItem = await CreateLinkMenuItemAsync(child, linkService, linkOpenerService);
                             item.DropDownItems.Add(childItem);
                         }
                     }
@@ -349,7 +448,6 @@ public class UnifiedTrayService : IDisposable
             }
             else
             {
-                var linkOpenerService = GetLinkOpenerService();
                 item.Click += async (s, e) =>
                 {
                     try
@@ -365,13 +463,15 @@ public class UnifiedTrayService : IDisposable
         return item;
     }
 
-    private async Task<ToolStripMenuItem> CreateHotclickLinkMenuItemAsync(WinWork.Models.Link link)
+    private async Task<ToolStripMenuItem> CreateHotclickLinkMenuItemAsync(WinWork.Models.Link link, ILinkOpenerService? linkOpenerService)
     {
-        var item = new ToolStripMenuItem(GetIconForLinkType(link.Type) + " " + link.Name);
-        item.Tag = link;
+        var item = new ToolStripMenuItem(GetIconForLinkType(link.Type) + " " + link.Name)
+        {
+            Tag = link,
+            ForeColor = Color.White
+        };
 
         // Hotclick items are typically direct links (no children hierarchy needed for hotclicks)
-        var linkOpenerService = GetLinkOpenerService();
         item.Click += async (s, e) =>
         {
             try
@@ -383,13 +483,6 @@ public class UnifiedTrayService : IDisposable
         };
 
         return item;
-    }
-
-    private WinWork.Core.Services.ILinkOpenerService? GetLinkOpenerService()
-    {
-        var field = typeof(HotclicksTrayService).GetField("_linkOpenerService", 
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        return field?.GetValue(_hotclicksTray) as WinWork.Core.Services.ILinkOpenerService;
     }
 
     private static string GetIconForLinkType(WinWork.Models.LinkType type) => type switch
@@ -414,7 +507,8 @@ public class UnifiedTrayService : IDisposable
         {
             Tag = original.Tag,
             Enabled = original.Enabled,
-            Font = original.Font
+            Font = original.Font,
+            ForeColor = Color.White
         };
 
         // Copy event handlers
@@ -422,8 +516,29 @@ public class UnifiedTrayService : IDisposable
         {
             clone.Click += (s, e) => handler.DynamicInvoke(s, e);
         }
+        
+        // Recursively apply ForeColor to dropdown items
+        ApplyForeColorRecursively(clone);
 
         return clone;
+    }
+    
+    private void ApplyForeColorRecursively(ToolStripMenuItem item)
+    {
+        item.ForeColor = Color.White;
+        
+        // Apply dark theme to the dropdown menu
+        if (item.DropDown is ToolStripDropDownMenu dropdown)
+        {
+            dropdown.Renderer = new DarkToolStripRenderer();
+            dropdown.BackColor = Color.FromArgb(30, 30, 30);
+            dropdown.ForeColor = Color.White;
+        }
+        
+        foreach (var dropDownItem in item.DropDownItems.OfType<ToolStripMenuItem>())
+        {
+            ApplyForeColorRecursively(dropDownItem);
+        }
     }
 
     public void Show()
