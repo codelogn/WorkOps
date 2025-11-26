@@ -424,6 +424,9 @@ public partial class SettingsWindow : Window
             case "Logging":
                 LoadLoggingSettings();
                 break;
+            case "McpServer":
+                _ = LoadMcpServerSettingsAsync();
+                break;
             case "About":
                 LoadAboutSettings();
                 break;
@@ -1273,6 +1276,185 @@ public partial class SettingsWindow : Window
         });
     }
 
+    private async Task LoadMcpServerSettingsAsync()
+    {
+        try
+        {
+            AddSectionHeader("MCP Server Settings");
+            AddDescription("Configure Model Context Protocol (MCP) server for AI agent integration.");
+        
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            var settingsService = mainWindow?.ViewModel?.SettingsService;
+        
+        // Read persisted MCP settings
+        bool mcpEnabled = false;
+        string mcpApiKey = "";
+        string mcpHost = "127.0.0.1";
+        int mcpPort = 5837;
+        
+        try
+        {
+            if (settingsService != null)
+            {
+                mcpEnabled = await settingsService.GetSettingAsync<bool>("McpServerEnabled") ?? false;
+                mcpApiKey = await settingsService.GetSettingAsync("McpServerApiKey") ?? "";
+                mcpHost = await settingsService.GetSettingAsync("McpServerHost") ?? "127.0.0.1";
+                mcpPort = await settingsService.GetSettingAsync<int>("McpServerPort") ?? 5837;
+            }
+        }
+        catch { }
+
+        // Get MCP server service from DI container
+        var app = Application.Current as App;
+        var mcpService = app?.Services?.GetService(typeof(IMcpServerService)) as IMcpServerService;
+
+        var serverStatus = mcpService?.IsRunning == true ? "🟢 Running" : "🔴 Stopped";
+        
+        var statusBlock = new TextBlock
+        {
+            Text = $"Server Status: {serverStatus}",
+            FontSize = 16,
+            FontWeight = FontWeights.Bold,
+            Foreground = GetForegroundBrush(),
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        SettingsContentPanel.Children.Add(statusBlock);
+        
+        AddCheckBox("Enable MCP Server", mcpEnabled, async (isChecked) =>
+        {
+            try
+            {
+                if (settingsService != null)
+                {
+                    await settingsService.SetSettingAsync("McpServerEnabled", isChecked);
+                    
+                    if (isChecked && mcpService != null)
+                    {
+                        var host = GetTextBoxValue("Listening Address:");
+                        var portStr = GetTextBoxValue("Port:");
+                        var apiKey = GetPasswordBoxValue("API Key:");
+                        
+                        if (string.IsNullOrWhiteSpace(apiKey))
+                        {
+                            // Generate new API key
+                            apiKey = mcpService.GenerateApiKey();
+                            await settingsService.SetSettingAsync("McpServerApiKey", apiKey);
+                            
+                            // Update UI to show the new key
+                            LoadSettingsContent("McpServer");
+                            return;
+                        }
+                        
+                        if (int.TryParse(portStr, out var port))
+                        {
+                            await mcpService.StartAsync(host, port, apiKey);
+                            MessageBox.Show($"MCP Server started successfully on {host}:{port}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                            LoadSettingsContent("McpServer"); // Refresh to show running status
+                        }
+                    }
+                    else if (!isChecked && mcpService != null && mcpService.IsRunning)
+                    {
+                        await mcpService.StopAsync();
+                        MessageBox.Show("MCP Server stopped successfully.", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                        LoadSettingsContent("McpServer"); // Refresh to show stopped status
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to {(isChecked ? "start" : "stop")} MCP Server: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+        
+        AddTextSetting("Listening Address:", mcpHost);
+        AddNumericSetting("Port:", mcpPort);
+        
+        // API Key field with masked password style
+        AddPasswordSetting("API Key:", mcpApiKey);
+        
+        AddButton("🔑 Generate New API Key", async () =>
+        {
+            try
+            {
+                if (mcpService != null && settingsService != null)
+                {
+                    var newApiKey = mcpService.GenerateApiKey();
+                    await settingsService.SetSettingAsync("McpServerApiKey", newApiKey);
+                    MessageBox.Show($"New API Key generated:\n\n{newApiKey}\n\nPlease save this key securely.", "API Key Generated", MessageBoxButton.OK, MessageBoxImage.Information);
+                    LoadSettingsContent("McpServer"); // Refresh to show new key
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to generate API key: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+        
+        AddButton("💾 Save MCP Settings", async () =>
+        {
+            try
+            {
+                if (settingsService == null)
+                {
+                    MessageBox.Show("Settings service unavailable. Cannot save.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                var host = GetTextBoxValue("Listening Address:");
+                var portStr = GetTextBoxValue("Port:");
+                var apiKey = GetPasswordBoxValue("API Key:");
+                
+                await settingsService.SetSettingAsync("McpServerHost", host);
+                if (int.TryParse(portStr, out var port))
+                {
+                    await settingsService.SetSettingAsync("McpServerPort", port);
+                }
+                
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    await settingsService.SetSettingAsync("McpServerApiKey", apiKey);
+                }
+
+                MessageBox.Show("MCP Server settings saved successfully.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                
+                // Restart server if it's running
+                bool isEnabled = false;
+                foreach (var child in SettingsContentPanel.Children)
+                {
+                    if (child is CheckBox ch && ch.Content is string c && c == "Enable MCP Server")
+                    {
+                        isEnabled = ch.IsChecked ?? false;
+                        break;
+                    }
+                }
+                
+                if (isEnabled && mcpService != null)
+                {
+                    await mcpService.StopAsync();
+                    await Task.Delay(500);
+                    await mcpService.StartAsync(host, port, apiKey);
+                    MessageBox.Show("MCP Server restarted with new settings.", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to save MCP settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+        
+        AddDescription("\n📘 MCP Server Information:");
+        AddDescription("• Endpoint: POST http://{host}:{port}/mcp");
+        AddDescription("• Authentication: Bearer token in Authorization header");
+        AddDescription("• Protocol: JSON-RPC 2.0");
+        AddDescription("• Tools: GET http://{host}:{port}/mcp/tools");
+        AddDescription("• Health Check: GET http://{host}:{port}/health");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to load MCP Server settings: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}", "Error Loading MCP Settings", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     // Class-level helpers to find form values by label in SettingsContentPanel
     private string GetTextBoxValue(string label)
     {
@@ -1284,6 +1466,23 @@ public partial class SettingsWindow : Window
                 {
                     var target = FindChildTextBox(sp.Children[1]);
                     if (target != null) return target.Text ?? string.Empty;
+                }
+            }
+        }
+        catch { }
+        return string.Empty;
+    }
+
+    private string GetPasswordBoxValue(string label)
+    {
+        try
+        {
+            foreach (var child in SettingsContentPanel.Children)
+            {
+                if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
+                {
+                    var target = FindChildPasswordBox(sp.Children[1]);
+                    if (target != null) return target.Password ?? string.Empty;
                 }
             }
         }
@@ -1355,6 +1554,29 @@ public partial class SettingsWindow : Window
         return null;
     }
 
+    private System.Windows.Controls.PasswordBox? FindChildPasswordBox(object? obj)
+    {
+        if (obj == null) return null;
+        if (obj is System.Windows.Controls.PasswordBox pb) return pb;
+        if (obj is System.Windows.DependencyObject dobj)
+        {
+            if (dobj is System.Windows.Controls.Panel panel)
+            {
+                foreach (var child in panel.Children)
+                {
+                    var found = FindChildPasswordBox(child);
+                    if (found != null) return found;
+                }
+            }
+            if (dobj is System.Windows.Controls.ContentControl cc && cc.Content != null)
+            {
+                var found = FindChildPasswordBox(cc.Content);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private void LoadAboutSettings()
     {
         AddSectionHeader("About WinWork");
@@ -1420,6 +1642,23 @@ public partial class SettingsWindow : Window
 
         checkBox.Checked += async (s, e) => await HandleGeneralSettingChanged(label, true);
         checkBox.Unchecked += async (s, e) => await HandleGeneralSettingChanged(label, false);
+
+        SettingsContentPanel.Children.Add(checkBox);
+    }
+
+    private void AddCheckBox(string label, bool isChecked, Func<bool, Task> onChanged)
+    {
+        var checkBox = new CheckBox
+        {
+            Content = label,
+            IsChecked = isChecked,
+            Foreground = GetForegroundBrush(),
+            Margin = new Thickness(0, 0, 0, 12),
+            FontSize = 14
+        };
+
+        checkBox.Checked += async (s, e) => await onChanged(true);
+        checkBox.Unchecked += async (s, e) => await onChanged(false);
 
         SettingsContentPanel.Children.Add(checkBox);
     }
@@ -1910,6 +2149,36 @@ public partial class SettingsWindow : Window
         panel.Children.Add(labelBlock);
         panel.Children.Add(textBox);
     SettingsContentPanel.Children.Add(panel);
+    }
+
+    private void AddPasswordSetting(string label, string value)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+        
+        var labelBlock = new TextBlock
+        {
+            Text = label,
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        
+        var passwordBox = new System.Windows.Controls.PasswordBox
+        {
+            Password = value,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(51, 255, 255, 255)),
+            Foreground = GetForegroundBrush(),
+            BorderBrush = _isLightTheme ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(102, 0, 0, 0)) : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(102, 255, 255, 255)),
+            Padding = new Thickness(8),
+            FontSize = 14,
+            Width = 300,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Tag = label // Store label for retrieval
+        };
+        
+        panel.Children.Add(labelBlock);
+        panel.Children.Add(passwordBox);
+        SettingsContentPanel.Children.Add(panel);
     }
 
     private void AddFilePathSetting(string label, string value)

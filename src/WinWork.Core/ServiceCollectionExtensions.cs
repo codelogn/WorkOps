@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IImportExportService, ImportExportService>();
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
         services.AddSingleton<IGlobalHotkeysService, GlobalHotkeysService>();
+        services.AddSingleton<IMcpServerService, McpServerService>();
     services.AddSingleton<HotNavsTrayService>(provider => 
         new HotNavsTrayService(
             provider.GetRequiredService<IHotNavService>(),
