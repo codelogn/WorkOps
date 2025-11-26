@@ -240,6 +240,7 @@
                                 <TreeViewItem Header="Performance" Tag="Performance"/>
                                 <TreeViewItem Header="Security" Tag="Security"/>
                                 <TreeViewItem Header="Logging" Tag="Logging"/>
+                                <TreeViewItem Header="MCP Server" Tag="McpServer"/>
                             </TreeViewItem>
                             
                             <TreeViewItem Header="About" Tag="About"/>
