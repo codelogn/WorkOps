@@ -47,6 +47,11 @@ namespace WinWork.UI.Controls
             set => SetValue(ControlHeightProperty, value);
         }
 
+        public string SelectedText
+        {
+            get => EditTextBox?.SelectedText ?? string.Empty;
+        }
+
         private static void OnTextPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             if (d is MarkdownTextBox control && control.EditTextBox != null)
@@ -137,93 +142,167 @@ namespace WinWork.UI.Controls
             }
         }
 
-        private FlowDocument ConvertHtmlToFlowDocument(string html)
+        private FlowDocument ConvertMarkdownToFlowDocument(string markdownText)
         {
             var document = new FlowDocument
             {
                 FontSize = 14,
                 FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
                 Foreground = System.Windows.Media.Brushes.White,
-                Background = System.Windows.Media.Brushes.Transparent
+                Background = System.Windows.Media.Brushes.Transparent,
+                PagePadding = new Thickness(0)
             };
 
-            // Simple HTML to FlowDocument conversion
-            // This is a basic implementation - for better results, consider using a dedicated HTML to FlowDocument library
-            var lines = html.Split(new[] { "<p>", "</p>", "<br>", "<br/>" }, StringSplitOptions.RemoveEmptyEntries);
+            // Parse markdown using Markdig
+            var markdownDocument = Markdown.Parse(markdownText, _markdownPipeline);
             
-            foreach (var line in lines)
+            foreach (var block in markdownDocument)
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                
-                var cleanLine = System.Text.RegularExpressions.Regex.Replace(line, "<.*?>", string.Empty);
-                cleanLine = System.Net.WebUtility.HtmlDecode(cleanLine);
-                
-                if (!string.IsNullOrWhiteSpace(cleanLine))
+                if (block is Markdig.Syntax.ParagraphBlock paragraphBlock)
                 {
-                    var paragraph = new Paragraph();
+                    var paragraph = new Paragraph { Margin = new Thickness(0, 0, 0, 10) };
+                    AddInlines(paragraph, paragraphBlock.Inline);
+                    document.Blocks.Add(paragraph);
+                }
+                else if (block is Markdig.Syntax.HeadingBlock headingBlock)
+                {
+                    var paragraph = new Paragraph { Margin = new Thickness(0, 10, 0, 10) };
+                    AddInlines(paragraph, headingBlock.Inline);
                     
-                    // Handle bold, italic, and code formatting
-                    var segments = SplitByFormatting(cleanLine);
-                    foreach (var segment in segments)
+                    // Set font size based on heading level
+                    paragraph.FontSize = headingBlock.Level switch
                     {
-                        paragraph.Inlines.Add(segment);
-                    }
+                        1 => 24,
+                        2 => 20,
+                        3 => 18,
+                        4 => 16,
+                        _ => 14
+                    };
+                    paragraph.FontWeight = FontWeights.Bold;
+                    document.Blocks.Add(paragraph);
+                }
+                else if (block is Markdig.Syntax.ListBlock listBlock)
+                {
+                    var list = new List { Margin = new Thickness(0, 0, 0, 10) };
                     
+                    foreach (var item in listBlock)
+                    {
+                        if (item is Markdig.Syntax.ListItemBlock listItem)
+                        {
+                            var listItemPara = new Paragraph();
+                            foreach (var subBlock in listItem)
+                            {
+                                if (subBlock is Markdig.Syntax.ParagraphBlock subPara)
+                                {
+                                    AddInlines(listItemPara, subPara.Inline);
+                                }
+                            }
+                            list.ListItems.Add(new ListItem(listItemPara));
+                        }
+                    }
+                    document.Blocks.Add(list);
+                }
+                else if (block is Markdig.Syntax.CodeBlock codeBlock)
+                {
+                    var paragraph = new Paragraph
+                    {
+                        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(40, 40, 40)),
+                        Padding = new Thickness(10),
+                        Margin = new Thickness(0, 0, 0, 10),
+                        FontFamily = new System.Windows.Media.FontFamily("Consolas")
+                    };
+                    
+                    var code = codeBlock is Markdig.Syntax.FencedCodeBlock fenced 
+                        ? string.Join("\n", fenced.Lines)
+                        : codeBlock.ToString();
+                    
+                    paragraph.Inlines.Add(new Run(code));
+                    document.Blocks.Add(paragraph);
+                }
+                else
+                {
+                    // Fallback for other block types
+                    var paragraph = new Paragraph();
+                    paragraph.Inlines.Add(new Run(block.ToString()));
                     document.Blocks.Add(paragraph);
                 }
             }
 
             if (document.Blocks.Count == 0)
             {
-                document.Blocks.Add(new Paragraph(new Run(System.Net.WebUtility.HtmlDecode(html))));
+                document.Blocks.Add(new Paragraph(new Run(markdownText)));
             }
 
             return document;
         }
 
-        private List<Inline> SplitByFormatting(string text)
+        private void AddInlines(Paragraph paragraph, Markdig.Syntax.Inlines.ContainerInline? inline)
         {
-            var inlines = new List<Inline>();
-            
-            // Simple pattern matching for markdown-style formatting
-            var boldPattern = @"\*\*(.*?)\*\*";
-            var italicPattern = @"\*(.*?)\*";
-            var codePattern = @"`(.*?)`";
-            
-            var parts = System.Text.RegularExpressions.Regex.Split(text, 
-                $"({boldPattern}|{italicPattern}|{codePattern})");
-            
-            foreach (var part in parts)
+            if (inline == null) return;
+
+            foreach (var child in inline)
             {
-                if (string.IsNullOrEmpty(part)) continue;
-                
-                if (System.Text.RegularExpressions.Regex.IsMatch(part, boldPattern))
+                if (child is Markdig.Syntax.Inlines.LiteralInline literal)
                 {
-                    var content = System.Text.RegularExpressions.Regex.Match(part, boldPattern).Groups[1].Value;
-                    inlines.Add(new Run(content) { FontWeight = FontWeights.Bold });
+                    paragraph.Inlines.Add(new Run(literal.Content.ToString()));
                 }
-                else if (System.Text.RegularExpressions.Regex.IsMatch(part, italicPattern))
+                else if (child is Markdig.Syntax.Inlines.EmphasisInline emphasis)
                 {
-                    var content = System.Text.RegularExpressions.Regex.Match(part, italicPattern).Groups[1].Value;
-                    inlines.Add(new Run(content) { FontStyle = FontStyles.Italic });
+                    var run = new Run();
+                    
+                    // Add the emphasized content
+                    if (emphasis.FirstChild is Markdig.Syntax.Inlines.LiteralInline emphLiteral)
+                    {
+                        run.Text = emphLiteral.Content.ToString();
+                    }
+                    
+                    // Apply formatting based on delimiter count
+                    if (emphasis.DelimiterCount == 2) // Bold
+                    {
+                        run.FontWeight = FontWeights.Bold;
+                    }
+                    else if (emphasis.DelimiterCount == 1) // Italic
+                    {
+                        run.FontStyle = FontStyles.Italic;
+                    }
+                    
+                    paragraph.Inlines.Add(run);
                 }
-                else if (System.Text.RegularExpressions.Regex.IsMatch(part, codePattern))
+                else if (child is Markdig.Syntax.Inlines.CodeInline code)
                 {
-                    var content = System.Text.RegularExpressions.Regex.Match(part, codePattern).Groups[1].Value;
-                    inlines.Add(new Run(content) 
-                    { 
+                    var run = new Run(code.Content)
+                    {
                         FontFamily = new System.Windows.Media.FontFamily("Consolas"),
-                        Background = System.Windows.Media.Brushes.DarkGray,
-                        Foreground = System.Windows.Media.Brushes.White
-                    });
+                        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(60, 60, 60)),
+                        Foreground = System.Windows.Media.Brushes.LightGreen
+                    };
+                    paragraph.Inlines.Add(run);
                 }
-                else
+                else if (child is Markdig.Syntax.Inlines.LinkInline link)
                 {
-                    inlines.Add(new Run(part));
+                    var hyperlink = new Hyperlink
+                    {
+                        NavigateUri = new Uri(link.Url ?? "", UriKind.RelativeOrAbsolute),
+                        Foreground = System.Windows.Media.Brushes.LightBlue
+                    };
+                    
+                    if (link.FirstChild is Markdig.Syntax.Inlines.LiteralInline linkText)
+                    {
+                        hyperlink.Inlines.Add(new Run(linkText.Content.ToString()));
+                    }
+                    
+                    paragraph.Inlines.Add(hyperlink);
+                }
+                else if (child is Markdig.Syntax.Inlines.LineBreakInline)
+                {
+                    paragraph.Inlines.Add(new LineBreak());
+                }
+                else if (child is Markdig.Syntax.Inlines.ContainerInline container)
+                {
+                    // Recursively process nested inlines
+                    AddInlines(paragraph, container);
                 }
             }
-            
-            return inlines;
         }
     }
 }

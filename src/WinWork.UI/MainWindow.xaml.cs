@@ -17,6 +17,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
+using System.Diagnostics;
 
 namespace WinWork.UI
 {
@@ -1438,6 +1439,84 @@ public partial class MainWindow : Window
         }
         
         return folders;
+    }
+
+    #endregion
+
+    #region Context Menu Handlers
+
+    private void OpenInBrowser_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var menuItem = sender as MenuItem;
+            var contextMenu = menuItem?.Parent as ContextMenu;
+            var markdownTextBox = contextMenu?.PlacementTarget as WinWork.UI.Controls.MarkdownTextBox;
+            
+            if (markdownTextBox != null)
+            {
+                var selectedText = markdownTextBox.SelectedText;
+                
+                if (string.IsNullOrWhiteSpace(selectedText))
+                {
+                    MessageBox.Show("Please select text to open in browser.", "No Selection", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                // Add https:// if no protocol specified
+                string url = selectedText.Trim();
+                if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && 
+                    !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    url = "https://" + url;
+                }
+
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = url,
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open in browser: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OpenInTerminal_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var menuItem = sender as MenuItem;
+            var contextMenu = menuItem?.Parent as ContextMenu;
+            var markdownTextBox = contextMenu?.PlacementTarget as WinWork.UI.Controls.MarkdownTextBox;
+            
+            if (markdownTextBox != null)
+            {
+                var selectedText = markdownTextBox.SelectedText;
+                
+                if (string.IsNullOrWhiteSpace(selectedText))
+                {
+                    MessageBox.Show("Please select text to open in terminal.", "No Selection", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                // Open in Windows Terminal with the selected text as a command
+                string command = selectedText.Trim();
+                
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "wt.exe",
+                    Arguments = $"powershell.exe -NoExit -Command \"{command}\"",
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open in terminal: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     #endregion

@@ -85,6 +85,7 @@ public class MainWindowViewModel : ViewModelBase
     private string _editTerminalType = string.Empty;
     private bool _editIsHotclick = false;
     private bool _editIsWinStartEnabled = false;
+    private int _editSortOrder = 0;
     private bool _isEditingItem = false;
     private Link? _originalLinkForEdit;
     private LinkTreeItemViewModel? _editParentItem;
@@ -353,6 +354,12 @@ public class MainWindowViewModel : ViewModelBase
     {
         get => _editIsWinStartEnabled;
         set => SetProperty(ref _editIsWinStartEnabled, value);
+    }
+
+    public int EditSortOrder
+    {
+        get => _editSortOrder;
+        set => SetProperty(ref _editSortOrder, value);
     }
 
     public bool IsEditingItem
@@ -759,6 +766,7 @@ public class MainWindowViewModel : ViewModelBase
             EditType = _selectedLink.Link.Type;
             EditIsHotclick = _selectedLink.Link.IsHotclick;
             EditIsWinStartEnabled = _selectedLink.Link.IsWinStartEnabled;
+            EditSortOrder = _selectedLink.Link.SortOrder;
             // If terminal, load terminal-specific fields
             EditTerminalType = _selectedLink.Link.TerminalType ?? string.Empty;
             EditCommand = _selectedLink.Link.Command ?? string.Empty;
@@ -788,6 +796,7 @@ public class MainWindowViewModel : ViewModelBase
         EditType = LinkType.WebUrl;
         EditIsHotclick = false;
         EditIsWinStartEnabled = false;
+        EditSortOrder = 0;
         EditParentItem = null;
         EditCommand = string.Empty;
         EditTerminalType = string.Empty;
@@ -972,6 +981,7 @@ public class MainWindowViewModel : ViewModelBase
             _originalLinkForEdit.Type = EditType;
             _originalLinkForEdit.IsHotclick = EditIsHotclick;
             _originalLinkForEdit.IsWinStartEnabled = EditIsWinStartEnabled;
+            _originalLinkForEdit.SortOrder = EditSortOrder;
             if (EditType == LinkType.Terminal)
             {
                 _originalLinkForEdit.Command = string.IsNullOrWhiteSpace(EditCommand) ? null : EditCommand.Trim();

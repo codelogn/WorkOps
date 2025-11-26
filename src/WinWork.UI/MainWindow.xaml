@@ -985,6 +985,27 @@
                                     </ComboBox>
                                 </StackPanel>
                                 
+                                <!-- Sort Order Field -->
+                                <StackPanel Margin="0,0,0,16">
+                                    <TextBlock Text="Order" 
+                                               Foreground="White" 
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,8"/>
+                                    <TextBox Text="{Binding EditSortOrder, UpdateSourceTrigger=PropertyChanged}"
+                                             Padding="12,8"
+                                             Background="#33FFFFFF"
+                                             Foreground="White"
+                                             BorderBrush="#66FFFFFF"
+                                             BorderThickness="1"
+                                             FontSize="14"
+                                             ToolTip="Display order (lower numbers appear first)"/>
+                                    <TextBlock Text="Lower numbers appear first (e.g., 1, 2, 3...)" 
+                                               Foreground="#99FFFFFF" 
+                                               FontSize="11"
+                                               Margin="0,4,0,0"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                                
                                 <!-- Description Field -->
                                 <StackPanel Margin="0,0,0,16">
                                     <TextBlock Text="Description" 
@@ -992,7 +1013,18 @@
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
                                     <controls:MarkdownTextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}"
-                                                              ControlHeight="60"/>
+                                                              ControlHeight="60">
+                                        <controls:MarkdownTextBox.ContextMenu>
+                                            <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                                <MenuItem Header="Open in Browser" 
+                                                          Click="OpenInBrowser_Click"
+                                                          Style="{StaticResource DarkMenuItemStyle}"/>
+                                                <MenuItem Header="Open in Terminal" 
+                                                          Click="OpenInTerminal_Click"
+                                                          Style="{StaticResource DarkMenuItemStyle}"/>
+                                            </ContextMenu>
+                                        </controls:MarkdownTextBox.ContextMenu>
+                                    </controls:MarkdownTextBox>
                                 </StackPanel>
                                 
                                 <!-- Tags Field -->
@@ -1145,7 +1177,18 @@
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
                                     <controls:MarkdownTextBox Text="{Binding EditNotes, UpdateSourceTrigger=PropertyChanged}"
-                                                              ControlHeight="120"/>
+                                                              ControlHeight="120">
+                                        <controls:MarkdownTextBox.ContextMenu>
+                                            <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                                <MenuItem Header="Open in Browser" 
+                                                          Click="OpenInBrowser_Click"
+                                                          Style="{StaticResource DarkMenuItemStyle}"/>
+                                                <MenuItem Header="Open in Terminal" 
+                                                          Click="OpenInTerminal_Click"
+                                                          Style="{StaticResource DarkMenuItemStyle}"/>
+                                            </ContextMenu>
+                                        </controls:MarkdownTextBox.ContextMenu>
+                                    </controls:MarkdownTextBox>
                                 </StackPanel>
                                 
                                 <!-- Action Buttons -->
