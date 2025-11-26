@@ -13,6 +13,7 @@ public class UnifiedTrayService : IDisposable
     private Action? _openMainWindow;
     private Action? _openHotclicksManager;
     private Action? _openGlobalSearch;
+    private Action? _openSettings;
 
     public UnifiedTrayService(HotNavsTrayService hotNavsTray, HotclicksTrayService hotclicksTray)
     {
@@ -23,7 +24,7 @@ public class UnifiedTrayService : IDisposable
     /// <summary>
     /// Initialize the unified tray icon with combined Hotnavs, WinWork, and Hotclicks menu.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openHotNavsManager = null, Action? openMainWindow = null, Action? openHotclicksManager = null, Action? openGlobalSearch = null)
+    public async Task InitializeAsync(Icon icon, Action? openHotNavsManager = null, Action? openMainWindow = null, Action? openHotclicksManager = null, Action? openGlobalSearch = null, Action? openSettings = null)
     {
         if (_notifyIcon != null)
             return;
@@ -32,6 +33,7 @@ public class UnifiedTrayService : IDisposable
         _openMainWindow = openMainWindow;
         _openHotclicksManager = openHotclicksManager;
         _openGlobalSearch = openGlobalSearch;
+        _openSettings = openSettings;
 
         _notifyIcon = new NotifyIcon
         {
@@ -137,6 +139,10 @@ public class UnifiedTrayService : IDisposable
             var mainWindowItem = new ToolStripMenuItem("Open Main Window");
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
+
+            var settingsItem = new ToolStripMenuItem("Settings");
+            settingsItem.Click += (s, e) => { _openSettings?.Invoke(); };
+            menu.Items.Add(settingsItem);
 
             var exitItem = new ToolStripMenuItem("Exit WinWork");
             exitItem.Click += (s, e) => { 
