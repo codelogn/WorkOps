@@ -17,6 +17,72 @@ public static class DatabaseConfiguration
     public const string DefaultDatabaseFileName = "winwork.db";
 
     /// <summary>
+    /// Configuration file name for database path override
+    /// </summary>
+    private const string DatabaseConfigFileName = "database.config";
+
+    /// <summary>
+    /// Gets the database configuration file path
+    /// </summary>
+    private static string GetDatabaseConfigPath()
+    {
+        var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var appFolder = Path.Combine(appDataPath, "WinWork");
+        
+        if (!Directory.Exists(appFolder))
+        {
+            Directory.CreateDirectory(appFolder);
+        }
+        
+        return Path.Combine(appFolder, DatabaseConfigFileName);
+    }
+
+    /// <summary>
+    /// Gets the configured database path (custom or default)
+    /// </summary>
+    public static string GetDatabasePath()
+    {
+        // Check if there's a custom database path configured
+        try
+        {
+            var configPath = GetDatabaseConfigPath();
+            if (File.Exists(configPath))
+            {
+                var customPath = File.ReadAllText(configPath).Trim();
+                if (!string.IsNullOrEmpty(customPath) && File.Exists(customPath))
+                {
+                    Console.WriteLine($"Using custom database path: {customPath}");
+                    return customPath;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to read custom database path: {ex.Message}");
+        }
+
+        // Fall back to default path
+        return GetDefaultDatabasePath();
+    }
+
+    /// <summary>
+    /// Sets a custom database path
+    /// </summary>
+    public static void SetDatabasePath(string customPath)
+    {
+        try
+        {
+            var configPath = GetDatabaseConfigPath();
+            File.WriteAllText(configPath, customPath);
+            Console.WriteLine($"Database path configured: {customPath}");
+        }
+        catch (Exception ex)
+        {
+            throw new ApplicationException($"Failed to save database configuration: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
     /// Gets the default database path in the user's AppData folder
     /// </summary>
     public static string GetDefaultDatabasePath()
@@ -52,7 +118,7 @@ public static class DatabaseConfiguration
     /// </summary>
     public static IServiceCollection AddWinWorkDatabase(this IServiceCollection services, string? connectionString = null)
     {
-        connectionString ??= $"Data Source={GetDefaultDatabasePath()}";
+        connectionString ??= $"Data Source={GetDatabasePath()}";
     services.AddDbContext<WinWorkDbContext>(options =>
     {
         options.UseSqlite(connectionString);

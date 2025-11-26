@@ -991,17 +991,8 @@
                                                Foreground="White" 
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
-                                    <TextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}"
-                                             Padding="12,8"
-                                             Background="#33FFFFFF"
-                                             Foreground="White"
-                                             BorderBrush="#66FFFFFF"
-                                             BorderThickness="1"
-                                             FontSize="14"
-                                             Height="60"
-                                             TextWrapping="Wrap"
-                                             AcceptsReturn="True"
-                                             VerticalScrollBarVisibility="Auto"/>
+                                    <controls:MarkdownTextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}"
+                                                              ControlHeight="60"/>
                                 </StackPanel>
                                 
                                 <!-- Tags Field -->
@@ -1153,17 +1144,8 @@
                                                Foreground="White" 
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
-                                    <TextBox Text="{Binding EditNotes, UpdateSourceTrigger=PropertyChanged}"
-                                             Padding="12,8"
-                                             Background="#33FFFFFF"
-                                             Foreground="White"
-                                             BorderBrush="#66FFFFFF"
-                                             BorderThickness="1"
-                                             FontSize="14"
-                                             Height="120"
-                                             TextWrapping="Wrap"
-                                             AcceptsReturn="True"
-                                             VerticalScrollBarVisibility="Auto"/>
+                                    <controls:MarkdownTextBox Text="{Binding EditNotes, UpdateSourceTrigger=PropertyChanged}"
+                                                              ControlHeight="120"/>
                                 </StackPanel>
                                 
                                 <!-- Action Buttons -->

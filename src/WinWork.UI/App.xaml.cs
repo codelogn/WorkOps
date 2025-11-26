@@ -119,7 +119,7 @@ public partial class App : Application
                     var dbContext = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
 
                     // Get database path for error reporting
-                    var dbPath = DatabaseConfiguration.GetDefaultDatabasePath();
+                    var dbPath = DatabaseConfiguration.GetDatabasePath();
 
                     // Decide whether a visible setup step is needed. If the DB file doesn't exist
                     // or there are pending migrations, display a small setup window while we run
