@@ -3,6 +3,21 @@
 # Navigate to the application directory
 Set-Location -Path "$PSScriptRoot"
 
+# Get Git commit hash and build information
+Write-Host "Getting Git commit information..."
+try {
+    $GitCommitHash = git rev-parse --short=8 HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        $GitCommitHash = "unknown"
+    }
+} catch {
+    $GitCommitHash = "unknown"
+}
+
+$BuildDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " UTC"
+Write-Host "Git Commit Hash: $GitCommitHash"
+Write-Host "Build Date: $BuildDate"
+
 # Run the application
 #dotnet run --project "src\WinWork.UI\WinWork.UI.csproj"
 
@@ -22,12 +37,12 @@ Write-Host "Building Models project as library..."
 dotnet build "src\WinWork.Models\WinWork.Models.csproj" -c Release -p:OutputType=Library
 
 # Build the UI project first to avoid CS5001 issues
-Write-Host "Building UI project..."
-dotnet build "src\WinWork.UI\WinWork.UI.csproj" -c Release
+Write-Host "Building UI project with Git metadata..."
+dotnet build "src\WinWork.UI\WinWork.UI.csproj" -c Release -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate"
 
 # Publish as single-file self-contained portable executable (~140-180MB with all .NET runtime bundled)
 Write-Host "Publishing application as single-file self-contained portable executable..."
-dotnet publish "src\WinWork.UI\WinWork.UI.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -o "C:\bin\WinWork"
+dotnet publish "src\WinWork.UI\WinWork.UI.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate" -o "C:\bin\WinWork"
 
 # Remove debug files for production deployment
 Write-Host "Cleaning up debug files..."
@@ -35,3 +50,4 @@ Remove-Item "C:\bin\WinWork\*.pdb" -Force -ErrorAction SilentlyContinue
 
 Write-Host "Application has been published as a single-file self-contained portable executable to C:\bin\WinWork"
 Write-Host "Main executable: WinWork.UI.exe (~180MB with full .NET 9 runtime included)"
+Write-Host "Build includes commit hash: $GitCommitHash"

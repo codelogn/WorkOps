@@ -33,6 +33,10 @@
     <!-- Ensure full self-contained deployment -->
     <SelfContained>true</SelfContained>
     <PublishTrimmed>false</PublishTrimmed>
+    <!-- Version information -->
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <FileVersion>1.2.0.0</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -42,5 +46,38 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <OutputType>WinExe</OutputType>
   </PropertyGroup>
+
+  <!-- Git versioning targets -->
+  <Target Name="GetGitHash" BeforeTargets="GetAssemblyVersion">
+    <!-- Use GitCommitHash and BuildDate properties if passed from script, otherwise try to get from Git -->
+    <PropertyGroup Condition="'$(GitCommitHash)' == '' OR '$(BuildDate)' == ''">
+      <GitCommandAvailable Condition="'$(GitCommitHash)' == ''">true</GitCommandAvailable>
+    </PropertyGroup>
+    
+    <Exec Condition="'$(GitCommitHash)' == ''" 
+          Command="git rev-parse --short=8 HEAD" 
+          ConsoleToMSBuild="true" 
+          ContinueOnError="true" 
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitHashFromGit" />
+      <Output TaskParameter="ExitCode" PropertyName="GitExitCode" />
+    </Exec>
+    
+    <PropertyGroup>
+      <!-- Use provided GitCommitHash or fallback to Git command result -->
+      <GitCommitHash Condition="'$(GitCommitHash)' == '' AND '$(GitExitCode)' == '0'">$(GitCommitHashFromGit)</GitCommitHash>
+      <GitCommitHash Condition="'$(GitCommitHash)' == ''">unknown</GitCommitHash>
+      <!-- Use provided BuildDate or generate current timestamp -->
+      <BuildDate Condition="'$(BuildDate)' == ''">$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm")) UTC</BuildDate>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="SetAssemblyMetadata" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="GetGitHash">
+    <ItemGroup>
+      <AssemblyMetadata Include="GitCommitHash" Value="$(GitCommitHash)" />
+      <AssemblyMetadata Include="BuildDate" Value="$(BuildDate)" />
+    </ItemGroup>
+  </Target>
 
 </Project>
