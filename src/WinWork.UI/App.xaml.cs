@@ -260,6 +260,13 @@ public partial class App : Application
             {
                 mainWindow.Show();
             }
+            else
+            {
+                // Even if we don't show the window, we need to initialize it for hotkey registration
+                // Show and immediately hide to create the window handle
+                mainWindow.Show();
+                mainWindow.Hide();
+            }
 
             // Load the application's bundled icon (winwork-logo.ico) for tray services
             System.Drawing.Icon trayIcon = System.Drawing.SystemIcons.Application;

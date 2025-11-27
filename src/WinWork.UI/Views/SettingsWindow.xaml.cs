@@ -1380,7 +1380,18 @@ public partial class SettingsWindow : Window
                 {
                     var newApiKey = mcpService.GenerateApiKey();
                     await settingsService.SetSettingAsync("McpServerApiKey", newApiKey);
-                    MessageBox.Show($"New API Key generated:\n\n{newApiKey}\n\nPlease save this key securely.", "API Key Generated", MessageBoxButton.OK, MessageBoxImage.Information);
+                    
+                    // Copy to clipboard
+                    try
+                    {
+                        Clipboard.SetText(newApiKey);
+                        MessageBox.Show($"New API Key generated and copied to clipboard:\n\n{newApiKey}\n\nPlease save this key securely.", "API Key Generated", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    catch
+                    {
+                        MessageBox.Show($"New API Key generated:\n\n{newApiKey}\n\nPlease save this key securely.\n\n(Failed to copy to clipboard)", "API Key Generated", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    
                     LoadSettingsContent("McpServer"); // Refresh to show new key
                 }
             }
