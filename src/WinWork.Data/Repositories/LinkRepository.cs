@@ -95,14 +95,12 @@ public class LinkRepository : ILinkRepository
 
         searchTerm = searchTerm.ToLower();
         
+        // Simplified query without tag search for better performance
         return await _context.Links
-            .Include(l => l.LinkTags)
-                .ThenInclude(lt => lt.Tag)
             .Where(l => l.Name.ToLower().Contains(searchTerm) ||
                        (l.Description != null && l.Description.ToLower().Contains(searchTerm)) ||
                        (l.Url != null && l.Url.ToLower().Contains(searchTerm)) ||
-                       (l.Notes != null && l.Notes.ToLower().Contains(searchTerm)) ||
-                       l.LinkTags.Any(lt => lt.Tag.Name.ToLower().Contains(searchTerm)))
+                       (l.Notes != null && l.Notes.ToLower().Contains(searchTerm)))
             .OrderByDescending(l => l.AccessCount)
             .ThenByDescending(l => l.LastAccessedAt)
             .ToListAsync();

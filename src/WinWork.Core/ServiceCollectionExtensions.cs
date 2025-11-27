@@ -24,13 +24,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
         services.AddSingleton<IGlobalHotkeysService, GlobalHotkeysService>();
         services.AddSingleton<IMcpServerService, McpServerService>();
-    services.AddSingleton<HotNavsTrayService>(provider => 
-        new HotNavsTrayService(
-            provider.GetRequiredService<IHotNavService>(),
-            provider.GetRequiredService<WinWork.Core.Interfaces.ILinkService>(),
-            provider.GetRequiredService<ILinkOpenerService>(),
-            provider.GetRequiredService<ITagService>()
-        ));
+    services.AddSingleton<HotNavsTrayService>();
     services.AddSingleton<HotclicksTrayService>();
     services.AddSingleton<UnifiedTrayService>();
 

@@ -13,7 +13,7 @@ public interface IMcpServerService
     /// <summary>
     /// Start the MCP server with the given configuration
     /// </summary>
-    Task StartAsync(string host, int port, string apiKey);
+    Task StartAsync(string host, int port, string apiKey, bool useHttps = false, string? certPath = null, string? certPassword = null);
 
     /// <summary>
     /// Stop the MCP server
