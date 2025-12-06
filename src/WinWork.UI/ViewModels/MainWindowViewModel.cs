@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Input;
 using WinWork.Core.Services;
 using WinWork.Core.Interfaces;
@@ -778,10 +779,35 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
+            // Handle Time type items specially - show notification instead of opening
+            if (item.Link.Type == LinkType.Time)
+            {
+                ShowTimeNotification(item.Link);
+                return;
+            }
+            
             await _linkOpenerService.OpenAsync(item.Link);
         }
         catch (Exception ex)
         {
+        }
+    }
+    
+    private void ShowTimeNotification(Link timeLink)
+    {
+        try
+        {
+            var title = timeLink.Name ?? "Time Reminder";
+            var desc = timeLink.Description ?? "Time notification";
+            var targetTime = DateTime.Now.AddMinutes(timeLink.NotifyBeforeMinutes > 0 ? timeLink.NotifyBeforeMinutes : 5);
+            
+            var overlay = new WinWork.UI.Views.NotificationOverlayWindow(_settingsService, title, desc, targetTime);
+            overlay.Owner = Application.Current.MainWindow;
+            overlay.Show();
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Failed to show time notification: {ex.Message}");
         }
     }
 

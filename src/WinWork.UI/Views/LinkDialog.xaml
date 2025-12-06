@@ -868,19 +868,6 @@
                             </ComboBox.Items>
                         </ComboBox>
 
-                        <!-- Recurrence -->
-                        <TextBlock Text="Recurrence" Foreground="White" Margin="0,8,0,4"/>
-                        <ComboBox ItemsSource="{Binding RecurrenceKindOptions}"
-                                  SelectedValue="{Binding RecurrenceKind, Mode=TwoWay}"
-                                  DisplayMemberPath="Value"
-                                  SelectedValuePath="Key"
-                                  Background="#1A1A1A"
-                                  Foreground="White"
-                                  BorderBrush="#66FFFFFF"
-                                  BorderThickness="1"
-                                  Padding="12,8"
-                                  FontSize="14"/>
-
                     </StackPanel>
 
                     

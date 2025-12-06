@@ -640,12 +640,14 @@
                                                 Background="#33FFFFFF"
                                                 Foreground="White"
                                                 BorderBrush="#66FFFFFF"
-                                                BorderThickness="1"/>
+                                                BorderThickness="1"
+                                                Padding="12,8"
+                                                FontSize="14"/>
 
                                     <!-- Start Time -->
                                     <TextBlock Text="Start Time (HH:mm)" Foreground="White" Margin="0,8,0,4"/>
                                     <ComboBox SelectedValue="{Binding EditStartTimeText, Mode=TwoWay}"
-                                              Background="#1A1A1A"
+                                              Background="#33FFFFFF"
                                               Foreground="White"
                                               BorderBrush="#66FFFFFF"
                                               BorderThickness="1"
@@ -657,7 +659,31 @@
                                               utils:TimeMask.IsEnabled="True"
                                               ToolTip="Type HH:mm or pick a time">
                                         <ComboBox.Items>
-                                            <!-- Common times every 15 minutes -->
+                                            <!-- 24-hour times every 15 minutes -->
+                                            <sys:String>00:00</sys:String>
+                                            <sys:String>00:15</sys:String>
+                                            <sys:String>00:30</sys:String>
+                                            <sys:String>00:45</sys:String>
+                                            <sys:String>01:00</sys:String>
+                                            <sys:String>01:15</sys:String>
+                                            <sys:String>01:30</sys:String>
+                                            <sys:String>01:45</sys:String>
+                                            <sys:String>02:00</sys:String>
+                                            <sys:String>02:15</sys:String>
+                                            <sys:String>02:30</sys:String>
+                                            <sys:String>02:45</sys:String>
+                                            <sys:String>03:00</sys:String>
+                                            <sys:String>03:15</sys:String>
+                                            <sys:String>03:30</sys:String>
+                                            <sys:String>03:45</sys:String>
+                                            <sys:String>04:00</sys:String>
+                                            <sys:String>04:15</sys:String>
+                                            <sys:String>04:30</sys:String>
+                                            <sys:String>04:45</sys:String>
+                                            <sys:String>05:00</sys:String>
+                                            <sys:String>05:15</sys:String>
+                                            <sys:String>05:30</sys:String>
+                                            <sys:String>05:45</sys:String>
                                             <sys:String>06:00</sys:String>
                                             <sys:String>06:15</sys:String>
                                             <sys:String>06:30</sys:String>
@@ -714,6 +740,22 @@
                                             <sys:String>19:15</sys:String>
                                             <sys:String>19:30</sys:String>
                                             <sys:String>19:45</sys:String>
+                                            <sys:String>20:00</sys:String>
+                                            <sys:String>20:15</sys:String>
+                                            <sys:String>20:30</sys:String>
+                                            <sys:String>20:45</sys:String>
+                                            <sys:String>21:00</sys:String>
+                                            <sys:String>21:15</sys:String>
+                                            <sys:String>21:30</sys:String>
+                                            <sys:String>21:45</sys:String>
+                                            <sys:String>22:00</sys:String>
+                                            <sys:String>22:15</sys:String>
+                                            <sys:String>22:30</sys:String>
+                                            <sys:String>22:45</sys:String>
+                                            <sys:String>23:00</sys:String>
+                                            <sys:String>23:15</sys:String>
+                                            <sys:String>23:30</sys:String>
+                                            <sys:String>23:45</sys:String>
                                         </ComboBox.Items>
                                     </ComboBox>
 
@@ -723,7 +765,7 @@
                                               SelectedValue="{Binding EditRecurrenceKind, Mode=TwoWay}"
                                               DisplayMemberPath="Value"
                                               SelectedValuePath="Key"
-                                              Background="#1A1A1A"
+                                              Background="#33FFFFFF"
                                               Foreground="White"
                                               BorderBrush="#66FFFFFF"
                                               BorderThickness="1"
@@ -988,59 +1030,6 @@
                                                 Style="{StaticResource ModernButtonStyle}"
                                                 Width="80" Height="36"/>
                                     </StackPanel>
-                                </StackPanel>
-                                
-                                <!-- URL/Path Field (Hidden for Folders, Notes and Terminal) -->
-                                <StackPanel Margin="0,0,0,16">
-                                    <StackPanel.Style>
-                                        <Style TargetType="StackPanel">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding EditType}" Value="Folder">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding EditType}" Value="Notes">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding EditType}" Value="Terminal">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </StackPanel.Style>
-                                    <TextBlock Text="URL/Path *" 
-                                               Foreground="White" 
-                                               FontWeight="Medium"
-                                               Margin="0,0,0,8"/>
-                                    <TextBox Text="{Binding EditUrl, UpdateSourceTrigger=PropertyChanged}"
-                                             Padding="12,8"
-                                             Background="#33FFFFFF"
-                                             Foreground="White"
-                                             BorderBrush="#66FFFFFF"
-                                             BorderThickness="1"
-                                             FontSize="14"/>
-                        <!-- Inline browse buttons (show for File/Folder/Application edit types) -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0"
-                            Visibility="{Binding ShowBrowseControlsEdit, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <Button Content="..." 
-                            ToolTip="Browse Folder"
-                            Command="{Binding BrowseFolderForEditCommand}"
-                            Style="{StaticResource ModernButtonStyle}"
-                            Width="36" Height="32" Margin="4,0"
-                            Visibility="{Binding EditType, Converter={StaticResource LinkTypeToVisibilityConverter}, ConverterParameter=FolderPath}" />
-                        <Button Content="📄"
-                            ToolTip="Browse File"
-                            Command="{Binding BrowseFileForEditCommand}"
-                            Style="{StaticResource ModernButtonStyle}"
-                            Width="36" Height="32" Margin="4,0"
-                            Visibility="{Binding EditType, Converter={StaticResource LinkTypeToVisibilityConverter}, ConverterParameter=FilePath}" />
-                        <Button Content="🔧"
-                            ToolTip="Browse Application"
-                            Command="{Binding BrowseApplicationForEditCommand}"
-                            Style="{StaticResource ModernButtonStyle}"
-                            Width="36" Height="32" Margin="4,0"
-                            Visibility="{Binding EditType, Converter={StaticResource LinkTypeToVisibilityConverter}, ConverterParameter=Application}" />
-                        </StackPanel>
                                 </StackPanel>
                                 
                                 <!-- Parent Folder Field -->
