@@ -430,7 +430,7 @@
                                     Style="{StaticResource ModernButtonStyle}"
                                     Width="140" Height="36"
                                     ToolTip="Show a test overlay notification"
-                                    IsEnabled="True"/>
+                                    Command="{Binding TestNotificationCommand}"/>
                         </StackPanel>
                     </StackPanel>
                     
@@ -713,27 +713,6 @@
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,8"/>
                     </StackPanel>
-                    
-                    <!-- Description -->
-                    <StackPanel Margin="0,0,0,16">
-                        <TextBlock Text="Description" 
-                                   Foreground="White" 
-                                   FontWeight="Medium"
-                                   Margin="0,0,0,8"/>
-                        <controls:MarkdownTextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
-                                                  ControlHeight="80">
-                            <controls:MarkdownTextBox.ContextMenu>
-                                <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
-                                    <MenuItem Header="Open in Browser" 
-                                              Click="OpenInBrowser_Click"
-                                              Style="{StaticResource DarkMenuItemStyle}"/>
-                                    <MenuItem Header="Open in Terminal" 
-                                              Click="OpenInTerminal_Click"
-                                              Style="{StaticResource DarkMenuItemStyle}"/>
-                                </ContextMenu>
-                            </controls:MarkdownTextBox.ContextMenu>
-                        </controls:MarkdownTextBox>
-                    </StackPanel>
 
                     <!-- Time Fields (Visible only for Time type) -->
                     <StackPanel Margin="0,0,0,16">
@@ -902,16 +881,6 @@
                                   Padding="12,8"
                                   FontSize="14"/>
 
-                        <!-- Notify Before (minutes) -->
-                        <TextBlock Text="Notify Before (minutes)" Foreground="White" Margin="0,8,0,4"/>
-                        <TextBox Text="{Binding NotifyBeforeMinutes, UpdateSourceTrigger=PropertyChanged}"
-                                 Padding="12,8"
-                                 Background="#33FFFFFF"
-                                 Foreground="White"
-                                 BorderBrush="#66FFFFFF"
-                                 BorderThickness="1"
-                                 FontSize="14"
-                                 ToolTip="Set minutes before start to notify"/>
                     </StackPanel>
 
                     

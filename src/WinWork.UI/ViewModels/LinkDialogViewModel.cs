@@ -81,6 +81,7 @@ public class LinkDialogViewModel : ViewModelBase
     public ICommand BrowseFolderCommand { get; }
     public ICommand BrowseApplicationCommand { get; }
     public ICommand TestCommand { get; private set; }
+    public ICommand TestNotificationCommand { get; }
 
 
     public string DialogTitle 
@@ -451,7 +452,8 @@ public class LinkDialogViewModel : ViewModelBase
         BrowseFileCommand = new RelayCommand(BrowseFile);
         BrowseFolderCommand = new RelayCommand(BrowseFolder);
         BrowseApplicationCommand = new RelayCommand(BrowseApplication);
-    TestCommand = new RelayCommand(() => OnTestRequested(), () => IsTerminalType && !string.IsNullOrWhiteSpace(Command));
+        TestCommand = new RelayCommand(() => OnTestRequested(), () => IsTerminalType && !string.IsNullOrWhiteSpace(Command));
+        TestNotificationCommand = new RelayCommand(ShowTestNotification);
 
         UpdateUrlPlaceholder();
 
@@ -990,6 +992,24 @@ public class LinkDialogViewModel : ViewModelBase
     {
         // Raise an event so the UI host can execute the terminal without saving
         TestRequested?.Invoke(this, new TerminalTestEventArgs(TerminalType, Command));
+    }
+
+    private void ShowTestNotification()
+    {
+        try
+        {
+            var title = string.IsNullOrWhiteSpace(Name) ? "Test Item" : Name;
+            var desc = "This is a test notification overlay";
+            var targetTime = DateTime.Now.AddMinutes(NotifyBeforeMinutes > 0 ? NotifyBeforeMinutes : 5);
+            
+            var overlay = new WinWork.UI.Views.NotificationOverlayWindow(_uiSettingsService, title, desc, targetTime);
+            overlay.Owner = Application.Current.MainWindow;
+            overlay.Show();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to show test notification: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     public class TerminalTestEventArgs : EventArgs
