@@ -95,6 +95,10 @@ public class MainWindowViewModel : ViewModelBase
     private Link? _originalLinkForEdit;
     private LinkTreeItemViewModel? _editParentItem;
 
+    // Reminder polling
+    private System.Timers.Timer? _reminderTimer;
+    private bool _isCheckingReminders;
+
     public ObservableCollection<LinkTreeItemViewModel> RootLinks { get; }
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParentItems { get; }
@@ -167,6 +171,12 @@ public class MainWindowViewModel : ViewModelBase
     BrowseApplicationForEditCommand = new RelayCommand(BrowseApplicationForEdit);
         
         _ = LoadDataAsync();
+
+        // Start reminder polling every 30 seconds
+        _reminderTimer = new System.Timers.Timer(30_000);
+        _reminderTimer.AutoReset = true;
+        _reminderTimer.Elapsed += async (_, __) => await CheckRemindersAsync();
+        _reminderTimer.Start();
     }
 
     public string Title
@@ -498,6 +508,102 @@ public class MainWindowViewModel : ViewModelBase
         catch (Exception ex)
         {
         }
+    }
+
+    private async Task CheckRemindersAsync()
+    {
+        if (_isCheckingReminders) return;
+        _isCheckingReminders = true;
+        try
+        {
+            var allLinks = await _linkService.GetAllLinksAsync();
+            var now = DateTime.Now;
+            foreach (var link in allLinks)
+            {
+                if (link.Type != LinkType.Time) continue;
+                if (!link.StartAt.HasValue) continue;
+
+                var notifyAt = link.StartAt.Value.AddMinutes(-Math.Max(0, link.NotifyBeforeMinutes));
+                var snoozedUntil = link.SnoozedUntil;
+                var effectiveNotifyTime = snoozedUntil.HasValue && snoozedUntil.Value > notifyAt
+                    ? snoozedUntil.Value
+                    : notifyAt;
+
+                // Show if within the last minute or overdue without being acknowledged
+                if (now >= effectiveNotifyTime && (now - effectiveNotifyTime).TotalMinutes <= 1)
+                {
+                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        ShowReminderOverlayForLink(link);
+                    });
+                }
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        finally
+        {
+            _isCheckingReminders = false;
+        }
+    }
+
+    private void ShowReminderOverlayForLink(Link link)
+    {
+        try
+        {
+            var title = string.IsNullOrWhiteSpace(link.Name) ? "Reminder" : link.Name;
+            var desc = string.IsNullOrWhiteSpace(link.Description) ? (link.Notes ?? string.Empty) : link.Description!;
+            var target = link.StartAt ?? DateTime.Now.AddMinutes(1);
+
+            var win = new WinWork.UI.Views.NotificationOverlayWindow(_settingsService, title, desc, target);
+            win.Owner = System.Windows.Application.Current.MainWindow;
+
+            // Wire up Snooze and Dismiss via window events if exposed; fallback: buttons call static methods via Tag
+            win.Snoozed += async (s, minutes) =>
+            {
+                link.SnoozedUntil = DateTime.Now.AddMinutes(Math.Max(1, minutes));
+                await _linkService.UpdateLinkAsync(link);
+                win.Close();
+            };
+            win.DismissedAction += async (s, e) =>
+            {
+                // Clear snooze and, for non-recurring, mark as done by moving StartAt forward to avoid re-trigger
+                link.SnoozedUntil = null;
+                if (link.RecurrenceKind <= 0)
+                {
+                    // Push StartAt to future to avoid immediate retrigger
+                    link.StartAt = null;
+                }
+                else
+                {
+                    // Compute next StartAt for recurrence
+                    link.StartAt = GetNextOccurrence(link.StartAt ?? DateTime.Now, link.RecurrenceKind);
+                }
+                await _linkService.UpdateLinkAsync(link);
+                win.Close();
+            };
+
+            win.Show();
+        }
+        catch (Exception ex)
+        {
+            DisplayErrorMessage($"Failed to show reminder overlay: {ex.Message}");
+        }
+    }
+
+    private static DateTime GetNextOccurrence(DateTime from, int recurrenceKind)
+    {
+        return recurrenceKind switch
+        {
+            1 => from.AddHours(1),
+            2 => from.AddDays(1),
+            3 => from.AddDays(7),
+            4 => from.AddMonths(1),
+            5 => from.AddYears(1),
+            _ => from
+        };
     }
 
     private async Task<LinkTreeItemViewModel> CreateLinkTreeItemAsync(Link link)
@@ -842,6 +948,16 @@ public class MainWindowViewModel : ViewModelBase
             PopulateAvailableParents();
             EditParentItem = FindParentInAvailableParents(_selectedLink.Link.ParentId);
             Console.WriteLine($"DEBUG: LoadSelectedItemForEdit - Final EditParentItem: {EditParentItem?.Link.Name} (ID: {EditParentItem?.Link.Id})");
+
+            // Load Time-type fields into inline edit form
+            if (_selectedLink.Link.Type == LinkType.Time)
+            {
+                EditStartDate = _selectedLink.Link.StartAt?.Date;
+                var ts = _selectedLink.Link.StartAt?.TimeOfDay ?? TimeSpan.Zero;
+                EditStartTimeText = ts == TimeSpan.Zero ? string.Empty : ts.ToString(@"hh\:mm");
+                EditRecurrenceKind = _selectedLink.Link.RecurrenceKind;
+                EditNotifyBeforeMinutes = Math.Max(0, _selectedLink.Link.NotifyBeforeMinutes);
+            }
         }
         else
         {
@@ -865,6 +981,12 @@ public class MainWindowViewModel : ViewModelBase
         EditCommand = string.Empty;
         EditTerminalType = string.Empty;
         IsEditingItem = false;
+
+        // Default Time-type fields
+        EditStartDate = null;
+        EditStartTimeText = string.Empty;
+        EditRecurrenceKind = 0;
+        EditNotifyBeforeMinutes = 15;
     }
 
     private void PopulateAvailableParents()
@@ -1059,6 +1181,25 @@ public class MainWindowViewModel : ViewModelBase
             }
             _originalLinkForEdit.ParentId = EditParentItem?.Link.Id == 0 ? null : EditParentItem?.Link.Id;
             _originalLinkForEdit.UpdatedAt = DateTime.UtcNow;
+
+            // Persist Time-type fields when editing inline
+            if (EditType == LinkType.Time)
+            {
+                var date = EditStartDate;
+                TimeSpan ts;
+                if (!TimeSpan.TryParse(EditStartTimeText, out ts)) ts = TimeSpan.Zero;
+                _originalLinkForEdit.StartAt = date.HasValue ? date.Value.Date + ts : null;
+                _originalLinkForEdit.RecurrenceKind = EditRecurrenceKind;
+                _originalLinkForEdit.NotifyBeforeMinutes = Math.Max(0, EditNotifyBeforeMinutes);
+            }
+            else
+            {
+                // Clear time fields for non-Time types
+                _originalLinkForEdit.StartAt = null;
+                _originalLinkForEdit.RecurrenceKind = 0;
+                _originalLinkForEdit.NotifyBeforeMinutes = 0;
+                _originalLinkForEdit.SnoozedUntil = null;
+            }
 
             await _linkService.UpdateLinkAsync(_originalLinkForEdit);
 

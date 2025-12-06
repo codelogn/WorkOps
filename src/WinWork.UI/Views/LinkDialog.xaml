@@ -4,8 +4,10 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="clr-namespace:WinWork.UI.ViewModels"
+    xmlns:sys="clr-namespace:System;assembly=mscorlib"
     xmlns:models="clr-namespace:WinWork.Models;assembly=WinWork.Models"
     xmlns:controls="clr-namespace:WinWork.UI.Controls"
+    xmlns:utils="clr-namespace:WinWork.UI.Utils"
     mc:Ignorable="d"
         Title="Add New"
         Height="650" Width="800"
@@ -398,25 +400,6 @@
 
                         <TextBlock Text="Reminder" Foreground="White" FontWeight="Medium" Margin="0,0,0,8"/>
 
-                        <!-- Start Date -->
-                        <TextBlock Text="Start Date" Foreground="White" Margin="0,8,0,4"/>
-                        <DatePicker SelectedDate="{Binding TimeStartDate, Mode=TwoWay}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White"
-                                    BorderBrush="#66FFFFFF"
-                                    BorderThickness="1"/>
-
-                        <!-- Start Time -->
-                        <TextBlock Text="Start Time (HH:mm)" Foreground="White" Margin="0,8,0,4"/>
-                        <TextBox Text="{Binding TimeStartString, UpdateSourceTrigger=PropertyChanged}"
-                                 Padding="12,8"
-                                 Background="#33FFFFFF"
-                                 Foreground="White"
-                                 BorderBrush="#66FFFFFF"
-                                 BorderThickness="1"
-                                 FontSize="14"
-                                 ToolTip="Enter time like 09:00, 14:30"/>
-
                         <!-- Recurrence -->
                         <TextBlock Text="Recurrence" Foreground="White" Margin="0,8,0,4"/>
                         <ComboBox ItemsSource="{Binding RecurrenceKindOptions}"
@@ -750,6 +733,185 @@
                                 </ContextMenu>
                             </controls:MarkdownTextBox.ContextMenu>
                         </controls:MarkdownTextBox>
+                    </StackPanel>
+
+                    <!-- Time Fields (Visible only for Time type) -->
+                    <StackPanel Margin="0,0,0,16">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedLinkType}" Value="Time">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Reminder" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+
+                        <!-- Start Date -->
+                        <TextBlock Text="Start Date" Foreground="White" Margin="0,8,0,4"/>
+                        <DatePicker SelectedDate="{Binding TimeStartDate, Mode=TwoWay}"
+                                    Background="#33FFFFFF"
+                                    Foreground="White"
+                                    BorderBrush="#66FFFFFF"
+                                    BorderThickness="1"/>
+
+                        <!-- Start Time -->
+                        <TextBlock Text="Start Time (HH:mm)" Foreground="White" Margin="0,8,0,4"/>
+                        <ComboBox SelectedValue="{Binding TimeStartString, Mode=TwoWay}"
+                                  Background="#1A1A1A"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  Padding="12,8"
+                                  FontSize="14"
+                                  IsEditable="True"
+                                  StaysOpenOnEdit="True"
+                                  IsTextSearchEnabled="False"
+                                      utils:TimeMask.IsEnabled="True"
+                                  ToolTip="Type HH:mm or pick a time">
+                            <ComboBox.Resources>
+                                <!-- Override the default Popup style -->
+                                <Style TargetType="Popup">
+                                    <Setter Property="AllowsTransparency" Value="True"/>
+                                </Style>
+                                <!-- ComboBoxItem style for dropdown -->
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="Background" Value="#E6000000"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="Padding" Value="12,8"/>
+                                    <Setter Property="FontSize" Value="14"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBoxItem">
+                                                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter/>
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Style.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter Property="Background" Value="#4DFFFFFF"/>
+                                                                </Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Resources>
+                            <ComboBox.Style>
+                                <Style TargetType="ComboBox">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBox">
+                                                <Grid>
+                                                    <ToggleButton x:Name="ToggleButton" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False"/>
+                                                    <ContentPresenter x:Name="ContentSite" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
+                                                    <TextBox x:Name="PART_EditableTextBox" Visibility="Hidden" Template="{StaticResource ComboBoxTextBox}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,3,23,3" Focusable="True" Background="Transparent" Foreground="White"/>
+                                                    <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
+                                                        <Grid x:Name="DropDown" SnapsToDevicePixels="True" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                                            <Border x:Name="DropDownBorder" Background="#E6000000" BorderBrush="#66FFFFFF" BorderThickness="1"/>
+                                                            <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
+                                                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                                            </ScrollViewer>
+                                                        </Grid>
+                                                    </Popup>
+                                                </Grid>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Style>
+                            <ComboBox.Items>
+                                <!-- Common times every 15 minutes -->
+                                <sys:String>06:00</sys:String>
+                                <sys:String>06:15</sys:String>
+                                <sys:String>06:30</sys:String>
+                                <sys:String>06:45</sys:String>
+                                <sys:String>07:00</sys:String>
+                                <sys:String>07:15</sys:String>
+                                <sys:String>07:30</sys:String>
+                                <sys:String>07:45</sys:String>
+                                <sys:String>08:00</sys:String>
+                                <sys:String>08:15</sys:String>
+                                <sys:String>08:30</sys:String>
+                                <sys:String>08:45</sys:String>
+                                <sys:String>09:00</sys:String>
+                                <sys:String>09:15</sys:String>
+                                <sys:String>09:30</sys:String>
+                                <sys:String>09:45</sys:String>
+                                <sys:String>10:00</sys:String>
+                                <sys:String>10:15</sys:String>
+                                <sys:String>10:30</sys:String>
+                                <sys:String>10:45</sys:String>
+                                <sys:String>11:00</sys:String>
+                                <sys:String>11:15</sys:String>
+                                <sys:String>11:30</sys:String>
+                                <sys:String>11:45</sys:String>
+                                <sys:String>12:00</sys:String>
+                                <sys:String>12:15</sys:String>
+                                <sys:String>12:30</sys:String>
+                                <sys:String>12:45</sys:String>
+                                <sys:String>13:00</sys:String>
+                                <sys:String>13:15</sys:String>
+                                <sys:String>13:30</sys:String>
+                                <sys:String>13:45</sys:String>
+                                <sys:String>14:00</sys:String>
+                                <sys:String>14:15</sys:String>
+                                <sys:String>14:30</sys:String>
+                                <sys:String>14:45</sys:String>
+                                <sys:String>15:00</sys:String>
+                                <sys:String>15:15</sys:String>
+                                <sys:String>15:30</sys:String>
+                                <sys:String>15:45</sys:String>
+                                <sys:String>16:00</sys:String>
+                                <sys:String>16:15</sys:String>
+                                <sys:String>16:30</sys:String>
+                                <sys:String>16:45</sys:String>
+                                <sys:String>17:00</sys:String>
+                                <sys:String>17:15</sys:String>
+                                <sys:String>17:30</sys:String>
+                                <sys:String>17:45</sys:String>
+                                <sys:String>18:00</sys:String>
+                                <sys:String>18:15</sys:String>
+                                <sys:String>18:30</sys:String>
+                                <sys:String>18:45</sys:String>
+                                <sys:String>19:00</sys:String>
+                                <sys:String>19:15</sys:String>
+                                <sys:String>19:30</sys:String>
+                                <sys:String>19:45</sys:String>
+                            </ComboBox.Items>
+                        </ComboBox>
+
+                        <!-- Recurrence -->
+                        <TextBlock Text="Recurrence" Foreground="White" Margin="0,8,0,4"/>
+                        <ComboBox ItemsSource="{Binding RecurrenceKindOptions}"
+                                  SelectedValue="{Binding RecurrenceKind, Mode=TwoWay}"
+                                  DisplayMemberPath="Value"
+                                  SelectedValuePath="Key"
+                                  Background="#1A1A1A"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  Padding="12,8"
+                                  FontSize="14"/>
+
+                        <!-- Notify Before (minutes) -->
+                        <TextBlock Text="Notify Before (minutes)" Foreground="White" Margin="0,8,0,4"/>
+                        <TextBox Text="{Binding NotifyBeforeMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                 Padding="12,8"
+                                 Background="#33FFFFFF"
+                                 Foreground="White"
+                                 BorderBrush="#66FFFFFF"
+                                 BorderThickness="1"
+                                 FontSize="14"
+                                 ToolTip="Set minutes before start to notify"/>
                     </StackPanel>
 
                     

@@ -13,6 +13,10 @@ namespace WinWork.UI.Views
         public int SnoozeMinutes { get; private set; } = 0;
         public bool Dismissed { get; private set; } = false;
 
+        // Events for actions
+        public event EventHandler<int>? Snoozed;
+        public event EventHandler? DismissedAction;
+
         public NotificationOverlayWindow(ISettingsService settingsService, string title, string description, DateTime target)
         {
             InitializeComponent();
@@ -20,17 +24,33 @@ namespace WinWork.UI.Views
             DescriptionText.Text = description ?? string.Empty;
             _target = target;
 
+            // Safely apply background from settings with fallbacks
             try
             {
                 var colorHex = settingsService.GetBackgroundColorAsync().GetAwaiter().GetResult();
                 var opacity = settingsService.GetBackgroundOpacityAsync().GetAwaiter().GetResult();
-                if (!string.IsNullOrWhiteSpace(colorHex))
+                if (string.IsNullOrWhiteSpace(colorHex))
                 {
-                    var color = (Color)ColorConverter.ConvertFromString(colorHex);
-                    Root.Background = new SolidColorBrush(Color.FromArgb((byte)(Math.Clamp(opacity, 10, 100) * 2.55), color.R, color.G, color.B));
+                    colorHex = "#222222";
                 }
+                Color color;
+                try
+                {
+                    color = (Color)ColorConverter.ConvertFromString(colorHex);
+                }
+                catch
+                {
+                    color = (Color)ColorConverter.ConvertFromString("#222222");
+                }
+                var alpha = (byte)(Math.Clamp(opacity, 10, 100) * 2.55);
+                Root.Background = new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
             }
-            catch { }
+            catch
+            {
+                // Apply a safe default if settings retrieval fails
+                var fallback = (Color)ColorConverter.ConvertFromString("#222222");
+                Root.Background = new SolidColorBrush(Color.FromArgb(200, fallback.R, fallback.G, fallback.B));
+            }
 
             SnoozeButton.Click += (s, e) => { SnoozeMinutes = 5; Close(); };
             DismissButton.Click += (s, e) => { Dismissed = true; Close(); };
@@ -53,6 +73,22 @@ namespace WinWork.UI.Views
                 (int)remaining.TotalHours,
                 remaining.Minutes,
                 remaining.Seconds);
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            base.OnClosed(e);
+            _timer.Stop();
+            _timer.Dispose();
+
+            if (SnoozeMinutes > 0)
+            {
+                Snoozed?.Invoke(this, SnoozeMinutes);
+            }
+            else if (Dismissed)
+            {
+                DismissedAction?.Invoke(this, EventArgs.Empty);
+            }
         }
     }
 }

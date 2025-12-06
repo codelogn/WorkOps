@@ -688,6 +688,8 @@ public partial class App : Application
                 services.AddTransient<MainWindowViewModel>();
                 services.AddTransient<WinWork.UI.Views.HotNavsWindow>();
                 services.AddTransient<WinWork.UI.Views.GlobalSearchWindow>();
+                services.AddTransient<WinWork.UI.Views.TimesWindow>();
+                services.AddTransient<WinWork.UI.ViewModels.TimesViewModel>();
                 // NotesWindow is not registered in DI since it requires specific Link parameter
             })
             .Build();

@@ -8,6 +8,7 @@
         xmlns:controls="clr-namespace:WinWork.UI.Controls"
         xmlns:models="clr-namespace:WinWork.Models;assembly=WinWork.Models"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        xmlns:utils="clr-namespace:WinWork.UI.Utils"
         mc:Ignorable="d"
         Title="{Binding Title}" 
         Height="600" Width="1000"
@@ -250,6 +251,12 @@
                                     Margin="4,0"
                                     ToolTip="Add New Item"
                                     Click="AddNew_Click"/>
+
+                            <Button Content="⏰ Times" 
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Margin="4,0"
+                                    ToolTip="View Time Items and Countdowns"
+                                    Click="Times_Click"/>
 
                             <Button Content="🔄" 
                                     Style="{StaticResource ModernButtonStyle}"
@@ -637,14 +644,78 @@
 
                                     <!-- Start Time -->
                                     <TextBlock Text="Start Time (HH:mm)" Foreground="White" Margin="0,8,0,4"/>
-                                    <TextBox Text="{Binding EditStartTimeText, UpdateSourceTrigger=PropertyChanged}"
-                                             Padding="12,8"
-                                             Background="#33FFFFFF"
-                                             Foreground="White"
-                                             BorderBrush="#66FFFFFF"
-                                             BorderThickness="1"
-                                             FontSize="14"
-                                             ToolTip="Enter time like 09:00, 14:30"/>
+                                    <ComboBox SelectedValue="{Binding EditStartTimeText, Mode=TwoWay}"
+                                              Background="#1A1A1A"
+                                              Foreground="White"
+                                              BorderBrush="#66FFFFFF"
+                                              BorderThickness="1"
+                                              Padding="12,8"
+                                              FontSize="14"
+                                              IsEditable="True"
+                                              StaysOpenOnEdit="True"
+                                              IsTextSearchEnabled="False"
+                                              utils:TimeMask.IsEnabled="True"
+                                              ToolTip="Type HH:mm or pick a time">
+                                        <ComboBox.Items>
+                                            <!-- Common times every 15 minutes -->
+                                            <sys:String>06:00</sys:String>
+                                            <sys:String>06:15</sys:String>
+                                            <sys:String>06:30</sys:String>
+                                            <sys:String>06:45</sys:String>
+                                            <sys:String>07:00</sys:String>
+                                            <sys:String>07:15</sys:String>
+                                            <sys:String>07:30</sys:String>
+                                            <sys:String>07:45</sys:String>
+                                            <sys:String>08:00</sys:String>
+                                            <sys:String>08:15</sys:String>
+                                            <sys:String>08:30</sys:String>
+                                            <sys:String>08:45</sys:String>
+                                            <sys:String>09:00</sys:String>
+                                            <sys:String>09:15</sys:String>
+                                            <sys:String>09:30</sys:String>
+                                            <sys:String>09:45</sys:String>
+                                            <sys:String>10:00</sys:String>
+                                            <sys:String>10:15</sys:String>
+                                            <sys:String>10:30</sys:String>
+                                            <sys:String>10:45</sys:String>
+                                            <sys:String>11:00</sys:String>
+                                            <sys:String>11:15</sys:String>
+                                            <sys:String>11:30</sys:String>
+                                            <sys:String>11:45</sys:String>
+                                            <sys:String>12:00</sys:String>
+                                            <sys:String>12:15</sys:String>
+                                            <sys:String>12:30</sys:String>
+                                            <sys:String>12:45</sys:String>
+                                            <sys:String>13:00</sys:String>
+                                            <sys:String>13:15</sys:String>
+                                            <sys:String>13:30</sys:String>
+                                            <sys:String>13:45</sys:String>
+                                            <sys:String>14:00</sys:String>
+                                            <sys:String>14:15</sys:String>
+                                            <sys:String>14:30</sys:String>
+                                            <sys:String>14:45</sys:String>
+                                            <sys:String>15:00</sys:String>
+                                            <sys:String>15:15</sys:String>
+                                            <sys:String>15:30</sys:String>
+                                            <sys:String>15:45</sys:String>
+                                            <sys:String>16:00</sys:String>
+                                            <sys:String>16:15</sys:String>
+                                            <sys:String>16:30</sys:String>
+                                            <sys:String>16:45</sys:String>
+                                            <sys:String>17:00</sys:String>
+                                            <sys:String>17:15</sys:String>
+                                            <sys:String>17:30</sys:String>
+                                            <sys:String>17:45</sys:String>
+                                            <sys:String>18:00</sys:String>
+                                            <sys:String>18:15</sys:String>
+                                            <sys:String>18:30</sys:String>
+                                            <sys:String>18:45</sys:String>
+                                            <sys:String>19:00</sys:String>
+                                            <sys:String>19:15</sys:String>
+                                            <sys:String>19:30</sys:String>
+                                            <sys:String>19:45</sys:String>
+                                        </ComboBox.Items>
+                                    </ComboBox>
 
                                     <!-- Recurrence -->
                                     <TextBlock Text="Recurrence" Foreground="White" Margin="0,8,0,4"/>
@@ -652,7 +723,7 @@
                                               SelectedValue="{Binding EditRecurrenceKind, Mode=TwoWay}"
                                               DisplayMemberPath="Value"
                                               SelectedValuePath="Key"
-                                              Background="#33FFFFFF"
+                                              Background="#1A1A1A"
                                               Foreground="White"
                                               BorderBrush="#66FFFFFF"
                                               BorderThickness="1"
@@ -1095,27 +1166,6 @@
                                                FontSize="11"
                                                Margin="0,4,0,0"
                                                TextWrapping="Wrap"/>
-                                </StackPanel>
-                                
-                                <!-- Description Field -->
-                                <StackPanel Margin="0,0,0,16">
-                                    <TextBlock Text="Description" 
-                                               Foreground="White" 
-                                               FontWeight="Medium"
-                                               Margin="0,0,0,8"/>
-                                    <controls:MarkdownTextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}"
-                                                              ControlHeight="60">
-                                        <controls:MarkdownTextBox.ContextMenu>
-                                            <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
-                                                <MenuItem Header="Open in Browser" 
-                                                          Click="OpenInBrowser_Click"
-                                                          Style="{StaticResource DarkMenuItemStyle}"/>
-                                                <MenuItem Header="Open in Terminal" 
-                                                          Click="OpenInTerminal_Click"
-                                                          Style="{StaticResource DarkMenuItemStyle}"/>
-                                            </ContextMenu>
-                                        </controls:MarkdownTextBox.ContextMenu>
-                                    </controls:MarkdownTextBox>
                                 </StackPanel>
                                 
                                 <!-- Tags Field -->

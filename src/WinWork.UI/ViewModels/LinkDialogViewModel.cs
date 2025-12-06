@@ -37,7 +37,7 @@ public class LinkDialogViewModel : ViewModelBase
     private TimeSpan _timeStartTime = TimeSpan.Zero;
     private string _timeStartString = string.Empty;
     private int _recurrenceKind = 0;
-    private int _notifyBeforeSeconds = 0;
+    private int _notifyBeforeSeconds = 15 * 60;
 
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParents { get; }
@@ -507,6 +507,17 @@ public class LinkDialogViewModel : ViewModelBase
         IsWinStartEnabled = link.IsWinStartEnabled;
         SortOrder = link.SortOrder;
 
+        // Load Time-type fields into dialog when editing
+        if (link.Type == LinkType.Time)
+        {
+            TimeStartDate = link.StartAt?.Date;
+            _timeStartTime = link.StartAt?.TimeOfDay ?? TimeSpan.Zero;
+            TimeStartString = (_timeStartTime == TimeSpan.Zero) ? string.Empty : _timeStartTime.ToString(@"hh\:mm");
+            RecurrenceKind = link.RecurrenceKind;
+            _notifyBeforeSeconds = Math.Max(0, link.NotifyBeforeMinutes) * 60;
+            OnPropertyChanged(nameof(NotifyBeforeMinutes));
+        }
+
         // Ensure visibility properties and terminal selection bind correctly
         OnPropertyChanged(nameof(IsTerminalType));
         OnPropertyChanged(nameof(TerminalPanelVisibility));
@@ -810,24 +821,22 @@ public class LinkDialogViewModel : ViewModelBase
             Console.WriteLine($"Save: Setting ParentId = null (root level) for link '{link.Name}'");
         }
         
-        // If Time type, serialize time fields into Description JSON
+        // Time-type persistence into dedicated columns
         if (_selectedLinkType == LinkType.Time)
         {
-            var timeData = new Dictionary<string, object>();
-            // Basic: startAt now + optional fields; UI XAML will bind when added
             if (_timeStartDate.HasValue)
             {
                 var startDate = _timeStartDate.Value.Date;
                 var time = _timeStartTime;
                 var startAt = startDate + time;
-                timeData["startAt"] = startAt.ToString("o");
+                link.StartAt = startAt;
             }
-            timeData["recurrenceKind"] = _recurrenceKind;
-            if (_notifyBeforeSeconds > 0)
+            else
             {
-                timeData["notifyBeforeSeconds"] = _notifyBeforeSeconds;
+                link.StartAt = null;
             }
-            link.Description = System.Text.Json.JsonSerializer.Serialize(timeData);
+            link.RecurrenceKind = _recurrenceKind;
+            link.NotifyBeforeMinutes = Math.Max(0, _notifyBeforeSeconds / 60);
         }
 
         if (!IsEditMode)

@@ -263,6 +263,31 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    private void Times_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services != null)
+            {
+                // Create a scope so scoped services (DbContext) are tied to the window lifetime
+                var scope = services.CreateScope();
+                var win = scope.ServiceProvider.GetService(typeof(WinWork.UI.Views.TimesWindow)) as WinWork.UI.Views.TimesWindow;
+                if (win != null)
+                {
+                    // Dispose the scope when the window closes
+                    win.Closed += (s, args) => scope.Dispose();
+                    win.Show();
+                }
+                else
+                {
+                    scope.Dispose();
+                }
+            }
+        }
+        catch { }
+    }
+
     #endregion
 
     /// <summary>
