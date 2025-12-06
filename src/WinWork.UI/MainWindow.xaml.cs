@@ -18,6 +18,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
+using System.IO;
 
 namespace WinWork.UI
 {
@@ -588,7 +589,12 @@ public partial class MainWindow : Window
             Console.WriteLine($"DEBUG: OnLinkDialogRequested called - LinkToEdit: {e.LinkToEdit?.Name ?? "null"}, InitialType: {e.InitialType}, ParentItem: {e.ParentItem?.Name ?? "null"}");
             FileLogger.Log($"OnLinkDialogRequested called - LinkToEdit: {e.LinkToEdit?.Name ?? "null"}, InitialType: {e.InitialType}, ParentItem: {e.ParentItem?.Name ?? "null"}");
             
-            var dialogViewModel = new LinkDialogViewModel(ViewModel.SettingsService as WinWork.Core.Services.ISettingsService);
+            // Get the settings service directly - both MainWindowViewModel and LinkDialogViewModel use the same interface
+            var settingsService = viewModel.SettingsService;
+            Console.WriteLine($"DEBUG: SettingsService retrieved: {settingsService != null}");
+            
+            var dialogViewModel = new LinkDialogViewModel(settingsService);
+            Console.WriteLine("DEBUG: LinkDialogViewModel created successfully");
             
             if (e.LinkToEdit != null)
             {
@@ -627,10 +633,12 @@ public partial class MainWindow : Window
                 }
             }
 
+            Console.WriteLine("DEBUG: Creating LinkDialog...");
             var dialog = new LinkDialog(dialogViewModel)
             {
                 Owner = this
             };
+            Console.WriteLine("DEBUG: LinkDialog created successfully");
 
             // Subscribe to the save and delete events and handle them immediately.
             // This ensures validation errors are surfaced to the user and the dialog
@@ -640,6 +648,7 @@ public partial class MainWindow : Window
             {
                 try
                 {
+                    Console.WriteLine("DEBUG: LinkSaved event triggered");
                     // Clear any previous validation message
                     dialogViewModel.ValidationMessage = string.Empty;
 
@@ -655,6 +664,7 @@ public partial class MainWindow : Window
                 }
                 catch (ArgumentException argEx)
                 {
+                    Console.WriteLine($"DEBUG: ArgumentException in LinkSaved: {argEx.Message}");
                     // Validation error - set inline validation message and keep dialog open for correction
                     dialog.Dispatcher.Invoke(() =>
                     {
@@ -663,6 +673,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
+                    Console.WriteLine($"DEBUG: Exception in LinkSaved: {ex}");
                     // Unexpected error - show message box and keep dialog open
                     dialog.Dispatcher.Invoke(() =>
                     {
@@ -711,8 +722,18 @@ public partial class MainWindow : Window
                 }
             };
 
+            Console.WriteLine("DEBUG: About to call dialog.ShowDialog()");
             // ShowDialog will block until dialog is closed by the handlers above
-            dialog.ShowDialog();
+            try
+            {
+                dialog.ShowDialog();
+                Console.WriteLine("DEBUG: dialog.ShowDialog() completed successfully");
+            }
+            catch (Exception dialogEx)
+            {
+                Console.WriteLine($"DEBUG: Exception in dialog.ShowDialog(): {dialogEx}");
+                MessageBox.Show($"Error showing dialog: {dialogEx.Message}", "Dialog Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
         catch (Exception ex)
         {
@@ -1066,12 +1087,55 @@ public partial class MainWindow : Window
 
     private void AddNew_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel viewModel) return;
-        // If there is a selected item in the tree view, use it as the parent when opening the add dialog
-        var tree = this.FindName("LinksTreeView") as System.Windows.Controls.TreeView;
-        var selected = tree?.SelectedItem as WinWork.UI.ViewModels.LinkTreeItemViewModel;
-        Console.WriteLine($"AddNew_Click: Using selected tree item as parent = {selected?.Name ?? "null"} (ID: {selected?.Link?.Id ?? 0})");
-        _ = viewModel.AddLinkAsync(selected);
+        try
+        {
+            Console.WriteLine("AddNew_Click: Starting...");
+            
+            if (DataContext is not MainWindowViewModel viewModel)
+            {
+                Console.WriteLine("AddNew_Click: DataContext is not MainWindowViewModel");
+                MessageBox.Show("DataContext is not available", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            
+            Console.WriteLine("AddNew_Click: Got viewModel");
+            
+            // If there is a selected item in the tree view, use it as the parent when opening the add dialog
+            var tree = this.FindName("LinksTreeView") as System.Windows.Controls.TreeView;
+            Console.WriteLine($"AddNew_Click: Found tree: {tree != null}");
+            
+            var selected = tree?.SelectedItem as WinWork.UI.ViewModels.LinkTreeItemViewModel;
+            Console.WriteLine($"AddNew_Click: Using selected tree item as parent = {selected?.Name ?? "null"} (ID: {selected?.Link?.Id ?? 0})");
+            
+            Console.WriteLine("AddNew_Click: Calling AddLinkAsync...");
+            _ = viewModel.AddLinkAsync(selected);
+            Console.WriteLine("AddNew_Click: AddLinkAsync called successfully");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"AddNew_Click: Exception: {ex}");
+            
+            // Write detailed exception to file for debugging
+            var errorFile = Path.Combine(@"C:\Users\RIslam\temp\temp-sub\WinWork", "WinWork_AddNew_Error.txt");
+            try
+            {
+                var errorInfo = $"WinWork Add New Error - {DateTime.Now}\n" +
+                               $"Message: {ex.Message}\n" +
+                               $"Type: {ex.GetType().FullName}\n" +
+                               $"Stack Trace:\n{ex.StackTrace}\n\n";
+                if (ex.InnerException != null)
+                {
+                    errorInfo += $"Inner Exception:\n" +
+                               $"Message: {ex.InnerException.Message}\n" +
+                               $"Type: {ex.InnerException.GetType().FullName}\n" +
+                               $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
+                }
+                File.WriteAllText(errorFile, errorInfo);
+            }
+            catch { }
+            
+            MessageBox.Show($"Error in AddNew_Click: {ex.Message}\n\nStack Trace: {ex.StackTrace}\n\nA detailed error file has been saved to C:\\Users\\RIslam\\temp\\temp-sub\\WinWork\\WinWork_AddNew_Error.txt", "Add New Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private LinkTreeItemViewModel? GetParentItem(LinkTreeItemViewModel item)

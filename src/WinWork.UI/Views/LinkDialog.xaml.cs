@@ -21,9 +21,6 @@ public partial class LinkDialog : Window
         InitializeComponent();
         DataContext = viewModel;
 
-        // Apply consistent styling and transparency to match other windows
-        ApplyConsistentStyling();
-
     // Subscribe to events
     // Note: do NOT subscribe to LinkSaved here. The host (MainWindow) will perform the save
     // operation and close the dialog on success. This prevents the dialog from closing
