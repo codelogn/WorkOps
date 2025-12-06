@@ -97,6 +97,12 @@ public class Link
     /// Whether this item should be automatically opened when Windows starts
     /// </summary>
     public bool IsWinStartEnabled { get; set; }
+
+    // Time-type properties (Option A persistence)
+    public DateTime? StartAt { get; set; }
+    public int RecurrenceKind { get; set; } // 0 None, 1 Hourly, 2 Daily, 3 Weekly, 4 Monthly, 5 Yearly
+    public int NotifyBeforeMinutes { get; set; }
+    public DateTime? SnoozedUntil { get; set; }
     
     // Navigation properties
     public virtual Link? Parent { get; set; }

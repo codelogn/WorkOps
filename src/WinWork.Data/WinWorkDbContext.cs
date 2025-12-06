@@ -36,6 +36,11 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.Notes).HasMaxLength(10000);
             entity.Property(e => e.IconPath).HasMaxLength(500);
             entity.Property(e => e.Type).HasConversion<int>();
+            // Time-type fields
+            entity.Property(e => e.StartAt);
+            entity.Property(e => e.RecurrenceKind);
+            entity.Property(e => e.NotifyBeforeMinutes);
+            entity.Property(e => e.SnoozedUntil);
 
             // Self-referencing relationship for hierarchical structure
             entity.HasOne(e => e.Parent)
@@ -47,6 +52,7 @@ public class WinWorkDbContext : DbContext
             entity.HasIndex(e => e.ParentId);
             entity.HasIndex(e => e.SortOrder);
             entity.HasIndex(e => new { e.ParentId, e.SortOrder });
+            entity.HasIndex(e => e.StartAt);
         });
 
         // Configure Tag entity
