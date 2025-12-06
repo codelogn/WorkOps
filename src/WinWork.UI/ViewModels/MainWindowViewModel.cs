@@ -81,6 +81,11 @@ public class MainWindowViewModel : ViewModelBase
     private string _editTags = string.Empty;
     private string _editNotes = string.Empty;
     private LinkType _editType = LinkType.WebUrl;
+    // Time type fields
+    private DateTime? _editStartDate = null;
+    private string _editStartTimeText = string.Empty; // e.g., "14:30"
+    private int _editRecurrenceKind = 0; // 0 None, 1 Hourly, 2 Daily, 3 Weekly, 4 Monthly, 5 Yearly
+    private int _editNotifyBeforeMinutes = 0; // mapped to seconds in persistence layer later
     private string _editCommand = string.Empty;
     private string _editTerminalType = string.Empty;
     private bool _editIsHotclick = false;
@@ -94,6 +99,15 @@ public class MainWindowViewModel : ViewModelBase
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParentItems { get; }
     public ObservableCollection<string> TerminalOptions { get; }
+    public ObservableCollection<KeyValuePair<int, string>> RecurrenceKindOptions { get; } = new(new[]
+    {
+        new KeyValuePair<int, string>(0, "None"),
+        new KeyValuePair<int, string>(1, "Hourly"),
+        new KeyValuePair<int, string>(2, "Daily"),
+        new KeyValuePair<int, string>(3, "Weekly"),
+        new KeyValuePair<int, string>(4, "Monthly"),
+        new KeyValuePair<int, string>(5, "Yearly"),
+    });
 
     // Commands
     public ICommand AddLinkCommand { get; }
@@ -104,6 +118,7 @@ public class MainWindowViewModel : ViewModelBase
     public ICommand CancelEditCommand { get; }
     public ICommand DeleteEditCommand { get; }
     public ICommand TestEditCommand { get; }
+    public ICommand TestTimeNotificationCommand { get; }
     // Inline edit browse commands
     public ICommand BrowseFileForEditCommand { get; }
     public ICommand BrowseFolderForEditCommand { get; }
@@ -144,6 +159,7 @@ public class MainWindowViewModel : ViewModelBase
         CancelEditCommand = new RelayCommand(CancelEdit);
         DeleteEditCommand = new AsyncRelayCommand(DeleteEditAsync, CanDeleteEdit);
     TestEditCommand = new RelayCommand(async () => await RunTestForEditAsync(), () => CanRunTestForEdit());
+    TestTimeNotificationCommand = new RelayCommand(ShowTestTimeOverlay, () => EditType == LinkType.Time);
         ExportDataCommand = new AsyncRelayCommand(ExportDataAsync);
         ImportDataCommand = new AsyncRelayCommand(ImportDataAsync);
     BrowseFileForEditCommand = new RelayCommand(BrowseFileForEdit);
@@ -306,6 +322,29 @@ public class MainWindowViewModel : ViewModelBase
         }
     }
 
+    private void ShowTestTimeOverlay()
+    {
+        try
+        {
+            var title = string.IsNullOrWhiteSpace(EditName) ? "Reminder" : EditName;
+            var desc = string.IsNullOrWhiteSpace(EditDescription) ? "" : EditDescription;
+            var date = EditStartDate ?? DateTime.Today;
+            TimeSpan time;
+            if (!TimeSpan.TryParse(EditStartTimeText, out time))
+                time = TimeSpan.Zero;
+            var target = date.Date + time;
+            if (target <= DateTime.Now)
+                target = DateTime.Now.AddMinutes(1);
+            var win = new WinWork.UI.Views.NotificationOverlayWindow(_settingsService, title, desc, target);
+            win.Owner = System.Windows.Application.Current.MainWindow;
+            win.Show();
+        }
+        catch (Exception ex)
+        {
+            DisplayErrorMessage($"Failed to show test overlay: {ex.Message}");
+        }
+    }
+
     public string EditTerminalType
     {
         get => _editTerminalType;
@@ -328,6 +367,31 @@ public class MainWindowViewModel : ViewModelBase
     {
         get => _editNotes;
         set => SetProperty(ref _editNotes, value);
+    }
+
+    // Time type properties
+    public DateTime? EditStartDate
+    {
+        get => _editStartDate;
+        set => SetProperty(ref _editStartDate, value);
+    }
+
+    public string EditStartTimeText
+    {
+        get => _editStartTimeText;
+        set => SetProperty(ref _editStartTimeText, value);
+    }
+
+    public int EditRecurrenceKind
+    {
+        get => _editRecurrenceKind;
+        set => SetProperty(ref _editRecurrenceKind, value);
+    }
+
+    public int EditNotifyBeforeMinutes
+    {
+        get => _editNotifyBeforeMinutes;
+        set => SetProperty(ref _editNotifyBeforeMinutes, value);
     }
 
     public LinkType EditType
@@ -1028,6 +1092,10 @@ public class MainWindowViewModel : ViewModelBase
             case LinkType.Terminal:
                 // Terminal requires a command
                 return !string.IsNullOrWhiteSpace(EditCommand);
+
+            case LinkType.Time:
+                // Time items require name; date/time optional initially
+                return true;
 
             default:
                 // All other link types require a URL

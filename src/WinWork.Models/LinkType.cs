@@ -48,5 +48,6 @@ public enum LinkType
     /// <summary>
     /// Terminal - execute arbitrary commands in a terminal (PowerShell, Git Bash, CMD)
     /// </summary>
-    Terminal = 8
+    Terminal = 8,
+    Time = 9
 }
