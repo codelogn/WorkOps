@@ -5,6 +5,8 @@ using System.Windows.Input;
 using System.Windows;
 using WinWork.Models;
 using WinWork.UI.Utils;
+using System;
+using System.IO;
 
 namespace WinWork.UI.ViewModels;
 
@@ -13,6 +15,27 @@ namespace WinWork.UI.ViewModels;
 /// </summary>
 public class LinkDialogViewModel : ViewModelBase
 {
+    private static void WriteExceptionToFile(string location, Exception ex)
+    {
+        try
+        {
+            var exceptionFile = @"C:\Users\RIslam\temp\temp-sub\WinWork\exceptions.txt";
+            var exceptionInfo = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] LinkDialogViewModel Exception at {location}\n" +
+                               $"Message: {ex.Message}\n" +
+                               $"Type: {ex.GetType().FullName}\n" +
+                               $"Stack Trace:\n{ex.StackTrace}\n";
+            if (ex.InnerException != null)
+            {
+                exceptionInfo += $"Inner Exception:\n" +
+                               $"Message: {ex.InnerException.Message}\n" +
+                               $"Type: {ex.InnerException.GetType().FullName}\n" +
+                               $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
+            }
+            exceptionInfo += new string('-', 80) + "\n\n";
+            File.AppendAllText(exceptionFile, exceptionInfo);
+        }
+        catch { }
+    }
     public bool CanSave => CanSaveInternal();
     private string _name = string.Empty;
     private string _url = string.Empty;
@@ -233,49 +256,84 @@ public class LinkDialogViewModel : ViewModelBase
         get => _selectedLinkType;
         set
         {
-            Console.WriteLine($"DEBUG: SelectedLinkType setter called with value: {value}");
-            if (SetProperty(ref _selectedLinkType, value))
+            try
             {
-                Console.WriteLine($"DEBUG: SelectedLinkType changed to {value}");
-                
-                // Keep LinkTypes in sync for any UI display; selection logic is driven by SelectedLinkType
-                // No SelectedLinkTypeItem field to update here
-                
-                UpdateUrlPlaceholder();
-                OnPropertyChanged(nameof(IsFolderType));
-                OnPropertyChanged(nameof(IsNotesType));
-                OnPropertyChanged(nameof(IsTerminalType));
-                // Notify visibility properties so UI shows/hides panels immediately when type changes
-                OnPropertyChanged(nameof(TerminalPanelVisibility));
-                OnPropertyChanged(nameof(UrlPanelVisibility));
-                OnPropertyChanged(nameof(RequiresUrl));
-                // Notify browse button visibility properties so buttons update immediately
-                OnPropertyChanged(nameof(BrowseFileVisibility));
-                OnPropertyChanged(nameof(BrowseFolderVisibility));
-                OnPropertyChanged(nameof(BrowseApplicationVisibility));
-                OnPropertyChanged(nameof(ShowBrowseControls));
-                OnPropertyChanged(nameof(DialogTitle));
-                Console.WriteLine($"DEBUG: IsNotesType is now {IsNotesType}");
-                // If user switched to Terminal while in the Add form, ensure a default terminal type is selected
-                if (IsTerminalType && string.IsNullOrWhiteSpace(TerminalType))
+                Console.WriteLine($"DEBUG: SelectedLinkType setter called with value: {value}");
+                if (SetProperty(ref _selectedLinkType, value))
                 {
+                    Console.WriteLine($"DEBUG: SelectedLinkType changed to {value}");
+                    
                     try
                     {
-                        if (_uiSettingsService != null)
-                        {
-                            var def = _uiSettingsService.GetDefaultTerminalAsync().GetAwaiter().GetResult();
-                            if (!string.IsNullOrWhiteSpace(def)) TerminalType = def;
-                        }
+                        // Keep LinkTypes in sync for any UI display; selection logic is driven by SelectedLinkType
+                        // No SelectedLinkTypeItem field to update here
+                        
+                        UpdateUrlPlaceholder();
+                        OnPropertyChanged(nameof(IsFolderType));
+                        OnPropertyChanged(nameof(IsNotesType));
+                        OnPropertyChanged(nameof(IsTerminalType));
+                        // Notify visibility properties so UI shows/hides panels immediately when type changes
+                        OnPropertyChanged(nameof(TerminalPanelVisibility));
+                        OnPropertyChanged(nameof(UrlPanelVisibility));
+                        OnPropertyChanged(nameof(RequiresUrl));
+                        // Notify browse button visibility properties so buttons update immediately
+                        OnPropertyChanged(nameof(BrowseFileVisibility));
+                        OnPropertyChanged(nameof(BrowseFolderVisibility));
+                        OnPropertyChanged(nameof(BrowseApplicationVisibility));
+                        OnPropertyChanged(nameof(ShowBrowseControls));
+                        OnPropertyChanged(nameof(DialogTitle));
+                        Console.WriteLine($"DEBUG: IsNotesType is now {IsNotesType}");
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // ignore
+                        WriteExceptionToFile("SelectedLinkType-PropertyNotifications", ex);
+                        Console.WriteLine($"DEBUG: Error in SelectedLinkType property notifications: {ex.Message}");
                     }
-                    if (string.IsNullOrWhiteSpace(TerminalType))
-                        TerminalType = "PowerShell";
-                    OnPropertyChanged(nameof(TerminalType));
+                    
+                    // If user switched to Terminal while in the Add form, ensure a default terminal type is selected
+                    if (IsTerminalType && string.IsNullOrWhiteSpace(TerminalType))
+                    {
+                        try
+                        {
+                            if (_uiSettingsService != null)
+                            {
+                                var def = _uiSettingsService.GetDefaultTerminalAsync().GetAwaiter().GetResult();
+                                if (!string.IsNullOrWhiteSpace(def)) TerminalType = def;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"DEBUG: Error getting default terminal: {ex.Message}");
+                        }
+                        if (string.IsNullOrWhiteSpace(TerminalType))
+                            TerminalType = "PowerShell";
+                        OnPropertyChanged(nameof(TerminalType));
+                    }
+                    
+                    try
+                    {
+                        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"DEBUG: Error invalidating command manager: {ex.Message}");
+                    }
                 }
-                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+            catch (Exception ex)
+            {
+                WriteExceptionToFile("SelectedLinkType-Setter", ex);
+                Console.WriteLine($"DEBUG: Error in SelectedLinkType setter: {ex.Message}");
+                // Still try to set the backing field as a fallback
+                try
+                {
+                    _selectedLinkType = value;
+                }
+                catch (Exception fallbackEx)
+                {
+                    WriteExceptionToFile("SelectedLinkType-Fallback", fallbackEx);
+                    // If even this fails, just ignore it
+                }
             }
         }
     }

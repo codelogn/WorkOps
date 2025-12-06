@@ -167,6 +167,12 @@
                         ToolTip="Manage Hotnavs"
                         Click="HotNavs_Click"/>
 
+                    <Button Content="⏰ Times" 
+                        Style="{StaticResource ModernButtonStyle}"
+                        Margin="4,0"
+                        ToolTip="View Time Items and Real-time Countdowns"
+                        Click="Times_Click"/>
+
             <Button Content="⚙️ Settings" 
                 Style="{StaticResource ModernButtonStyle}"
                 Margin="4,0"
@@ -251,12 +257,6 @@
                                     Margin="4,0"
                                     ToolTip="Add New Item"
                                     Click="AddNew_Click"/>
-
-                            <Button Content="⏰ Times" 
-                                    Style="{StaticResource ModernButtonStyle}"
-                                    Margin="4,0"
-                                    ToolTip="View Time Items and Countdowns"
-                                    Click="Times_Click"/>
 
                             <Button Content="🔄" 
                                     Style="{StaticResource ModernButtonStyle}"

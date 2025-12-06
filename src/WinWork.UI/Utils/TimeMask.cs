@@ -2,11 +2,36 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
+using System.Windows.Media;
+using System.IO;
 
 namespace WinWork.UI.Utils
 {
     public static class TimeMask
     {
+        private static void WriteExceptionToFile(string location, Exception ex)
+        {
+            try
+            {
+                var exceptionFile = @"C:\Users\RIslam\temp\temp-sub\WinWork\exceptions.txt";
+                var exceptionInfo = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] TimeMask Exception at {location}\n" +
+                                   $"Message: {ex.Message}\n" +
+                                   $"Type: {ex.GetType().FullName}\n" +
+                                   $"Stack Trace:\n{ex.StackTrace}\n";
+                if (ex.InnerException != null)
+                {
+                    exceptionInfo += $"Inner Exception:\n" +
+                                   $"Message: {ex.InnerException.Message}\n" +
+                                   $"Type: {ex.InnerException.GetType().FullName}\n" +
+                                   $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
+                }
+                exceptionInfo += new string('-', 80) + "\n\n";
+                File.AppendAllText(exceptionFile, exceptionInfo);
+            }
+            catch { }
+        }
+
         public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
             "IsEnabled",
             typeof(bool),
@@ -18,14 +43,75 @@ namespace WinWork.UI.Utils
 
         private static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            if (d is ComboBox combo && (bool)e.NewValue)
+            try
             {
-                combo.Loaded -= Combo_Loaded;
-                combo.Loaded += Combo_Loaded;
+                if (d is ComboBox combo && (bool)e.NewValue)
+                {
+                    combo.Loaded -= Combo_Loaded;
+                    combo.Loaded += Combo_Loaded;
+                    
+                    // Also handle template changes and selection changes that might recreate the text box
+                    combo.SelectionChanged -= Combo_SelectionChanged;
+                    combo.SelectionChanged += Combo_SelectionChanged;
+                    
+                    // If already loaded, try to attach immediately
+                    if (combo.IsLoaded)
+                    {
+                        var tb = GetEditableTextBox(combo);
+                        if (tb != null)
+                        {
+                            AttachTextBoxHandlers(tb);
+                        }
+                    }
+                }
+                else if (d is TextBox tb && (bool)e.NewValue)
+                {
+                    AttachTextBoxHandlers(tb);
+                }
             }
-            else if (d is TextBox tb && (bool)e.NewValue)
+            catch (Exception ex)
             {
-                AttachTextBoxHandlers(tb);
+                System.Diagnostics.Debug.WriteLine($"TimeMask OnIsEnabledChanged error: {ex.Message}");
+            }
+        }
+
+        private static void Combo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (sender is ComboBox combo)
+            {
+                try
+                {
+                    // Check if combo is still valid and editable
+                    if (!combo.IsEditable || !combo.IsLoaded)
+                        return;
+                    
+                    // Delay attachment to allow template to settle
+                    combo.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            // Double-check the combo is still valid
+                            if (!combo.IsEditable || !combo.IsLoaded)
+                                return;
+                                
+                            var tb = GetEditableTextBox(combo);
+                            if (tb != null)
+                            {
+                                AttachTextBoxHandlers(tb);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            WriteExceptionToFile("SelectionChanged-Delayed", ex);
+                            System.Diagnostics.Debug.WriteLine($"TimeMask SelectionChanged delayed error: {ex.Message}");
+                        }
+                    }), System.Windows.Threading.DispatcherPriority.Loaded);
+                }
+                catch (Exception ex)
+                {
+                    WriteExceptionToFile("Combo_Loaded", ex);
+                    System.Diagnostics.Debug.WriteLine($"TimeMask error: {ex.Message}");
+                }
             }
         }
 
@@ -33,29 +119,116 @@ namespace WinWork.UI.Utils
         {
             if (sender is ComboBox combo)
             {
-                var tb = GetEditableTextBox(combo);
-                if (tb != null)
+                try
                 {
-                    AttachTextBoxHandlers(tb);
+                    var tb = GetEditableTextBox(combo);
+                    if (tb != null)
+                    {
+                        AttachTextBoxHandlers(tb);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Log the error but don't crash the application
+                    System.Diagnostics.Debug.WriteLine($"TimeMask error: {ex.Message}");
                 }
             }
         }
 
         private static TextBox? GetEditableTextBox(ComboBox combo)
         {
-            if (!combo.IsEditable) return null;
-            combo.ApplyTemplate();
-            return combo.Template.FindName("PART_EditableTextBox", combo) as TextBox;
+            try
+            {
+                if (!combo.IsEditable) return null;
+                
+                // Force template application
+                combo.ApplyTemplate();
+                combo.UpdateLayout();
+                
+                // Try multiple possible names for the editable text box
+                TextBox? textBox = null;
+                
+                if (combo.Template != null)
+                {
+                    textBox = combo.Template.FindName("PART_EditableTextBox", combo) as TextBox;
+                    if (textBox == null)
+                    {
+                        textBox = combo.Template.FindName("ComboTextBox", combo) as TextBox;
+                    }
+                    if (textBox == null)
+                    {
+                        textBox = combo.Template.FindName("PART_Text", combo) as TextBox;
+                    }
+                    if (textBox == null)
+                    {
+                        textBox = combo.Template.FindName("EditableTextBox", combo) as TextBox;
+                    }
+                }
+                
+                // Fallback: try to find any TextBox in the ComboBox's visual tree
+                if (textBox == null && combo.IsLoaded)
+                {
+                    textBox = FindVisualChild<TextBox>(combo);
+                }
+                
+                return textBox;
+            }
+            catch (Exception ex)
+            {
+                WriteExceptionToFile("GetEditableTextBox", ex);
+                System.Diagnostics.Debug.WriteLine($"TimeMask GetEditableTextBox error: {ex.Message}");
+                return null;
+            }
+        }
+        
+        private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            try
+            {
+                if (parent == null) return null;
+                
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                {
+                    DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+                    if (child is T result)
+                        return result;
+                    
+                    T? childOfChild = FindVisualChild<T>(child);
+                    if (childOfChild != null)
+                        return childOfChild;
+                }
+                
+                return null;
+            }
+            catch (Exception ex)
+            {
+                WriteExceptionToFile("FindVisualChild", ex);
+                System.Diagnostics.Debug.WriteLine($"TimeMask FindVisualChild error: {ex.Message}");
+                return null;
+            }
         }
 
         private static void AttachTextBoxHandlers(TextBox tb)
         {
-            tb.PreviewTextInput -= Tb_PreviewTextInput;
-            tb.PreviewTextInput += Tb_PreviewTextInput;
-            DataObject.RemovePastingHandler(tb, Tb_OnPaste);
-            DataObject.AddPastingHandler(tb, Tb_OnPaste);
-            tb.PreviewKeyDown -= Tb_PreviewKeyDown;
-            tb.PreviewKeyDown += Tb_PreviewKeyDown;
+            try
+            {
+                if (tb == null) return;
+                
+                // Remove existing handlers to prevent duplicates
+                tb.PreviewTextInput -= Tb_PreviewTextInput;
+                DataObject.RemovePastingHandler(tb, Tb_OnPaste);
+                tb.PreviewKeyDown -= Tb_PreviewKeyDown;
+                
+                // Add handlers
+                tb.PreviewTextInput += Tb_PreviewTextInput;
+                DataObject.AddPastingHandler(tb, Tb_OnPaste);
+                tb.PreviewKeyDown += Tb_PreviewKeyDown;
+            }
+            catch (Exception ex)
+            {
+                WriteExceptionToFile("AttachTextBoxHandlers", ex);
+                System.Diagnostics.Debug.WriteLine($"TimeMask AttachTextBoxHandlers error: {ex.Message}");
+            }
         }
 
         private static void Tb_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -89,23 +262,32 @@ namespace WinWork.UI.Utils
 
         private static void Tb_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            if (sender is not TextBox tb) return;
-
-            var proposed = GetProposedText(tb, e.Text);
-            if (!IsPartialTime(proposed))
+            try
             {
-                e.Handled = true;
-                return;
+                if (sender is not TextBox tb) return;
+
+                var proposed = GetProposedText(tb, e.Text);
+                if (!IsPartialTime(proposed))
+                {
+                    e.Handled = true;
+                    return;
+                }
+
+                // Auto-insert colon and pad
+                var normalized = NormalizeTime(proposed);
+                if (normalized != proposed)
+                {
+                    var caret = tb.CaretIndex;
+                    tb.Text = normalized;
+                    tb.CaretIndex = Math.Min(caret + 1, tb.Text.Length);
+                    e.Handled = true;
+                }
             }
-
-            // Auto-insert colon and pad
-            var normalized = NormalizeTime(proposed);
-            if (normalized != proposed)
+            catch (Exception ex)
             {
-                var caret = tb.CaretIndex;
-                tb.Text = normalized;
-                tb.CaretIndex = Math.Min(caret + 1, tb.Text.Length);
-                e.Handled = true;
+                WriteExceptionToFile("PreviewTextInput", ex);
+                System.Diagnostics.Debug.WriteLine($"TimeMask PreviewTextInput error: {ex.Message}");
+                // Don't handle the event if there's an error, let it proceed normally
             }
         }
 

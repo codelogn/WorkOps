@@ -31,8 +31,8 @@ namespace WinWork.UI.ViewModels
             
             RefreshCommand = new AsyncRelayCommand(LoadTimeItemsAsync);
             
-            // Refresh every 5 seconds to update countdowns
-            _refreshTimer = new System.Timers.Timer(5000);
+            // Refresh every 1 second to update countdowns with real-time seconds
+            _refreshTimer = new System.Timers.Timer(1000);
             _refreshTimer.Elapsed += (s, e) => Application.Current.Dispatcher.BeginInvoke(UpdateCountdowns);
             _refreshTimer.Start();
             
@@ -137,7 +137,7 @@ namespace WinWork.UI.ViewModels
             {
                 if (!_link.StartAt.HasValue) return "No due date";
                 var notifyAt = _link.StartAt.Value.AddMinutes(-Math.Max(0, _link.NotifyBeforeMinutes));
-                return notifyAt.ToString("MMM dd, HH:mm");
+                return notifyAt.ToString("MMM dd, HH:mm:ss");
             }
         }
 
@@ -178,19 +178,28 @@ namespace WinWork.UI.ViewModels
                 RemainingString = "OVERDUE";
                 RemainingColor = Brushes.Red;
             }
+            else if (remaining.TotalSeconds <= 60)
+            {
+                // Under 1 minute: show just seconds
+                RemainingString = $"{(int)remaining.TotalSeconds}s";
+                RemainingColor = Brushes.Red;
+            }
             else if (remaining.TotalMinutes <= 60)
             {
+                // Under 1 hour: show minutes and seconds
                 RemainingString = $"{(int)remaining.TotalMinutes}m {remaining.Seconds}s";
                 RemainingColor = Brushes.Orange;
             }
             else if (remaining.TotalHours <= 24)
             {
-                RemainingString = $"{(int)remaining.TotalHours}h {remaining.Minutes}m";
+                // Under 1 day: show hours, minutes, and seconds
+                RemainingString = $"{(int)remaining.TotalHours}h {remaining.Minutes}m {remaining.Seconds}s";
                 RemainingColor = Brushes.Yellow;
             }
             else
             {
-                RemainingString = $"{(int)remaining.TotalDays}d {remaining.Hours}h";
+                // Over 1 day: show days, hours, minutes, and seconds
+                RemainingString = $"{(int)remaining.TotalDays}d {remaining.Hours}h {remaining.Minutes}m {remaining.Seconds}s";
                 RemainingColor = Brushes.LightGreen;
             }
         }

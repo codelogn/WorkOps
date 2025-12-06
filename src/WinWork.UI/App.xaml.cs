@@ -9,6 +9,8 @@ using WinWork.UI.ViewModels;
 using WinWork.Core.Services;
 using System.Runtime.InteropServices;
 using WinWork.UI.Utils;
+using System;
+using System.IO;
 
 namespace WinWork.UI;
 
@@ -36,6 +38,11 @@ public partial class App : Application
     [DllImport("user32.dll")]
     private static extern uint RegisterWindowMessage(string lpString);
     
+    // Temporary console allocation for debugging
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllocConsole();
+    
     // Custom message for bringing app to front
     private static readonly uint WM_WINWORK_SHOW = RegisterWindowMessage("WM_WINWORK_SHOW_MAIN_WINDOW");
 
@@ -44,12 +51,14 @@ public partial class App : Application
     /// </summary>
     public IServiceProvider? Services => _host?.Services;
 
-    // Removed AllocConsole import for production GUI-only build
-
     protected override async void OnStartup(StartupEventArgs e)
     {
         try
         {
+            // Temporary console allocation for debugging startup crashes
+            AllocConsole();
+            Console.WriteLine("STARTUP DEBUG: OnStartup called");
+            
             // Single instance check - prevent multiple WinWork instances
             bool isNewInstance;
             _singleInstanceMutex = new System.Threading.Mutex(true, "WinWork_SingleInstance_Mutex", out isNewInstance);
@@ -638,6 +647,26 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            // Write detailed exception to file for debugging
+            var errorFile = Path.Combine(@"C:\Users\RIslam\temp\temp-sub\WinWork", "WinWork_Startup_Error.txt");
+            try
+            {
+                var errorInfo = $"WinWork Startup Error - {DateTime.Now}\n" +
+                               $"Message: {ex.Message}\n" +
+                               $"Type: {ex.GetType().FullName}\n" +
+                               $"Stack Trace:\n{ex.StackTrace}\n\n";
+                if (ex.InnerException != null)
+                {
+                    errorInfo += $"Inner Exception:\n" +
+                               $"Message: {ex.InnerException.Message}\n" +
+                               $"Type: {ex.InnerException.GetType().FullName}\n" +
+                               $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
+                }
+                File.WriteAllText(errorFile, errorInfo);
+            }
+            catch { }
+
+            // Also try to show error dialog
             ShowErrorDialog("Application Startup Error", $"Application startup failed: {ex.Message}", ex.ToString());
             Shutdown(1);
         }
