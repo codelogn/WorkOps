@@ -588,6 +588,97 @@
                                              BorderThickness="1"
                                              FontSize="14"/>
                                 </StackPanel>
+
+                                <!-- Description Field (placed after Name for Time type UX) -->
+                                <StackPanel Margin="0,0,0,16">
+                                    <TextBlock Text="Description" 
+                                               Foreground="White" 
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,8"/>
+                                    <controls:MarkdownTextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}"
+                                                              ControlHeight="60">
+                                        <controls:MarkdownTextBox.ContextMenu>
+                                            <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                                <MenuItem Header="Open in Browser" 
+                                                          Click="OpenInBrowser_Click"
+                                                          Style="{StaticResource DarkMenuItemStyle}"/>
+                                                <MenuItem Header="Open in Terminal" 
+                                                          Click="OpenInTerminal_Click"
+                                                          Style="{StaticResource DarkMenuItemStyle}"/>
+                                            </ContextMenu>
+                                        </controls:MarkdownTextBox.ContextMenu>
+                                    </controls:MarkdownTextBox>
+                                </StackPanel>
+
+                                <!-- Time Fields (Visible only for Time type) -->
+                                <StackPanel Margin="0,0,0,16">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding EditType}" Value="Time">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <TextBlock Text="Reminder" 
+                                               Foreground="White" 
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,8"/>
+
+                                    <!-- Start Date -->
+                                    <TextBlock Text="Start Date" Foreground="White" Margin="0,8,0,4"/>
+                                    <DatePicker SelectedDate="{Binding EditStartDate, Mode=TwoWay}"
+                                                Background="#33FFFFFF"
+                                                Foreground="White"
+                                                BorderBrush="#66FFFFFF"
+                                                BorderThickness="1"/>
+
+                                    <!-- Start Time -->
+                                    <TextBlock Text="Start Time (HH:mm)" Foreground="White" Margin="0,8,0,4"/>
+                                    <TextBox Text="{Binding EditStartTimeText, UpdateSourceTrigger=PropertyChanged}"
+                                             Padding="12,8"
+                                             Background="#33FFFFFF"
+                                             Foreground="White"
+                                             BorderBrush="#66FFFFFF"
+                                             BorderThickness="1"
+                                             FontSize="14"
+                                             ToolTip="Enter time like 09:00, 14:30"/>
+
+                                    <!-- Recurrence -->
+                                    <TextBlock Text="Recurrence" Foreground="White" Margin="0,8,0,4"/>
+                                    <ComboBox ItemsSource="{Binding RecurrenceKindOptions}"
+                                              SelectedValue="{Binding EditRecurrenceKind, Mode=TwoWay}"
+                                              DisplayMemberPath="Value"
+                                              SelectedValuePath="Key"
+                                              Background="#33FFFFFF"
+                                              Foreground="White"
+                                              BorderBrush="#66FFFFFF"
+                                              BorderThickness="1"
+                                              Padding="12,8"
+                                              FontSize="14"/>
+
+                                    <!-- Notify Before (minutes) -->
+                                    <TextBlock Text="Notify Before (minutes)" Foreground="White" Margin="0,8,0,4"/>
+                                    <TextBox Text="{Binding EditNotifyBeforeMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                             Padding="12,8"
+                                             Background="#33FFFFFF"
+                                             Foreground="White"
+                                             BorderBrush="#66FFFFFF"
+                                             BorderThickness="1"
+                                             FontSize="14"
+                                             ToolTip="Set minutes before start to notify"/>
+
+                                    <!-- Test Notification Button -->
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                                        <Button Content="Test Notification"
+                                                Style="{StaticResource ModernButtonStyle}"
+                                                Width="140" Height="36"
+                                                ToolTip="Show a test overlay notification"
+                                                Command="{Binding TestTimeNotificationCommand}"/>
+                                    </StackPanel>
+                                </StackPanel>
                                 
                                 <!-- Type Field -->
                                 <StackPanel Margin="0,0,0,16">

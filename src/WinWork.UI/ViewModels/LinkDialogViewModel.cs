@@ -32,9 +32,24 @@ public class LinkDialogViewModel : ViewModelBase
     private bool _isWinStartEnabled = false;
     private string _validationMessage = string.Empty;
     private int _sortOrder = 0;
+    // Time dialog fields
+    private DateTime? _timeStartDate = null;
+    private TimeSpan _timeStartTime = TimeSpan.Zero;
+    private string _timeStartString = string.Empty;
+    private int _recurrenceKind = 0;
+    private int _notifyBeforeSeconds = 0;
 
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParents { get; }
+    public ObservableCollection<KeyValuePair<int, string>> RecurrenceKindOptions { get; } = new(new[]
+    {
+        new KeyValuePair<int, string>(0, "None"),
+        new KeyValuePair<int, string>(1, "Hourly"),
+        new KeyValuePair<int, string>(2, "Daily"),
+        new KeyValuePair<int, string>(3, "Weekly"),
+        new KeyValuePair<int, string>(4, "Monthly"),
+        new KeyValuePair<int, string>(5, "Yearly"),
+    });
 
     public ICommand SaveCommand { get; }
     public ICommand CancelCommand { get; }
@@ -125,6 +140,45 @@ public class LinkDialogViewModel : ViewModelBase
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             }
+        }
+    }
+
+    // Time dialog properties
+    public DateTime? TimeStartDate
+    {
+        get => _timeStartDate;
+        set => SetProperty(ref _timeStartDate, value);
+    }
+
+    public string TimeStartString
+    {
+        get => _timeStartString;
+        set
+        {
+            if (SetProperty(ref _timeStartString, value))
+            {
+                if (TimeSpan.TryParse(_timeStartString, out var ts))
+                {
+                    _timeStartTime = ts;
+                }
+            }
+        }
+    }
+
+    public int RecurrenceKind
+    {
+        get => _recurrenceKind;
+        set => SetProperty(ref _recurrenceKind, value);
+    }
+
+    public int NotifyBeforeMinutes
+    {
+        get => _notifyBeforeSeconds / 60;
+        set
+        {
+            var seconds = Math.Max(0, value) * 60;
+            _notifyBeforeSeconds = seconds;
+            OnPropertyChanged(nameof(NotifyBeforeMinutes));
         }
     }
 
@@ -256,7 +310,7 @@ public class LinkDialogViewModel : ViewModelBase
         } 
     }
     
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time;
 
     public bool IsEditMode
     {
@@ -694,12 +748,13 @@ public class LinkDialogViewModel : ViewModelBase
                 bool hasNotes = !string.IsNullOrWhiteSpace(_notes);
                 return hasNotes;
                 
+            case LinkType.Terminal:
+                return !string.IsNullOrWhiteSpace(_command);
+            case LinkType.Time:
+                // Time items don't need URL; description/time fields handled separately
+                return true;
             default:
-                // All other link types require a URL, except Terminal which requires a command
-                if (_selectedLinkType == LinkType.Terminal)
-                {
-                    return !string.IsNullOrWhiteSpace(_command);
-                }
+                // Other types require URL
                 bool hasUrl = !string.IsNullOrWhiteSpace(_url);
                 return hasUrl;
         }
@@ -755,6 +810,26 @@ public class LinkDialogViewModel : ViewModelBase
             Console.WriteLine($"Save: Setting ParentId = null (root level) for link '{link.Name}'");
         }
         
+        // If Time type, serialize time fields into Description JSON
+        if (_selectedLinkType == LinkType.Time)
+        {
+            var timeData = new Dictionary<string, object>();
+            // Basic: startAt now + optional fields; UI XAML will bind when added
+            if (_timeStartDate.HasValue)
+            {
+                var startDate = _timeStartDate.Value.Date;
+                var time = _timeStartTime;
+                var startAt = startDate + time;
+                timeData["startAt"] = startAt.ToString("o");
+            }
+            timeData["recurrenceKind"] = _recurrenceKind;
+            if (_notifyBeforeSeconds > 0)
+            {
+                timeData["notifyBeforeSeconds"] = _notifyBeforeSeconds;
+            }
+            link.Description = System.Text.Json.JsonSerializer.Serialize(timeData);
+        }
+
         if (!IsEditMode)
         {
             link.CreatedAt = DateTime.UtcNow;
