@@ -7,7 +7,8 @@
         Background="Transparent"
         Topmost="True"
         Width="360" Height="160"
-        ShowInTaskbar="False">
+        ShowInTaskbar="False"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
     <Border x:Name="Root"
             CornerRadius="10"
             BorderThickness="1"
