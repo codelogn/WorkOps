@@ -101,6 +101,7 @@ public class MainWindowViewModel : ViewModelBase
     private bool _editEnableReminder = false;
     private int _editMinutesInterval = 30;
     private int _editNotificationType = 0;
+    private string? _editStatus = null;
 
     // Reminder polling
     private System.Timers.Timer? _reminderTimer;
@@ -251,7 +252,13 @@ public class MainWindowViewModel : ViewModelBase
     public string EditName
     {
         get => _editName;
-        set => SetProperty(ref _editName, value);
+        set 
+        { 
+            if (SetProperty(ref _editName, value))
+            {
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
     }
 
     public string EditUrl
@@ -264,6 +271,18 @@ public class MainWindowViewModel : ViewModelBase
     {
         get => _editTimeStatus;
         set => SetProperty(ref _editTimeStatus, value);
+    }
+
+    public string? EditStatus
+    {
+        get => _editStatus;
+        set 
+        { 
+            if (SetProperty(ref _editStatus, value))
+            {
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
     }
 
     private async System.Threading.Tasks.Task SetTimeStatusAsync(Link link)
@@ -1353,6 +1372,7 @@ public class MainWindowViewModel : ViewModelBase
         EditEnableReminder = link.EnableReminder;
         EditMinutesInterval = link.MinutesInterval;
         EditNotificationType = link.NotificationType;
+        EditStatus = link.Status;
         if (EditType == LinkType.Time)
         {
             EditStartDate = link.StartAt?.Date;
@@ -1382,6 +1402,7 @@ public class MainWindowViewModel : ViewModelBase
             _originalLinkForEdit.EnableReminder = EditEnableReminder;
             _originalLinkForEdit.MinutesInterval = Math.Max(1, EditMinutesInterval);
             _originalLinkForEdit.NotificationType = EditNotificationType;
+            _originalLinkForEdit.Status = EditStatus;
             if (EditType == LinkType.Terminal)
             {
                 _originalLinkForEdit.Command = string.IsNullOrWhiteSpace(EditCommand) ? null : EditCommand.Trim();
@@ -1451,7 +1472,8 @@ public class MainWindowViewModel : ViewModelBase
                 return !string.IsNullOrWhiteSpace(EditCommand);
 
             case LinkType.Time:
-                // Time items require name; date/time optional initially
+            case LinkType.ToDo:
+                // Time and ToDo items require name; other fields optional
                 return true;
 
             default:
