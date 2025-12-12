@@ -55,9 +55,9 @@ public partial class App : Application
     {
         try
         {
-            // Temporary console allocation for debugging startup crashes
-            AllocConsole();
-            Console.WriteLine("STARTUP DEBUG: OnStartup called");
+            // Debug console disabled for production
+            // AllocConsole();
+            // Console.WriteLine("STARTUP DEBUG: OnStartup called");
             
             // Single instance check - prevent multiple WinWork instances
             bool isNewInstance;
@@ -123,6 +123,13 @@ public partial class App : Application
             // Initialize database before showing UI
             using (var scope = _host.Services.CreateScope())
             {
+                // Start reminder scheduler
+                try
+                {
+                    var reminder = scope.ServiceProvider.GetService<ReminderService>();
+                    reminder?.Start();
+                }
+                catch { }
                 try
                 {
                     var dbContext = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();

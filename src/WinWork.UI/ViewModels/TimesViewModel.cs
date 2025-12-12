@@ -55,7 +55,8 @@ namespace WinWork.UI.ViewModels
             {
                 StatusMessage = "Loading time items...";
                 var allLinks = await _linkService.GetAllLinksAsync();
-                var timeLinks = allLinks.Where(l => l.Type == LinkType.Time && l.StartAt.HasValue).ToList();
+                // Include Time-type items even if StartAt is null so dismissed items can be shown
+                var timeLinks = allLinks.Where(l => l.Type == LinkType.Time).ToList();
                 
                 await Application.Current.Dispatcher.InvokeAsync(() =>
                 {
@@ -125,6 +126,7 @@ namespace WinWork.UI.ViewModels
             TestCommand = new RelayCommand(ShowTestOverlay);
             SnoozeCommand = new RelayCommand<string>(async minutes => await SnoozeAsync(minutes));
             DismissCommand = new AsyncRelayCommand(DismissAsync);
+            UndoCommand = new AsyncRelayCommand(UndoAsync, CanUndo);
             
             UpdateCountdown();
         }
@@ -147,6 +149,32 @@ namespace WinWork.UI.ViewModels
             private set => SetProperty(ref _remainingString, value);
         }
 
+        public string Status
+        {
+            get
+            {
+                // Determine status: Completed, Dismissed, Snoozed, Active, No Date
+                if (!_link.StartAt.HasValue)
+                {
+                    return "Dismissed";
+                }
+
+                if (_link.SnoozedUntil.HasValue && _link.SnoozedUntil.Value > DateTime.Now)
+                {
+                    return "Snoozed";
+                }
+
+                // Completed: heuristically if StartAt in past and recurrence none
+                if (!_link.StartAt.HasValue) return "No Date";
+                if (_link.StartAt.Value < DateTime.Now && _link.RecurrenceKind == 0)
+                {
+                    return "Completed";
+                }
+
+                return "Active";
+            }
+        }
+
         public Brush RemainingColor
         {
             get => _remainingColor;
@@ -156,6 +184,7 @@ namespace WinWork.UI.ViewModels
         public ICommand TestCommand { get; }
         public ICommand SnoozeCommand { get; }
         public ICommand DismissCommand { get; }
+        public ICommand UndoCommand { get; }
 
         public void UpdateCountdown()
         {
@@ -244,7 +273,10 @@ namespace WinWork.UI.ViewModels
             try
             {
                 _link.SnoozedUntil = null;
-                
+
+                // Save previous start for undo
+                _link.PreviousStartAt = _link.StartAt;
+
                 // For non-recurring items, clear StartAt to prevent retrigger
                 if (_link.RecurrenceKind <= 0)
                 {
@@ -262,6 +294,27 @@ namespace WinWork.UI.ViewModels
             catch (Exception ex)
             {
                 MessageBox.Show($"Failed to dismiss item: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private bool CanUndo()
+        {
+            return _link.PreviousStartAt.HasValue;
+        }
+
+        private async Task UndoAsync()
+        {
+            try
+            {
+                if (!_link.PreviousStartAt.HasValue) return;
+                _link.StartAt = _link.PreviousStartAt;
+                _link.PreviousStartAt = null;
+                await _linkService.UpdateLinkAsync(_link);
+                UpdateCountdown();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to undo dismiss: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 

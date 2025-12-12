@@ -174,6 +174,8 @@ namespace WinWork.UI.ViewModels
             LinkType.SystemLocation => "🖥️",
             LinkType.Notes => "📝",
             LinkType.Terminal => "💻",
+            LinkType.Time => "⏰",
+            LinkType.ToDo => "☑️",
             _ => "🔗"
         };
 

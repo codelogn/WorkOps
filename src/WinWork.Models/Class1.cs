@@ -100,9 +100,15 @@ public class Link
 
     // Time-type properties (Option A persistence)
     public DateTime? StartAt { get; set; }
+    public DateTime? PreviousStartAt { get; set; }
     public int RecurrenceKind { get; set; } // 0 None, 1 Hourly, 2 Daily, 3 Weekly, 4 Monthly, 5 Yearly
     public int NotifyBeforeMinutes { get; set; }
     public DateTime? SnoozedUntil { get; set; }
+
+    // Generic reminder fields
+    public bool EnableReminder { get; set; } = false;
+    public int MinutesInterval { get; set; } = 30;
+    public int NotificationType { get; set; } = 0; // 0 = Balloon, 1 = Toast, 2 = Custom, 3 = Text-to-Speech
     
     // Navigation properties
     public virtual Link? Parent { get; set; }

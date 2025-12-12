@@ -197,7 +197,9 @@ public class HotclicksTrayService : IDisposable
         LinkType.WindowsStoreApp => "📱",
         LinkType.SystemLocation => "🖥️",
         LinkType.Notes => "📝",
-        LinkType.Terminal => "🖥️",
+        LinkType.Terminal => "💻",
+        LinkType.Time => "⏰",
+        LinkType.ToDo => "☑️",
         _ => "🔗"
     };
 

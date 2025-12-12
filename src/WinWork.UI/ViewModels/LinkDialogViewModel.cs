@@ -259,10 +259,10 @@ public class LinkDialogViewModel : ViewModelBase
         {
             try
             {
-                Console.WriteLine($"DEBUG: SelectedLinkType setter called with value: {value}");
+                System.Diagnostics.Debug.WriteLine($"SelectedLinkType setter called with value: {value}");
                 if (SetProperty(ref _selectedLinkType, value))
                 {
-                    Console.WriteLine($"DEBUG: SelectedLinkType changed to {value}");
+                    System.Diagnostics.Debug.WriteLine($"SelectedLinkType changed to {value}");
                     
                     try
                     {
@@ -273,6 +273,9 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(IsFolderType));
                         OnPropertyChanged(nameof(IsNotesType));
                         OnPropertyChanged(nameof(IsTerminalType));
+                        OnPropertyChanged(nameof(IsToDoType));
+                        OnPropertyChanged(nameof(IsTimeType));
+                        OnPropertyChanged(nameof(ShowNotificationFields));
                         // Notify visibility properties so UI shows/hides panels immediately when type changes
                         OnPropertyChanged(nameof(TerminalPanelVisibility));
                         OnPropertyChanged(nameof(UrlPanelVisibility));
@@ -283,12 +286,12 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(BrowseApplicationVisibility));
                         OnPropertyChanged(nameof(ShowBrowseControls));
                         OnPropertyChanged(nameof(DialogTitle));
-                        Console.WriteLine($"DEBUG: IsNotesType is now {IsNotesType}");
+                        System.Diagnostics.Debug.WriteLine($"IsNotesType is now {IsNotesType}");
                     }
                     catch (Exception ex)
                     {
                         WriteExceptionToFile("SelectedLinkType-PropertyNotifications", ex);
-                        Console.WriteLine($"DEBUG: Error in SelectedLinkType property notifications: {ex.Message}");
+                        System.Diagnostics.Debug.WriteLine($"Error in SelectedLinkType property notifications: {ex.Message}");
                     }
                     
                     // If user switched to Terminal while in the Add form, ensure a default terminal type is selected
@@ -304,7 +307,7 @@ public class LinkDialogViewModel : ViewModelBase
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"DEBUG: Error getting default terminal: {ex.Message}");
+                            System.Diagnostics.Debug.WriteLine($"Error getting default terminal: {ex.Message}");
                         }
                         if (string.IsNullOrWhiteSpace(TerminalType))
                             TerminalType = "PowerShell";
@@ -317,14 +320,14 @@ public class LinkDialogViewModel : ViewModelBase
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"DEBUG: Error invalidating command manager: {ex.Message}");
+                        System.Diagnostics.Debug.WriteLine($"Error invalidating command manager: {ex.Message}");
                     }
                 }
             }
             catch (Exception ex)
             {
                 WriteExceptionToFile("SelectedLinkType-Setter", ex);
-                Console.WriteLine($"DEBUG: Error in SelectedLinkType setter: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error in SelectedLinkType setter: {ex.Message}");
                 // Still try to set the backing field as a fallback
                 try
                 {
@@ -364,12 +367,16 @@ public class LinkDialogViewModel : ViewModelBase
         get 
         { 
             bool result = SelectedLinkType == LinkType.Notes;
-            Console.WriteLine($"DEBUG: IsNotesType getter called - SelectedLinkType={SelectedLinkType}, result={result}");
+                    System.Diagnostics.Debug.WriteLine($"IsNotesType getter called - SelectedLinkType={SelectedLinkType}, result={result}");
             return result;
         } 
     }
     
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time;
+    public bool IsToDoType => SelectedLinkType == LinkType.ToDo;
+    public bool IsTimeType => SelectedLinkType == LinkType.Time;
+    public bool ShowNotificationFields => IsTimeType || IsToDoType;
+    
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo;
 
     public bool IsEditMode
     {
@@ -377,7 +384,7 @@ public class LinkDialogViewModel : ViewModelBase
         private set 
         { 
             SetProperty(ref _isEditMode, value);
-            Console.WriteLine($"DEBUG: IsEditMode set to {value}");
+            System.Diagnostics.Debug.WriteLine($"IsEditMode set to {value}");
             OnPropertyChanged(nameof(DeleteButtonVisibility));
         }
     }
@@ -387,7 +394,7 @@ public class LinkDialogViewModel : ViewModelBase
         get 
         {
             var visibility = IsEditMode ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-            Console.WriteLine($"DEBUG: DeleteButtonVisibility returning {visibility} (IsEditMode={IsEditMode})");
+            System.Diagnostics.Debug.WriteLine($"DeleteButtonVisibility returning {visibility} (IsEditMode={IsEditMode})");
             return visibility;
         }
     }
@@ -414,6 +421,29 @@ public class LinkDialogViewModel : ViewModelBase
     {
         get => _sortOrder;
         set => SetProperty(ref _sortOrder, value);
+    }
+
+    // Notification properties (generic reminder fields)
+    private bool _enableReminder = false;
+    private int _minutesInterval = 30;
+    private int _notificationType = 0;
+
+    public bool EnableReminder
+    {
+        get => _enableReminder;
+        set => SetProperty(ref _enableReminder, value);
+    }
+
+    public int MinutesInterval
+    {
+        get => _minutesInterval;
+        set => SetProperty(ref _minutesInterval, value);
+    }
+
+    public int NotificationType
+    {
+        get => _notificationType;
+        set => SetProperty(ref _notificationType, value);
     }
 
     public string ValidationMessage
@@ -578,6 +608,11 @@ public class LinkDialogViewModel : ViewModelBase
             OnPropertyChanged(nameof(NotifyBeforeMinutes));
         }
 
+        // Load notification fields (generic reminder fields for Time and ToDo)
+        EnableReminder = link.EnableReminder;
+        MinutesInterval = link.MinutesInterval;
+        NotificationType = link.NotificationType;
+
         // Ensure visibility properties and terminal selection bind correctly
         OnPropertyChanged(nameof(IsTerminalType));
         OnPropertyChanged(nameof(TerminalPanelVisibility));
@@ -633,7 +668,7 @@ public class LinkDialogViewModel : ViewModelBase
     
     public void SetParentContext(LinkTreeItemViewModel? parentItem)
     {
-        Console.WriteLine($"SetParentContext: Setting parent = {parentItem?.Name ?? "null"} (ID: {parentItem?.Link?.Id ?? 0})");
+        System.Diagnostics.Debug.WriteLine($"SetParentContext: Setting parent = {parentItem?.Name ?? "null"} (ID: {parentItem?.Link?.Id ?? 0})");
         _parentItem = parentItem;
 
         int parentId = parentItem?.Link?.Id ?? 0;
@@ -641,18 +676,18 @@ public class LinkDialogViewModel : ViewModelBase
         if (matchingParent != null)
         {
             SelectedParent = matchingParent;
-            Console.WriteLine($"SetParentContext: Selected parent by ID: {matchingParent.Name}");
+            System.Diagnostics.Debug.WriteLine($"SetParentContext: Selected parent by ID: {matchingParent.Name}");
         }
         else
         {
             // Fallback to root if not found
             var rootOption = AvailableParents.FirstOrDefault(p => p?.Link?.Id == 0);
             SelectedParent = rootOption;
-            Console.WriteLine($"SetParentContext: Parent not found, selecting root level");
+            System.Diagnostics.Debug.WriteLine($"SetParentContext: Parent not found, selecting root level");
         }
 
         OnPropertyChanged(nameof(DialogTitle));
-        Console.WriteLine($"SetParentContext: Final SelectedParent = {SelectedParent?.Name ?? "null"}, Dialog title updated to: {DialogTitle}");
+        System.Diagnostics.Debug.WriteLine($"SetParentContext: Final SelectedParent = {SelectedParent?.Name ?? "null"}, Dialog title updated to: {DialogTitle}");
     }
 
     private void AddItemsToAvailableParentsWithHierarchy(LinkTreeItemViewModel item, IEnumerable<LinkTreeItemViewModel>? allItems, int level)
@@ -660,14 +695,14 @@ public class LinkDialogViewModel : ViewModelBase
         // Don't add the item being edited as a potential parent of itself
         if (_originalLink != null && item.Link.Id == _originalLink.Id)
         {
-            Console.WriteLine($"DEBUG: Excluding item being edited: {item.Link.Name} (ID: {item.Link.Id})");
+            System.Diagnostics.Debug.WriteLine($"Excluding item being edited: {item.Link.Name} (ID: {item.Link.Id})");
             return;
         }
             
         // Don't add descendants of the item being edited (prevent circular references)
         if (_originalLink != null && allItems != null && IsDescendantOf(item, _originalLink.Id, allItems))
         {
-            Console.WriteLine($"DEBUG: Excluding descendant of edited item: {item.Link.Name} (ID: {item.Link.Id})");
+            System.Diagnostics.Debug.WriteLine($"Excluding descendant of edited item: {item.Link.Name} (ID: {item.Link.Id})");
             return;
         }
 
@@ -707,7 +742,7 @@ public class LinkDialogViewModel : ViewModelBase
         {
             if (current.Link.ParentId == ancestorId)
             {
-                Console.WriteLine($"DEBUG: {item.Link.Name} (ID: {item.Link.Id}) IS a descendant of {ancestorId}");
+                System.Diagnostics.Debug.WriteLine($"{item.Link.Name} (ID: {item.Link.Id}) IS a descendant of {ancestorId}");
                 return true;
             }
             // Find the parent in allItems
@@ -744,7 +779,7 @@ public class LinkDialogViewModel : ViewModelBase
                 }
             }
             
-            Console.WriteLine($"SetAvailableParents: Added {AvailableParents.Count} parent options");
+            System.Diagnostics.Debug.WriteLine($"SetAvailableParents: Added {AvailableParents.Count} parent options");
             
             // Set selected parent based on existing link's ParentId (for edit mode)
             if (IsEditMode && _originalLink != null)
@@ -757,7 +792,7 @@ public class LinkDialogViewModel : ViewModelBase
                 {
                     SelectedParent = AvailableParents.FirstOrDefault(p => p?.Link?.Id == _originalLink.ParentId);
                 }
-                Console.WriteLine($"SetAvailableParents: Set selected parent to {SelectedParent?.Name ?? "null"} for edit mode");
+                System.Diagnostics.Debug.WriteLine($"SetAvailableParents: Set selected parent to {SelectedParent?.Name ?? "null"} for edit mode");
             }
             else
             {
@@ -766,18 +801,18 @@ public class LinkDialogViewModel : ViewModelBase
                 if (SelectedParent == null)
                 {
                     SelectedParent = rootOption;
-                    Console.WriteLine($"SetAvailableParents: Defaulted to root level for new item");
+                    System.Diagnostics.Debug.WriteLine($"SetAvailableParents: Defaulted to root level for new item");
                 }
                 else
                 {
                     // Respect SelectedParent set by SetParentContext
-                    Console.WriteLine($"SetAvailableParents: Keeping existing SelectedParent: {SelectedParent?.Name ?? "null"}");
+                    System.Diagnostics.Debug.WriteLine($"SetAvailableParents: Keeping existing SelectedParent: {SelectedParent?.Name ?? "null"}");
                 }
             }
         }
     catch (Exception)
         {
-            Console.WriteLine($"ERROR in SetAvailableParents");
+            System.Diagnostics.Debug.WriteLine($"ERROR in SetAvailableParents");
         }
     }
 
@@ -822,7 +857,8 @@ public class LinkDialogViewModel : ViewModelBase
             case LinkType.Terminal:
                 return !string.IsNullOrWhiteSpace(_command);
             case LinkType.Time:
-                // Time items don't need URL; description/time fields handled separately
+            case LinkType.ToDo:
+                // Time and ToDo items don't need URL; just need a name
                 return true;
             default:
                 // Other types require URL
@@ -873,12 +909,12 @@ public class LinkDialogViewModel : ViewModelBase
         if (SelectedParent != null && SelectedParent.Link.Id > 0)
         {
             link.ParentId = SelectedParent.Link.Id;
-            Console.WriteLine($"Save: Setting ParentId = {link.ParentId} for link '{link.Name}' (Parent: {SelectedParent.Name})");
+            System.Diagnostics.Debug.WriteLine($"Save: Setting ParentId = {link.ParentId} for link '{link.Name}' (Parent: {SelectedParent.Name})");
         }
         else
         {
             link.ParentId = null; // Root level
-            Console.WriteLine($"Save: Setting ParentId = null (root level) for link '{link.Name}'");
+            System.Diagnostics.Debug.WriteLine($"Save: Setting ParentId = null (root level) for link '{link.Name}'");
         }
         
         // Time-type persistence into dedicated columns
@@ -898,6 +934,11 @@ public class LinkDialogViewModel : ViewModelBase
             link.RecurrenceKind = _recurrenceKind;
             link.NotifyBeforeMinutes = Math.Max(0, _notifyBeforeSeconds / 60);
         }
+
+        // Save generic notification/reminder fields (for Time and ToDo types)
+        link.EnableReminder = _enableReminder;
+        link.MinutesInterval = Math.Max(1, _minutesInterval);
+        link.NotificationType = _notificationType;
 
         if (!IsEditMode)
         {

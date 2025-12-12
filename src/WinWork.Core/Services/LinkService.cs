@@ -75,15 +75,15 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         if (string.IsNullOrWhiteSpace(link.Name))
             throw new ArgumentException("Link name is required", nameof(link));
 
-        // For terminal links, Command is required. For other non-folder/notes types, Url is required.
+        // For terminal links, Command is required. For other non-folder/notes/time/todo types, Url is required.
         if (link.Type == LinkType.Terminal)
         {
             if (string.IsNullOrWhiteSpace(link.Command))
                 throw new ArgumentException("Command is required for Terminal links", nameof(link));
         }
-        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time && string.IsNullOrWhiteSpace(link.Url))
+        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time && link.Type != LinkType.ToDo && string.IsNullOrWhiteSpace(link.Url))
         {
-            throw new ArgumentException("URL is required for link types (except folders and notes)", nameof(link));
+            throw new ArgumentException("URL is required for link types (except folders, notes, time, and todos)", nameof(link));
         }
 
         return await _linkRepository.CreateAsync(link);
@@ -174,13 +174,13 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         if (string.IsNullOrWhiteSpace(link.Name))
             return Task.FromResult(false);
 
-        // Terminal links validate by Command (not Url). Other types (except Folder/Notes) require Url and must pass opener validation.
+        // Terminal links validate by Command (not Url). Other types (except Folder/Notes/Time/ToDo) require Url and must pass opener validation.
         if (link.Type == LinkType.Terminal)
         {
             if (string.IsNullOrWhiteSpace(link.Command))
                 return Task.FromResult(false);
         }
-        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time)
+        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time && link.Type != LinkType.ToDo)
         {
             if (string.IsNullOrWhiteSpace(link.Url))
                 return Task.FromResult(false);

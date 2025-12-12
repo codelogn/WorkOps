@@ -28,6 +28,9 @@ public static class ServiceCollectionExtensions
     services.AddSingleton<HotclicksTrayService>();
     services.AddSingleton<UnifiedTrayService>();
 
+        services.AddSingleton<IToastService, ToastService>();
+        services.AddSingleton<ReminderService>();
+
         return services;
     }
 }
