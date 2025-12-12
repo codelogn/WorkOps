@@ -351,7 +351,7 @@ public class LinkDialogViewModel : ViewModelBase
 
     public bool IsTerminalType => SelectedLinkType == LinkType.Terminal;
     public Visibility TerminalPanelVisibility => IsTerminalType ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility UrlPanelVisibility => (RequiresUrl && !IsTerminalType) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UrlPanelVisibility => (RequiresUrl && !IsTerminalType && SelectedLinkType != LinkType.WebUrl) ? Visibility.Visible : Visibility.Collapsed;
 
     // Combined helper to control the browse buttons container visibility
     public bool ShowBrowseControls =>
