@@ -495,7 +495,9 @@ public class UnifiedTrayService : IDisposable
         WinWork.Models.LinkType.WindowsStoreApp => "📱",
         WinWork.Models.LinkType.SystemLocation => "🖥️",
         WinWork.Models.LinkType.Notes => "📝",
-        WinWork.Models.LinkType.Terminal => "🖥️",
+        WinWork.Models.LinkType.Terminal => "💻",
+        WinWork.Models.LinkType.Time => "⏰",
+        WinWork.Models.LinkType.ToDo => "☑️",
         _ => "🔗"
     };
 

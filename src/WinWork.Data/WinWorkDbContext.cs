@@ -41,6 +41,9 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.RecurrenceKind);
             entity.Property(e => e.NotifyBeforeMinutes);
             entity.Property(e => e.SnoozedUntil);
+            entity.Property(e => e.EnableReminder);
+            entity.Property(e => e.MinutesInterval);
+            entity.Property(e => e.NotificationType).HasDefaultValue(0);
 
             // Self-referencing relationship for hierarchical structure
             entity.HasOne(e => e.Parent)

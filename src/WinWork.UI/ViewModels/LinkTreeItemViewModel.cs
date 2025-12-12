@@ -143,6 +143,8 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
         LinkType.SystemLocation => "🖥️",
         LinkType.Notes => "📝",
         LinkType.Terminal => "🖥️",
+        LinkType.Time => "⏰",
+        LinkType.ToDo => "☑️",
         _ => "🔗"
     };
 

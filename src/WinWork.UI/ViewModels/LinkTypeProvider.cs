@@ -15,6 +15,7 @@ public static class LinkTypeProvider
         new(LinkType.Application, "💻 Application", "Executable program"),
         new(LinkType.Notes, "📝 Notes", "Text notes and memos"),
         new(LinkType.Terminal, "🖥️ Terminal", "Open a terminal and execute commands"),
-        new(LinkType.Time, "⏰ Time", "Reminders with date, time and recurrence")
+        new(LinkType.Time, "⏰ Time", "Reminders with date, time and recurrence"),
+        new(LinkType.ToDo, "☑️ To Do", "Task or checklist item")
     };
 }

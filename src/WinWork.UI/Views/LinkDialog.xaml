@@ -892,6 +892,116 @@
                                    TextWrapping="Wrap"/>
                     </StackPanel>
 
+                    <!-- Notification/Reminder Fields (visible for Time and ToDo types) -->
+                    <StackPanel Margin="0,0,0,16">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowNotificationFields}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <TextBlock Text="🔔 Reminder Notifications" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   FontSize="15"
+                                   Margin="0,0,0,12"/>
+
+                        <!-- Enable Reminder Checkbox -->
+                        <CheckBox IsChecked="{Binding EnableReminder, UpdateSourceTrigger=PropertyChanged}"
+                                  Foreground="White"
+                                  FontSize="14"
+                                  Margin="0,0,0,12">
+                            <CheckBox.Style>
+                                <Style TargetType="CheckBox">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="CheckBox">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Border x:Name="checkBorder"
+                                                            Width="20" Height="20"
+                                                            Background="#33FFFFFF"
+                                                            BorderBrush="#66FFFFFF"
+                                                            BorderThickness="2"
+                                                            CornerRadius="3"
+                                                            Margin="0,0,8,0"
+                                                            VerticalAlignment="Center">
+                                                        <Path x:Name="checkMark"
+                                                              Data="M 2 6 L 6 10 L 14 2"
+                                                              Stroke="White"
+                                                              StrokeThickness="2.5"
+                                                              Visibility="Collapsed"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round"
+                                                              StrokeLineJoin="Round"/>
+                                                    </Border>
+                                                    <ContentPresenter VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="checkMark" Property="Visibility" Value="Visible"/>
+                                                        <Setter TargetName="checkBorder" Property="Background" Value="#FF6B46C1"/>
+                                                        <Setter TargetName="checkBorder" Property="BorderBrush" Value="#FF6B46C1"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="checkBorder" Property="BorderBrush" Value="#99FFFFFF"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </CheckBox.Style>
+                            <TextBlock Text="Enable Reminder Notification" 
+                                       Foreground="White"/>
+                        </CheckBox>
+
+                        <!-- Minutes Interval -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <TextBlock Text="Minutes Interval" 
+                                       Foreground="White" 
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
+                            <TextBox Text="{Binding MinutesInterval, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="80"
+                                     Padding="8"
+                                     Background="#33FFFFFF"
+                                     Foreground="White"
+                                     BorderBrush="#66FFFFFF"
+                                     BorderThickness="1"
+                                     FontSize="14"
+                                     ToolTip="How often to show the reminder (in minutes)"/>
+                        </StackPanel>
+
+                        <!-- Notification Type -->
+                        <TextBlock Text="Notification Type" 
+                                   Foreground="White" 
+                                   Margin="0,0,0,4"/>
+                        <ComboBox SelectedIndex="{Binding NotificationType, Mode=TwoWay}"
+                                  Background="#33FFFFFF"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  Padding="12,8"
+                                  FontSize="14"
+                                  Margin="0,0,0,4">
+                            <ComboBoxItem Content="Balloon Notification"/>
+                            <ComboBoxItem Content="Push Toast Notification"/>
+                            <ComboBoxItem Content="Custom Notification"/>
+                            <ComboBoxItem Content="Text-to-Speech"/>
+                        </ComboBox>
+
+                        <TextBlock Text="When enabled, shows notifications at the specified interval" 
+                                   Foreground="#99FFFFFF" 
+                                   FontSize="11"
+                                   Margin="0,8,0,0"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+
                     <!-- Hotclick -->
                     <StackPanel Margin="0,0,0,16">
                         <CheckBox IsChecked="{Binding IsHotclick}"

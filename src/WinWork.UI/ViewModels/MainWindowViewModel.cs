@@ -38,6 +38,8 @@ public abstract class ViewModelBase : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
+    
+
     protected bool SetProperty<T>(ref T backingStore, T value, [CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(backingStore, value))
@@ -95,6 +97,10 @@ public class MainWindowViewModel : ViewModelBase
     private bool _isEditingItem = false;
     private Link? _originalLinkForEdit;
     private LinkTreeItemViewModel? _editParentItem;
+    private string _editTimeStatus = "Active";
+    private bool _editEnableReminder = false;
+    private int _editMinutesInterval = 30;
+    private int _editNotificationType = 0;
 
     // Reminder polling
     private System.Timers.Timer? _reminderTimer;
@@ -115,6 +121,24 @@ public class MainWindowViewModel : ViewModelBase
     });
 
     // Commands
+
+    public bool EditEnableReminder
+    {
+        get => _editEnableReminder;
+        set => SetProperty(ref _editEnableReminder, value);
+    }
+
+    public int EditMinutesInterval
+    {
+        get => _editMinutesInterval;
+        set => SetProperty(ref _editMinutesInterval, value);
+    }
+
+    public int EditNotificationType
+    {
+        get => _editNotificationType;
+        set => SetProperty(ref _editNotificationType, value);
+    }
     public ICommand AddLinkCommand { get; }
     public ICommand AddFolderCommand { get; }
     public ICommand RefreshCommand { get; }
@@ -124,6 +148,7 @@ public class MainWindowViewModel : ViewModelBase
     public ICommand DeleteEditCommand { get; }
     public ICommand TestEditCommand { get; }
     public ICommand TestTimeNotificationCommand { get; }
+    public ICommand DuplicateEditCommand { get; }
     // Inline edit browse commands
     public ICommand BrowseFileForEditCommand { get; }
     public ICommand BrowseFolderForEditCommand { get; }
@@ -163,6 +188,7 @@ public class MainWindowViewModel : ViewModelBase
         SaveEditCommand = new AsyncRelayCommand(SaveEditAsync, CanSaveEdit);
         CancelEditCommand = new RelayCommand(CancelEdit);
         DeleteEditCommand = new AsyncRelayCommand(DeleteEditAsync, CanDeleteEdit);
+        DuplicateEditCommand = new AsyncRelayCommand(DuplicateEditAsync, CanDuplicateEdit);
     TestEditCommand = new RelayCommand(async () => await RunTestForEditAsync(), () => CanRunTestForEdit());
     TestTimeNotificationCommand = new RelayCommand(ShowTestTimeOverlay, () => EditType == LinkType.Time);
         ExportDataCommand = new AsyncRelayCommand(ExportDataAsync);
@@ -232,6 +258,141 @@ public class MainWindowViewModel : ViewModelBase
     {
         get => _editUrl;
         set => SetProperty(ref _editUrl, value);
+    }
+
+    public string EditTimeStatus
+    {
+        get => _editTimeStatus;
+        set => SetProperty(ref _editTimeStatus, value);
+    }
+
+    private async System.Threading.Tasks.Task SetTimeStatusAsync(Link link)
+    {
+        if (link == null) return;
+
+        try
+        {
+            switch (EditTimeStatus)
+            {
+                case "Active":
+                    // Restore StartAt if it was cleared; keep SnoozedUntil null
+                    if (!link.StartAt.HasValue && _editStartDate.HasValue)
+                    {
+                        link.StartAt = _editStartDate;
+                    }
+                    link.SnoozedUntil = null;
+                    break;
+                case "Dismissed":
+                    // For non-recurring, clear StartAt to dismiss; for recurring, advance to next occurrence
+                    link.SnoozedUntil = null;
+                    if (link.RecurrenceKind == 0)
+                    {
+                        link.StartAt = null;
+                    }
+                    else
+                    {
+                        // Advance by a simple heuristic depending on recurrence kind
+                        if (link.StartAt.HasValue)
+                        {
+                            var dt = link.StartAt.Value;
+                            link.StartAt = link.RecurrenceKind switch
+                            {
+                                1 => dt.AddHours(1),
+                                2 => dt.AddDays(1),
+                                3 => dt.AddDays(7),
+                                4 => dt.AddMonths(1),
+                                5 => dt.AddYears(1),
+                                _ => dt
+                            };
+                        }
+                    }
+                    break;
+                case "Completed":
+                    // Mark as completed by clearing StartAt and SnoozedUntil
+                    link.StartAt = null;
+                    link.SnoozedUntil = null;
+                    break;
+            }
+
+            await _linkService.UpdateLinkAsync(link);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"SetTimeStatusAsync error: {ex.Message}");
+        }
+    }
+
+    private bool CanDuplicateEdit()
+    {
+        return _isEditingItem && _originalLinkForEdit != null;
+    }
+
+    private async System.Threading.Tasks.Task DuplicateEditAsync()
+    {
+        if (_originalLinkForEdit == null) return;
+
+        try
+        {
+            var newLink = new Link
+            {
+                Name = EditName + " (Copy)",
+                Url = EditUrl,
+                Description = _editDescription,
+                Notes = _editNotes,
+                Type = EditType,
+                StartAt = _editStartDate,
+                Command = _editCommand,
+                TerminalType = _editTerminalType,
+                IsHotclick = _editIsHotclick,
+                IsWinStartEnabled = _editIsWinStartEnabled,
+                SortOrder = _editSortOrder,
+                RecurrenceKind = _editRecurrenceKind,
+                NotifyBeforeMinutes = _editNotifyBeforeMinutes,
+                ParentId = _editParentItem?.Link?.Id
+            };
+
+            var created = await _linkService.CreateLinkAsync(newLink);
+            // Refresh the tree and select the new item
+            await LoadLinksAsync();
+            // Try to find the created item in RootLinks and select it
+            var found = FindLinkTreeItemById(created.Id);
+            if (found != null)
+            {
+                SelectedLink = found;
+            }
+            StatusMessage = "Duplicate created";
+            ShowSuccessMessage = true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "Failed to duplicate item";
+            ShowErrorMessage = true;
+            System.Diagnostics.Debug.WriteLine($"DuplicateEditAsync error: {ex.Message}");
+        }
+    }
+
+    private LinkTreeItemViewModel? FindLinkTreeItemById(int id)
+    {
+        foreach (var root in RootLinks)
+        {
+            var found = FindInTree(root, id);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private LinkTreeItemViewModel? FindInTree(LinkTreeItemViewModel node, int id)
+    {
+        if (node.Link?.Id == id) return node;
+        if (node.Children != null)
+        {
+            foreach (var child in node.Children)
+            {
+                var f = FindInTree(child, id);
+                if (f != null) return f;
+            }
+        }
+        return null;
     }
 
     private void BrowseFileForEdit()
@@ -1179,6 +1340,30 @@ public class MainWindowViewModel : ViewModelBase
         return null;
     }
 
+    private void LoadEditFromLink(Link link)
+    {
+        EditName = link.Name;
+        EditUrl = link.Url ?? string.Empty;
+        EditDescription = link.Description ?? string.Empty;
+        EditNotes = link.Notes ?? string.Empty;
+        EditType = link.Type;
+        EditIsHotclick = link.IsHotclick;
+        EditIsWinStartEnabled = link.IsWinStartEnabled;
+        EditSortOrder = link.SortOrder;
+        EditEnableReminder = link.EnableReminder;
+        EditMinutesInterval = link.MinutesInterval;
+        EditNotificationType = link.NotificationType;
+        if (EditType == LinkType.Time)
+        {
+            EditStartDate = link.StartAt?.Date;
+            EditStartTimeText = link.StartAt?.ToString("HH:mm") ?? string.Empty;
+            EditRecurrenceKind = link.RecurrenceKind;
+            EditNotifyBeforeMinutes = link.NotifyBeforeMinutes;
+        }
+        _originalLinkForEdit = link;
+        _isEditingItem = true;
+    }
+
     private async Task SaveEditAsync()
     {
         if (_originalLinkForEdit == null) return;
@@ -1194,6 +1379,9 @@ public class MainWindowViewModel : ViewModelBase
             _originalLinkForEdit.IsHotclick = EditIsHotclick;
             _originalLinkForEdit.IsWinStartEnabled = EditIsWinStartEnabled;
             _originalLinkForEdit.SortOrder = EditSortOrder;
+            _originalLinkForEdit.EnableReminder = EditEnableReminder;
+            _originalLinkForEdit.MinutesInterval = Math.Max(1, EditMinutesInterval);
+            _originalLinkForEdit.NotificationType = EditNotificationType;
             if (EditType == LinkType.Terminal)
             {
                 _originalLinkForEdit.Command = string.IsNullOrWhiteSpace(EditCommand) ? null : EditCommand.Trim();
@@ -1217,6 +1405,8 @@ public class MainWindowViewModel : ViewModelBase
                 _originalLinkForEdit.StartAt = date.HasValue ? date.Value.Date + ts : null;
                 _originalLinkForEdit.RecurrenceKind = EditRecurrenceKind;
                 _originalLinkForEdit.NotifyBeforeMinutes = Math.Max(0, EditNotifyBeforeMinutes);
+                // Apply status changes (Active/Dismissed/Completed)
+                await SetTimeStatusAsync(_originalLinkForEdit);
             }
             else
             {
