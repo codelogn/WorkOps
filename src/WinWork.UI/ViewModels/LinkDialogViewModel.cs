@@ -102,6 +102,8 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.WindowsStoreApp => "Store App",
                 LinkType.SystemLocation => "System Location",
                 LinkType.Terminal => "Terminal Command",
+                LinkType.Time => "Time Reminder",
+                LinkType.ToDo => "To Do Task",
                 _ => "Item"
             };
             
@@ -427,6 +429,7 @@ public class LinkDialogViewModel : ViewModelBase
     private bool _enableReminder = false;
     private int _minutesInterval = 30;
     private int _notificationType = 0;
+    private string? _status = null;
 
     public bool EnableReminder
     {
@@ -444,6 +447,18 @@ public class LinkDialogViewModel : ViewModelBase
     {
         get => _notificationType;
         set => SetProperty(ref _notificationType, value);
+    }
+
+    public string? Status
+    {
+        get => _status;
+        set 
+        { 
+            if (SetProperty(ref _status, value))
+            {
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
     }
 
     public string ValidationMessage
@@ -612,11 +627,18 @@ public class LinkDialogViewModel : ViewModelBase
         EnableReminder = link.EnableReminder;
         MinutesInterval = link.MinutesInterval;
         NotificationType = link.NotificationType;
+        Status = link.Status;
 
         // Ensure visibility properties and terminal selection bind correctly
         OnPropertyChanged(nameof(IsTerminalType));
         OnPropertyChanged(nameof(TerminalPanelVisibility));
         OnPropertyChanged(nameof(UrlPanelVisibility));
+        OnPropertyChanged(nameof(IsToDoType));
+        OnPropertyChanged(nameof(IsTimeType));
+        OnPropertyChanged(nameof(ShowNotificationFields));
+        
+        // Force command re-evaluation after all properties are loaded
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
 
     // Determine the display name for the selected LinkType for logging
     var matchingItem = LinkTypes.FirstOrDefault(x => x.Type == link.Type);
@@ -939,6 +961,7 @@ public class LinkDialogViewModel : ViewModelBase
         link.EnableReminder = _enableReminder;
         link.MinutesInterval = Math.Max(1, _minutesInterval);
         link.NotificationType = _notificationType;
+        link.Status = _status;
 
         if (!IsEditMode)
         {

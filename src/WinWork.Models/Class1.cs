@@ -110,6 +110,12 @@ public class Link
     public int MinutesInterval { get; set; } = 30;
     public int NotificationType { get; set; } = 0; // 0 = Balloon, 1 = Toast, 2 = Custom, 3 = Text-to-Speech
     
+    /// <summary>
+    /// Status for ToDo items (e.g., "Not Started", "In Progress", "Completed", "On Hold")
+    /// Can also be used for explicit Time item status tracking
+    /// </summary>
+    public string? Status { get; set; }
+    
     // Navigation properties
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; } = new List<Link>();

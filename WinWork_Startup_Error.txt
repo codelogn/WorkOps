@@ -1,34 +1,19 @@
-WinWork Startup Error - 12/11/2025 2:46:25 PM
-Message: 'Provide value on 'System.Windows.StaticResourceExtension' threw an exception.' Line number '1543' and line position '64'.
-Type: System.Windows.Markup.XamlParseException
+WinWork Startup Error - 12/12/2025 12:34:30 PM
+Message: Some services are not able to be constructed (Error while validating the service descriptor 'ServiceType: WinWork.Core.Interfaces.ISystemTrayService Lifetime: Singleton ImplementationType: WinWork.Core.Services.SystemTrayService': Cannot consume scoped service 'WinWork.Core.Services.ISettingsService' from singleton 'WinWork.Core.Interfaces.ISystemTrayService'.) (Error while validating the service descriptor 'ServiceType: WinWork.Core.Services.ReminderService Lifetime: Singleton ImplementationType: WinWork.Core.Services.ReminderService': Cannot consume scoped service 'WinWork.Core.Interfaces.ILinkService' from singleton 'WinWork.Core.Services.ReminderService'.)
+Type: System.AggregateException
 Stack Trace:
-   at System.Windows.Markup.XamlReader.RewrapException(Exception e, IXamlLineInfo lineInfo, Uri baseUri)
-   at System.Windows.Markup.WpfXamlLoader.Load(XamlReader xamlReader, IXamlObjectWriterFactory writerFactory, Boolean skipJournaledProperties, Object rootObject, XamlObjectWriterSettings settings, Uri baseUri)
-   at System.Windows.Markup.WpfXamlLoader.LoadBaml(XamlReader xamlReader, Boolean skipJournaledProperties, Object rootObject, XamlAccessLevel accessLevel, Uri baseUri)
-   at System.Windows.Markup.XamlReader.LoadBaml(Stream stream, ParserContext parserContext, Object parent, Boolean closeStream)
-   at System.Windows.Application.LoadComponent(Object component, Uri resourceLocator)
-   at WinWork.UI.MainWindow.InitializeComponent() in C:\Users\RIslam\temp\temp-sub\WinWork\src\WinWork.UI\MainWindow.xaml:line 1
-   at WinWork.UI.MainWindow..ctor() in C:\Users\RIslam\temp\temp-sub\WinWork\src\WinWork.UI\MainWindow.xaml.cs:line 48
-   at WinWork.UI.MainWindow..ctor(MainWindowViewModel viewModel) in C:\Users\RIslam\temp\temp-sub\WinWork\src\WinWork.UI\MainWindow.xaml.cs:line 89
-   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
-   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
-   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
-   at System.Reflection.RuntimeConstructorInfo.Invoke(BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
-   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitConstructor(ConstructorCallSite constructorCallSite, RuntimeResolverContext context)
-   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteVisitor`2.VisitCallSiteMain(ServiceCallSite callSite, TArgument argument)
-   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitDisposeCache(ServiceCallSite transientCallSite, RuntimeResolverContext context)
-   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteVisitor`2.VisitCallSite(ServiceCallSite callSite, TArgument argument)
-   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.Resolve(ServiceCallSite callSite, ServiceProviderEngineScope scope)
-   at Microsoft.Extensions.DependencyInjection.ServiceLookup.DynamicServiceProviderEngine.<>c__DisplayClass2_0.<RealizeService>b__0(ServiceProviderEngineScope scope)
-   at Microsoft.Extensions.DependencyInjection.ServiceProvider.GetService(ServiceIdentifier serviceIdentifier, ServiceProviderEngineScope serviceProviderEngineScope)
-   at Microsoft.Extensions.DependencyInjection.ServiceProvider.GetService(Type serviceType)
-   at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService(IServiceProvider provider, Type serviceType)
-   at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService[T](IServiceProvider provider)
-   at WinWork.UI.App.OnStartup(StartupEventArgs e) in C:\Users\RIslam\temp\temp-sub\WinWork\src\WinWork.UI\App.xaml.cs:line 252
+   at Microsoft.Extensions.DependencyInjection.ServiceProvider..ctor(ICollection`1 serviceDescriptors, ServiceProviderOptions options)
+   at Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(IServiceCollection services, ServiceProviderOptions options)
+   at Microsoft.Extensions.DependencyInjection.DefaultServiceProviderFactory.CreateServiceProvider(IServiceCollection containerBuilder)
+   at Microsoft.Extensions.Hosting.Internal.ServiceFactoryAdapter`1.CreateServiceProvider(Object containerBuilder)
+   at Microsoft.Extensions.Hosting.HostBuilder.InitializeServiceProvider()
+   at Microsoft.Extensions.Hosting.HostBuilder.Build()
+   at WinWork.UI.App.CreateHost() in C:\Users\RIslam\temp\temp-sub\WinWork\src\WinWork.UI\App.xaml.cs:line 710
+   at WinWork.UI.App.OnStartup(StartupEventArgs e) in C:\Users\RIslam\temp\temp-sub\WinWork\src\WinWork.UI\App.xaml.cs:line 101
 
 Inner Exception:
-Message: Cannot find resource named 'ModernComboBoxStyle'. Resource names are case sensitive.
-Type: System.Exception
+Message: Error while validating the service descriptor 'ServiceType: WinWork.Core.Interfaces.ISystemTrayService Lifetime: Singleton ImplementationType: WinWork.Core.Services.SystemTrayService': Cannot consume scoped service 'WinWork.Core.Services.ISettingsService' from singleton 'WinWork.Core.Interfaces.ISystemTrayService'.
+Type: System.InvalidOperationException
 Stack Trace:
-   at System.Windows.StaticResourceExtension.ProvideValueInternal(IServiceProvider serviceProvider, Boolean allowDeferredReference)
-   at MS.Internal.Xaml.Runtime.ClrObjectRuntime.CallProvideValue(MarkupExtension me, IServiceProvider serviceProvider)
+   at Microsoft.Extensions.DependencyInjection.ServiceProvider.ValidateService(ServiceDescriptor descriptor)
+   at Microsoft.Extensions.DependencyInjection.ServiceProvider..ctor(ICollection`1 serviceDescriptors, ServiceProviderOptions options)
