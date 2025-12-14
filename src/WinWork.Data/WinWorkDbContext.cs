@@ -19,6 +19,7 @@ public class WinWorkDbContext : DbContext
     public DbSet<AppSettings> AppSettings { get; set; }
     public DbSet<WinWork.Models.HotNav> HotNavs { get; set; }
     public DbSet<WinWork.Models.HotNavRoot> HotNavRoots { get; set; }
+    public DbSet<Notification> Notifications { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -96,6 +97,17 @@ public class WinWorkDbContext : DbContext
 
             // Unique constraint on setting key
             entity.HasIndex(e => e.Key).IsUnique();
+        });
+
+        // Configure Notification entity
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Title).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Message).HasMaxLength(4000);
+            entity.Property(e => e.Status).HasMaxLength(100);
+            entity.HasIndex(e => e.CreatedAt);
+            entity.HasIndex(e => e.ReadAt);
         });
 
         // Seed some default data

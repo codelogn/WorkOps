@@ -9,6 +9,7 @@ public class ToastService : IToastService
 {
     private const string APP_ID = "WinWork";
     private static readonly SpeechSynthesizer _speechSynthesizer = new SpeechSynthesizer();
+    private Action<string, string>? _customNotificationHandler;
 
     static ToastService()
     {
@@ -36,14 +37,26 @@ public class ToastService : IToastService
         }
     }
 
+    public void SetCustomNotificationHandler(Action<string, string> handler)
+    {
+        _customNotificationHandler = handler;
+    }
+
     public void ShowReminder(string title, string message, int notificationType = 0)
     {
         try
         {
             switch (notificationType)
             {
-                case 0: // Balloon notification
-                    ShowBalloonNotification(title, message);
+                case 0: // Balloon notification - use custom overlay if available
+                    if (_customNotificationHandler != null)
+                    {
+                        ShowCustomNotification(title, message);
+                    }
+                    else
+                    {
+                        ShowBalloonNotification(title, message);
+                    }
                     break;
                 case 1: // Windows Toast notification (via PowerShell)
                     ShowWindowsToast(title, message);
@@ -55,7 +68,14 @@ public class ToastService : IToastService
                     ShowTextToSpeechNotification(title, message);
                     break;
                 default:
-                    ShowBalloonNotification(title, message);
+                    if (_customNotificationHandler != null)
+                    {
+                        ShowCustomNotification(title, message);
+                    }
+                    else
+                    {
+                        ShowBalloonNotification(title, message);
+                    }
                     break;
             }
         }
@@ -134,13 +154,46 @@ $notifier.Show($toast)
                 };
 
                 using var process = Process.Start(startInfo);
-                process?.WaitForExit(5000); // Wait max 5 seconds
+                if (process != null)
+                {
+                    process.WaitForExit(5000); // Wait max 5 seconds
+                    
+                    // Check if PowerShell script failed
+                    if (process.ExitCode != 0)
+                    {
+                        var errorOutput = process.StandardError.ReadToEnd();
+                        System.Diagnostics.Debug.WriteLine($"Windows toast PowerShell failed (exit code {process.ExitCode}): {errorOutput}");
+                        
+                        // Fallback to custom notification if handler is available, otherwise balloon
+                        if (_customNotificationHandler != null)
+                        {
+                            System.Diagnostics.Debug.WriteLine("Push Toast failed - falling back to Custom Notification overlay");
+                            ShowCustomNotification(title, message);
+                        }
+                        else
+                        {
+                            System.Diagnostics.Debug.WriteLine("Push Toast failed - falling back to Balloon notification");
+                            ShowBalloonNotification(title, message);
+                        }
+                        return;
+                    }
+                }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Windows toast error: {ex.Message}");
-                // Fallback to balloon if toast fails
-                ShowBalloonNotification(title, message);
+                System.Diagnostics.Debug.WriteLine($"Push Toast notification error: {ex.Message}");
+                
+                // Fallback to custom notification if handler is available, otherwise balloon
+                if (_customNotificationHandler != null)
+                {
+                    System.Diagnostics.Debug.WriteLine("Push Toast exception - falling back to Custom Notification overlay");
+                    ShowCustomNotification(title, message);
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine("Push Toast exception - falling back to Balloon notification");
+                    ShowBalloonNotification(title, message);
+                }
             }
         });
     }
@@ -160,9 +213,23 @@ $notifier.Show($toast)
 
     private void ShowCustomNotification(string title, string message)
     {
-        // For now, use balloon notification as fallback for custom notifications
-        // The actual custom overlay will be implemented in the UI layer
-        ShowBalloonNotification($"[Custom] {title}", message);
+        // Use custom handler if provided (WPF overlay window)
+        if (_customNotificationHandler != null)
+        {            try
+            {
+                _customNotificationHandler.Invoke(title ?? "Reminder", message ?? "");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Custom notification handler error: {ex.Message}");
+                ShowBalloonNotification(title, message);
+            }
+        }
+        else
+        {
+            // Fallback to balloon notification
+            ShowBalloonNotification(title, message);
+        }
     }
 
     private void ShowTextToSpeechNotification(string title, string message)

@@ -10,28 +10,6 @@ namespace WinWork.UI.Utils
 {
     public static class TimeMask
     {
-        private static void WriteExceptionToFile(string location, Exception ex)
-        {
-            try
-            {
-                var exceptionFile = @"C:\Users\RIslam\temp\temp-sub\WinWork\exceptions.txt";
-                var exceptionInfo = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] TimeMask Exception at {location}\n" +
-                                   $"Message: {ex.Message}\n" +
-                                   $"Type: {ex.GetType().FullName}\n" +
-                                   $"Stack Trace:\n{ex.StackTrace}\n";
-                if (ex.InnerException != null)
-                {
-                    exceptionInfo += $"Inner Exception:\n" +
-                                   $"Message: {ex.InnerException.Message}\n" +
-                                   $"Type: {ex.InnerException.GetType().FullName}\n" +
-                                   $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
-                }
-                exceptionInfo += new string('-', 80) + "\n\n";
-                File.AppendAllText(exceptionFile, exceptionInfo);
-            }
-            catch { }
-        }
-
         public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
             "IsEnabled",
             typeof(bool),
@@ -102,14 +80,14 @@ namespace WinWork.UI.Utils
                         }
                         catch (Exception ex)
                         {
-                            WriteExceptionToFile("SelectionChanged-Delayed", ex);
+                            FileLogger.LogException(ex, "TimeMask SelectionChanged delayed error");
                             System.Diagnostics.Debug.WriteLine($"TimeMask SelectionChanged delayed error: {ex.Message}");
                         }
                     }), System.Windows.Threading.DispatcherPriority.Loaded);
                 }
                 catch (Exception ex)
                 {
-                    WriteExceptionToFile("Combo_Loaded", ex);
+                    FileLogger.LogException(ex, "TimeMask Combo_SelectionChanged error");
                     System.Diagnostics.Debug.WriteLine($"TimeMask error: {ex.Message}");
                 }
             }
@@ -175,7 +153,7 @@ namespace WinWork.UI.Utils
             }
             catch (Exception ex)
             {
-                WriteExceptionToFile("GetEditableTextBox", ex);
+                FileLogger.LogException(ex, "TimeMask GetEditableTextBox error");
                 System.Diagnostics.Debug.WriteLine($"TimeMask GetEditableTextBox error: {ex.Message}");
                 return null;
             }
@@ -202,7 +180,7 @@ namespace WinWork.UI.Utils
             }
             catch (Exception ex)
             {
-                WriteExceptionToFile("FindVisualChild", ex);
+                FileLogger.LogException(ex, "TimeMask FindVisualChild error");
                 System.Diagnostics.Debug.WriteLine($"TimeMask FindVisualChild error: {ex.Message}");
                 return null;
             }
@@ -226,7 +204,7 @@ namespace WinWork.UI.Utils
             }
             catch (Exception ex)
             {
-                WriteExceptionToFile("AttachTextBoxHandlers", ex);
+                FileLogger.LogException(ex, "TimeMask AttachTextBoxHandlers error");
                 System.Diagnostics.Debug.WriteLine($"TimeMask AttachTextBoxHandlers error: {ex.Message}");
             }
         }
@@ -285,7 +263,7 @@ namespace WinWork.UI.Utils
             }
             catch (Exception ex)
             {
-                WriteExceptionToFile("PreviewTextInput", ex);
+                FileLogger.LogException(ex, "TimeMask PreviewTextInput error");
                 System.Diagnostics.Debug.WriteLine($"TimeMask PreviewTextInput error: {ex.Message}");
                 // Don't handle the event if there's an error, let it proceed normally
             }

@@ -16,6 +16,8 @@ public class HotNavsTrayService : IDisposable
     private Action? _openMainWindow;
     private Action? _openGlobalSearch;
     private Action? _openSettings;
+    private Action? _openTodaysLog;
+    private Action? _openLogsDirectory;
 
     public HotNavsTrayService(IServiceProvider serviceProvider)
     {
@@ -25,7 +27,7 @@ public class HotNavsTrayService : IDisposable
     /// <summary>
     /// Initialize the tray icon. Provide optional actions to open manager windows.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null, Action? openSettings = null)
+    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null, Action? openSettings = null, Action? openTodaysLog = null, Action? openLogsDirectory = null)
     {
         if (_notifyIcon != null)
             return;
@@ -35,6 +37,8 @@ public class HotNavsTrayService : IDisposable
         _openMainWindow = openMainWindow;
         _openGlobalSearch = openGlobalSearch;
         _openSettings = openSettings;
+        _openTodaysLog = openTodaysLog;
+        _openLogsDirectory = openLogsDirectory;
 
         _notifyIcon = new NotifyIcon
         {
@@ -187,6 +191,25 @@ public class HotNavsTrayService : IDisposable
             settingsMenuItem.Click += (s, e) => { _openSettings?.Invoke(); };
             menu.Items.Add(settingsMenuItem);
         }
+
+        // Add Debug menu with "Open Today's Log" submenu
+        var debugMenu = new ToolStripMenuItem("🐛 Debug");
+        
+        if (_openTodaysLog != null)
+        {
+            var openTodaysLogItem = new ToolStripMenuItem("Open Today's Log");
+            openTodaysLogItem.Click += (s, e) => { _openTodaysLog?.Invoke(); };
+            debugMenu.DropDownItems.Add(openTodaysLogItem);
+        }
+        
+        if (_openLogsDirectory != null)
+        {
+            var openLogsDirItem = new ToolStripMenuItem("Open Logs Directory");
+            openLogsDirItem.Click += (s, e) => { _openLogsDirectory?.Invoke(); };
+            debugMenu.DropDownItems.Add(openLogsDirItem);
+        }
+        
+        menu.Items.Add(debugMenu);
 
         var exitItem = new ToolStripMenuItem("Exit WinWork");
         exitItem.Click += (s, e) => { 

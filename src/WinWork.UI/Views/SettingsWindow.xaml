@@ -35,9 +35,9 @@
         
         <!-- ComboBox Style for Settings with proper dropdown visibility -->
         <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Background" Value="#2D2D30"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#66FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#555555"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="8"/>
             <Setter Property="FontSize" Value="14"/>
@@ -73,9 +73,9 @@
                                       MinWidth="{TemplateBinding ActualWidth}"
                                       MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <Border x:Name="DropDownBorder"
-                        Background="{TemplateBinding Background}"
+                                            Background="#252526"
                                             BorderThickness="1"
-                                            BorderBrush="#66FFFFFF"
+                                            BorderBrush="#555555"
                                             CornerRadius="4"/>
                                     <ScrollViewer Margin="0"
                                                   SnapsToDevicePixels="True">
@@ -106,10 +106,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter Property="Background" Value="#4DFFFFFF"/>
+                                <Setter Property="Background" Value="#3E3E42"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="#66FFFFFF"/>
+                                <Setter Property="Background" Value="#094771"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

@@ -1,0 +1,341 @@
+using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Data;
+using System.Windows.Input;
+using WinWork.Models;
+using WinWork.Core.Interfaces;
+
+namespace WinWork.UI.ViewModels;
+
+public class ToDoViewModel : ViewModelBase
+{
+    private readonly ILinkService _linkService;
+    private ObservableCollection<ToDoItemViewModel> _allToDoItems;
+    private string _selectedFilter = "All";
+    private string _selectedStatusFilter = "All Status";
+    private string _searchText = string.Empty;
+    private ICollectionView? _filteredToDoItems;
+    private bool _isLoading;
+    private int _totalCount;
+    private int _filteredCount;
+
+    public ObservableCollection<ToDoItemViewModel> AllToDoItems
+    {
+        get => _allToDoItems;
+        set
+        {
+            if (SetProperty(ref _allToDoItems, value))
+            {
+                _filteredToDoItems = CollectionViewSource.GetDefaultView(_allToDoItems);
+                _filteredToDoItems.Filter = FilterToDoItems;
+                OnPropertyChanged(nameof(FilteredToDoItems));
+            }
+        }
+    }
+
+    public ICollectionView FilteredToDoItems
+    {
+        get
+        {
+            if (_filteredToDoItems == null && _allToDoItems != null)
+            {
+                _filteredToDoItems = CollectionViewSource.GetDefaultView(_allToDoItems);
+                _filteredToDoItems.Filter = FilterToDoItems;
+            }
+            return _filteredToDoItems!;
+        }
+    }
+
+    public string SelectedFilter
+    {
+        get => _selectedFilter;
+        set
+        {
+            if (SetProperty(ref _selectedFilter, value))
+            {
+                RefreshFilter();
+            }
+        }
+    }
+
+    public string SelectedStatusFilter
+    {
+        get => _selectedStatusFilter;
+        set
+        {
+            if (SetProperty(ref _selectedStatusFilter, value))
+            {
+                RefreshFilter();
+            }
+        }
+    }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (SetProperty(ref _searchText, value))
+            {
+                RefreshFilter();
+            }
+        }
+    }
+
+    public bool IsLoading
+    {
+        get => _isLoading;
+        set => SetProperty(ref _isLoading, value);
+    }
+
+    public int TotalCount
+    {
+        get => _totalCount;
+        set => SetProperty(ref _totalCount, value);
+    }
+
+    public int FilteredCount
+    {
+        get => _filteredCount;
+        set => SetProperty(ref _filteredCount, value);
+    }
+
+    public ICommand RefreshCommand { get; }
+    public ICommand EditItemCommand { get; }
+    public ICommand MarkCompletedCommand { get; }
+    public ICommand MarkActiveCommand { get; }
+    public ICommand NewToDoCommand { get; }
+    public ICommand MarkAllCompleteCommand { get; }
+    public ICommand ClearCompletedCommand { get; }
+
+    public event EventHandler<ToDoEditRequestEventArgs>? EditRequested;
+    public event EventHandler? NewToDoRequested;
+
+    public ToDoViewModel(ILinkService linkService)
+    {
+        _linkService = linkService ?? throw new ArgumentNullException(nameof(linkService));
+        _allToDoItems = new ObservableCollection<ToDoItemViewModel>();
+
+        RefreshCommand = new AsyncRelayCommand(LoadToDoItemsAsync);
+        EditItemCommand = new RelayCommand<ToDoItemViewModel>(item =>
+        {
+            if (item != null)
+            {
+                EditRequested?.Invoke(this, new ToDoEditRequestEventArgs(item.Id));
+            }
+        });
+        MarkCompletedCommand = new AsyncRelayCommand<ToDoItemViewModel>(MarkAsCompletedAsync);
+        MarkActiveCommand = new AsyncRelayCommand<ToDoItemViewModel>(MarkAsActiveAsync);
+        NewToDoCommand = new RelayCommand(() => NewToDoRequested?.Invoke(this, EventArgs.Empty));
+        MarkAllCompleteCommand = new AsyncRelayCommand(MarkAllCompleteAsync);
+        ClearCompletedCommand = new AsyncRelayCommand(ClearCompletedAsync);
+
+        _ = LoadToDoItemsAsync();
+    }
+
+    public async Task LoadToDoItemsAsync()
+    {
+        IsLoading = true;
+        try
+        {
+            var allLinks = await _linkService.GetAllLinksAsync();
+            var todoLinks = allLinks.Where(l => l.Type == LinkType.ToDo)
+                                   .OrderByDescending(l => l.UpdatedAt)
+                                   .ToList();
+
+            AllToDoItems.Clear();
+            foreach (var link in todoLinks)
+            {
+                AllToDoItems.Add(new ToDoItemViewModel(link));
+            }
+
+            TotalCount = AllToDoItems.Count;
+            RefreshFilter();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error loading ToDo items: {ex.Message}");
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void RefreshFilter()
+    {
+        FilteredToDoItems?.Refresh();
+        UpdateFilteredCount();
+    }
+
+    private void UpdateFilteredCount()
+    {
+        if (FilteredToDoItems != null)
+        {
+            FilteredCount = FilteredToDoItems.Cast<object>().Count();
+        }
+    }
+
+    private bool FilterToDoItems(object item)
+    {
+        if (item is not ToDoItemViewModel todoItem)
+            return false;
+
+        // Apply search filter
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            var searchLower = SearchText.ToLowerInvariant();
+            if (!todoItem.Name.ToLowerInvariant().Contains(searchLower) &&
+                !(todoItem.Description?.ToLowerInvariant().Contains(searchLower) ?? false) &&
+                !todoItem.Status.ToLowerInvariant().Contains(searchLower))
+            {
+                return false;
+            }
+        }
+
+        // Apply status filter
+        if (SelectedStatusFilter != "All Status")
+        {
+            if (todoItem.Status != SelectedStatusFilter)
+                return false;
+        }
+
+        // Apply time-based filter
+        return SelectedFilter switch
+        {
+            "Active" => todoItem.Status != "Completed",
+            "This Week" => todoItem.Status == "Completed" && todoItem.UpdatedAt >= DateTime.Now.AddDays(-7),
+            "Last Week" => todoItem.Status == "Completed" && todoItem.UpdatedAt >= DateTime.Now.AddDays(-14) && todoItem.UpdatedAt < DateTime.Now.AddDays(-7),
+            "This Month" => todoItem.Status == "Completed" && todoItem.UpdatedAt.Month == DateTime.Now.Month && todoItem.UpdatedAt.Year == DateTime.Now.Year,
+            _ => true // "All"
+        };
+    }
+
+    private async Task MarkAsCompletedAsync(ToDoItemViewModel? item)
+    {
+        if (item == null) return;
+
+        try
+        {
+            var link = await _linkService.GetLinkAsync(item.Id);
+            if (link != null)
+            {
+                link.Status = "Completed";
+                link.UpdatedAt = DateTime.UtcNow;
+                await _linkService.UpdateLinkAsync(link);
+                await LoadToDoItemsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error marking item as completed: {ex.Message}");
+        }
+    }
+
+    private async Task MarkAsActiveAsync(ToDoItemViewModel? item)
+    {
+        if (item == null) return;
+
+        try
+        {
+            var link = await _linkService.GetLinkAsync(item.Id);
+            if (link != null)
+            {
+                link.Status = "Active";
+                link.UpdatedAt = DateTime.UtcNow;
+                await _linkService.UpdateLinkAsync(link);
+                await LoadToDoItemsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error marking item as active: {ex.Message}");
+        }
+    }
+
+    private async Task MarkAllCompleteAsync()
+    {
+        try
+        {
+            var activeItems = AllToDoItems.Where(i => i.Status != "Completed").ToList();
+            foreach (var item in activeItems)
+            {
+                var link = await _linkService.GetLinkAsync(item.Id);
+                if (link != null)
+                {
+                    link.Status = "Completed";
+                    link.UpdatedAt = DateTime.UtcNow;
+                    await _linkService.UpdateLinkAsync(link);
+                }
+            }
+            await LoadToDoItemsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error marking all as complete: {ex.Message}");
+        }
+    }
+
+    private async Task ClearCompletedAsync()
+    {
+        try
+        {
+            var completedItems = AllToDoItems.Where(i => i.Status == "Completed").ToList();
+            foreach (var item in completedItems)
+            {
+                await _linkService.DeleteLinkAsync(item.Id);
+            }
+            await LoadToDoItemsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error clearing completed items: {ex.Message}");
+        }
+    }
+}
+
+public class ToDoItemViewModel : ViewModelBase
+{
+    public int Id { get; }
+    public string Name { get; }
+    public string? Description { get; }
+    public string Status { get; }
+    public DateTime UpdatedAt { get; }
+    public DateTime CreatedAt { get; }
+    public bool EnableReminder { get; }
+    public int MinutesInterval { get; }
+    public bool IsCompleted => Status == "Completed";
+    public string StatusIcon => Status switch
+    {
+        "Completed" => "✅",
+        "In Progress" => "🔄",
+        "On Hold" => "⏸️",
+        "Not Started" => "⭕",
+        _ => "📌"
+    };
+
+    public ToDoItemViewModel(Link link)
+    {
+        Id = link.Id;
+        Name = link.Name;
+        Description = link.Description;
+        Status = link.Status ?? "Not Started";
+        UpdatedAt = link.UpdatedAt;
+        CreatedAt = link.CreatedAt;
+        EnableReminder = link.EnableReminder;
+        MinutesInterval = link.MinutesInterval;
+    }
+}
+
+public class ToDoEditRequestEventArgs : EventArgs
+{
+    public int LinkId { get; }
+
+    public ToDoEditRequestEventArgs(int linkId)
+    {
+        LinkId = linkId;
+    }
+}

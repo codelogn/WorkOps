@@ -289,6 +289,79 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    private void ToDo_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Debug.WriteLine("ToDo_Click: Button clicked");
+            
+            var services = (App.Current as App)?.Services;
+            if (services == null)
+            {
+                System.Diagnostics.Debug.WriteLine("ToDo_Click: Services is null");
+                MessageBox.Show("Service container not available", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            System.Diagnostics.Debug.WriteLine("ToDo_Click: Creating scope");
+            var scope = services.CreateScope();
+            
+            try
+            {
+                System.Diagnostics.Debug.WriteLine("ToDo_Click: Getting ToDoWindow from DI");
+                var win = scope.ServiceProvider.GetService<WinWork.UI.Views.ToDoWindow>();
+                
+                if (win == null)
+                {
+                    System.Diagnostics.Debug.WriteLine("ToDo_Click: ToDoWindow is null - attempting to get required service");
+                    win = scope.ServiceProvider.GetRequiredService<WinWork.UI.Views.ToDoWindow>();
+                }
+                
+                System.Diagnostics.Debug.WriteLine("ToDo_Click: ToDoWindow retrieved successfully");
+                
+                // Handle edit requests from the ToDo window
+                win.EditRequested += async (s, editArgs) =>
+                {
+                    var mainVm = DataContext as MainWindowViewModel;
+                    if (mainVm != null)
+                    {
+                        await mainVm.EditLinkById(editArgs.LinkId);
+                    }
+                };
+
+                // Handle new ToDo requests - trigger AddLinkAsync which will open the link dialog
+                win.NewToDoRequested += (s, args) =>
+                {
+                    var mainVm = DataContext as MainWindowViewModel;
+                    if (mainVm != null)
+                    {
+                        // Call AddLinkAsync with null parent to create a root-level ToDo item
+                        _ = mainVm.AddLinkAsync(null);
+                    }
+                };
+                
+                // Dispose the scope when the window closes
+                win.Closed += (s, args) => scope.Dispose();
+                
+                System.Diagnostics.Debug.WriteLine("ToDo_Click: Showing window");
+                win.Show();
+            }
+            catch (Exception innerEx)
+            {
+                System.Diagnostics.Debug.WriteLine($"ToDo_Click: Error creating window: {innerEx.Message}");
+                System.Diagnostics.Debug.WriteLine($"ToDo_Click: Stack trace: {innerEx.StackTrace}");
+                scope.Dispose();
+                MessageBox.Show($"Failed to open ToDo window:\n{innerEx.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"ToDo_Click: Outer exception: {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"ToDo_Click: Stack trace: {ex.StackTrace}");
+            MessageBox.Show($"Error opening ToDo window:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     #endregion
 
     /// <summary>

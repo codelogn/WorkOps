@@ -139,6 +139,7 @@ public static class DatabaseConfiguration
         services.AddScoped<ITagRepository, TagRepository>();
         services.AddScoped<ISettingsRepository, SettingsRepository>();
     services.AddScoped<IHotNavRepository, HotNavRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
 
         return services;
     }
@@ -237,6 +238,30 @@ public static class DatabaseConfiguration
             if (!migrated)
             {
                 await LogAsync("Migrations were not applied (lock contention or error). Continuing startup without destructive changes.");
+            }
+
+            // Ensure Notifications table exists even if migrations are missing
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS Notifications (
+                        Id INTEGER NOT NULL CONSTRAINT PK_Notifications PRIMARY KEY AUTOINCREMENT,
+                        Title TEXT NOT NULL,
+                        Message TEXT NULL,
+                        NotificationType INTEGER NOT NULL,
+                        LinkId INTEGER NULL,
+                        CreatedAt TEXT NOT NULL,
+                        ReadAt TEXT NULL,
+                        Status TEXT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_Notifications_CreatedAt ON Notifications (CreatedAt);
+                    CREATE INDEX IF NOT EXISTS IX_Notifications_ReadAt ON Notifications (ReadAt);
+                ");
+                await LogAsync("Notifications table ensured.");
+            }
+            catch (Exception ensureEx)
+            {
+                await LogAsync($"Warning: failed to ensure Notifications table: {ensureEx}");
             }
 
             // Verify schema — if migrations did not create the tables (for example
