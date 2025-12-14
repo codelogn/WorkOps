@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
         // Register Windows/Views
         services.AddTransient<GlobalSearchWindow>();
         services.AddTransient<TaskbarSearchBar>();
+        services.AddTransient<TimesWindow>();
         
         return services;
     }

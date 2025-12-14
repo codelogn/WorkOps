@@ -900,7 +900,7 @@ public class LinkDialogViewModel : ViewModelBase
         var link = _originalLink ?? new Link();
         
         link.Name = _name.Trim();
-        link.Url = _url.Trim();
+        link.Url = string.IsNullOrWhiteSpace(_url) ? null : _url.Trim();
         link.Description = string.IsNullOrWhiteSpace(_description) ? null : _description.Trim();
         link.Notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim();
         link.Type = _selectedLinkType;

@@ -9,8 +9,6 @@ using WinWork.UI.ViewModels;
 using WinWork.Core.Services;
 using System.Runtime.InteropServices;
 using WinWork.UI.Utils;
-using System;
-using System.IO;
 
 namespace WinWork.UI;
 
@@ -38,11 +36,6 @@ public partial class App : Application
     [DllImport("user32.dll")]
     private static extern uint RegisterWindowMessage(string lpString);
     
-    // Temporary console allocation for debugging
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AllocConsole();
-    
     // Custom message for bringing app to front
     private static readonly uint WM_WINWORK_SHOW = RegisterWindowMessage("WM_WINWORK_SHOW_MAIN_WINDOW");
 
@@ -51,14 +44,12 @@ public partial class App : Application
     /// </summary>
     public IServiceProvider? Services => _host?.Services;
 
+    // Removed AllocConsole import for production GUI-only build
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         try
         {
-            // Debug console disabled for production
-            // AllocConsole();
-            // Console.WriteLine("STARTUP DEBUG: OnStartup called");
-            
             // Single instance check - prevent multiple WinWork instances
             bool isNewInstance;
             _singleInstanceMutex = new System.Threading.Mutex(true, "WinWork_SingleInstance_Mutex", out isNewInstance);
@@ -123,13 +114,6 @@ public partial class App : Application
             // Initialize database before showing UI
             using (var scope = _host.Services.CreateScope())
             {
-                // Start reminder scheduler
-                try
-                {
-                    var reminder = scope.ServiceProvider.GetService<ReminderService>();
-                    reminder?.Start();
-                }
-                catch { }
                 try
                 {
                     var dbContext = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
@@ -605,6 +589,21 @@ public partial class App : Application
                 FileLogger.Log($"MCP Server auto-start failed: {mcpEx.Message}");
             }
 
+            // Start ReminderService for ToDo and other reminder notifications
+            try
+            {
+                var reminderService = _host.Services.GetService<WinWork.Core.Services.ReminderService>();
+                if (reminderService != null)
+                {
+                    reminderService.Start();
+                    FileLogger.Log("ReminderService started successfully");
+                }
+            }
+            catch (Exception reminderEx)
+            {
+                FileLogger.Log($"ReminderService start failed: {reminderEx.Message}");
+            }
+
             // Start auto-backup background task
             _ = Task.Run(async () =>
             {
@@ -654,26 +653,6 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            // Write detailed exception to file for debugging
-            var errorFile = Path.Combine(@"C:\Users\RIslam\temp\temp-sub\WinWork", "WinWork_Startup_Error.txt");
-            try
-            {
-                var errorInfo = $"WinWork Startup Error - {DateTime.Now}\n" +
-                               $"Message: {ex.Message}\n" +
-                               $"Type: {ex.GetType().FullName}\n" +
-                               $"Stack Trace:\n{ex.StackTrace}\n\n";
-                if (ex.InnerException != null)
-                {
-                    errorInfo += $"Inner Exception:\n" +
-                               $"Message: {ex.InnerException.Message}\n" +
-                               $"Type: {ex.InnerException.GetType().FullName}\n" +
-                               $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
-                }
-                File.WriteAllText(errorFile, errorInfo);
-            }
-            catch { }
-
-            // Also try to show error dialog
             ShowErrorDialog("Application Startup Error", $"Application startup failed: {ex.Message}", ex.ToString());
             Shutdown(1);
         }
@@ -724,8 +703,6 @@ public partial class App : Application
                 services.AddTransient<MainWindowViewModel>();
                 services.AddTransient<WinWork.UI.Views.HotNavsWindow>();
                 services.AddTransient<WinWork.UI.Views.GlobalSearchWindow>();
-                services.AddTransient<WinWork.UI.Views.TimesWindow>();
-                services.AddTransient<WinWork.UI.ViewModels.TimesViewModel>();
                 // NotesWindow is not registered in DI since it requires specific Link parameter
             })
             .Build();

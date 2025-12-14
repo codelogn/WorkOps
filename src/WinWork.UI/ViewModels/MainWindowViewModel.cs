@@ -1051,9 +1051,24 @@ public class MainWindowViewModel : ViewModelBase
         {
             Console.WriteLine($"ERROR in HandleLinkSaved: {ex.Message}");
             Console.WriteLine($"Stack trace: {ex.StackTrace}");
+            if (ex.InnerException != null)
+            {
+                Console.WriteLine($"Inner Exception: {ex.InnerException.Message}");
+                Console.WriteLine($"Inner Stack trace: {ex.InnerException.StackTrace}");
+            }
 
             string actionType = link.Type == LinkType.Folder ? "folder" : 
                               link.Type == LinkType.Notes ? "note" : "link";
+
+            // Build inner exception details
+            string innerExceptionInfo = "";
+            if (ex.InnerException != null)
+            {
+                innerExceptionInfo = $"\n\nInner Exception:\n" +
+                                   $"Type: {ex.InnerException.GetType().Name}\n" +
+                                   $"Message: {ex.InnerException.Message}\n" +
+                                   $"Stack Trace:\n{ex.InnerException.StackTrace}";
+            }
 
             // Show detailed error information
             string errorDetails = $"Exception Type: {ex.GetType().Name}\n" +
@@ -1064,7 +1079,8 @@ public class MainWindowViewModel : ViewModelBase
                                 $"  - ParentId: {link.ParentId}\n" +
                                 $"  - URL: {link.Url}\n" +
                                 $"  - IsEditMode: {isEditMode}\n" +
-                                $"Stack Trace:\n{ex.StackTrace}";
+                                $"Stack Trace:\n{ex.StackTrace}" +
+                                innerExceptionInfo;
 
             // Use App's ShowErrorDialog for better error display
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
@@ -1146,6 +1162,13 @@ public class MainWindowViewModel : ViewModelBase
             // If terminal, load terminal-specific fields
             EditTerminalType = _selectedLink.Link.TerminalType ?? string.Empty;
             EditCommand = _selectedLink.Link.Command ?? string.Empty;
+            
+            // Load reminder/notification fields
+            EditEnableReminder = _selectedLink.Link.EnableReminder;
+            EditMinutesInterval = _selectedLink.Link.MinutesInterval;
+            EditNotificationType = _selectedLink.Link.NotificationType;
+            EditStatus = _selectedLink.Link.Status;
+            
             IsEditingItem = true;
             
             // Populate available parents and set current parent
