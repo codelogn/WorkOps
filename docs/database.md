@@ -13,6 +13,7 @@ WinWork uses a local SQLite database for persistent storage of all links, folder
 - **Links**: Stores all links, folders, and notes
 - **Tags**: Stores tag definitions and colors
 - **LinkTags**: Many-to-many relationship between links and tags
+- **Notifications**: Stores application notifications and activity log
 - **AppSettings**: Stores application-level settings
 
 ---
@@ -57,6 +58,26 @@ WinWork uses a local SQLite database for persistent storage of all links, folder
 
 ---
 
+## Table: Notifications
+| Column           | Type      | Description                                 |
+|------------------|-----------|---------------------------------------------|
+| Id               | INTEGER   | Primary key, auto-increment                 |
+| Title            | TEXT      | Notification title/summary                  |
+| Message          | TEXT      | Notification message/details                |
+| NotificationType | INTEGER   | Type of notification (0=Info, 1=Success, 2=Warning, 3=Error) |
+| LinkId           | INTEGER   | Optional foreign key to Links.Id (nullable) |
+| CreatedAt        | DATETIME  | When notification was created               |
+| ReadAt           | DATETIME  | When notification was marked read (nullable)|
+| Status           | TEXT      | Optional status information (nullable)      |
+
+### Notification Types
+- **0 (Info)**: Informational messages
+- **1 (Success)**: Success confirmations
+- **2 (Warning)**: Warning messages
+- **3 (Error)**: Error notifications
+
+---
+
 ## Table: AppSettings
 | Column   | Type    | Description                |
 |----------|---------|----------------------------|
@@ -69,6 +90,7 @@ WinWork uses a local SQLite database for persistent storage of all links, folder
 - **Links** can have a parent (for folders/subfolders)
 - **Links** can have multiple tags (via LinkTags)
 - **Tags** can be assigned to multiple links
+- **Notifications** can optionally reference a Link (for context)
 - **Notes** are stored as a special link type with content in the Notes column
 
 ---

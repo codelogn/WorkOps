@@ -1,102 +1,74 @@
-# WinWork - Universal Link Management Application# WinWork - Universal Link Management Application
+# WinWork - Universal Link Management Application
 
+<div align="center">
 
+**A modern, feature-rich link management application for Windows**
 
-<div align="center">A modern, feature-rich link management application built with .NET 9 and WPF, designed to organize, search, and open any type of link including web URLs, file paths, folders, applications, and system locations.
-
-
-
-[![.NET 9](https://img.shields.io/badge/.NET-9-512BD4?style=flat-square)](https://dotnet.microsoft.com/)## 🚀 Features
-
+[![.NET 9](https://img.shields.io/badge/.NET-9-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
 [![WPF](https://img.shields.io/badge/WPF-Windows-0078D4?style=flat-square)](https://docs.microsoft.com/en-us/dotnet/desktop/wpf/)
+[![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=flat-square)](https://sqlite.org/)
+[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
-[![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=flat-square)](https://sqlite.org/)### Core Link Management
+[Features](#-features) • [Installation](#-installation) • [Quick Start](#-quick-start) • [Documentation](#-documentation)
 
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)- **Hierarchical Organization** - Tree view with folders and subfolders
-
-- **Universal Link Support** - Web URLs, file paths, folders, Windows applications, system locations
-
-**A modern, feature-rich link management application for Windows**- **Drag & Drop** - Intuitive organization with drag and drop support
-
-- **Context Menus** - Right-click actions for quick access
-
-[Features](#-features) • [Installation](#-installation) • [Quick Start](#-quick-start) • [Documentation](#-documentation) • [Contributing](#-contributing)
-
-### Advanced Features
-
-</div>- **Real-time Search** - Instant filtering as you type
-
-- **Tag Management** - Color-coded tags with custom colors
-
----- **Import/Export** - Browser bookmarks import, multiple export formats
-
-- **System Integration** - System tray and global hotkeys support
-
-## 🚀 Features- **Modern UI** - Glassmorphism effects and transparent windows
-
-
-
-### **Core Functionality**### Technical Highlights
-
-- **🗂️ Hierarchical Organization** - Organize links in folders and subfolders with unlimited nesting- **.NET 9** with Windows-specific optimizations
-
-- **🔗 Universal Link Support** - Web URLs, file paths, folders, applications, Windows Store apps, and system locations- **Entity Framework Core** with SQLite database
-
-- **🏷️ Advanced Tagging** - Color-coded tags with custom colors for powerful categorization- **MVVM Architecture** with proper separation of concerns
-
-- **🔍 Real-time Search** - Instant filtering and searching across all links and descriptions- **Dependency Injection** throughout the application
-
-- **🎯 Context Menus** - Right-click actions for quick access and management- **Modern WPF** with custom styling and animations
-
-  - Transparent buttons with hover effects
-
-### **User Experience**  - Contemporary Windows design language
-
-- **🎨 Modern UI** - Clean, professional interface with dark theme support  - Dark/Light theme support
-
-- **📱 Resizable Dialogs** - Flexible window sizing with proper minimum constraints  
-
-- **🖱️ Drag & Drop** - Intuitive organization with drag and drop support (planned)- **Tree View Navigation**
-
-- **⌨️ Keyboard Shortcuts** - Efficient navigation and management  - Hierarchical folder structure (unlimited nesting)
-
-- **🔄 Auto-Refresh** - Real-time updates when data changes  - Drag & drop support for reorganizing
-
-  - Context menus for quick actions
-
-### **Technical Highlights**  - Expand/collapse functionality
-
-- **⚡ .NET 9** - Built with the latest .NET framework for optimal performance  - Icons for different item types
-
-- **🏗️ MVVM Architecture** - Clean separation of concerns and testable code
-
-- **💾 SQLite Database** - Lightweight, serverless database with Entity Framework Core- **Link Management**
-
-- **🔧 Dependency Injection** - Modern application architecture with Microsoft.Extensions.Hosting  - Double-click to open links (external browser for URLs, default app for files)
-
-- **🖼️ ComboBox Visibility** - Enhanced dropdown styling with proper text visibility  - Quick preview of link details
-
-- **💿 Persistent Data** - Your data persists between application sessions  - Search and filter functionality
-
-  - Bulk operations (move, delete, edit)
+</div>
 
 ---
 
-### Backend (Data Management)
+## 🚀 Latest Release - v1.2.2
 
-## 🛠️ Installation- **SQLite Database**
+### 🔔 New: Notification System
+- **Bell Icon Toolbar**: Click the 🔔 bell to view notification history
+- **Unread Badge**: Visual indicator shows count of unread notifications
+- **Notification Window**: Modern card-based layout with glassmorphism effects
+- **Activity Logging**: System events, errors, and user actions tracked
+- **Management Tools**: Mark as read, mark all read, or clear all notifications
 
-  - Local database storage
+### Recent Improvements
+- ✅ Custom XAML converters for advanced UI binding
+- ✅ Enhanced dependency injection patterns for WPF windows
+- ✅ New Notifications database table with migration support
+- ✅ INotificationService with full CRUD operations
+- ✅ Improved error handling and user feedback
 
-### **Prerequisites**  - Fast querying and indexing
+---
 
-- **Windows 10/11** (x64)  - Portable database file
+## 🚀 Features
 
-- **.NET 9 Runtime** ([Download here](https://dotnet.microsoft.com/download/dotnet/9.0))  
+### Core Link Management
+- **🗂️ Hierarchical Organization** - Folders and subfolders with unlimited nesting
+- **🔗 Universal Links** - Web URLs, files, folders, applications, system locations
+- **🏷️ Tag System** - Color-coded tags for powerful categorization
+- **🔍 Real-time Search** - Instant filtering across names, URLs, descriptions, and tags
+- **📋 Notes Support** - Freeform text notes without requiring URLs
+- **🎯 Context Menus** - Right-click Open/Edit/Add/Delete actions
 
-- **Data Model**
+### Advanced Features
+- **🔔 Notifications** - Activity log with unread tracking and history
+- **📥 Import/Export** - Browser bookmarks, JSON, HTML, CSV formats
+- **🖼️ System Tray** - Quick access to Hotnavs and Hotclicks menus
+- **🚀 Startup Integration** - Run silently on Windows startup
+- **🎨 Modern UI** - Glassmorphism effects, transparent windows, custom styling
+- **⚡ Performance** - Single-file executable, ~180MB with .NET runtime included
 
-### **Option 1: Download Release** *(Coming Soon)*  - **Links Table**: ID, Name, URL/URI, Type, ParentID, Tags, Description, CreatedDate, LastModified
+### Technical Highlights
+- **.NET 9** with Windows-optimized WPF
+- **Entity Framework Core 9** with SQLite database
+- **MVVM Architecture** with proper separation of concerns
+- **Dependency Injection** using Microsoft.Extensions.DependencyInjection
+- **Custom Value Converters** for advanced XAML data binding
+- **Scoped Services** with proper lifetime management
+- **Async/Await** patterns throughout for responsive UI
+
+---
+
+## 🛠️ Installation
+
+### **Prerequisites**
+- **Windows 10/11** (x64)
+- **.NET 9 Runtime** ([Download here](https://dotnet.microsoft.com/download/dotnet/9.0)) - *Only if not using self-contained build*
+
+### **Option 1: Self-Contained Executable** *(Recommended)*
 
 1. Download the latest release from [Releases](../../releases)  - **Tags Table**: ID, TagName, Color
 
