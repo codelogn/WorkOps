@@ -509,9 +509,7 @@ public class HotNavsTrayService : IDisposable
         LinkType.WindowsStoreApp => "📱",
         LinkType.SystemLocation => "🖥️",
         LinkType.Notes => "📝",
-        LinkType.Terminal => "💻",
-        LinkType.Time => "⏰",
-        LinkType.ToDo => "☑️",
+        LinkType.Terminal => "🖥️",
         _ => "🔗"
     };
 

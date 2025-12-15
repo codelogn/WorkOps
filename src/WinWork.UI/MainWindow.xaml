@@ -966,6 +966,7 @@
                                     
                                     <!-- ToDo Status Options -->
                                     <ComboBox SelectedValue="{Binding EditStatus, Mode=TwoWay}"
+                                              SelectedValuePath="Tag"
                                               Background="#33FFFFFF"
                                               Foreground="White"
                                               BorderBrush="#66FFFFFF"
