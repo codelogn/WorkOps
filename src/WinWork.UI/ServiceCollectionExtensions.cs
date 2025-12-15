@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         // Register ViewModels
         services.AddTransient<GlobalSearchViewModel>();
         services.AddTransient<MainWindowViewModel>();
+        services.AddTransient<TimesViewModel>();
         
         // Register Windows/Views
         services.AddTransient<GlobalSearchWindow>();

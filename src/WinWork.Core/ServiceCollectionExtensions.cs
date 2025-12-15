@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
     services.AddScoped<IHotNavService, HotNavService>();
         services.AddScoped<ILinkOpenerService, LinkOpenerService>();
         services.AddScoped<IImportExportService, ImportExportService>();
+        services.AddScoped<INotificationService, NotificationService>();
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
         services.AddSingleton<IGlobalHotkeysService, GlobalHotkeysService>();
         services.AddSingleton<IMcpServerService, McpServerService>();

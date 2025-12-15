@@ -178,6 +178,30 @@
                         ToolTip="View Time Items and Real-time Countdowns"
                         Click="Times_Click"/>
 
+                    <Button Content="✅ ToDo" 
+                        Style="{StaticResource ModernButtonStyle}"
+                        Margin="4,0"
+                        ToolTip="Manage To Do Items"
+                        Click="ToDo_Click"/>
+
+                    <!-- Bell notification button with unread badge -->
+                    <Button Style="{StaticResource ModernButtonStyle}"
+                            Margin="4,0"
+                            ToolTip="View notifications"
+                            Command="{Binding OpenNotificationsCommand}">
+                        <Grid>
+                            <TextBlock Text="🔔" FontSize="14"/>
+                            <Border Background="#ff4d4f"
+                                    CornerRadius="8"
+                                    Padding="4,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Visibility="{Binding UnreadCount, Converter={StaticResource IntToVisibilityConverter}}">
+                                <TextBlock Text="{Binding UnreadCount}" FontWeight="Bold" FontSize="11"/>
+                            </Border>
+                        </Grid>
+                    </Button>
+
             <Button Content="⚙️ Settings" 
                 Style="{StaticResource ModernButtonStyle}"
                 Margin="4,0"
@@ -795,10 +819,10 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#4DFFFFFF"/>
+                                                                    <Setter Property="Background" Value="#33000000"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#66FFFFFF"/>
+                                                                    <Setter Property="Background" Value="#4D000000"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -1051,10 +1075,10 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#4DFFFFFF"/>
+                                                                    <Setter Property="Background" Value="#33000000"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#66FFFFFF"/>
+                                                                    <Setter Property="Background" Value="#4D000000"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -1102,10 +1126,10 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#4DFFFFFF"/>
+                                                                    <Setter Property="Background" Value="#33000000"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#66FFFFFF"/>
+                                                                    <Setter Property="Background" Value="#4D000000"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -1212,10 +1236,10 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#4DFFFFFF"/>
+                                                                    <Setter Property="Background" Value="#33000000"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#66FFFFFF"/>
+                                                                    <Setter Property="Background" Value="#4D000000"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -1345,10 +1369,10 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#4DFFFFFF"/>
+                                                                    <Setter Property="Background" Value="#33000000"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#66FFFFFF"/>
+                                                                    <Setter Property="Background" Value="#4D000000"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>

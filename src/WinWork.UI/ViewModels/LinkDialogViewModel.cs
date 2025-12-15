@@ -15,27 +15,6 @@ namespace WinWork.UI.ViewModels;
 /// </summary>
 public class LinkDialogViewModel : ViewModelBase
 {
-    private static void WriteExceptionToFile(string location, Exception ex)
-    {
-        try
-        {
-            var exceptionFile = @"C:\Users\RIslam\temp\temp-sub\WinWork\exceptions.txt";
-            var exceptionInfo = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] LinkDialogViewModel Exception at {location}\n" +
-                               $"Message: {ex.Message}\n" +
-                               $"Type: {ex.GetType().FullName}\n" +
-                               $"Stack Trace:\n{ex.StackTrace}\n";
-            if (ex.InnerException != null)
-            {
-                exceptionInfo += $"Inner Exception:\n" +
-                               $"Message: {ex.InnerException.Message}\n" +
-                               $"Type: {ex.InnerException.GetType().FullName}\n" +
-                               $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
-            }
-            exceptionInfo += new string('-', 80) + "\n\n";
-            File.AppendAllText(exceptionFile, exceptionInfo);
-        }
-        catch { }
-    }
     public bool CanSave => CanSaveInternal();
     private string _name = string.Empty;
     private string _url = string.Empty;
@@ -292,7 +271,7 @@ public class LinkDialogViewModel : ViewModelBase
                     }
                     catch (Exception ex)
                     {
-                        WriteExceptionToFile("SelectedLinkType-PropertyNotifications", ex);
+                        FileLogger.LogException(ex, "SelectedLinkType property notifications error");
                         System.Diagnostics.Debug.WriteLine($"Error in SelectedLinkType property notifications: {ex.Message}");
                     }
                     
@@ -328,7 +307,7 @@ public class LinkDialogViewModel : ViewModelBase
             }
             catch (Exception ex)
             {
-                WriteExceptionToFile("SelectedLinkType-Setter", ex);
+                FileLogger.LogException(ex, "SelectedLinkType setter error");
                 System.Diagnostics.Debug.WriteLine($"Error in SelectedLinkType setter: {ex.Message}");
                 // Still try to set the backing field as a fallback
                 try
@@ -337,7 +316,7 @@ public class LinkDialogViewModel : ViewModelBase
                 }
                 catch (Exception fallbackEx)
                 {
-                    WriteExceptionToFile("SelectedLinkType-Fallback", fallbackEx);
+                    FileLogger.LogException(fallbackEx, "SelectedLinkType setter fallback error");
                     // If even this fails, just ignore it
                 }
             }

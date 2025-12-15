@@ -9,6 +9,7 @@ using WinWork.UI.ViewModels;
 using WinWork.Core.Services;
 using System.Runtime.InteropServices;
 using WinWork.UI.Utils;
+using System.IO;
 
 namespace WinWork.UI;
 
@@ -46,10 +47,81 @@ public partial class App : Application
 
     // Removed AllocConsole import for production GUI-only build
 
+    /// <summary>
+    /// Register global exception handlers to catch and log all unhandled exceptions
+    /// </summary>
+    private void RegisterGlobalExceptionHandlers()
+    {
+        // WPF UI thread unhandled exceptions
+        DispatcherUnhandledException += (sender, args) =>
+        {
+            try
+            {
+                FileLogger.LogException(args.Exception, "Unhandled UI Dispatcher Exception");
+                args.Handled = true; // Prevent crash, allow app to continue
+            }
+            catch
+            {
+                // Last resort: try Windows Event Log
+                try
+                {
+                    System.Diagnostics.EventLog.WriteEntry("WinWork",
+                        $"Critical UI exception: {args.Exception?.Message}",
+                        System.Diagnostics.EventLogEntryType.Error);
+                }
+                catch { }
+            }
+        };
+
+        // Non-UI thread unhandled exceptions
+        AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
+        {
+            try
+            {
+                var exception = args.ExceptionObject as Exception;
+                FileLogger.LogException(exception ?? new Exception("Unknown unhandled exception"),
+                    $"Unhandled AppDomain Exception (IsTerminating: {args.IsTerminating})");
+            }
+            catch
+            {
+                try
+                {
+                    System.Diagnostics.EventLog.WriteEntry("WinWork",
+                        $"Critical AppDomain exception",
+                        System.Diagnostics.EventLogEntryType.Error);
+                }
+                catch { }
+            }
+        };
+
+        // Task unobserved exceptions
+        TaskScheduler.UnobservedTaskException += (sender, args) =>
+        {
+            try
+            {
+                FileLogger.LogException(args.Exception, "Unobserved Task Exception");
+                args.SetObserved(); // Prevent app termination
+            }
+            catch
+            {
+                try
+                {
+                    System.Diagnostics.EventLog.WriteEntry("WinWork",
+                        $"Critical Task exception: {args.Exception?.GetBaseException()?.Message}",
+                        System.Diagnostics.EventLogEntryType.Error);
+                }
+                catch { }
+            }
+        };
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         try
         {
+            // Register global exception handlers early
+            RegisterGlobalExceptionHandlers();
+
             // Single instance check - prevent multiple WinWork instances
             bool isNewInstance;
             _singleInstanceMutex = new System.Threading.Mutex(true, "WinWork_SingleInstance_Mutex", out isNewInstance);
@@ -268,6 +340,37 @@ public partial class App : Application
                 mainWindow.Hide();
             }
 
+            // Set up custom notification handler for ToastService to use NotificationOverlayWindow
+            try
+            {
+                var toastService = _host.Services.GetService<WinWork.Core.Interfaces.IToastService>();
+                var settingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                if (toastService != null && settingsService != null)
+                {
+                    toastService.SetCustomNotificationHandler((title, message) =>
+                    {
+                        Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            try
+                            {
+                                var overlay = new WinWork.UI.Views.NotificationOverlayWindow(settingsService, title, message, DateTime.Now.AddMinutes(5));
+                                overlay.Owner = Application.Current.MainWindow;
+                                overlay.Show();
+                            }
+                            catch (Exception ex)
+                            {
+                                FileLogger.LogException(ex, "Failed to show custom notification overlay");
+                            }
+                        });
+                    });
+                    FileLogger.Log("Custom notification handler registered successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "Failed to register custom notification handler");
+            }
+
             // Load the application's bundled icon (winwork-logo.ico) for tray services
             System.Drawing.Icon trayIcon = System.Drawing.SystemIcons.Application;
             try
@@ -425,13 +528,69 @@ public partial class App : Application
                     catch { }
                 };
 
+                Action openTodaysLog = () =>
+                {
+                    try
+                    {
+                        var logFilePath = FileLogger.GetLogFilePath();
+                        if (File.Exists(logFilePath))
+                        {
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(logFilePath) { UseShellExecute = true });
+                        }
+                        else
+                        {
+                            System.Windows.MessageBox.Show($"Today's log file not found:\n{logFilePath}\n\nThe log file will be created when the first message is logged.", "Debug Log", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Windows.MessageBox.Show($"Failed to open today's log file:\n{ex.Message}", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                    }
+                };
+
+                Action openLogsDirectory = () =>
+                {
+                    try
+                    {
+                        var logsDir = FileLogger.GetLogsDirectory();
+                        if (Directory.Exists(logsDir))
+                        {
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(logsDir) { UseShellExecute = true });
+                        }
+                        else
+                        {
+                            System.Windows.MessageBox.Show($"Logs directory not found:\n{logsDir}", "Debug Logs", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Windows.MessageBox.Show($"Failed to open logs directory:\n{ex.Message}", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                    }
+                };
+
                 // Use HotNavsTrayService with global search support
-                var hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
-                await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openSettings);
+                WinWork.Core.Services.HotNavsTrayService? hotNavsTray = null;
+                try
+                {
+                    FileLogger.Log("Initializing system tray service...");
+                    hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
+                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openSettings, openTodaysLog, openLogsDirectory);
+                    FileLogger.Log("SUCCESS: System tray service initialized successfully");
+                }
+                catch (Exception trayEx)
+                {
+                    FileLogger.Log($"ERROR: System tray initialization failed: {trayEx.Message}\\nStack trace: {trayEx.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                    if (trayEx.InnerException != null)
+                    {
+                        FileLogger.Log($"Inner exception: {trayEx.InnerException.Message}\\nInner stack trace: {trayEx.InnerException.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                    }
+                    // Try to continue without tray
+                }
                     
                     // Initialize global hotkey service for search functionality
                     try
                     {
+                        FileLogger.Log("Initializing global hotkey service...");
                         var globalHotkeyService = _host.Services.GetService<WinWork.UI.Services.IGlobalHotkeyService>();
                         if (globalHotkeyService != null)
                         {
@@ -440,26 +599,37 @@ public partial class App : Application
                                 System.Windows.Input.Key.W, 
                                 System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift, 
                                 openGlobalSearch);
+                            FileLogger.Log("Global hotkey service initialized successfully (Ctrl+Shift+W registered)");
+                        }
+                        else
+                        {
+                            FileLogger.Log("WARNING: Global hotkey service is null - service may not be registered in DI container", Microsoft.Extensions.Logging.LogLevel.Warning);
                         }
                     }
                     catch (Exception ex)
                     {
-                        // Log error but don't crash the app
+                        FileLogger.Log($"ERROR: Failed to initialize global hotkey service: {ex.Message}\nStack trace: {ex.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
                         System.Diagnostics.Debug.WriteLine($"Failed to initialize global hotkey service: {ex.Message}");
                     }
                     
                     // Setup Notes window opening handler
                     try
                     {
+                        FileLogger.Log("Setting up Notes window handler...");
                         var linkOpenerService = _host.Services.GetService<WinWork.Core.Services.ILinkOpenerService>();
                         if (linkOpenerService != null)
                         {
                             linkOpenerService.NotesOpenRequested += OnNotesOpenRequested;
+                            FileLogger.Log("Notes window handler setup successfully");
+                        }
+                        else
+                        {
+                            FileLogger.Log("WARNING: LinkOpenerService is null - Notes functionality may not work", Microsoft.Extensions.Logging.LogLevel.Warning);
                         }
                     }
                     catch (Exception ex)
                     {
-                        // Log error but don't crash the app
+                        FileLogger.Log($"ERROR: Failed to setup Notes window handler: {ex.Message}\nStack trace: {ex.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
                         System.Diagnostics.Debug.WriteLine($"Failed to setup Notes window handler: {ex.Message}");
                     }
                     
@@ -560,12 +730,22 @@ public partial class App : Application
             // Auto-start MCP server if enabled
             try
             {
+                FileLogger.Log("Checking MCP server auto-start configuration...");
                 var settingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
                 var mcpService = _host.Services.GetService<WinWork.Core.Interfaces.IMcpServerService>();
                 
-                if (settingsService != null && mcpService != null)
+                if (settingsService == null)
+                {
+                    FileLogger.Log("WARNING: SettingsService is null - MCP server cannot be configured", Microsoft.Extensions.Logging.LogLevel.Warning);
+                }
+                else if (mcpService == null)
+                {
+                    FileLogger.Log("WARNING: McpServerService is null - MCP server cannot start", Microsoft.Extensions.Logging.LogLevel.Warning);
+                }
+                else
                 {
                     var mcpEnabled = await settingsService.GetSettingAsync<bool>("McpServerEnabled") ?? false;
+                    FileLogger.Log($"MCP server enabled setting: {mcpEnabled}");
                     
                     if (mcpEnabled)
                     {
@@ -578,30 +758,52 @@ public partial class App : Application
                         
                         if (!string.IsNullOrWhiteSpace(apiKey))
                         {
+                            FileLogger.Log($"Starting MCP server on {(useHttps ? "https" : "http")}://{host}:{port}/mcp...");
                             await mcpService.StartAsync(host, port, apiKey, useHttps, certPath, certPassword);
-                            FileLogger.Log($"MCP Server auto-started on {(useHttps ? "https" : "http")}://{host}:{port}/mcp");
+                            FileLogger.Log($"SUCCESS: MCP Server auto-started on {(useHttps ? "https" : "http")}://{host}:{port}/mcp");
                         }
+                        else
+                        {
+                            FileLogger.Log("WARNING: MCP server enabled but API key is missing - server not started", Microsoft.Extensions.Logging.LogLevel.Warning);
+                        }
+                    }
+                    else
+                    {
+                        FileLogger.Log("MCP server auto-start is disabled in settings");
                     }
                 }
             }
             catch (Exception mcpEx)
             {
-                FileLogger.Log($"MCP Server auto-start failed: {mcpEx.Message}");
+                FileLogger.Log($"ERROR: MCP Server auto-start failed: {mcpEx.Message}\nStack trace: {mcpEx.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                if (mcpEx.InnerException != null)
+                {
+                    FileLogger.Log($"Inner exception: {mcpEx.InnerException.Message}\nInner stack trace: {mcpEx.InnerException.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                }
             }
 
             // Start ReminderService for ToDo and other reminder notifications
             try
             {
+                FileLogger.Log("Starting ReminderService for ToDo and reminder notifications...");
                 var reminderService = _host.Services.GetService<WinWork.Core.Services.ReminderService>();
                 if (reminderService != null)
                 {
                     reminderService.Start();
-                    FileLogger.Log("ReminderService started successfully");
+                    FileLogger.Log("SUCCESS: ReminderService started successfully - will check for reminders every 30 seconds");
+                }
+                else
+                {
+                    FileLogger.Log("ERROR: ReminderService is null - service may not be registered in DI container. ToDo reminders will not work!", Microsoft.Extensions.Logging.LogLevel.Error);
                 }
             }
             catch (Exception reminderEx)
             {
-                FileLogger.Log($"ReminderService start failed: {reminderEx.Message}");
+                FileLogger.Log($"ERROR: ReminderService start failed: {reminderEx.Message}\nStack trace: {reminderEx.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                if (reminderEx.InnerException != null)
+                {
+                    FileLogger.Log($"Inner exception: {reminderEx.InnerException.Message}\nInner stack trace: {reminderEx.InnerException.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                }
             }
 
             // Start auto-backup background task
@@ -703,6 +905,10 @@ public partial class App : Application
                 services.AddTransient<MainWindowViewModel>();
                 services.AddTransient<WinWork.UI.Views.HotNavsWindow>();
                 services.AddTransient<WinWork.UI.Views.GlobalSearchWindow>();
+                services.AddTransient<WinWork.UI.Views.NotificationsWindow>();
+                services.AddTransient<WinWork.UI.ViewModels.NotificationsViewModel>();
+                services.AddTransient<WinWork.UI.Views.ToDoWindow>();
+                services.AddTransient<WinWork.UI.ViewModels.ToDoViewModel>();
                 // NotesWindow is not registered in DI since it requires specific Link parameter
             })
             .Build();

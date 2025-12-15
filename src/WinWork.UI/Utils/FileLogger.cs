@@ -14,6 +14,8 @@ namespace WinWork.UI.Utils
         private static LogLevel _minimumLevel = LogLevel.Information;
         private static int _retentionDays = 3;
 
+        private static bool _fallbackApplied = false;
+
     private static string LogFileName => $"debug_{DateTime.Now:yyyyMMdd}.log";
         private static string LogFilePath => Path.Combine(_logsDirectory, LogFileName);
         private static readonly object LockObject = new object();
@@ -28,6 +30,24 @@ namespace WinWork.UI.Utils
                 EnsureLogDirectoryExists();
             }
             catch { }
+        }
+
+        public static void LogException(Exception ex, string location, LogLevel level = LogLevel.Error)
+        {
+            try
+            {
+                var where = string.IsNullOrWhiteSpace(location) ? "(unknown)" : location;
+                Log($"EXCEPTION at {where}: {ex}", level);
+            }
+            catch
+            {
+                // Best-effort only
+            }
+        }
+
+        public static void LogException(string location, Exception ex, LogLevel level = LogLevel.Error)
+        {
+            LogException(ex, location, level);
         }
 
         /// <summary>
@@ -87,6 +107,23 @@ namespace WinWork.UI.Utils
                     }
                     catch (Exception ex)
                     {
+                        // If writing to file fails, try falling back to a user-writable location once.
+                        if (!_fallbackApplied)
+                        {
+                            try
+                            {
+                                _logsDirectory = GetFallbackLogsDirectory();
+                                _fallbackApplied = true;
+                                EnsureLogDirectoryExists();
+                                File.AppendAllText(LogFilePath, logEntry + Environment.NewLine);
+                                return;
+                            }
+                            catch
+                            {
+                                // continue to EventLog fallback
+                            }
+                        }
+
                         // If writing to file fails, surface the error to Windows Event Log so administrators can see it
                         TryWriteEventLog($"FileLogger write failed: {ex}\nAttempted path: {LogFilePath}");
                     }
@@ -127,9 +164,32 @@ namespace WinWork.UI.Utils
             }
             catch (Exception ex)
             {
+                // If base directory isn't writable (common for portable apps placed under protected paths),
+                // fall back to a user-writable location.
+                try
+                {
+                    if (!_fallbackApplied)
+                    {
+                        _logsDirectory = GetFallbackLogsDirectory();
+                        _fallbackApplied = true;
+                        Directory.CreateDirectory(_logsDirectory);
+                        return;
+                    }
+                }
+                catch
+                {
+                    // ignore and fall through to EventLog best-effort
+                }
+
                 // Surface directory creation errors to Event Log (best-effort)
                 TryWriteEventLog($"Failed to create logs directory '{_logsDirectory}': {ex}");
             }
+        }
+
+        private static string GetFallbackLogsDirectory()
+        {
+            var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(baseDir, "WinWork", "logs", "debug");
         }
 
         private static void CleanupOldLogs()
@@ -166,6 +226,11 @@ namespace WinWork.UI.Utils
 
         public static string GetLogFilePath()
         {
+            try
+            {
+                EnsureLogDirectoryExists();
+            }
+            catch { }
             return LogFilePath;
         }
 

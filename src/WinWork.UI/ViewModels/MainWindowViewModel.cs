@@ -3,10 +3,12 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Timers;
 using WinWork.Core.Services;
 using WinWork.Core.Interfaces;
 using WinWork.Models;
 using WinWork.UI.Utils;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace WinWork.UI.ViewModels;
 
@@ -61,6 +63,8 @@ public class MainWindowViewModel : ViewModelBase
     private readonly ISettingsService _settingsService;
     private readonly ILinkOpenerService _linkOpenerService;
     private readonly IImportExportService _importExportService;
+    private readonly IHotNavService _hotNavService;
+    private readonly INotificationService _notificationService;
 
     // Expose services to allow other UI windows to reuse them
     public WinWork.Core.Interfaces.ILinkService LinkService => _linkService;
@@ -76,6 +80,7 @@ public class MainWindowViewModel : ViewModelBase
     private string _statusMessage = string.Empty;
     private bool _showSuccessMessage;
     private bool _showErrorMessage;
+    private int _unreadCount;
     
     // Edit form properties
     private string _editName = string.Empty;
@@ -106,6 +111,7 @@ public class MainWindowViewModel : ViewModelBase
     // Reminder polling
     private System.Timers.Timer? _reminderTimer;
     private bool _isCheckingReminders;
+    private System.Timers.Timer? _notificationRefreshTimer;
 
     public ObservableCollection<LinkTreeItemViewModel> RootLinks { get; }
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
@@ -156,19 +162,24 @@ public class MainWindowViewModel : ViewModelBase
     public ICommand BrowseApplicationForEditCommand { get; }
     public ICommand ExportDataCommand { get; }
     public ICommand ImportDataCommand { get; }
+    public ICommand OpenNotificationsCommand { get; }
 
     public MainWindowViewModel(
         WinWork.Core.Interfaces.ILinkService linkService,
         ITagService tagService,
         ISettingsService settingsService,
         ILinkOpenerService linkOpenerService,
-        IImportExportService importExportService)
+        IImportExportService importExportService,
+        IHotNavService hotNavService,
+        INotificationService notificationService)
     {
         _linkService = linkService;
         _tagService = tagService;
         _settingsService = settingsService;
         _linkOpenerService = linkOpenerService;
         _importExportService = importExportService;
+        _hotNavService = hotNavService;
+        _notificationService = notificationService;
 
         RootLinks = new ObservableCollection<LinkTreeItemViewModel>();
     AvailableParentItems = new ObservableCollection<LinkTreeItemViewModel>();
@@ -197,6 +208,7 @@ public class MainWindowViewModel : ViewModelBase
     BrowseFileForEditCommand = new RelayCommand(BrowseFileForEdit);
     BrowseFolderForEditCommand = new RelayCommand(BrowseFolderForEdit);
     BrowseApplicationForEditCommand = new RelayCommand(BrowseApplicationForEdit);
+        OpenNotificationsCommand = new AsyncRelayCommand(OpenNotificationsAsync);
         
         _ = LoadDataAsync();
 
@@ -205,12 +217,92 @@ public class MainWindowViewModel : ViewModelBase
         _reminderTimer.AutoReset = true;
         _reminderTimer.Elapsed += async (_, __) => await CheckRemindersAsync();
         _reminderTimer.Start();
+
+        _notificationRefreshTimer = new System.Timers.Timer(30_000);
+        _notificationRefreshTimer.AutoReset = true;
+        _notificationRefreshTimer.Elapsed += async (_, __) => await RefreshUnreadCountAsync();
+        _notificationRefreshTimer.Start();
+
+        _ = RefreshUnreadCountAsync();
     }
 
     public string Title
     {
         get => _title;
         set => SetProperty(ref _title, value);
+    }
+
+    public int UnreadCount
+    {
+        get => _unreadCount;
+        set => SetProperty(ref _unreadCount, value);
+    }
+
+    private async Task OpenNotificationsAsync()
+    {
+        try
+        {
+            System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Starting...");
+            var app = Application.Current as WinWork.UI.App;
+            var services = app?.Services;
+            System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Services = {services != null}");
+            
+            if (services != null)
+            {
+                var scope = services.CreateScope();
+                System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Scope created");
+                
+                try
+                {
+                    var viewModel = scope.ServiceProvider.GetService(typeof(WinWork.UI.ViewModels.NotificationsViewModel)) as WinWork.UI.ViewModels.NotificationsViewModel;
+                    System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: ViewModel = {viewModel != null}");
+                    
+                    if (viewModel != null)
+                    {
+                        var win = new WinWork.UI.Views.NotificationsWindow(viewModel);
+                        System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Window created");
+                        win.Closed += async (_, __) => await RefreshUnreadCountAsync();
+                        win.Closed += (_, __) => scope.Dispose();
+                        win.Show();
+                        System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Window shown");
+                    }
+                    else
+                    {
+                        System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: ViewModel is null, disposing scope");
+                        System.Windows.MessageBox.Show("Failed to create NotificationsViewModel. Check debug output for details.", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                        scope.Dispose();
+                    }
+                }
+                catch (Exception innerEx)
+                {
+                    System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Inner exception: {innerEx.Message}");
+                    System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Stack trace: {innerEx.StackTrace}");
+                    System.Windows.MessageBox.Show($"Failed to open Notifications window: {innerEx.Message}", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                    scope.Dispose();
+                    throw;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Outer exception: {ex.Message}");
+            FileLogger.LogException(ex, "OpenNotificationsAsync");
+            System.Windows.MessageBox.Show($"Failed to open Notifications window: {ex.Message}\n\nSee log file for details.", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private async Task RefreshUnreadCountAsync()
+    {
+        try
+        {
+            UnreadCount = await _notificationService.GetUnreadCountAsync();
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "RefreshUnreadCountAsync");
+        }
     }
 
     public bool IsLoading
@@ -765,7 +857,8 @@ public class MainWindowViewModel : ViewModelBase
                 await _linkService.UpdateLinkAsync(link);
                 win.Close();
             };
-
+            _ = _notificationService.LogAsync(title, desc, link.NotificationType, link.Id, "Due");
+            _ = RefreshUnreadCountAsync();
             win.Show();
         }
         catch (Exception ex)
@@ -855,6 +948,22 @@ public class MainWindowViewModel : ViewModelBase
         else
         {
             FileLogger.Log("EditLink called but linkTreeItem or Link is null");
+        }
+    }
+
+    public async Task EditLinkById(int linkId)
+    {
+        try
+        {
+            var link = await _linkService.GetLinkAsync(linkId);
+            if (link != null)
+            {
+                await ShowLinkDialog(link);
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Error editing link by ID {linkId}: {ex.Message}");
         }
     }
 
@@ -1662,6 +1771,8 @@ public class MainWindowViewModel : ViewModelBase
                 // Get all data and convert to clean export format (avoiding circular references)
                 var allLinks = await _linkService.GetAllLinksAsync();
                 var allTags = await _tagService.GetAllTagsAsync();
+                var allHotNavs = await _hotNavService.GetAllAsync();
+                var allSettings = await _settingsService.GetAllSettingsAsync();
                 
                 // Create clean export models without circular references
                 var exportLinks = allLinks.Select(link => new
@@ -1670,6 +1781,8 @@ public class MainWindowViewModel : ViewModelBase
                     Name = link.Name,
                     Url = link.Url,
                     Type = link.Type.ToString(),
+                    Command = link.Command,
+                    TerminalType = link.TerminalType,
                     ParentId = link.ParentId,
                     Description = link.Description,
                     Notes = link.Notes,
@@ -1681,6 +1794,19 @@ public class MainWindowViewModel : ViewModelBase
                     AccessCount = link.AccessCount,
                     IsExpanded = link.IsExpanded,
                     IsSelected = link.IsSelected,
+                    IsHotclick = link.IsHotclick,
+                    IsWinStartEnabled = link.IsWinStartEnabled,
+                    // Time-type fields
+                    StartAt = link.StartAt,
+                    PreviousStartAt = link.PreviousStartAt,
+                    RecurrenceKind = link.RecurrenceKind,
+                    NotifyBeforeMinutes = link.NotifyBeforeMinutes,
+                    SnoozedUntil = link.SnoozedUntil,
+                    // Generic reminder fields
+                    EnableReminder = link.EnableReminder,
+                    MinutesInterval = link.MinutesInterval,
+                    NotificationType = link.NotificationType,
+                    Status = link.Status,
                     TagIds = link.LinkTags?.Select(lt => lt.TagId).ToList() ?? new List<int>()
                 }).ToList();
 
@@ -1688,7 +1814,34 @@ public class MainWindowViewModel : ViewModelBase
                 {
                     Id = tag.Id,
                     Name = tag.Name,
-                    Color = tag.Color
+                    Color = tag.Color,
+                    Description = tag.Description
+                }).ToList();
+
+                var exportHotNavs = allHotNavs.Select(hn => new
+                {
+                    Id = hn.Id,
+                    Name = hn.Name,
+                    IncludeFiles = hn.IncludeFiles,
+                    MaxDepth = hn.MaxDepth,
+                    SortOrder = hn.SortOrder,
+                    CreatedAt = hn.CreatedAt,
+                    UpdatedAt = hn.UpdatedAt,
+                    Roots = hn.Roots?.Select(r => (object)new
+                    {
+                        Id = r.Id,
+                        Path = r.Path,
+                        SortOrder = r.SortOrder,
+                        CreatedAt = r.CreatedAt,
+                        UpdatedAt = r.UpdatedAt
+                    }).ToList() ?? new List<object>()
+                }).ToList();
+
+                var exportSettings = allSettings.Select(s => new
+                {
+                    Key = s.Key,
+                    Value = s.Value,
+                    Description = s.Description
                 }).ToList();
 
                 var exportData = new
@@ -1696,14 +1849,18 @@ public class MainWindowViewModel : ViewModelBase
                     ExportDate = DateTime.UtcNow,
                     ExportDateLocal = DateTime.Now,
                     ExportTimezone = TimeZoneInfo.Local.DisplayName,
-                    Version = "1.0",
+                    Version = "2.0",
                     Application = "WinWork",
                     Links = exportLinks,
                     Tags = exportTags,
+                    HotNavs = exportHotNavs,
+                    Settings = exportSettings,
                     Statistics = new
                     {
                         TotalLinks = exportLinks.Count,
                         TotalTags = exportTags.Count,
+                        TotalHotNavs = exportHotNavs.Count,
+                        TotalSettings = exportSettings.Count,
                         ExportDurationMs = (DateTime.Now - exportStartTime).TotalMilliseconds
                     }
                 };
@@ -1720,7 +1877,7 @@ public class MainWindowViewModel : ViewModelBase
                 var exportDuration = DateTime.Now - exportStartTime;
                 var exportTimeFormatted = exportStartTime.ToString("yyyy-MM-dd HH:mm:ss");
                 DisplaySuccessMessage($"Data exported successfully to {System.IO.Path.GetFileName(saveDialog.FileName)}!\n" +
-                                    $"📊 {exportLinks.Count} links, {exportTags.Count} tags\n" +
+                                    $"📊 {exportLinks.Count} links, {exportTags.Count} tags, {exportHotNavs.Count} hotnavs, {exportSettings.Count} settings\n" +
                                     $"🕒 Exported on {exportTimeFormatted}\n" +
                                     $"⚡ Completed in {exportDuration.TotalMilliseconds:F0}ms");
             }
@@ -1776,23 +1933,31 @@ public class MainWindowViewModel : ViewModelBase
                 IsLoading = true;
                 StatusMessage = "Importing data...";
 
+                // Build a mapping from exported tag ids to the local/new tag ids (based on tag name)
+                var oldTagIdToNewId = new Dictionary<int, int>();
+
                 // Import tags first
                 var importedTagsCount = 0;
                 if (tagsElement.ValueKind == System.Text.Json.JsonValueKind.Array)
                 {
+                    var existingTags = (await _tagService.GetAllTagsAsync()).ToList();
+                    var existingByName = existingTags
+                        .Where(t => !string.IsNullOrWhiteSpace(t.Name))
+                        .ToDictionary(t => t.Name, t => t, StringComparer.OrdinalIgnoreCase);
+
                     foreach (var tagElement in tagsElement.EnumerateArray())
                     {
                         if (tagElement.TryGetProperty("name", out var nameElement) &&
                             tagElement.TryGetProperty("color", out var colorElement))
                         {
+                            var oldId = tagElement.TryGetProperty("id", out var idElement) ? idElement.GetInt32() : 0;
                             var tagName = nameElement.GetString();
                             var tagColor = colorElement.GetString();
 
                             if (!string.IsNullOrEmpty(tagName))
                             {
                                 // Check if tag already exists
-                                var existingTags = await _tagService.GetAllTagsAsync();
-                                var existingTag = existingTags.FirstOrDefault(t => t.Name.Equals(tagName, StringComparison.OrdinalIgnoreCase));
+                                existingByName.TryGetValue(tagName, out var existingTag);
                                 
                                 if (existingTag == null)
                                 {
@@ -1801,8 +1966,11 @@ public class MainWindowViewModel : ViewModelBase
                                         Name = tagName,
                                         Color = tagColor ?? "#007ACC"
                                     };
-                                    await _tagService.CreateTagAsync(newTag);
+                                    var created = await _tagService.CreateTagAsync(newTag);
                                     importedTagsCount++;
+
+                                    existingByName[tagName] = created;
+                                    if (oldId > 0) oldTagIdToNewId[oldId] = created.Id;
                                 }
                                 else if (importOptions.HandleDuplicates == DuplicateHandling.UpdateExisting)
                                 {
@@ -1812,6 +1980,12 @@ public class MainWindowViewModel : ViewModelBase
                                         existingTag.Color = tagColor ?? "#007ACC";
                                         await _tagService.UpdateTagAsync(existingTag);
                                     }
+
+                                    if (oldId > 0) oldTagIdToNewId[oldId] = existingTag.Id;
+                                }
+                                else
+                                {
+                                    if (oldId > 0) oldTagIdToNewId[oldId] = existingTag.Id;
                                 }
                             }
                         }
@@ -1888,6 +2062,64 @@ public class MainWindowViewModel : ViewModelBase
                         
                         if (linkElement.TryGetProperty("sortOrder", out var sortEl))
                             link.SortOrder = sortEl.GetInt32();
+                        
+                        // Import additional fields added in Version 2.0
+                        if (linkElement.TryGetProperty("command", out var cmdEl))
+                            link.Command = cmdEl.GetString();
+                        
+                        if (linkElement.TryGetProperty("terminalType", out var termTypeEl))
+                            link.TerminalType = termTypeEl.GetString();
+                        
+                        if (linkElement.TryGetProperty("isHotclick", out var hotclickEl))
+                            link.IsHotclick = hotclickEl.GetBoolean();
+                        
+                        if (linkElement.TryGetProperty("isWinStartEnabled", out var winStartEl))
+                            link.IsWinStartEnabled = winStartEl.GetBoolean();
+                        
+                        if (linkElement.TryGetProperty("iconPath", out var iconEl))
+                            link.IconPath = iconEl.GetString();
+                        
+                        // Time-related fields
+                        if (linkElement.TryGetProperty("startAt", out var startAtEl) && 
+                            startAtEl.ValueKind != System.Text.Json.JsonValueKind.Null)
+                            link.StartAt = startAtEl.GetDateTime();
+                        
+                        if (linkElement.TryGetProperty("previousStartAt", out var prevStartEl) && 
+                            prevStartEl.ValueKind != System.Text.Json.JsonValueKind.Null)
+                            link.PreviousStartAt = prevStartEl.GetDateTime();
+                        
+                        if (linkElement.TryGetProperty("recurrenceKind", out var recurEl))
+                        {
+                            if (recurEl.ValueKind == System.Text.Json.JsonValueKind.Number && recurEl.TryGetInt32(out var rk))
+                                link.RecurrenceKind = rk;
+                            else if (recurEl.ValueKind == System.Text.Json.JsonValueKind.String && int.TryParse(recurEl.GetString(), out rk))
+                                link.RecurrenceKind = rk;
+                        }
+                        
+                        if (linkElement.TryGetProperty("notifyBeforeMinutes", out var notifyBeforeEl))
+                            link.NotifyBeforeMinutes = notifyBeforeEl.GetInt32();
+                        
+                        if (linkElement.TryGetProperty("snoozedUntil", out var snoozeEl) && 
+                            snoozeEl.ValueKind != System.Text.Json.JsonValueKind.Null)
+                            link.SnoozedUntil = snoozeEl.GetDateTime();
+                        
+                        // Reminder fields
+                        if (linkElement.TryGetProperty("enableReminder", out var reminderEl))
+                            link.EnableReminder = reminderEl.GetBoolean();
+                        
+                        if (linkElement.TryGetProperty("minutesInterval", out var intervalEl))
+                            link.MinutesInterval = intervalEl.GetInt32();
+                        
+                        if (linkElement.TryGetProperty("notificationType", out var notifTypeEl))
+                        {
+                            if (notifTypeEl.ValueKind == System.Text.Json.JsonValueKind.Number && notifTypeEl.TryGetInt32(out var nt))
+                                link.NotificationType = nt;
+                            else if (notifTypeEl.ValueKind == System.Text.Json.JsonValueKind.String && int.TryParse(notifTypeEl.GetString(), out nt))
+                                link.NotificationType = nt;
+                        }
+                        
+                        if (linkElement.TryGetProperty("status", out var statusEl))
+                            link.Status = statusEl.GetString();
 
                         // Handle naming conflicts
                         if (importOptions.HandleDuplicates == DuplicateHandling.Rename)
@@ -1924,6 +2156,20 @@ public class MainWindowViewModel : ViewModelBase
                         }
 
                         // Handle tags
+                        if (linkElement.TryGetProperty("tagIds", out var tagIdsEl) && tagIdsEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        {
+                            foreach (var tagIdEl in tagIdsEl.EnumerateArray())
+                            {
+                                if (tagIdEl.ValueKind == System.Text.Json.JsonValueKind.Number && tagIdEl.TryGetInt32(out var oldTagId))
+                                {
+                                    if (oldTagIdToNewId.TryGetValue(oldTagId, out var newTagId))
+                                    {
+                                        await _tagService.AddTagToLinkAsync(createdLink.Id, newTagId);
+                                    }
+                                }
+                            }
+                        }
+
                         if (linkElement.TryGetProperty("tags", out var tagsEl) && tagsEl.ValueKind == System.Text.Json.JsonValueKind.Array)
                         {
                             var tagNames = new List<string>();
@@ -1956,11 +2202,119 @@ public class MainWindowViewModel : ViewModelBase
                     }
                 }
 
+                // Import HotNavs (navigation items)
+                var importedHotNavsCount = 0;
+                if (root.TryGetProperty("hotNavs", out var hotNavsEl) || 
+                    root.TryGetProperty("hotnavs", out hotNavsEl))
+                {
+                    if (hotNavsEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        foreach (var hotNavElement in hotNavsEl.EnumerateArray())
+                        {
+                            var hotNav = new HotNav();
+                            
+                            if (hotNavElement.TryGetProperty("name", out var hnNameEl))
+                                hotNav.Name = hnNameEl.GetString() ?? "";
+
+                            if (hotNavElement.TryGetProperty("includeFiles", out var hnIncludeFilesEl) &&
+                                (hnIncludeFilesEl.ValueKind == System.Text.Json.JsonValueKind.True || hnIncludeFilesEl.ValueKind == System.Text.Json.JsonValueKind.False))
+                            {
+                                hotNav.IncludeFiles = hnIncludeFilesEl.GetBoolean();
+                            }
+
+                            if (hotNavElement.TryGetProperty("maxDepth", out var hnMaxDepthEl))
+                            {
+                                if (hnMaxDepthEl.ValueKind == System.Text.Json.JsonValueKind.Number && hnMaxDepthEl.TryGetInt32(out var md))
+                                    hotNav.MaxDepth = md;
+                                else if (hnMaxDepthEl.ValueKind == System.Text.Json.JsonValueKind.Null)
+                                    hotNav.MaxDepth = null;
+                            }
+                            
+                            if (hotNavElement.TryGetProperty("sortOrder", out var hnSortEl))
+                                hotNav.SortOrder = hnSortEl.GetInt32();
+
+                            if (hotNavElement.TryGetProperty("roots", out var rootsEl) && rootsEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                            {
+                                foreach (var rootEl in rootsEl.EnumerateArray())
+                                {
+                                    if (rootEl.TryGetProperty("path", out var pathEl))
+                                    {
+                                        var path = pathEl.GetString();
+                                        if (!string.IsNullOrWhiteSpace(path))
+                                        {
+                                            var hotNavRoot = new HotNavRoot { Path = path };
+                                            if (rootEl.TryGetProperty("sortOrder", out var rSortEl) && rSortEl.ValueKind == System.Text.Json.JsonValueKind.Number)
+                                            {
+                                                hotNavRoot.SortOrder = rSortEl.GetInt32();
+                                            }
+                                            hotNav.Roots.Add(hotNavRoot);
+                                        }
+                                    }
+                                }
+                            }
+
+                            hotNav.CreatedAt = DateTime.UtcNow;
+                            hotNav.UpdatedAt = DateTime.UtcNow;
+                            
+                            await _hotNavService.CreateAsync(hotNav);
+                            importedHotNavsCount++;
+                        }
+                    }
+                }
+
+                // Import Settings (application settings)
+                var importedSettingsCount = 0;
+                if (root.TryGetProperty("settings", out var settingsEl))
+                {
+                    if (settingsEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        var existingSettings = await _settingsService.GetAllSettingsAsync();
+                        var existingKeys = new HashSet<string>(
+                            existingSettings.Select(s => s.Key ?? ""),
+                            StringComparer.OrdinalIgnoreCase);
+                        
+                        foreach (var settingElement in settingsEl.EnumerateArray())
+                        {
+                            string? key = null;
+                            string? value = null;
+                            string? description = null;
+                            
+                            if (settingElement.TryGetProperty("key", out var keyEl))
+                                key = keyEl.GetString();
+                            
+                            if (settingElement.TryGetProperty("value", out var valueEl))
+                                value = valueEl.GetString();
+                            
+                            if (settingElement.TryGetProperty("description", out var descEl))
+                                description = descEl.GetString();
+                            
+                            if (!string.IsNullOrEmpty(key))
+                            {
+                                // Only import if setting doesn't already exist
+                                if (!existingKeys.Contains(key))
+                                {
+                                    if (!string.IsNullOrEmpty(value))
+                                    {
+                                        await _settingsService.SetSettingAsync(key, value);
+                                    }
+                                    importedSettingsCount++;
+                                }
+                            }
+                        }
+                    }
+                }
+
                 await LoadLinksAsync();
                 
                 var containerMessage = importOptions.CreateContainer ? $" All items were placed under '{containerFolder?.Name}'." : "";
-                DisplaySuccessMessage($"Import completed! Imported {importedLinksCount} links and {importedTagsCount} tags.{containerMessage}");
-                FileLogger.Log($"Successfully imported {importedLinksCount} links and {importedTagsCount} tags from {openDialog.FileName}");
+                var importSummary = $"Imported {importedLinksCount} links, {importedTagsCount} tags";
+                if (importedHotNavsCount > 0)
+                    importSummary += $", {importedHotNavsCount} hotnavs";
+                if (importedSettingsCount > 0)
+                    importSummary += $", {importedSettingsCount} settings";
+                
+                DisplaySuccessMessage($"Import completed! {importSummary}.{containerMessage}");
+                FileLogger.Log($"Successfully {importSummary} from {openDialog.FileName}");
             }
         }
         catch (Exception ex)
