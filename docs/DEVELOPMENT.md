@@ -1,10 +1,127 @@
 # Development Notes
 
+## Latest Features (v1.2.2 - December 2025)
+
+### Notifications System
+- **NotificationsWindow**: New window for viewing notification history
+  - Located at `src/WinWork.UI/Views/NotificationsWindow.xaml`
+  - ViewModel at `src/WinWork.UI/ViewModels/NotificationsViewModel.cs`
+  - Card-based layout with modern glassmorphism effects
+  
+- **Custom XAML Converters**: Required for StaticResource binding
+  - `ZeroToCollapsedConverter`: Shows element when int value > 0
+  - `NullToVisibilityConverter`: Shows element when value is null
+  - `NotNullToVisibilityConverter`: Shows element when value is not null
+  - **Important**: Converters must be added to `Window.Resources` BEFORE `InitializeComponent()` call
+  
+- **Service Implementation**:
+  - `INotificationService` interface in `WinWork.Core/Interfaces/`
+  - `NotificationService` implementation in `WinWork.Core/Services/`
+  - `INotificationRepository` in `WinWork.Data/Repositories/`
+  - Registered as Scoped service in DI container
+  
+- **Database Schema**:
+  - New `Notifications` table with fields: Id, Title, Message, NotificationType, LinkId, CreatedAt, ReadAt, Status
+  - Migration required when updating from older versions
+  
+- **Dependency Injection Pattern**:
+  - `NotificationsViewModel` requires `INotificationService` in constructor
+  - `NotificationsWindow` requires `NotificationsViewModel` in constructor
+  - Must create DI scope and get ViewModel before constructing window
+  - Example:
+    ```csharp
+    var scope = services.CreateScope();
+    var viewModel = scope.ServiceProvider.GetService<NotificationsViewModel>();
+    var window = new NotificationsWindow(viewModel);
+    window.Closed += (_, __) => scope.Dispose();
+    ```
+
 ## Architecture
 - MVVM pattern
 - Entity Framework Core with SQLite
 - Unified dialog for add/edit (Links, Folders, Notes)
 - FileLogger for debug output (logs/debug, auto-cleanup)
+
+## Database
+- See docs/database.md for schema and technical details
+- Migrations managed via EF Core
+- Notes type added to schema
+- Notifications table tracks activity log and system events
+
+## WPF XAML Patterns & Best Practices
+
+### StaticResource Registration
+- **Critical Rule**: Resources must exist BEFORE `InitializeComponent()` call
+- XAML parsing happens during `InitializeComponent()`, so StaticResource lookups fail if resources don't exist yet
+- For code-behind converters:
+  ```csharp
+  public MyWindow()
+  {
+      // Add resources FIRST
+      Resources.Add("MyConverter", new MyConverter());
+      
+      // Then initialize XAML
+      InitializeComponent();
+  }
+  ```
+
+### Custom IValueConverter Pattern
+- Implement `IValueConverter` interface from `System.Windows.Data`
+- Must implement `Convert()` and `ConvertBack()` methods
+- Example:
+  ```csharp
+  public class ZeroToCollapsedConverter : IValueConverter
+  {
+      public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+      {
+          if (value is int intValue)
+              return intValue > 0 ? Visibility.Visible : Visibility.Collapsed;
+          return Visibility.Collapsed;
+      }
+      
+      public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+      {
+          throw new NotImplementedException();
+      }
+  }
+  ```
+
+### Window Resource Styles
+- Define reusable styles in `<Window.Resources>` section of XAML
+- Use `TargetType` and `x:Key` for strongly-typed styling
+- Example button style with hover effects:
+  ```xaml
+  <Style x:Key="ActionButtonStyle" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderBrush" Value="White"/>
+      <Setter Property="Padding" Value="15,8"/>
+      <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="Opacity" Value="0.8"/>
+          </Trigger>
+      </Style.Triggers>
+  </Style>
+  ```
+
+### Dependency Injection in WPF Windows
+- Windows with constructor parameters cannot be resolved directly from DI container
+- Must manually get dependencies from DI and construct window:
+  ```csharp
+  // Create scope for proper disposal
+  var scope = services.CreateScope();
+  
+  // Get ViewModel from DI
+  var viewModel = scope.ServiceProvider.GetService<MyViewModel>();
+  
+  // Construct window manually
+  var window = new MyWindow(viewModel);
+  
+  // Dispose scope when window closes
+  window.Closed += (_, __) => scope.Dispose();
+  
+  window.Show();
+  ```
 
 ## Database
 - See docs/database.md for schema and technical details

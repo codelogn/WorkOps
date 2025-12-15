@@ -1,3 +1,25 @@
+# Version 1.2.2 - December 14, 2025
+
+### **Notifications System**
+- **Bell Button UI**: Added notification bell icon (🔔) to top navigation bar with unread count badge
+- **NotificationsWindow**: New window displaying notification history in card-based layout with modern styling
+- **Notification Management**: Mark individual notifications as read, mark all as read, or clear all notifications
+- **Real-time Updates**: Unread count badge updates automatically when notifications change
+- **Database Integration**: New Notifications table tracks notification history with types, timestamps, and read status
+- **Service Layer**: INotificationService with NotificationService implementation for logging and retrieval
+- **Custom Converters**: Added ZeroToCollapsedConverter, NullToVisibilityConverter, NotNullToVisibilityConverter for XAML binding
+- **Modern UI**: Glassmorphism effects, transparent window, custom title bar buttons, rounded action buttons
+- **Bug Fix**: Fixed StaticResource exceptions in NotificationsWindow by adding all required styles and converters
+- **Dependency Injection**: Proper scoped service resolution for NotificationsViewModel with INotificationService
+
+### **UI/UX Improvements**
+- **Action Buttons**: Refresh, Mark All Read, and Clear All buttons with consistent styling
+- **Title Bar Styling**: Custom minimize/maximize/close buttons with hover effects
+- **Notification Cards**: Visual indicators for read/unread status, timestamps, and message content
+- **Empty State**: Friendly message displayed when no notifications exist
+
+---
+
 # Version 1.2.1 - October 24, 2025
 
 ### **Self-contained Single-File Executable & Branding**

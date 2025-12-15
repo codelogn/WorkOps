@@ -86,6 +86,7 @@
 - **[+] Add Link**: Create new link or folder
 - **[🏷️] Manage Tags**: Tag creation and management
 - **[📁] Add Folder**: Quick folder creation
+- **[🔔] Notifications**: View notification history (badge shows unread count)
 - **[🔄] Refresh**: Reload data from database
 
 #### **🌳 Tree View (Left Panel)**
@@ -482,6 +483,45 @@ WinWork can minimize to the system tray:
 - **Right-click tray icon** for context menu
 - **Double-click** to restore main window
 - **Exit** from tray menu to close completely
+
+### Notifications
+
+**Accessing Notifications:**
+- Click the 🔔 bell icon in the top toolbar
+- Unread count badge displays on the bell icon when you have unread notifications
+- Opens the Notifications window showing your activity log
+
+**Notification Window Features:**
+- **Notification Cards**: Each notification displays as a card with:
+  - Title and message content
+  - Timestamp showing when it was created
+  - Read/unread status indicator
+  - "Mark Read" button for unread notifications
+- **Action Buttons**:
+  - **Refresh**: Reload notifications from database
+  - **Mark All Read**: Mark all notifications as read at once
+  - **Clear All**: Delete all notifications permanently
+- **Modern UI**: Transparent window with glassmorphism effects and custom styling
+
+**Notification Types:**
+- **Info** (ℹ️): General information messages
+- **Success** (✅): Operation completed successfully
+- **Warning** (⚠️): Warning or caution messages  
+- **Error** (❌): Error or failure notifications
+
+**Managing Notifications:**
+1. Click individual "Mark Read" buttons to mark specific notifications
+2. Use "Mark All Read" to clear the unread badge
+3. Use "Clear All" to permanently delete all notifications
+4. Notifications persist across application sessions
+
+**Activity Logging:**
+- Import/export operations are logged
+- System events and errors are recorded
+- User actions can trigger notifications
+- Notifications may reference specific links for context
+
+---
 
 ### Notifications
 - **Balloon tips** for important updates

@@ -96,6 +96,90 @@ Searches links by name, URL, or description.
 
 ##### CreateTagAsync(Tag tag)
 ```csharp
+Task<Tag> CreateTagAsync(Tag tag)
+```
+Creates a new tag.
+
+**Parameters:**
+- `tag` - Tag entity to create
+
+**Returns:** Created tag with assigned ID
+
+##### UpdateTagAsync(Tag tag)
+```csharp
+Task<Tag> UpdateTagAsync(Tag tag)
+```
+Updates an existing tag.
+
+**Parameters:**
+- `tag` - Tag entity with updates
+
+**Returns:** Updated tag entity
+
+---
+
+### INotificationService
+Service for managing application notifications and activity logging.
+
+#### Methods
+
+##### LogAsync(string title, string message, int notificationType, int? linkId, string? status)
+```csharp
+Task<Notification> LogAsync(string title, string message, int notificationType, int? linkId = null, string? status = null)
+```
+Logs a new notification to the database.
+
+**Parameters:**
+- `title` - Notification title/summary
+- `message` - Notification message/details
+- `notificationType` - Type: 0=Info, 1=Success, 2=Warning, 3=Error
+- `linkId` - Optional link ID for context (nullable)
+- `status` - Optional status information (nullable)
+
+**Returns:** Created notification entity
+
+##### GetRecentAsync(int count)
+```csharp
+Task<IEnumerable<Notification>> GetRecentAsync(int count = 50)
+```
+Retrieves recent notifications ordered by creation date (newest first).
+
+**Parameters:**
+- `count` - Maximum number of notifications to retrieve (default: 50)
+
+**Returns:** Collection of recent notifications
+
+##### GetUnreadCountAsync()
+```csharp
+Task<int> GetUnreadCountAsync()
+```
+Gets the count of unread notifications.
+
+**Returns:** Number of unread notifications
+
+##### MarkReadAsync(int id)
+```csharp
+Task MarkReadAsync(int id)
+```
+Marks a specific notification as read.
+
+**Parameters:**
+- `id` - Notification ID to mark as read
+
+##### MarkAllReadAsync()
+```csharp
+Task MarkAllReadAsync()
+```
+Marks all notifications as read.
+
+##### ClearAsync()
+```csharp
+Task ClearAsync()
+```
+Deletes all notifications from the database.
+
+---
+
 ##### UpdateTagAsync(Tag tag)
 ```csharp
 ```

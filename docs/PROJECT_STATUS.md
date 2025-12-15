@@ -1,4 +1,13 @@
 
+# Latest Features & Changes (v1.2.2)
+- **Notification System**: Bell icon (🔔) with unread count badge in toolbar
+- **NotificationsWindow**: Modern card-based notification history viewer
+- **Notification Management**: Mark as read, mark all read, clear all functionality
+- **Activity Logging**: System logs important events and user actions
+- **Database Schema**: New Notifications table with type, timestamp, and read status
+- **Custom XAML Converters**: ZeroToCollapsedConverter, NullToVisibilityConverter, NotNullToVisibilityConverter
+- **Service Integration**: INotificationService with full CRUD operations
+
 # Latest Features & Changes (v1.2.1)
 - **Single-file, self-contained .exe**: Portable, no .NET install required
 - **Custom application icon**: Multi-size ICO, embedded and shown in Explorer, taskbar, and window
@@ -52,6 +61,7 @@
 |---------|--------|----------------|--------|
 | **Real-time Search** | ✅ Complete | Instant filtering as you type | Search names, URLs, descriptions |
 | **Tag Management System** | ✅ Complete | Color-coded tags, assignment UI | Full tag CRUD operations |
+| **Notifications System** | ✅ Complete | Activity log, unread badges, mark read | Bell icon in toolbar |
 | **Import/Export** | ✅ Complete | Browser bookmarks, JSON, HTML, CSV | Multiple format support |
 | **System Integration** | ✅ Complete | System tray, global hotkeys framework | Ready for use |
 | **Link Validation** | ✅ Complete | Type detection, URL validation | Robust error handling |
@@ -81,6 +91,7 @@
 ```csharp
 ✅ ILinkService - Link management operations
 ✅ ITagService - Tag operations  
+✅ INotificationService - Notification logging and retrieval
 ✅ ILinkOpenerService - Universal link opening
 ✅ IImportExportService - Data import/export
 ✅ ISettingsService - Application settings
