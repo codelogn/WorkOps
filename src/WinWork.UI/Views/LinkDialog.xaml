@@ -8,6 +8,7 @@
     xmlns:models="clr-namespace:WinWork.Models;assembly=WinWork.Models"
     xmlns:controls="clr-namespace:WinWork.UI.Controls"
     xmlns:utils="clr-namespace:WinWork.UI.Utils"
+    xmlns:converters="clr-namespace:WinWork.UI.Converters"
     mc:Ignorable="d"
         Title="Add New"
         Height="650" Width="800"
@@ -20,6 +21,9 @@
         ShowInTaskbar="False">
 
     <Window.Resources>
+        <!-- Cron Validation Color Converter -->
+        <converters:CronValidationColorConverter x:Key="CronValidationColorConverter"/>
+        
         <!-- Context Menu Style -->
         <Style x:Key="DarkContextMenuStyle" TargetType="ContextMenu">
             <Setter Property="Background" Value="#CC000000"/>
@@ -435,6 +439,68 @@
                                         Width="80" Height="36"/>
                             </StackPanel>
                         </Grid>
+
+                        <!-- Cron Schedule Fields -->
+                        <StackPanel Margin="0,16,0,0">
+                            <CheckBox Content="Enable Cron Schedule"
+                                      IsChecked="{Binding EnableCronSchedule}"
+                                      Foreground="White"
+                                      FontSize="14"
+                                      FontWeight="Medium"
+                                      Margin="0,0,0,8"/>
+                            
+                            <TextBlock Text="Cron Schedule Expression" 
+                                       Foreground="White" 
+                                       FontWeight="Medium" 
+                                       Margin="0,0,0,4"/>
+                            <TextBlock Text="Examples: */5 * * * * (every 5 min), 0 9 * * 1 (Mon 9am), 30 14 * * * (daily 2:30pm)" 
+                                       Foreground="#99FFFFFF" 
+                                       FontSize="12" 
+                                       Margin="0,0,0,8"
+                                       TextWrapping="Wrap"/>
+                            
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding CronSchedule, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="12,8"
+                                         Background="#33FFFFFF"
+                                         Foreground="White"
+                                         BorderBrush="#66FFFFFF"
+                                         BorderThickness="1"
+                                         FontSize="14"
+                                         FontFamily="Consolas"
+                                         ToolTip="Standard cron format: minute hour day month weekday"/>
+                                
+                                <StackPanel Grid.Column="1" Orientation="Vertical" Margin="8,0,0,0">
+                                    <Menu Background="Transparent" VerticalAlignment="Top">
+                                        <MenuItem Header="Presets" 
+                                                  Foreground="White" 
+                                                  Background="#33FFFFFF"
+                                                  Style="{StaticResource DarkMenuItemStyle}">
+                                            <MenuItem Header="Every 5 minutes" Click="CronPreset_Click" Tag="*/5 * * * *" Style="{StaticResource DarkMenuItemStyle}"/>
+                                            <MenuItem Header="Every 15 minutes" Click="CronPreset_Click" Tag="*/15 * * * *" Style="{StaticResource DarkMenuItemStyle}"/>
+                                            <MenuItem Header="Every 30 minutes" Click="CronPreset_Click" Tag="*/30 * * * *" Style="{StaticResource DarkMenuItemStyle}"/>
+                                            <MenuItem Header="Every hour" Click="CronPreset_Click" Tag="0 * * * *" Style="{StaticResource DarkMenuItemStyle}"/>
+                                            <MenuItem Header="Daily at 9:00 AM" Click="CronPreset_Click" Tag="0 9 * * *" Style="{StaticResource DarkMenuItemStyle}"/>
+                                            <MenuItem Header="Daily at 5:00 PM" Click="CronPreset_Click" Tag="0 17 * * *" Style="{StaticResource DarkMenuItemStyle}"/>
+                                            <MenuItem Header="Monday 9:00 AM" Click="CronPreset_Click" Tag="0 9 * * 1" Style="{StaticResource DarkMenuItemStyle}"/>
+                                            <MenuItem Header="Weekdays 9:00 AM" Click="CronPreset_Click" Tag="0 9 * * 1-5" Style="{StaticResource DarkMenuItemStyle}"/>
+                                        </MenuItem>
+                                    </Menu>
+                                </StackPanel>
+                            </Grid>
+                            
+                            <TextBlock Text="{Binding CronValidationMessage}" 
+                                       Foreground="{Binding CronValidationMessage, Converter={StaticResource CronValidationColorConverter}}" 
+                                       FontSize="12" 
+                                       Margin="0,4,0,0"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- Time Fields (visible for Time type) -->

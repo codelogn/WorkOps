@@ -30,6 +30,9 @@ public class LinkDialogViewModel : ViewModelBase
     private LinkTreeItemViewModel? _selectedParent;
     private string _terminalShell = string.Empty;
     private string _terminalType = string.Empty;
+    private string _cronSchedule = string.Empty;
+    private bool _enableCronSchedule = false;
+    private string _cronValidationMessage = string.Empty;
     private bool _isHotclick = false;
     private bool _isWinStartEnabled = false;
     private string _validationMessage = string.Empty;
@@ -197,6 +200,42 @@ public class LinkDialogViewModel : ViewModelBase
     {
         get => _terminalType;
         set => SetProperty(ref _terminalType, value);
+    }
+
+    public string CronSchedule
+    {
+        get => _cronSchedule;
+        set
+        {
+            if (SetProperty(ref _cronSchedule, value))
+            {
+                ValidateCronExpression();
+            }
+        }
+    }
+
+    public bool EnableCronSchedule
+    {
+        get => _enableCronSchedule;
+        set => SetProperty(ref _enableCronSchedule, value);
+    }
+
+    public string CronValidationMessage
+    {
+        get => _cronValidationMessage;
+        set => SetProperty(ref _cronValidationMessage, value);
+    }
+
+    private void ValidateCronExpression()
+    {
+        if (string.IsNullOrWhiteSpace(_cronSchedule))
+        {
+            CronValidationMessage = string.Empty;
+            return;
+        }
+
+        var isValid = WinWork.Core.Services.CronSchedulerService.ValidateCronExpression(_cronSchedule, out var errorMessage);
+        CronValidationMessage = isValid ? "✓ Valid cron expression" : $"❌ {errorMessage}";
     }
 
     // Normalize a potentially malformed terminal type string stored in DB
@@ -597,6 +636,8 @@ public class LinkDialogViewModel : ViewModelBase
         Url = link.Url ?? string.Empty;
         // For Terminal items, TerminalType is stored per-item (do not reuse Url)
         TerminalType = NormalizeTerminalType(link.TerminalType ?? link.Url ?? string.Empty);
+        CronSchedule = link.CronSchedule ?? string.Empty;
+        EnableCronSchedule = link.EnableCronSchedule;
         Description = link.Description ?? string.Empty;
         Notes = link.Notes ?? string.Empty;
         Command = link.Command ?? string.Empty;
@@ -909,13 +950,17 @@ public class LinkDialogViewModel : ViewModelBase
                 link.Url = string.IsNullOrWhiteSpace(_terminalShell) ? null : _terminalShell.Trim();
             }
             link.Command = string.IsNullOrWhiteSpace(_command) ? null : _command.Trim();
+            link.CronSchedule = string.IsNullOrWhiteSpace(_cronSchedule) ? null : _cronSchedule.Trim();
+            link.EnableCronSchedule = _enableCronSchedule;
         }
         else
         {
-            // Ensure non-terminal types don't accidentally keep Command
+            // Ensure non-terminal types don't accidentally keep Command or cron fields
             if (_originalLink == null || _originalLink.Type != LinkType.Terminal)
             {
                 link.Command = null;
+                link.CronSchedule = null;
+                link.EnableCronSchedule = false;
             }
         }
         

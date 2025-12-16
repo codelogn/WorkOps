@@ -834,6 +834,32 @@ public partial class App : Application
                 }
             }
 
+            // Start CronSchedulerService for scheduled terminal commands
+            try
+            {
+                FileLogger.Log("Starting CronSchedulerService for scheduled terminal commands...");
+                var cronSchedulerService = _host.Services.GetService<WinWork.Core.Services.CronSchedulerService>();
+                if (cronSchedulerService != null)
+                {
+                    // Wire up FileLogger to CronSchedulerService
+                    cronSchedulerService.SetLogger(msg => FileLogger.Log(msg));
+                    cronSchedulerService.Start();
+                    FileLogger.Log("SUCCESS: CronSchedulerService started successfully - will check cron schedules every 60 seconds");
+                }
+                else
+                {
+                    FileLogger.Log("ERROR: CronSchedulerService is null - service may not be registered in DI container. Cron scheduling will not work!", Microsoft.Extensions.Logging.LogLevel.Error);
+                }
+            }
+            catch (Exception cronEx)
+            {
+                FileLogger.Log($"ERROR: CronSchedulerService start failed: {cronEx.Message}\nStack trace: {cronEx.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                if (cronEx.InnerException != null)
+                {
+                    FileLogger.Log($"Inner exception: {cronEx.InnerException.Message}\nInner stack trace: {cronEx.InnerException.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                }
+            }
+
             // Start auto-backup background task
             _ = Task.Run(async () =>
             {

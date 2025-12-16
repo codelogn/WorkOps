@@ -229,4 +229,16 @@ public partial class LinkDialog : Window
             MessageBox.Show($"Failed to open in terminal: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
+
+    private void CronPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem menuItem && menuItem.Tag is string cronExpression)
+        {
+            var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+            if (viewModel != null)
+            {
+                viewModel.CronSchedule = cronExpression;
+            }
+        }
+    }
 }

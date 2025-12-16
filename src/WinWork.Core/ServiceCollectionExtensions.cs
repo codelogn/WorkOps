@@ -31,6 +31,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IToastService, ToastService>();
         services.AddSingleton<ReminderService>();
+        services.AddSingleton<CronSchedulerService>();
 
         return services;
     }
