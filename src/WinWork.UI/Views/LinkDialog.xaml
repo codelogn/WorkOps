@@ -1150,7 +1150,8 @@
                         <TextBlock Text="Notification Type" 
                                    Foreground="White" 
                                    Margin="0,0,0,8"/>
-                        <ComboBox SelectedIndex="{Binding NotificationType, Mode=TwoWay}"
+                        <ComboBox SelectedValue="{Binding NotificationType, Mode=TwoWay}"
+                                  SelectedValuePath="Tag"
                                   Background="#33FFFFFF"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
@@ -1237,10 +1238,9 @@
                                     </Setter>
                                 </Style>
                             </ComboBox.Style>
-                            <ComboBoxItem Content="Balloon Notification"/>
-                            <ComboBoxItem Content="Push Toast Notification"/>
-                            <ComboBoxItem Content="Custom Notification"/>
-                            <ComboBoxItem Content="Text-to-Speech"/>
+                            <ComboBoxItem Content="Push Toast Notification" Tag="1"/>
+                            <ComboBoxItem Content="Custom Notification" Tag="2"/>
+                            <ComboBoxItem Content="Text-to-Speech" Tag="3"/>
                         </ComboBox>
 
                         <TextBlock Text="When enabled, shows notifications at the specified interval" 

@@ -25,6 +25,8 @@ public interface ISettingsService
     Task<bool> SetStartWithWindowsAsync(bool startWithWindows);
     Task<bool> GetShowNotificationsAsync();
     Task<bool> SetShowNotificationsAsync(bool showNotifications);
+    Task<int> GetDefaultNotificationTypeAsync();
+    Task<bool> SetDefaultNotificationTypeAsync(int notificationType);
     Task<string> GetBackgroundColorAsync();
     Task<bool> SetBackgroundColorAsync(string color);
     Task<int> GetBackgroundOpacityAsync();

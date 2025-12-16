@@ -2,12 +2,14 @@ using System.Windows.Forms;
 using System.Speech.Synthesis;
 using System.Diagnostics;
 using WinWork.Core.Interfaces;
+using Microsoft.Toolkit.Uwp.Notifications;
+using Windows.UI.Notifications;
 
 namespace WinWork.Core.Services;
 
 public class ToastService : IToastService
 {
-    private const string APP_ID = "WinWork";
+    public const string AppUserModelId = "WinWork.Win32";
     private static readonly SpeechSynthesizer _speechSynthesizer = new SpeechSynthesizer();
     private Action<string, string>? _customNotificationHandler;
 
@@ -48,17 +50,10 @@ public class ToastService : IToastService
         {
             switch (notificationType)
             {
-                case 0: // Balloon notification - use custom overlay if available
-                    if (_customNotificationHandler != null)
-                    {
-                        ShowCustomNotification(title, message);
-                    }
-                    else
-                    {
-                        ShowBalloonNotification(title, message);
-                    }
+                case 0: // Balloon notification
+                    ShowBalloonNotification(title, message);
                     break;
-                case 1: // Windows Toast notification (via PowerShell)
+                case 1: // Windows Toast notification
                     ShowWindowsToast(title, message);
                     break;
                 case 2: // Custom overlay notification
@@ -113,102 +108,35 @@ public class ToastService : IToastService
 
     private void ShowWindowsToast(string title, string message)
     {
-        Task.Run(() =>
+        try
         {
-            try
+            var notificationTitle = string.IsNullOrWhiteSpace(title) ? "WinWork Reminder" : title;
+            var notificationMessage = string.IsNullOrWhiteSpace(message) ? "A reminder is ready." : message;
+
+            var toastContent = new ToastContentBuilder()
+                .AddArgument("action", "open-winwork")
+                .AddArgument("source", "reminder")
+                .AddText(notificationTitle)
+                .AddText(notificationMessage)
+                .GetToastContent();
+
+            var toast = new ToastNotification(toastContent.GetXml())
             {
-                // Use PowerShell to show Windows Toast notification
-                var escapedTitle = EscapeForPowerShell(title ?? "WinWork Reminder");
-                var escapedMessage = EscapeForPowerShell(message ?? "");
-                
-                var powershellScript = $@"
-[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
-[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+                ExpirationTime = DateTimeOffset.Now.AddMinutes(5)
+            };
 
-$template = @'
-<toast>
-    <visual>
-        <binding template=""ToastText02"">
-            <text id=""1"">{escapedTitle}</text>
-            <text id=""2"">{escapedMessage}</text>
-        </binding>
-    </visual>
-</toast>
-'@
-
-$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-$xml.LoadXml($template)
-$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
-$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{APP_ID}')
-$notifier.Show($toast)
-";
-
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = "powershell.exe",
-                    Arguments = $"-WindowStyle Hidden -Command \"{powershellScript.Replace("\"", "`\"")}\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardError = true,
-                    RedirectStandardOutput = true
-                };
-
-                using var process = Process.Start(startInfo);
-                if (process != null)
-                {
-                    process.WaitForExit(5000); // Wait max 5 seconds
-                    
-                    // Check if PowerShell script failed
-                    if (process.ExitCode != 0)
-                    {
-                        var errorOutput = process.StandardError.ReadToEnd();
-                        System.Diagnostics.Debug.WriteLine($"Windows toast PowerShell failed (exit code {process.ExitCode}): {errorOutput}");
-                        
-                        // Fallback to custom notification if handler is available, otherwise balloon
-                        if (_customNotificationHandler != null)
-                        {
-                            System.Diagnostics.Debug.WriteLine("Push Toast failed - falling back to Custom Notification overlay");
-                            ShowCustomNotification(title, message);
-                        }
-                        else
-                        {
-                            System.Diagnostics.Debug.WriteLine("Push Toast failed - falling back to Balloon notification");
-                            ShowBalloonNotification(title, message);
-                        }
-                        return;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Push Toast notification error: {ex.Message}");
-                
-                // Fallback to custom notification if handler is available, otherwise balloon
-                if (_customNotificationHandler != null)
-                {
-                    System.Diagnostics.Debug.WriteLine("Push Toast exception - falling back to Custom Notification overlay");
-                    ShowCustomNotification(title, message);
-                }
-                else
-                {
-                    System.Diagnostics.Debug.WriteLine("Push Toast exception - falling back to Balloon notification");
-                    ShowBalloonNotification(title, message);
-                }
-            }
-        });
-    }
-
-    private string EscapeForPowerShell(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return "";
+            var notifier = ToastNotificationManagerCompat.CreateToastNotifier();
+            notifier.Show(toast);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Windows Toast notification error: {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"Stack trace: {ex.StackTrace}");
             
-        return text
-            .Replace("&", "&amp;")
-            .Replace("<", "&lt;")
-            .Replace(">", "&gt;")
-            .Replace("\"", "&quot;")
-            .Replace("'", "&#39;");
+            // Fallback to balloon notification
+            System.Diagnostics.Debug.WriteLine("Toast failed - falling back to Balloon notification");
+            ShowBalloonNotification(title, message);
+        }
     }
 
     private void ShowCustomNotification(string title, string message)

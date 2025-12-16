@@ -10,6 +10,8 @@ using WinWork.Core.Services;
 using System.Runtime.InteropServices;
 using WinWork.UI.Utils;
 using System.IO;
+using Microsoft.Toolkit.Uwp.Notifications;
+using WinWork.UI.Notifications;
 
 namespace WinWork.UI;
 
@@ -20,6 +22,7 @@ public partial class App : Application
 {
     private IHost? _host;
     private System.Threading.Mutex? _singleInstanceMutex;
+    private static bool _toastRegistrationAttempted;
 
     // Windows API declarations for single instance functionality
     [DllImport("user32.dll")]
@@ -115,6 +118,29 @@ public partial class App : Application
         };
     }
 
+    private void InitializeToastNotifications()
+    {
+        if (_toastRegistrationAttempted)
+        {
+            return;
+        }
+
+        try
+        {
+            DesktopNotificationManagerCompat.RegisterAumidAndComServer<ToastNotificationActivator>(ToastService.AppUserModelId);
+            DesktopNotificationManagerCompat.RegisterActivator<ToastNotificationActivator>();
+            System.Diagnostics.Debug.WriteLine("Windows toast notifications registered");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Toast registration failed: {ex}");
+        }
+        finally
+        {
+            _toastRegistrationAttempted = true;
+        }
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         try
@@ -156,6 +182,8 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
+
+            InitializeToastNotifications();
 
             // Check if launched at Windows startup
             bool isStartupLaunch = e.Args != null && e.Args.Contains("--startup");

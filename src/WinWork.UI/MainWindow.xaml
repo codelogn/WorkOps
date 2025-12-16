@@ -1650,7 +1650,8 @@
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,0">
                                                 <TextBlock Text="Notification Type" Foreground="White" Margin="12,0,8,0"/>
-                                                <ComboBox SelectedIndex="{Binding EditNotificationType, Mode=TwoWay}"
+                                                <ComboBox SelectedValue="{Binding EditNotificationType, Mode=TwoWay}"
+                                                          SelectedValuePath="Tag"
                                                           Width="200"
                                                           Padding="12,8"
                                                           Background="#33FFFFFF"
@@ -1727,10 +1728,9 @@
                                                             </Setter>
                                                         </Style>
                                                     </ComboBox.Style>
-                                                    <ComboBoxItem Content="Balloon Notification"/>
-                                                    <ComboBoxItem Content="Push Toast Notification"/>
-                                                    <ComboBoxItem Content="Custom Notification"/>
-                                                    <ComboBoxItem Content="Text-to-Speech"/>
+                                                    <ComboBoxItem Content="Push Toast Notification" Tag="1"/>
+                                                    <ComboBoxItem Content="Custom Notification" Tag="2"/>
+                                                    <ComboBoxItem Content="Text-to-Speech" Tag="3"/>
                                                 </ComboBox>
                                             </StackPanel>
                                         </StackPanel>
