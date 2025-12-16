@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -27,6 +28,39 @@ public partial class SettingsWindow : Window
     private Task? _pendingTransparencySave;
     // Tracks whether the currently applied theme is Light
     private bool _isLightTheme = false;
+
+    private static readonly (int Value, string Label)[] NotificationTypeOptions = new[]
+    {
+        (1, "Push Toast Notification"),
+        (2, "Custom Notification"),
+        (3, "Text-to-Speech")
+    };
+
+    private static string GetNotificationTypeLabel(int value)
+    {
+        foreach (var option in NotificationTypeOptions)
+        {
+            if (option.Value == value)
+            {
+                return option.Label;
+            }
+        }
+
+        return NotificationTypeOptions[0].Label;
+    }
+
+    private static int GetNotificationTypeValue(string label)
+    {
+        foreach (var option in NotificationTypeOptions)
+        {
+            if (string.Equals(option.Label, label, StringComparison.OrdinalIgnoreCase))
+            {
+                return option.Value;
+            }
+        }
+
+        return NotificationTypeOptions[0].Value;
+    }
 
     // Helper to return the correct primary foreground brush for current theme
     private System.Windows.Media.Brush GetForegroundBrush()
@@ -465,11 +499,26 @@ public partial class SettingsWindow : Window
         bool minimizeToTray = settingsService != null ? await settingsService.GetMinimizeToTrayAsync() : false;
         bool showNotifications = settingsService != null ? await settingsService.GetShowNotificationsAsync() : true;
         bool startWithWindows = settingsService != null ? await settingsService.GetStartWithWindowsAsync() : false;
+        int defaultNotificationType = settingsService != null ? await settingsService.GetDefaultNotificationTypeAsync() : 0;
+        string selectedNotificationLabel = GetNotificationTypeLabel(defaultNotificationType);
+        var notificationOptions = NotificationTypeOptions.Select(o => o.Label).ToArray();
         
         AddCheckBox("Enable system tray integration", true);
         AddCheckBox("Start minimized to tray", minimizeToTray);
         AddCheckBox("Show notifications", showNotifications);
         AddCheckBox("Start with Windows", startWithWindows);
+        AddComboBoxSetting(
+            "Default notification type",
+            notificationOptions,
+            selectedNotificationLabel,
+            async selectedLabel =>
+            {
+                if (settingsService == null)
+                    return;
+
+                var notificationType = GetNotificationTypeValue(selectedLabel);
+                await settingsService.SetDefaultNotificationTypeAsync(notificationType);
+            });
     }
 
     private async void LoadApplicationSettings()
@@ -2408,7 +2457,7 @@ public partial class SettingsWindow : Window
     SettingsContentPanel.Children.Add(panel);
     }
 
-    private void AddComboBoxSetting(string label, string[] options, string selectedValue)
+    private void AddComboBoxSetting(string label, string[] options, string selectedValue, Func<string, Task>? onChanged = null)
     {
         var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
         
@@ -2436,6 +2485,24 @@ public partial class SettingsWindow : Window
             comboBox.Items.Add(option);
         }
         comboBox.SelectedItem = selectedValue;
+
+        if (onChanged != null)
+        {
+            comboBox.SelectionChanged += async (s, e) =>
+            {
+                if (comboBox.SelectedItem is string selectedOption)
+                {
+                    try
+                    {
+                        await onChanged(selectedOption);
+                    }
+                    catch (Exception ex)
+                    {
+                        FileLogger.LogException(ex, $"Failed to update setting '{label}'");
+                    }
+                }
+            };
+        }
         
         panel.Children.Add(labelBlock);
         panel.Children.Add(comboBox);

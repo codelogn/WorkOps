@@ -514,6 +514,19 @@ public class LinkDialogViewModel : ViewModelBase
             // ignore settings errors; fall back to PowerShell
             if (string.IsNullOrWhiteSpace(TerminalType)) TerminalType = "PowerShell";
         }
+
+        try
+        {
+            if (_uiSettingsService != null)
+            {
+                var defaultNotificationType = _uiSettingsService.GetDefaultNotificationTypeAsync().GetAwaiter().GetResult();
+                NotificationType = defaultNotificationType;
+            }
+        }
+        catch
+        {
+            // ignore errors; retain existing default
+        }
     }
 
     public void SetInitialType(LinkType linkType)

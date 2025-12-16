@@ -19,6 +19,7 @@ public class SettingsService : ISettingsService
         { "MinimizeToTray", "true" },
         { "StartWithWindows", "false" },
         { "ShowNotifications", "true" },
+        { "DefaultNotificationType", "1" },
         { "AutoBackup", "true" },
         { "BackupInterval", "7" },
         { "BackgroundColor", "#FF2B2D30" },
@@ -83,6 +84,32 @@ public class SettingsService : ISettingsService
     public async Task<bool> SetShowNotificationsAsync(bool showNotifications)
     {
         return await SetSettingAsync("ShowNotifications", showNotifications);
+    }
+
+    public async Task<int> GetDefaultNotificationTypeAsync()
+    {
+        var value = await GetSettingAsync<int>("DefaultNotificationType");
+        var resolved = value ?? 1;
+
+        if (resolved < 1 || resolved > 3)
+        {
+            resolved = 1;
+        }
+
+        if (value != resolved)
+        {
+            await SetSettingAsync("DefaultNotificationType", resolved);
+        }
+
+        return resolved;
+    }
+
+    public async Task<bool> SetDefaultNotificationTypeAsync(int notificationType)
+    {
+        if (notificationType < 1 || notificationType > 3)
+            return false;
+
+        return await SetSettingAsync("DefaultNotificationType", notificationType);
     }
 
     public SettingsService(ISettingsRepository settingsRepository)
