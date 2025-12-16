@@ -77,6 +77,59 @@ XAML & WPF specifics
 - When modifying templates, bind text color on a `TextBlock` using the attached property `TextBlock.Foreground` where ContentPresenter is used — binding `Foreground` on ContentPresenter can cause XAML compile errors.
 - To update live controls after theme changes, walk the visual tree and update control properties; also prefer recreating dynamic content (reload) when practical.
 
+**CRITICAL: Dual Edit Forms Pattern**
+
+WinWork has **two separate edit forms** that must be kept in sync:
+
+1. **LinkDialog.xaml** - Modal popup window (double-click to edit)
+   - Location: `src/WinWork.UI/Views/LinkDialog.xaml`
+   - ViewModel: `LinkDialogViewModel.cs`
+
+2. **MainWindow.xaml** - Inline edit panel (left-click to select)
+   - Location: `src/WinWork.UI/MainWindow.xaml` (Grid.Column="2", right panel)
+   - ViewModel: `MainWindowViewModel.cs`
+
+**When adding/modifying Link fields, you MUST update BOTH forms:**
+
+1. **Add to Model** (`src/WinWork.Models/Link.cs`)
+   ```csharp
+   public string? NewField { get; set; }
+   ```
+
+2. **Update LinkDialog.xaml** (modal form)
+   - Add UI controls for the new field
+   - Bind to ViewModel properties
+
+3. **Update LinkDialogViewModel.cs**
+   - Add private field: `private string _newField = string.Empty;`
+   - Add public property with `SetProperty`
+   - Load from Link in initialization
+   - Save to Link before persisting
+
+4. **Update MainWindow.xaml** (inline edit panel)
+   - Find the scrollable edit section (Grid.Row="1" in right panel)
+   - Add UI controls matching LinkDialog.xaml style
+   - Bind to ViewModel properties with "Edit" prefix
+
+5. **Update MainWindowViewModel.cs**
+   - Add private field: `private string _editNewField = string.Empty;`
+   - Add public property: `EditNewField` with `SetProperty`
+   - Load in `LoadSelectedItemForEdit()` method
+   - Save in `SaveEditAsync()` method
+   - Clear in `ClearEditForm()` method
+
+**Example: CronSchedule fields implementation**
+- LinkDialog.xaml: CheckBox for EnableCronSchedule, TextBox for CronSchedule
+- MainWindow.xaml: Identical CheckBox and TextBox controls
+- Both bind to their respective ViewModels
+- Both persist to the same Link entity properties
+
+**Common Mistakes:**
+- ❌ Only adding fields to LinkDialog → inline edit won't show new fields
+- ❌ Only adding fields to MainWindow → modal dialog incomplete
+- ❌ Forgetting ViewModel properties → binding errors at runtime
+- ✅ Update both XAML files AND both ViewModels for every new field
+
 Theme behavior
 - Provide both creation-time defaults (when building controls) and runtime-update logic so switching themes updates existing controls.
 - Persist theme selection via the app's SettingsService and apply the saved theme on window load; if SettingsService is asynchronous, apply default theme first and reapply once settings are loaded.

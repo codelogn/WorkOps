@@ -1328,6 +1328,77 @@
                                     </StackPanel>
                                 </StackPanel>
                                 
+                                <!-- Cron Schedule Fields -->
+                                <StackPanel Margin="0,0,0,16">
+                                    <CheckBox Content="Enable Cron Schedule"
+                                              IsChecked="{Binding EditEnableCronSchedule, UpdateSourceTrigger=PropertyChanged}"
+                                              Foreground="White"
+                                              FontSize="14"
+                                              FontWeight="Medium"
+                                              Margin="0,0,0,8">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox">
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="CheckBox">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Border x:Name="checkBorder"
+                                                                        Width="20" Height="20"
+                                                                        Background="#33FFFFFF"
+                                                                        BorderBrush="#66FFFFFF"
+                                                                        BorderThickness="2"
+                                                                        CornerRadius="3"
+                                                                        Margin="0,0,8,0"
+                                                                        VerticalAlignment="Center">
+                                                                    <Path x:Name="checkMark"
+                                                                          Data="M 2 6 L 6 10 L 14 2"
+                                                                          Stroke="White"
+                                                                          StrokeThickness="2.5"
+                                                                          Visibility="Collapsed"
+                                                                          StrokeStartLineCap="Round"
+                                                                          StrokeEndLineCap="Round"
+                                                                          StrokeLineJoin="Round"/>
+                                                                </Border>
+                                                                <ContentPresenter VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="checkMark" Property="Visibility" Value="Visible"/>
+                                                                    <Setter TargetName="checkBorder" Property="Background" Value="#FF6B46C1"/>
+                                                                    <Setter TargetName="checkBorder" Property="BorderBrush" Value="#FF6B46C1"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="checkBorder" Property="BorderBrush" Value="#99FFFFFF"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </CheckBox.Style>
+                                    </CheckBox>
+                                    
+                                    <TextBlock Text="Cron Schedule Expression" 
+                                               Foreground="White" 
+                                               FontWeight="Medium" 
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock Text="Examples: */5 * * * * (every 5 min), 0 9 * * 1 (Mon 9am), 30 14 * * * (daily 2:30pm)" 
+                                               Foreground="#99FFFFFF" 
+                                               FontSize="12" 
+                                               Margin="0,0,0,8"
+                                               TextWrapping="Wrap"/>
+                                    
+                                    <TextBox Text="{Binding EditCronSchedule, UpdateSourceTrigger=PropertyChanged}"
+                                             Padding="12,8"
+                                             Background="#33FFFFFF"
+                                             Foreground="White"
+                                             BorderBrush="#66FFFFFF"
+                                             BorderThickness="1"
+                                             FontSize="14"
+                                             FontFamily="Consolas"
+                                             ToolTip="Standard cron format: minute hour day month weekday"/>
+                                </StackPanel>
+                                
                                 <!-- Parent Folder Field -->
                                 <StackPanel Margin="0,0,0,16">
                                     <TextBlock Text="Parent Item" 
