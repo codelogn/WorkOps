@@ -32,6 +32,16 @@ public class Link
     /// Stored per-item so each Terminal link can choose its shell/profile.
     /// </summary>
     public string? TerminalType { get; set; }
+
+    /// <summary>
+    /// Cron schedule expression for Terminal items (e.g., "*/5 * * * *" for every 5 minutes)
+    /// </summary>
+    public string? CronSchedule { get; set; }
+
+    /// <summary>
+    /// Whether the cron schedule is enabled for this Terminal item
+    /// </summary>
+    public bool EnableCronSchedule { get; set; } = false;
     
     /// <summary>
     /// Optional description

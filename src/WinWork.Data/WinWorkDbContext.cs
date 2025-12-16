@@ -33,6 +33,8 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.Url).HasMaxLength(2048);
             entity.Property(e => e.Command).HasMaxLength(2000);
             entity.Property(e => e.TerminalType).HasMaxLength(100);
+            entity.Property(e => e.CronSchedule).HasMaxLength(100);
+            entity.Property(e => e.EnableCronSchedule).HasDefaultValue(false);
             entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.Notes).HasMaxLength(10000);
             entity.Property(e => e.IconPath).HasMaxLength(500);
