@@ -35,5 +35,7 @@ public class NotificationService : INotificationService
 
     public Task MarkAllReadAsync() => _repo.MarkAllReadAsync();
 
+    public Task DeleteAsync(int id) => _repo.DeleteAsync(id);
+
     public Task ClearAsync() => _repo.ClearAsync();
 }

@@ -32,6 +32,7 @@ public class NotificationsViewModel : ViewModelBase
     public ICommand MarkAllReadCommand { get; }
     public ICommand ClearCommand { get; }
     public ICommand MarkReadCommand { get; }
+    public ICommand DeleteCommand { get; }
 
     public event EventHandler? MarkAllReadRequested;
 
@@ -42,6 +43,7 @@ public class NotificationsViewModel : ViewModelBase
         MarkAllReadCommand = new AsyncRelayCommand(MarkAllReadAsync);
         ClearCommand = new AsyncRelayCommand(ClearAsync);
         MarkReadCommand = new AsyncRelayCommand<Notification>(MarkReadAsync);
+        DeleteCommand = new AsyncRelayCommand<Notification>(DeleteAsync);
     }
 
     public async Task LoadAsync()
@@ -104,6 +106,25 @@ public class NotificationsViewModel : ViewModelBase
         catch (Exception ex)
         {
             FileLogger.LogException(ex, "NotificationsViewModel.MarkAllReadAsync");
+        }
+    }
+
+    private async Task DeleteAsync(Notification? notification)
+    {
+        if (notification == null) return;
+        try
+        {
+            await _notificationService.DeleteAsync(notification.Id);
+            Items.Remove(notification);
+            if (notification.ReadAt == null)
+            {
+                UnreadCount = Math.Max(0, UnreadCount - 1);
+            }
+            OnPropertyChanged(nameof(Items));
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "NotificationsViewModel.DeleteAsync");
         }
     }
 

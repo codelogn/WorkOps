@@ -56,6 +56,16 @@ public class NotificationRepository : INotificationRepository
         await _context.SaveChangesAsync();
     }
 
+    public async Task DeleteAsync(int id)
+    {
+        var entity = await _context.Notifications.FirstOrDefaultAsync(n => n.Id == id);
+        if (entity != null)
+        {
+            _context.Notifications.Remove(entity);
+            await _context.SaveChangesAsync();
+        }
+    }
+
     public async Task ClearAsync()
     {
         _context.Notifications.RemoveRange(_context.Notifications);
