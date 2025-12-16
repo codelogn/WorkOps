@@ -107,6 +107,8 @@ public class MainWindowViewModel : ViewModelBase
     private int _editMinutesInterval = 30;
     private int _editNotificationType = 0;
     private string? _editStatus = null;
+    private bool _editEnableCronSchedule = false;
+    private string _editCronSchedule = string.Empty;
 
     // Reminder polling
     private System.Timers.Timer? _reminderTimer;
@@ -146,6 +148,19 @@ public class MainWindowViewModel : ViewModelBase
         get => _editNotificationType;
         set => SetProperty(ref _editNotificationType, value);
     }
+
+    public bool EditEnableCronSchedule
+    {
+        get => _editEnableCronSchedule;
+        set => SetProperty(ref _editEnableCronSchedule, value);
+    }
+
+    public string EditCronSchedule
+    {
+        get => _editCronSchedule;
+        set => SetProperty(ref _editCronSchedule, value);
+    }
+
     public ICommand AddLinkCommand { get; }
     public ICommand AddFolderCommand { get; }
     public ICommand RefreshCommand { get; }
@@ -1278,6 +1293,10 @@ public class MainWindowViewModel : ViewModelBase
             EditNotificationType = _selectedLink.Link.NotificationType;
             EditStatus = _selectedLink.Link.Status;
             
+            // Load cron schedule fields
+            EditEnableCronSchedule = _selectedLink.Link.EnableCronSchedule;
+            EditCronSchedule = _selectedLink.Link.CronSchedule ?? string.Empty;
+            
             IsEditingItem = true;
             
             // Populate available parents and set current parent
@@ -1319,6 +1338,10 @@ public class MainWindowViewModel : ViewModelBase
         EditCommand = string.Empty;
         EditTerminalType = string.Empty;
         IsEditingItem = false;
+        
+        // Clear cron schedule fields
+        EditEnableCronSchedule = false;
+        EditCronSchedule = string.Empty;
 
         // Default Time-type fields
         EditStartDate = null;
@@ -1535,6 +1558,11 @@ public class MainWindowViewModel : ViewModelBase
             _originalLinkForEdit.MinutesInterval = Math.Max(1, EditMinutesInterval);
             _originalLinkForEdit.NotificationType = EditNotificationType;
             _originalLinkForEdit.Status = EditStatus;
+            
+            // Update cron schedule fields
+            _originalLinkForEdit.EnableCronSchedule = EditEnableCronSchedule;
+            _originalLinkForEdit.CronSchedule = string.IsNullOrWhiteSpace(EditCronSchedule) ? null : EditCronSchedule.Trim();
+            
             if (EditType == LinkType.Terminal)
             {
                 _originalLinkForEdit.Command = string.IsNullOrWhiteSpace(EditCommand) ? null : EditCommand.Trim();
