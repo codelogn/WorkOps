@@ -184,6 +184,12 @@
                         ToolTip="Manage To Do Items"
                         Click="ToDo_Click"/>
 
+            <Button Content="⚙️ Settings" 
+                Style="{StaticResource ModernButtonStyle}"
+                Margin="4,0"
+                ToolTip="Application settings"
+                Click="Settings_Click"/>
+
                     <!-- Bell notification button with unread badge -->
                     <Button Style="{StaticResource ModernButtonStyle}"
                             Margin="4,0"
@@ -201,12 +207,6 @@
                             </Border>
                         </Grid>
                     </Button>
-
-            <Button Content="⚙️ Settings" 
-                Style="{StaticResource ModernButtonStyle}"
-                Margin="4,0"
-                ToolTip="Application settings"
-                Click="Settings_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>
