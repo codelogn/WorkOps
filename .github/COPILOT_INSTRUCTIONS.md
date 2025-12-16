@@ -10,14 +10,67 @@ Core rules
 - Avoid modifying generated files or files outside the scope of the task unless explicitly requested.
 
 Database & Migrations
-- **CRITICAL**: When adding/modifying/removing properties in entity models (Link, Tag, etc.), ALWAYS create an EF Core migration immediately.
-- Command: `dotnet ef migrations add <MigrationName> --project src\WinWork.Data\WinWork.Data.csproj --startup-project src\WinWork.UI\WinWork.UI.csproj`
-- The app automatically runs `Database.MigrateAsync()` on startup (see `DatabaseConfiguration.InitializeDatabaseAsync`), which applies pending migrations.
-- **This works in both development AND published self-contained executables** - migrations are compiled into the assembly.
-- Without migrations, new columns won't be created in existing databases, causing runtime errors like "SQLite Error: table has no column named X".
-- `EnsureCreatedAsync()` fallback only works for brand-new databases, NOT for adding columns to existing ones.
-- After creating a migration, verify files were added to `src\WinWork.Data\Migrations\` before committing.
-- Test migrations by: 1) Run app with existing DB, 2) Verify migration applied successfully, 3) Test with fresh DB.
+
+**Design Philosophy:**
+- WinWork uses **automatic schema migration on startup** via `EnsureSchemaUpdatesAsync()` in `DatabaseConfiguration.cs`
+- This approach ensures existing user databases are updated automatically without requiring EF migrations
+- **DO NOT create EF Core migrations** - they are not used in this project
+
+**Critical Implementation Pattern:**
+
+When adding/modifying entity model properties (Link, Tag, Notification, etc.):
+
+1. **Add the property to the model** (e.g., `src/WinWork.Models/Link.cs`)
+   ```csharp
+   public string? NewColumn { get; set; }
+   ```
+
+2. **Configure in DbContext** (`src/WinWork.Data/WinWorkDbContext.cs`)
+   ```csharp
+   entity.Property(e => e.NewColumn).HasMaxLength(500);
+   ```
+
+3. **ALWAYS add schema update to `EnsureSchemaUpdatesAsync()`** in `src/WinWork.Data/DatabaseConfiguration.cs`:
+   ```csharp
+   // Add NewColumn for [feature description]
+   try
+   {
+       Console.WriteLine("Attempting to add NewColumn column...");
+       await context.Database.ExecuteSqlRawAsync(
+           "ALTER TABLE TableName ADD COLUMN NewColumn TEXT NULL");
+       Console.WriteLine("NewColumn column added successfully.");
+   }
+   catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+   {
+       Console.WriteLine("NewColumn column already exists.");
+   }
+   catch (Exception ex)
+   {
+       Console.WriteLine($"Schema update warning (NewColumn): {ex.Message}");
+   }
+   ```
+
+**Why This Pattern:**
+- Works in development AND published self-contained executables
+- Handles existing databases gracefully (duplicate column errors are caught)
+- No separate migration files needed
+- Schema updates apply automatically on first app startup after update
+- Users don't lose data or encounter "column not found" errors
+
+**For New Tables:**
+- Add CREATE TABLE IF NOT EXISTS statement to `EnsureSchemaUpdatesAsync()`
+- Include all indexes in the creation statement
+- Follow the pattern used for the Notifications table
+
+**Testing Schema Updates:**
+1. Run app with existing database - verify column is added
+2. Run app again - verify "already exists" message appears
+3. Test with fresh database - verify full schema creation works
+4. Test actual feature using the new column
+
+**Common Pitfall:**
+- ❌ Adding model property without updating `EnsureSchemaUpdatesAsync()` → runtime "table has no column" errors
+- ✅ Always add to both the model AND the schema update method
 
 XAML & WPF specifics
 - For runtime text color changes, prefer central helpers (e.g., `GetForegroundBrush()`) and set control Foreground/Background using those helpers.

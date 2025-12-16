@@ -413,8 +413,42 @@ public static class DatabaseConfiguration
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning: {ex.Message}");
+                Console.WriteLine($"Schema update warning (IsWinStartEnabled): {ex.Message}");
                 // Don't throw here - we want the app to continue even if schema update fails
+            }
+
+            // Add CronSchedule column for scheduled terminal commands
+            try
+            {
+                Console.WriteLine("Attempting to add CronSchedule column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN CronSchedule TEXT NULL");
+                Console.WriteLine("CronSchedule column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("CronSchedule column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (CronSchedule): {ex.Message}");
+            }
+
+            // Add EnableCronSchedule column for scheduled terminal commands
+            try
+            {
+                Console.WriteLine("Attempting to add EnableCronSchedule column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN EnableCronSchedule INTEGER NOT NULL DEFAULT 0");
+                Console.WriteLine("EnableCronSchedule column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("EnableCronSchedule column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (EnableCronSchedule): {ex.Message}");
             }
         }
         catch (Exception ex)
