@@ -180,6 +180,11 @@
                                                             </Grid>
                                                         </Popup>
                                                     </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
                                                 </ControlTemplate>
                                             </Setter.Value>
                                         </Setter>
@@ -211,7 +216,7 @@
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsHighlighted" Value="True">
-                                                            <Setter TargetName="Border" Property="Background" Value="#334CAF50"/>
+                                                            <Setter TargetName="Border" Property="Background" Value="#2D2D30"/>
                                                         </Trigger>
                                                         <Trigger Property="IsSelected" Value="True">
                                                             <Setter TargetName="Border" Property="Background" Value="#664CAF50"/>

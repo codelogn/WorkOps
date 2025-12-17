@@ -44,7 +44,7 @@
             <Setter Property="Margin" Value="1"/>
             <Style.Triggers>
                 <Trigger Property="IsHighlighted" Value="True">
-                    <Setter Property="Background" Value="#33FFFFFF"/>
+                    <Setter Property="Background" Value="#2D2D30"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground" Value="#66FFFFFF"/>
@@ -656,6 +656,59 @@
                                     </controls:MarkdownTextBox>
                                 </StackPanel>
 
+                                <!-- URL/Path Field (Visible for Link types) -->
+                                <StackPanel Margin="0,0,0,16">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding EditType}" Value="WebUrl">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding EditType}" Value="FilePath">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding EditType}" Value="FolderPath">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding EditType}" Value="Application">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <TextBlock Foreground="White" 
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,8">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="URL/Path *"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding EditType}" Value="WebUrl">
+                                                        <Setter Property="Text" Value="Website URL *"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding EditType}" Value="FilePath">
+                                                        <Setter Property="Text" Value="File Path *"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding EditType}" Value="FolderPath">
+                                                        <Setter Property="Text" Value="Folder Path *"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding EditType}" Value="Application">
+                                                        <Setter Property="Text" Value="Application Path *"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBox Text="{Binding EditUrl, UpdateSourceTrigger=PropertyChanged}"
+                                             Padding="12,8"
+                                             Background="#33FFFFFF"
+                                             Foreground="White"
+                                             BorderBrush="#66FFFFFF"
+                                             BorderThickness="1"
+                                             FontSize="14"/>
+                                </StackPanel>
+
                                 <!-- Description Field (placed after Name for Time type UX) -->
                                 <StackPanel Margin="0,0,0,16">
                                     <TextBlock Text="Description" 
@@ -850,7 +903,7 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#33000000"/>
+                                                                    <Setter Property="Background" Value="#2D2D30"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
                                                                     <Setter Property="Background" Value="#4D000000"/>
@@ -905,6 +958,11 @@
                                                                     </Grid>
                                                                 </Popup>
                                                             </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
                                                         </ControlTemplate>
                                                     </Setter.Value>
                                                 </Setter>
@@ -1004,6 +1062,11 @@
                                                                     </Grid>
                                                                 </Popup>
                                                             </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
                                                         </ControlTemplate>
                                                     </Setter.Value>
                                                 </Setter>
@@ -1073,6 +1136,11 @@
                                                                     </Grid>
                                                                 </Popup>
                                                             </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
                                                         </ControlTemplate>
                                                     </Setter.Value>
                                                 </Setter>
@@ -1106,7 +1174,7 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#33000000"/>
+                                                                    <Setter Property="Background" Value="#2D2D30"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
                                                                     <Setter Property="Background" Value="#4D000000"/>
@@ -1157,7 +1225,7 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#33000000"/>
+                                                                    <Setter Property="Background" Value="#2D2D30"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
                                                                     <Setter Property="Background" Value="#4D000000"/>
@@ -1214,6 +1282,11 @@
                                                                     </Grid>
                                                                 </Popup>
                                                             </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
                                                         </ControlTemplate>
                                                     </Setter.Value>
                                                 </Setter>
@@ -1267,7 +1340,7 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#33000000"/>
+                                                                    <Setter Property="Background" Value="#2D2D30"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
                                                                     <Setter Property="Background" Value="#4D000000"/>
@@ -1324,6 +1397,11 @@
                                                                     </Grid>
                                                                 </Popup>
                                                             </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
                                                         </ControlTemplate>
                                                     </Setter.Value>
                                                 </Setter>
@@ -1471,7 +1549,7 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#33000000"/>
+                                                                    <Setter Property="Background" Value="#2D2D30"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
                                                                     <Setter Property="Background" Value="#4D000000"/>
@@ -1526,6 +1604,11 @@
                                                                     </Grid>
                                                                 </Popup>
                                                             </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
                                                         </ControlTemplate>
                                                     </Setter.Value>
                                                 </Setter>
@@ -1775,7 +1858,7 @@
                                                                         </Border>
                                                                         <ControlTemplate.Triggers>
                                                                             <Trigger Property="IsHighlighted" Value="true">
-                                                                                <Setter Property="Background" Value="#4C6EF5"/>
+                                                                                <Setter Property="Background" Value="#2D2D30"/>
                                                                             </Trigger>
                                                                         </ControlTemplate.Triggers>
                                                                     </ControlTemplate>
@@ -1825,6 +1908,11 @@
                                                                                 </Grid>
                                                                             </Popup>
                                                                         </Grid>
+                                                                        <ControlTemplate.Triggers>
+                                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                                <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                            </Trigger>
+                                                                        </ControlTemplate.Triggers>
                                                                     </ControlTemplate>
                                                                 </Setter.Value>
                                                             </Setter>
