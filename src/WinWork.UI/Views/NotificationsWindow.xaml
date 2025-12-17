@@ -264,7 +264,8 @@
                                                 Background="#16A085"
                                                 Padding="10,6"
                                                 BorderThickness="0"
-                                                Cursor="Hand">
+                                                Cursor="Hand"
+                                                Margin="0,0,6,0">
                                             <Button.Style>
                                                 <Style TargetType="Button">
                                                     <Setter Property="Template">
@@ -294,12 +295,43 @@
                                         <Border Visibility="{Binding ReadAt, Converter={StaticResource NotNullToVisibilityConverter}}"
                                                 Background="#7F8C8D" 
                                                 CornerRadius="6" 
-                                                Padding="10,6">
+                                                Padding="10,6"
+                                                Margin="0,0,6,0">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="✓" FontSize="12" Margin="0,0,4,0" Foreground="White"/>
                                                 <TextBlock Text="Read" FontSize="12" Foreground="White" FontWeight="SemiBold"/>
                                             </StackPanel>
                                         </Border>
+                                        <Button Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=Window}}" 
+                                                CommandParameter="{Binding}"
+                                                Background="#E74C3C"
+                                                Padding="8,6"
+                                                BorderThickness="0"
+                                                Cursor="Hand"
+                                                ToolTip="Delete this notification">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border Background="{TemplateBinding Background}" 
+                                                                        CornerRadius="6" 
+                                                                        Padding="{TemplateBinding Padding}">
+                                                                    <ContentPresenter HorizontalAlignment="Center" 
+                                                                                      VerticalAlignment="Center"/>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Background" Value="#C0392B"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <TextBlock Text="🗑" FontSize="14" Foreground="White"/>
+                                        </Button>
                                     </StackPanel>
                                 </Grid>
                             </Border>

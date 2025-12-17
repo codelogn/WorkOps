@@ -9,5 +9,6 @@ public interface INotificationService
     Task<int> GetUnreadCountAsync();
     Task MarkReadAsync(int id);
     Task MarkAllReadAsync();
+    Task DeleteAsync(int id);
     Task ClearAsync();
 }
