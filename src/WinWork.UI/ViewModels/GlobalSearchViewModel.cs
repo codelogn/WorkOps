@@ -190,6 +190,8 @@ namespace WinWork.UI.ViewModels
             LinkType.SystemLocation => "System",
             LinkType.Notes => "Note",
             LinkType.Terminal => "Terminal",
+            LinkType.Time => "Time",
+            LinkType.ToDo => "ToDo",
             _ => "Link"
         };
     }
