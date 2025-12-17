@@ -130,6 +130,37 @@
                                  FontSize="14"/>
                     </StackPanel>
                     
+                    <!-- Notes (Only for Notes type - moved right after Name) -->
+                    <StackPanel Margin="0,0,0,16">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsNotesType}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Notes *" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <controls:MarkdownTextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                                  ControlHeight="120">
+                            <controls:MarkdownTextBox.ContextMenu>
+                                <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                    <MenuItem Header="Open in Browser" 
+                                              Click="OpenInBrowser_Click"
+                                              Style="{StaticResource DarkMenuItemStyle}"/>
+                                    <MenuItem Header="Open in Terminal" 
+                                              Click="OpenInTerminal_Click"
+                                              Style="{StaticResource DarkMenuItemStyle}"/>
+                                </ContextMenu>
+                            </controls:MarkdownTextBox.ContextMenu>
+                        </controls:MarkdownTextBox>
+                    </StackPanel>
+                    
                     <!-- Link Type -->
                     <StackPanel Margin="0,0,0,16">
                         <TextBlock Text="Type" 
@@ -683,37 +714,6 @@
                                    FontSize="11"
                                    Margin="0,4,0,0"
                                    TextWrapping="Wrap"/>
-                    </StackPanel>
-                    
-                    <!-- Notes (Only for Notes type) -->
-                    <StackPanel Margin="0,0,0,16">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsNotesType}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-                        <TextBlock Text="Notes *" 
-                                   Foreground="White" 
-                                   FontWeight="Medium"
-                                   Margin="0,0,0,8"/>
-                        <controls:MarkdownTextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                                                  ControlHeight="120">
-                            <controls:MarkdownTextBox.ContextMenu>
-                                <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
-                                    <MenuItem Header="Open in Browser" 
-                                              Click="OpenInBrowser_Click"
-                                              Style="{StaticResource DarkMenuItemStyle}"/>
-                                    <MenuItem Header="Open in Terminal" 
-                                              Click="OpenInTerminal_Click"
-                                              Style="{StaticResource DarkMenuItemStyle}"/>
-                                </ContextMenu>
-                            </controls:MarkdownTextBox.ContextMenu>
-                        </controls:MarkdownTextBox>
                     </StackPanel>
                     
                     <!-- URL/Path (Hidden for Folders and Notes) -->

@@ -112,12 +112,14 @@ public class ToastService : IToastService
         {
             var notificationTitle = string.IsNullOrWhiteSpace(title) ? "WinWork Reminder" : title;
             var notificationMessage = string.IsNullOrWhiteSpace(message) ? "A reminder is ready." : message;
+            var timestamp = DateTime.Now.ToString("MMM dd, yyyy h:mm tt");
 
             var toastContent = new ToastContentBuilder()
                 .AddArgument("action", "open-winwork")
                 .AddArgument("source", "reminder")
                 .AddText(notificationTitle)
                 .AddText(notificationMessage)
+                .AddText(timestamp)
                 .GetToastContent();
 
             var toast = new ToastNotification(toastContent.GetXml())
