@@ -320,13 +320,51 @@ public class ToDoItemViewModel : ViewModelBase
     public ToDoItemViewModel(Link link)
     {
         Id = link.Id;
-        Name = link.Name;
+        Name = ParseName(link.Name);
         Description = link.Description;
         Status = link.Status ?? "Not Started";
         UpdatedAt = link.UpdatedAt;
         CreatedAt = link.CreatedAt;
         EnableReminder = link.EnableReminder;
         MinutesInterval = link.MinutesInterval;
+    }
+
+    private static string ParseName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return string.Empty;
+
+        // Check if name is JSON (starts with { and contains "title")
+        if (name.TrimStart().StartsWith("{") && name.Contains("\"title\""))
+        {
+            try
+            {
+                // Simple JSON parsing to extract title value
+                var titleIndex = name.IndexOf("\"title\"");
+                if (titleIndex >= 0)
+                {
+                    var colonIndex = name.IndexOf(":", titleIndex);
+                    if (colonIndex >= 0)
+                    {
+                        var startQuote = name.IndexOf("\"", colonIndex);
+                        if (startQuote >= 0)
+                        {
+                            var endQuote = name.IndexOf("\"", startQuote + 1);
+                            if (endQuote >= 0)
+                            {
+                                return name.Substring(startQuote + 1, endQuote - startQuote - 1);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // If parsing fails, return the original name
+            }
+        }
+
+        return name;
     }
 }
 
