@@ -33,7 +33,7 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
     public ObservableCollection<LinkTreeItemViewModel> Children { get; }
     public ObservableCollection<TagViewModel> Tags { get; }
 
-    public string Name => Link.Name;
+    public string Name => ParseName(Link.Name);
     public string Url => Link.Url;
     public string Description => Link.Description ?? string.Empty;
 

@@ -151,7 +151,7 @@ namespace WinWork.UI.ViewModels
     {
         public Link Link { get; }
 
-        public string Name => Link.Name ?? "Unnamed";
+        public string Name => ParseName(Link.Name ?? "Unnamed");
         public string Description => Link.Description ?? string.Empty;
         public string Url => Link.Url ?? string.Empty;
         
@@ -162,6 +162,45 @@ namespace WinWork.UI.ViewModels
         {
             Link = link;
         }
+
+        private static string ParseName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return "Unnamed";
+
+            // Check if name is JSON (starts with { and contains "title")
+            if (name.TrimStart().StartsWith("{") && name.Contains("\"title\""))
+            {
+                try
+                {
+                    // Simple JSON parsing to extract title value
+                    var titleIndex = name.IndexOf("\"title\"");
+                    if (titleIndex >= 0)
+                    {
+                        var colonIndex = name.IndexOf(":", titleIndex);
+                        if (colonIndex >= 0)
+                        {
+                            var startQuote = name.IndexOf("\"", colonIndex);
+                            if (startQuote >= 0)
+                            {
+                                var endQuote = name.IndexOf("\"", startQuote + 1);
+                                if (endQuote >= 0)
+                                {
+                                    return name.Substring(startQuote + 1, endQuote - startQuote - 1);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // If parsing fails, return the original name
+                }
+            }
+
+            return name;
+        }
+
 
         private static string GetIconForLinkType(LinkType type) => type switch
         {
