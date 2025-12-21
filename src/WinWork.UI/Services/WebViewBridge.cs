@@ -21,17 +21,24 @@ namespace WinWork.UI.Services;
 public class WebViewBridge
 {
     private readonly WebView2 _webView;
-    private readonly WinWorkDbContext _context;
+    private readonly IDbContextFactory<WinWorkDbContext> _contextFactory;
     private readonly IComponentInstanceService _componentInstanceService;
     private bool _isInitialized = false;
+    private readonly TaskCompletionSource<bool> _initializationComplete = new();
 
     public event EventHandler<WorkflowDataEventArgs>? WorkflowSaved;
     public event EventHandler<string>? WorkflowLoaded;
+    public event EventHandler<WorkflowDataEventArgs>? RunDebugRequested;
     
-    public WebViewBridge(WebView2 webView, WinWorkDbContext context, IComponentInstanceService componentInstanceService)
+    /// <summary>
+    /// Task that completes when the WebView2 is fully initialized and ready
+    /// </summary>
+    public Task WaitForInitializationAsync() => _initializationComplete.Task;
+    
+    public WebViewBridge(WebView2 webView, IDbContextFactory<WinWorkDbContext> contextFactory, IComponentInstanceService componentInstanceService)
     {
         _webView = webView ?? throw new ArgumentNullException(nameof(webView));
-        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
         _componentInstanceService = componentInstanceService ?? throw new ArgumentNullException(nameof(componentInstanceService));
     }
 
@@ -49,6 +56,9 @@ public class WebViewBridge
             
             // Set up message handler for messages from JavaScript
             _webView.CoreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
+            
+            // Set up navigation completed handler to load data after page loads
+            _webView.CoreWebView2.NavigationCompleted += CoreWebView2_NavigationCompleted;
             
             // Capture console messages from WebView2 (console.log, console.error, etc.)
             _webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
@@ -70,19 +80,6 @@ public class WebViewBridge
                 // Navigate to the virtual host
                 _webView.CoreWebView2.Navigate("https://workflow.local/index.html");
                 FileLogger.Log("WebViewBridge: Navigated to workflow.local", LogLevel.Information);
-                
-                // Load component types and instances after navigation starts
-                // Wait a bit for the page to load before sending data
-                // Use Dispatcher to ensure we stay on the UI thread (WebView2 requires it)
-                _ = Task.Delay(1500).ContinueWith(async _ =>
-                {
-                    await _webView.Dispatcher.InvokeAsync(async () =>
-                    {
-                        FileLogger.Log("WebViewBridge: Loading component data after delay", LogLevel.Debug);
-                        await LoadComponentTypesAsync();
-                        await LoadComponentInstancesAsync();
-                    });
-                }, TaskScheduler.Default);
             }
             else
             {
@@ -101,13 +98,46 @@ public class WebViewBridge
                 ");
             }
             
-            _isInitialized = true;
-            FileLogger.Log("WebViewBridge: Initialization completed successfully", LogLevel.Information);
+            FileLogger.Log("WebViewBridge: Initialization completed, waiting for navigation...", LogLevel.Information);
         }
         catch (Exception ex)
         {
             FileLogger.LogException(ex, "WebViewBridge InitializeAsync", LogLevel.Error);
             throw new InvalidOperationException($"Failed to initialize WebView2: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Handle navigation completed event to load component data
+    /// </summary>
+    private async void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (e.IsSuccess)
+        {
+            FileLogger.Log("WebViewBridge: Navigation completed successfully, loading component data...", LogLevel.Information);
+            _isInitialized = true;
+            
+            // Give React a moment to initialize before sending data
+            await Task.Delay(500);
+            
+            try
+            {
+                await LoadComponentTypesAsync();
+                await LoadComponentInstancesAsync();
+                FileLogger.Log("WebViewBridge: Component data loaded successfully", LogLevel.Information);
+                
+                // Signal that initialization is complete
+                _initializationComplete.TrySetResult(true);
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "CoreWebView2_NavigationCompleted - Loading component data", LogLevel.Error);
+                _initializationComplete.TrySetException(ex);
+            }
+        }
+        else
+        {
+            FileLogger.Log($"WebViewBridge: Navigation failed with error: {e.WebErrorStatus}", LogLevel.Error);
         }
     }
 
@@ -136,22 +166,41 @@ public class WebViewBridge
         if (!_isInitialized)
             throw new InvalidOperationException("WebView2 bridge not initialized");
 
-        var json = await _webView.CoreWebView2.ExecuteScriptAsync("window.getWorkflow();");
+        var rawJson = await _webView.CoreWebView2.ExecuteScriptAsync("window.getWorkflow();");
         
-        FileLogger.Log($"GetWorkflowAsync: Received JSON from JavaScript: {json}", Microsoft.Extensions.Logging.LogLevel.Debug);
+        FileLogger.Log($"GetWorkflowAsync: Raw JSON from JavaScript: {rawJson}", Microsoft.Extensions.Logging.LogLevel.Debug);
         
-        if (string.IsNullOrEmpty(json) || json == "null")
+        if (string.IsNullOrEmpty(rawJson) || rawJson == "null" || rawJson == "undefined")
             return null;
         
-        // ExecuteScriptAsync returns a JSON-serialized string, so we need to deserialize it directly
-        // The result is already JSON, not a JSON string wrapped in quotes
+        // ExecuteScriptAsync returns a JSON-encoded string, meaning the result is wrapped in quotes
+        // and special characters are escaped. We need to unescape it first.
+        // For example: "{\"nodes\":[]}" needs to become {"nodes":[]}
         try
         {
+            string json;
+            
+            // Check if the result is a JSON-encoded string (starts and ends with quotes)
+            if (rawJson.StartsWith("\"") && rawJson.EndsWith("\""))
+            {
+                // It's a JSON-encoded string, decode it first
+                json = JsonSerializer.Deserialize<string>(rawJson) ?? "";
+                FileLogger.Log($"GetWorkflowAsync: Decoded JSON string: {json.Substring(0, Math.Min(500, json.Length))}...", Microsoft.Extensions.Logging.LogLevel.Debug);
+            }
+            else
+            {
+                // It's already a JSON object (rare but possible)
+                json = rawJson;
+            }
+            
+            if (string.IsNullOrEmpty(json) || json == "null")
+                return null;
+                
             return JsonSerializer.Deserialize<WorkflowData>(json);
         }
         catch (Exception ex)
         {
-            FileLogger.LogException(ex, $"GetWorkflowAsync - Failed to deserialize JSON: {json}", Microsoft.Extensions.Logging.LogLevel.Error);
+            FileLogger.LogException(ex, $"GetWorkflowAsync - Failed to deserialize JSON: {rawJson}", Microsoft.Extensions.Logging.LogLevel.Error);
             throw;
         }
     }
@@ -206,6 +255,64 @@ public class WebViewBridge
         await _webView.CoreWebView2.ExecuteScriptAsync("window.clearWorkflow();");
     }
 
+    #region Debug Execution Events
+    
+    /// <summary>
+    /// Notify React that workflow execution has started
+    /// </summary>
+    public async Task SendExecutionStartAsync()
+    {
+        if (!_isInitialized) return;
+        await _webView.CoreWebView2.ExecuteScriptAsync("window.onExecutionStart && window.onExecutionStart();");
+    }
+
+    /// <summary>
+    /// Notify React that a node has started executing
+    /// </summary>
+    public async Task SendNodeExecutionStartAsync(string nodeId)
+    {
+        if (!_isInitialized) return;
+        var escapedId = JsonSerializer.Serialize(nodeId);
+        await _webView.CoreWebView2.ExecuteScriptAsync($"window.onNodeExecutionStart && window.onNodeExecutionStart({escapedId});");
+    }
+
+    /// <summary>
+    /// Notify React that a node has completed execution
+    /// </summary>
+    public async Task SendNodeExecutionCompleteAsync(string nodeId, object? result, long executionTimeMs)
+    {
+        if (!_isInitialized) return;
+        var escapedId = JsonSerializer.Serialize(nodeId);
+        var resultJson = JsonSerializer.Serialize(result ?? new { });
+        await _webView.CoreWebView2.ExecuteScriptAsync(
+            $"window.onNodeExecutionComplete && window.onNodeExecutionComplete({escapedId}, {resultJson}, {executionTimeMs});");
+    }
+
+    /// <summary>
+    /// Notify React that a node execution failed
+    /// </summary>
+    public async Task SendNodeExecutionErrorAsync(string nodeId, string error)
+    {
+        if (!_isInitialized) return;
+        var escapedId = JsonSerializer.Serialize(nodeId);
+        var escapedError = JsonSerializer.Serialize(error);
+        await _webView.CoreWebView2.ExecuteScriptAsync(
+            $"window.onNodeExecutionError && window.onNodeExecutionError({escapedId}, {escapedError});");
+    }
+
+    /// <summary>
+    /// Notify React that workflow execution has completed
+    /// </summary>
+    public async Task SendExecutionCompleteAsync(bool success, string? error = null)
+    {
+        if (!_isInitialized) return;
+        var errorJson = error == null ? "null" : JsonSerializer.Serialize(error);
+        await _webView.CoreWebView2.ExecuteScriptAsync(
+            $"window.onExecutionComplete && window.onExecutionComplete({(success ? "true" : "false")}, {errorJson});");
+    }
+    
+    #endregion
+
     /// <summary>
     /// Load component types from database and send to React
     /// </summary>
@@ -215,7 +322,8 @@ public class WebViewBridge
         {
             FileLogger.Log("Loading component types from database...", LogLevel.Debug);
             
-            var types = await _context.ComponentTypes
+            using var context = await _contextFactory.CreateDbContextAsync();
+            var types = await context.ComponentTypes
                 .Where(ct => ct.IsEnabled)
                 .OrderBy(ct => ct.Category)
                 .ThenBy(ct => ct.Name)
@@ -352,6 +460,20 @@ public class WebViewBridge
 
                 case "deleteInstance":
                     _ = HandleDeleteInstanceAsync(message.Data);
+                    break;
+
+                case "runDebug":
+                    try
+                    {
+                        var dataJson = message.Data is JsonElement je2 ? je2.GetRawText() : message.Data?.ToString() ?? "{}";
+                        FileLogger.Log($"RunDebug request: {dataJson.Substring(0, Math.Min(200, dataJson.Length))}", LogLevel.Debug);
+                        var workflow = JsonSerializer.Deserialize<WorkflowData>(dataJson);
+                        RunDebugRequested?.Invoke(this, new WorkflowDataEventArgs(workflow));
+                    }
+                    catch (Exception ex)
+                    {
+                        FileLogger.LogException(ex, "Handling runDebug message", LogLevel.Error);
+                    }
                     break;
                     
                 case "error":
@@ -636,6 +758,12 @@ public class WorkflowEdge
     
     [System.Text.Json.Serialization.JsonPropertyName("type")]
     public string Type { get; set; } = "default";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("sourceHandle")]
+    public string? SourceHandle { get; set; }
+    
+    [System.Text.Json.Serialization.JsonPropertyName("targetHandle")]
+    public string? TargetHandle { get; set; }
 }
 
 public class WorkflowDataEventArgs : EventArgs

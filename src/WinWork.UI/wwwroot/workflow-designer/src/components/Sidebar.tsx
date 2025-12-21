@@ -29,7 +29,7 @@ interface SidebarProps {
 
 export default function Sidebar({ componentTypes, componentInstances, onAddComponent }: SidebarProps) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [expandedSection, setExpandedSection] = useState<string>('Components');
+  const [expandedSection, setExpandedSection] = useState<string | null>(null); // Both sections can be expanded
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(['Input/Output', 'Logic & Flow']));
 
   // Langflow-style category configuration with order and colors
@@ -80,13 +80,16 @@ export default function Sidebar({ componentTypes, componentInstances, onAddCompo
   }, {} as Record<string, ComponentType[]>);
 
   // Filter instances based on search
-  const filteredInstances = componentInstances.filter(inst =>
-    inst.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    inst.description?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredInstances = componentInstances.filter(inst => {
+    const name = inst.name || '';
+    const description = inst.description || '';
+    const searchLower = searchTerm.toLowerCase();
+    return name.toLowerCase().includes(searchLower) || 
+           description.toLowerCase().includes(searchLower);
+  });
 
   const toggleSection = (section: string) => {
-    setExpandedSection(expandedSection === section ? '' : section);
+    setExpandedSection(expandedSection === section ? null : section);
   };
 
   const toggleCategory = (category: string) => {
@@ -125,16 +128,16 @@ export default function Sidebar({ componentTypes, componentInstances, onAddCompo
         {/* Component Types Section */}
         <div className="main-section">
           <div 
-            className={`section-header ${expandedSection === 'Components' ? 'expanded' : ''}`}
+            className={`section-header ${expandedSection === 'Components' || expandedSection === null ? 'expanded' : ''}`}
             onClick={() => toggleSection('Components')}
           >
             <span className="section-icon">🧩</span>
             <span className="section-name">Components</span>
             <span className="section-count">{componentTypes.length}</span>
-            <span className="expand-icon">{expandedSection === 'Components' ? '▼' : '▶'}</span>
+            <span className="expand-icon">{expandedSection === 'Components' || expandedSection === null ? '▼' : '▶'}</span>
           </div>
           
-          {expandedSection === 'Components' && (
+          {(expandedSection === 'Components' || expandedSection === null) && (
             <div className="section-content">
               {Object.entries(filteredComponents).map(([category, components]) => {
                 const config = getCategoryConfig(category);
@@ -192,16 +195,16 @@ export default function Sidebar({ componentTypes, componentInstances, onAddCompo
         {/* Component Instances Section */}
         <div className="main-section">
           <div 
-            className={`section-header ${expandedSection === 'Instances' ? 'expanded' : ''}`}
+            className={`section-header ${expandedSection === 'Instances' || expandedSection === null ? 'expanded' : ''}`}
             onClick={() => toggleSection('Instances')}
           >
             <span className="section-icon">⭐</span>
             <span className="section-name">My Instances</span>
             <span className="section-count">{componentInstances.length}</span>
-            <span className="expand-icon">{expandedSection === 'Instances' ? '▼' : '▶'}</span>
+            <span className="expand-icon">{expandedSection === 'Instances' || expandedSection === null ? '▼' : '▶'}</span>
           </div>
           
-          {expandedSection === 'Instances' && (
+          {(expandedSection === 'Instances' || expandedSection === null) && (
             <div className="section-content">
               {filteredInstances.length === 0 ? (
                 <div className="empty-state">

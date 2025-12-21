@@ -10,6 +10,7 @@ namespace WinWork.Core.Interfaces;
 public interface IComponentTypeService
 {
     Task<ComponentType> GetComponentTypeAsync(int id);
+    Task<ComponentType?> GetComponentByNameAsync(string name);
     Task<IEnumerable<ComponentType>> GetAllComponentTypesAsync();
     Task<IEnumerable<ComponentType>> GetComponentTypesByCategoryAsync(string category);
     Task<ComponentType> CreateComponentTypeAsync(ComponentType componentType);

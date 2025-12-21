@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -19,6 +19,7 @@ import './App.css';
 import ComponentNode from './components/ComponentNode';
 import Sidebar, { type ComponentType, type ComponentInstance } from './components/Sidebar';
 import PropertiesPanel from './components/PropertiesPanel';
+import DebugPanel, { type ExecutionLogEntry } from './components/DebugPanel';
 import { initializeBridge, sendToWPF } from './bridge';
 
 // Define custom node types
@@ -51,8 +52,16 @@ function App() {
   const [componentTypes, setComponentTypes] = useState<ComponentType[]>([]);
   const [componentInstances, setComponentInstances] = useState<ComponentInstance[]>([]);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
+  const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
   const [contextMenuNode, setContextMenuNode] = useState<Node | null>(null);
   const { show } = useContextMenu({ id: MENU_ID });
+  
+  // Debug mode state
+  const [showDebugPanel, setShowDebugPanel] = useState(false);
+  const [debugLogs, setDebugLogs] = useState<ExecutionLogEntry[]>([]);
+  const [isRunning, setIsRunning] = useState(false);
+  const [executingNodeId, setExecutingNodeId] = useState<string | null>(null);
+  const [nodeStatuses, setNodeStatuses] = useState<Record<string, 'pending' | 'running' | 'success' | 'error'>>({});
 
   // Initialize bridge and listen for messages from WPF
   useEffect(() => {
@@ -110,6 +119,52 @@ function App() {
         setNodes([]);
         setEdges([]);
       },
+      
+      // Debug execution handlers
+      onExecutionStart: () => {
+        setIsRunning(true);
+        setDebugLogs([]);
+        setNodeStatuses({});
+        setShowDebugPanel(true);
+      },
+      
+      onNodeExecutionStart: (data: { nodeId: string; nodeName: string; inputs: any }) => {
+        setExecutingNodeId(data.nodeId);
+        setNodeStatuses(prev => ({ ...prev, [data.nodeId]: 'running' }));
+        setDebugLogs(prev => [...prev, {
+          id: `${data.nodeId}-${Date.now()}`,
+          nodeId: data.nodeId,
+          nodeName: data.nodeName,
+          status: 'running',
+          timestamp: new Date(),
+          inputs: data.inputs
+        }]);
+      },
+      
+      onNodeExecutionComplete: (data: { nodeId: string; nodeName: string; outputs: any; duration: number }) => {
+        setExecutingNodeId(null);
+        setNodeStatuses(prev => ({ ...prev, [data.nodeId]: 'success' }));
+        setDebugLogs(prev => prev.map(log => 
+          log.nodeId === data.nodeId && log.status === 'running'
+            ? { ...log, status: 'success' as const, outputs: data.outputs, duration: data.duration }
+            : log
+        ));
+      },
+      
+      onNodeExecutionError: (data: { nodeId: string; nodeName: string; error: string; duration: number }) => {
+        setExecutingNodeId(null);
+        setNodeStatuses(prev => ({ ...prev, [data.nodeId]: 'error' }));
+        setDebugLogs(prev => prev.map(log => 
+          log.nodeId === data.nodeId && log.status === 'running'
+            ? { ...log, status: 'error' as const, error: data.error, duration: data.duration }
+            : log
+        ));
+      },
+      
+      onExecutionComplete: () => {
+        setIsRunning(false);
+        setExecutingNodeId(null);
+      },
     });
 
     // Request initial data
@@ -154,7 +209,54 @@ function App() {
 
   // Handle edge click
   const onEdgeClick = useCallback((_event: React.MouseEvent, edge: Edge) => {
+    setSelectedEdge(edge);
+    setSelectedNode(null); // Clear node selection when edge is clicked
     sendToWPF('edgeClicked', { edgeId: edge.id, data: edge });
+  }, []);
+
+  // Handle deleting selected node or edge with Delete key
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // Check if Delete or Backspace key is pressed
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        // Prevent default browser behavior for Backspace
+        if (event.key === 'Backspace') {
+          // Only prevent if not in an input field
+          const target = event.target as HTMLElement;
+          if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+            return;
+          }
+          event.preventDefault();
+        }
+
+        // Delete selected edge first (if any)
+        if (selectedEdge) {
+          setEdges(eds => eds.filter(e => e.id !== selectedEdge.id));
+          sendToWPF('edgeDeleted', { edgeId: selectedEdge.id });
+          setSelectedEdge(null);
+        }
+        // Delete selected node if no edge is selected
+        else if (selectedNode) {
+          const confirmed = confirm(`Delete node "${selectedNode.data.label}"?`);
+          if (confirmed) {
+            setNodes(nds => nds.filter(n => n.id !== selectedNode.id));
+            // Remove connected edges
+            setEdges(eds => eds.filter(e => e.source !== selectedNode.id && e.target !== selectedNode.id));
+            sendToWPF('nodeDeleted', { nodeId: selectedNode.id });
+            setSelectedNode(null);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedNode, selectedEdge, setNodes, setEdges]);
+
+  // Clear edge selection when clicking on canvas
+  const onPaneClick = useCallback(() => {
+    setSelectedEdge(null);
+    setSelectedNode(null);
   }, []);
 
   // Handle adding component from sidebar
@@ -272,17 +374,94 @@ function App() {
     }
   }, [contextMenuNode]);
 
+  // Debug mode handlers
+  const handleRunDebug = useCallback(() => {
+    setShowDebugPanel(true);
+    setDebugLogs([]);
+    setNodeStatuses({});
+    sendToWPF('runDebug', { nodes, edges });
+  }, [nodes, edges]);
+
+  const handleClearLogs = useCallback(() => {
+    setDebugLogs([]);
+    setNodeStatuses({});
+  }, []);
+
+  const handleCopyLogs = useCallback(() => {
+    const logText = debugLogs.map(log => {
+      let entry = `[${log.timestamp.toISOString()}] ${log.status.toUpperCase()} - ${log.nodeName}`;
+      if (log.duration) entry += ` (${log.duration}ms)`;
+      if (log.inputs) entry += `\n  Inputs: ${JSON.stringify(log.inputs)}`;
+      if (log.outputs) entry += `\n  Outputs: ${JSON.stringify(log.outputs)}`;
+      if (log.error) entry += `\n  Error: ${log.error}`;
+      return entry;
+    }).join('\n\n');
+    
+    navigator.clipboard.writeText(logText);
+  }, [debugLogs]);
+
+  // Apply execution status styling to nodes
+  const styledNodes = useMemo(() => {
+    return nodes.map(node => {
+      const status = nodeStatuses[node.id];
+      let className = '';
+      if (executingNodeId === node.id) className = 'node-executing';
+      else if (status === 'success') className = 'node-success';
+      else if (status === 'error') className = 'node-error';
+      
+      return className ? { ...node, className } : node;
+    });
+  }, [nodes, nodeStatuses, executingNodeId]);
+
+  // Apply selection styling to edges
+  const styledEdges = useMemo(() => {
+    return edges.map(edge => ({
+      ...edge,
+      selected: selectedEdge?.id === edge.id,
+      style: selectedEdge?.id === edge.id 
+        ? { stroke: '#00d4ff', strokeWidth: 3 }
+        : { stroke: '#0078d4', strokeWidth: 2 }
+    }));
+  }, [edges, selectedEdge]);
+
   return (
     <div className="app-container">
-      <Sidebar 
-        componentTypes={componentTypes}
-        componentInstances={componentInstances}
-        onAddComponent={handleAddComponent}
-      />
-      <div className="canvas-container">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
+      {/* Debug Toolbar */}
+      <div className="debug-toolbar">
+        <button 
+          className={`toolbar-btn run-btn ${isRunning ? 'running' : ''}`}
+          onClick={handleRunDebug}
+          disabled={isRunning || nodes.length === 0}
+          title="Run workflow in debug mode"
+        >
+          {isRunning ? '⏳ Running...' : '▶️ Run Debug'}
+        </button>
+        <button 
+          className="toolbar-btn save-btn"
+          onClick={() => sendToWPF('workflowSaved', { nodes, edges })}
+          title="Save workflow"
+        >
+          💾 Save
+        </button>
+        <button 
+          className={`toolbar-btn logs-btn ${showDebugPanel ? 'active' : ''}`}
+          onClick={() => setShowDebugPanel(!showDebugPanel)}
+          title="Toggle debug panel"
+        >
+          🔍 Logs {debugLogs.length > 0 && `(${debugLogs.length})`}
+        </button>
+      </div>
+      
+      <div className="main-content">
+        <Sidebar 
+          componentTypes={componentTypes}
+          componentInstances={componentInstances}
+          onAddComponent={handleAddComponent}
+        />
+        <div className="canvas-container">
+        <ReactFlow
+        nodes={styledNodes}
+        edges={styledEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
@@ -290,6 +469,7 @@ function App() {
         onNodeDragStop={onNodeDragStop}
         onEdgeClick={onEdgeClick}
         onNodeContextMenu={onNodeContextMenu}
+        onPaneClick={onPaneClick}
         nodeTypes={nodeTypes}
         fitView
         attributionPosition="bottom-left"
@@ -315,6 +495,7 @@ function App() {
         onUpdateNode={handleUpdateNode}
         onClose={handleCloseProperties}
       />
+      </div>
       
       <Menu id={MENU_ID} theme="dark">
         {((contextMenuNode?.data as any)?.isSharedInstance) && (
@@ -336,6 +517,16 @@ function App() {
           <span style={{ color: '#ef4444' }}>🗑️ Delete Node</span>
         </Item>
       </Menu>
+      
+      {/* Debug Panel */}
+      <DebugPanel
+        isVisible={showDebugPanel}
+        logs={debugLogs}
+        isRunning={isRunning}
+        onClose={() => setShowDebugPanel(false)}
+        onClear={handleClearLogs}
+        onCopyLogs={handleCopyLogs}
+      />
     </div>
   );
 }

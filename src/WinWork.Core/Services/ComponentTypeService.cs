@@ -30,6 +30,12 @@ public class ComponentTypeService : IComponentTypeService
         return componentType;
     }
 
+    public async Task<ComponentType?> GetComponentByNameAsync(string name)
+    {
+        return await _context.Set<ComponentType>()
+            .FirstOrDefaultAsync(ct => ct.Name == name && ct.IsEnabled);
+    }
+
     public async Task<IEnumerable<ComponentType>> GetAllComponentTypesAsync()
     {
         return await _context.Set<ComponentType>()

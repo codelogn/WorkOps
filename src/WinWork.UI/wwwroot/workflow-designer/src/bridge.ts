@@ -7,6 +7,12 @@ interface MessageHandlers {
   onLoadComponentInstances?: (instances: any[]) => void;
   onGetWorkflow?: () => any;
   onClearWorkflow?: () => void;
+  // Debug execution handlers
+  onExecutionStart?: () => void;
+  onNodeExecutionStart?: (data: { nodeId: string; nodeName: string; inputs: any }) => void;
+  onNodeExecutionComplete?: (data: { nodeId: string; nodeName: string; outputs: any; duration: number }) => void;
+  onNodeExecutionError?: (data: { nodeId: string; nodeName: string; error: string; duration: number }) => void;
+  onExecutionComplete?: () => void;
 }
 
 let messageHandlers: MessageHandlers = {};
@@ -52,6 +58,32 @@ export function initializeBridge(handlers: MessageHandlers) {
     // This will be handled by the context menu component
     const event = new CustomEvent('deleteInstanceConfirmation', { detail: data });
     window.dispatchEvent(event);
+  };
+
+  // Debug execution functions for WPF to call
+  (window as any).onExecutionStart = () => {
+    console.log('onExecutionStart called from C#');
+    messageHandlers.onExecutionStart?.();
+  };
+
+  (window as any).onNodeExecutionStart = (data: { nodeId: string; nodeName: string; inputs: any }) => {
+    console.log('onNodeExecutionStart called from C#:', data);
+    messageHandlers.onNodeExecutionStart?.(data);
+  };
+
+  (window as any).onNodeExecutionComplete = (data: { nodeId: string; nodeName: string; outputs: any; duration: number }) => {
+    console.log('onNodeExecutionComplete called from C#:', data);
+    messageHandlers.onNodeExecutionComplete?.(data);
+  };
+
+  (window as any).onNodeExecutionError = (data: { nodeId: string; nodeName: string; error: string; duration: number }) => {
+    console.log('onNodeExecutionError called from C#:', data);
+    messageHandlers.onNodeExecutionError?.(data);
+  };
+
+  (window as any).onExecutionComplete = () => {
+    console.log('onExecutionComplete called from C#');
+    messageHandlers.onExecutionComplete?.();
   };
 
   // Listen for messages from WPF via WebView2
@@ -121,5 +153,11 @@ declare global {
     loadComponentTypes: (types: any[]) => void;
     loadComponentInstances: (instances: any[]) => void;
     onDeleteInstanceConfirmation: (data: any) => void;
+    // Debug execution functions
+    onExecutionStart: () => void;
+    onNodeExecutionStart: (data: { nodeId: string; nodeName: string; inputs: any }) => void;
+    onNodeExecutionComplete: (data: { nodeId: string; nodeName: string; outputs: any; duration: number }) => void;
+    onNodeExecutionError: (data: { nodeId: string; nodeName: string; error: string; duration: number }) => void;
+    onExecutionComplete: () => void;
   }
 }
