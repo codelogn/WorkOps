@@ -6,24 +6,26 @@ namespace WinWork.Data.Repositories;
 
 public class NotificationRepository : INotificationRepository
 {
-    private readonly WinWorkDbContext _context;
+    private readonly IDbContextFactory<WinWorkDbContext> _contextFactory;
 
-    public NotificationRepository(WinWorkDbContext context)
+    public NotificationRepository(IDbContextFactory<WinWorkDbContext> contextFactory)
     {
-        _context = context;
+        _contextFactory = contextFactory;
     }
 
     public async Task<Notification> AddAsync(Notification notification)
     {
+        await using var context = await _contextFactory.CreateDbContextAsync();
         notification.CreatedAt = DateTime.UtcNow;
-        _context.Notifications.Add(notification);
-        await _context.SaveChangesAsync();
+        context.Notifications.Add(notification);
+        await context.SaveChangesAsync();
         return notification;
     }
 
     public async Task<IEnumerable<Notification>> GetRecentAsync(int count = 50)
     {
-        return await _context.Notifications
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        return await context.Notifications
             .OrderByDescending(n => n.CreatedAt)
             .Take(count)
             .AsNoTracking()
@@ -32,43 +34,48 @@ public class NotificationRepository : INotificationRepository
 
     public async Task<int> GetUnreadCountAsync()
     {
-        return await _context.Notifications.CountAsync(n => n.ReadAt == null);
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        return await context.Notifications.CountAsync(n => n.ReadAt == null);
     }
 
     public async Task MarkReadAsync(int id)
     {
-        var entity = await _context.Notifications.FirstOrDefaultAsync(n => n.Id == id);
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var entity = await context.Notifications.FirstOrDefaultAsync(n => n.Id == id);
         if (entity != null && entity.ReadAt == null)
         {
             entity.ReadAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
+            await context.SaveChangesAsync();
         }
     }
 
     public async Task MarkAllReadAsync()
     {
-        var unread = await _context.Notifications.Where(n => n.ReadAt == null).ToListAsync();
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var unread = await context.Notifications.Where(n => n.ReadAt == null).ToListAsync();
         if (unread.Count == 0) return;
         foreach (var n in unread)
         {
             n.ReadAt = DateTime.UtcNow;
         }
-        await _context.SaveChangesAsync();
+        await context.SaveChangesAsync();
     }
 
     public async Task DeleteAsync(int id)
     {
-        var entity = await _context.Notifications.FirstOrDefaultAsync(n => n.Id == id);
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var entity = await context.Notifications.FirstOrDefaultAsync(n => n.Id == id);
         if (entity != null)
         {
-            _context.Notifications.Remove(entity);
-            await _context.SaveChangesAsync();
+            context.Notifications.Remove(entity);
+            await context.SaveChangesAsync();
         }
     }
 
     public async Task ClearAsync()
     {
-        _context.Notifications.RemoveRange(_context.Notifications);
-        await _context.SaveChangesAsync();
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        context.Notifications.RemoveRange(context.Notifications);
+        await context.SaveChangesAsync();
     }
 }

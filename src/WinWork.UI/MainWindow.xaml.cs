@@ -84,6 +84,86 @@ public partial class MainWindow : Window
         
         // Override closing behavior to minimize to tray instead of exiting app
         this.Closing += MainWindow_Closing;
+        
+        // Load apps for Go to App dropdown
+        this.Loaded += MainWindow_Loaded;
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        await LoadGoToAppMenuAsync();
+    }
+
+    private async System.Threading.Tasks.Task LoadGoToAppMenuAsync()
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services == null) return;
+
+            using var scope = services.CreateScope();
+            var appService = scope.ServiceProvider.GetService<WinWork.Core.Interfaces.IAppService>();
+            if (appService == null) return;
+
+            var menuApps = await appService.GetMenuAppsAsync();
+            var appsList = menuApps.Where(a => a.ShowInMenu && a.IsActive).ToList();
+            
+            // Add placeholder item
+            var placeholder = new WinWork.Models.App { Name = "Go to App...", Icon = "🚀" };
+            appsList.Insert(0, placeholder);
+            
+            GoToAppComboBox.ItemsSource = appsList;
+            GoToAppComboBox.SelectedIndex = 0;
+        }
+        catch
+        {
+            // Silently fail if apps not available yet
+        }
+    }
+
+    private async void GoToApp_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (GoToAppComboBox.SelectedItem is WinWork.Models.App selectedApp && 
+            selectedApp.Id > 0) // Skip placeholder
+        {
+            try
+            {
+                var services = (App.Current as App)?.Services;
+                if (services == null) return;
+
+                using var scope = services.CreateScope();
+                var appService = scope.ServiceProvider.GetRequiredService<WinWork.Core.Interfaces.IAppService>();
+                
+                var result = await appService.ExecuteAppAsync(selectedApp.Id);
+                
+                if (result.Success)
+                {
+                    MessageBox.Show(
+                        $"App '{selectedApp.Name}' executed successfully!",
+                        "Success",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                else
+                {
+                    MessageBox.Show(
+                        $"App execution failed:\n{result.ErrorMessage}",
+                        "Error",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to execute app:\n{ex.Message}", 
+                    "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                // Reset to placeholder
+                GoToAppComboBox.SelectedIndex = 0;
+            }
+        }
     }
 
     public MainWindow(MainWindowViewModel viewModel) : this()
@@ -359,6 +439,40 @@ public partial class MainWindow : Window
             System.Diagnostics.Debug.WriteLine($"ToDo_Click: Outer exception: {ex.Message}");
             System.Diagnostics.Debug.WriteLine($"ToDo_Click: Stack trace: {ex.StackTrace}");
             MessageBox.Show($"Error opening ToDo window:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void Apps_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services == null)
+            {
+                MessageBox.Show("Service container not available", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            var scope = services.CreateScope();
+            
+            try
+            {
+                var win = scope.ServiceProvider.GetRequiredService<WinWork.UI.Views.Apps.AppsManagementWindow>();
+                
+                // Dispose the scope when the window closes
+                win.Closed += (s, args) => scope.Dispose();
+                
+                win.Show();
+            }
+            catch (Exception innerEx)
+            {
+                scope.Dispose();
+                MessageBox.Show($"Failed to open Apps Management window:\n{innerEx.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open Apps Management window:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

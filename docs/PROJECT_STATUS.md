@@ -1,4 +1,16 @@
 
+# Latest Features & Changes (v1.3.0)
+- **Apps Management**: Power Automate-like workflow automation system
+- **Visual Workflow Designer**: Drag-drop component canvas with connection lines
+- **11 Components**: VariableSet, Condition, Wait, InvokeApp, HttpRequest, Database, WebSearch, DisplayModal, Notification, TextToSpeech, Form
+- **Trigger System**: Cron scheduling, startup triggers, hotkey triggers
+- **Connection System**: Visual data flow with variable mapping and conditional execution
+- **GoToApp Dropdown**: Quick launch menu for active apps
+- **Execution Engine**: Full execution history, nested app invocation, circular dependency detection
+- **Component Library**: Categorized component palette (Logic, DataSource, Action, Input)
+- **Triggers Window**: Manage cron/startup/hotkey triggers with enable/disable
+- **Database Schema**: 6 new tables (ComponentTypes, Apps, AppSteps, StepConnections, AppTriggers, AppExecutionLog)
+
 # Latest Features & Changes (v1.2.2)
 - **Notification System**: Bell icon (🔔) with unread count badge in toolbar
 - **NotificationsWindow**: Modern card-based notification history viewer
@@ -59,6 +71,9 @@
 
 | Feature | Status | Implementation | Notes |
 |---------|--------|----------------|--------|
+| **Apps Management** | ✅ Complete | Visual workflow automation system | 11 components, triggers, designer |
+| **Workflow Designer** | ✅ Complete | Drag-drop canvas with connections | Save/load positions |
+| **Trigger System** | ✅ Complete | Cron, startup, hotkey triggers | Full management UI |
 | **Real-time Search** | ✅ Complete | Instant filtering as you type | Search names, URLs, descriptions |
 | **Tag Management System** | ✅ Complete | Color-coded tags, assignment UI | Full tag CRUD operations |
 | **Notifications System** | ✅ Complete | Activity log, unread badges, mark read | Bell icon in toolbar |
@@ -71,6 +86,10 @@
 | Component | Status | Features | Notes |
 |-----------|--------|----------|--------|
 | **MainWindow** | ✅ Complete | Tree view, search, toolbar | Modern glass effects |
+| **AppsManagementWindow** | ✅ Complete | App list, run, design, triggers | Full CRUD operations |
+| **AppDesignerWindow** | ✅ Complete | Visual workflow designer | Drag-drop, connections |
+| **TriggersWindow** | ✅ Complete | Trigger management UI | Cron/startup/hotkey |
+| **ConnectionEditorDialog** | ✅ Complete | Variable mapping editor | Conditional data flow |
 | **LinkDialog** | ✅ Complete | Add/edit with validation | File/folder browsing |
 | **TagManagementDialog** | ✅ Complete | Tag CRUD with color picker | Full functionality |
 | **Tree View** | ✅ Complete | Hierarchical display, selection | Smooth performance |
@@ -84,12 +103,27 @@
 - **Links Table** - Main entity with hierarchical relationships
 - **Tags Table** - Tag definitions with colors
 - **LinkTags Table** - Many-to-many relationship
-- **Automatic Migrations** - Database created on first run
+- **Notifications Table** - Activity log with read status
+- **ComponentTypes Table** - Apps Management component catalog (11 types)
+- **Apps Table** - Workflow definitions with menu/service flags
+- **AppSteps Table** - Component instances with configuration
+- **StepConnections Table** - Data flow connections with variable mapping
+- **AppTriggers Table** - Cron/startup/hotkey trigger definitions
+- **AppExecutionLog Table** - Execution history with nested execution support
+- **Automatic Migrations** - Database created/migrated on first run
 - **Foreign Key Constraints** - Proper data integrity
 
 ### **Service Layer** ✅ Complete
 ```csharp
 ✅ ILinkService - Link management operations
+✅ IModalService - Modal dialogs abstraction
+✅ IAppService - App CRUD, execution engine
+✅ IComponentTypeService - Component type management
+✅ IAppStepService - Step CRUD, connection management
+✅ IAppTriggerService - Trigger CRUD operations
+✅ ICronSchedulerService - Cron scheduling engine
+✅ AppHotkeyService - Hotkey trigger handler
+✅ IAppComponent - Base interface for all components (11 implementations)
 ✅ ITagService - Tag operations  
 ✅ INotificationService - Notification logging and retrieval
 ✅ ILinkOpenerService - Universal link opening

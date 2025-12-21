@@ -1,0 +1,79 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: #1e1e1e;
+  color: #ffffff;
+}
+
+#root {
+  width: 100vw;
+  height: 100vh;
+}
+
+.app-container {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-container {
+  flex: 1;
+  position: relative;
+}
+
+/* React Flow custom styles */
+.react-flow {
+  background: #1e1e1e;
+}
+
+.react-flow__node {
+  cursor: pointer;
+}
+
+.react-flow__edge-path {
+  stroke: #0078d4;
+  stroke-width: 2;
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: #00d4ff;
+  stroke-width: 3;
+}
+
+.react-flow__edge.animated .react-flow__edge-path {
+  stroke-dasharray: 5;
+  animation: dashdraw 0.5s linear infinite;
+}
+
+@keyframes dashdraw {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+.react-flow__controls {
+  background: #2d2d30;
+  border: 1px solid #3e3e42;
+}
+
+.react-flow__controls-button {
+  background: #2d2d30;
+  border-bottom: 1px solid #3e3e42;
+  color: #ffffff;
+}
+
+.react-flow__controls-button:hover {
+  background: #3e3e42;
+}
+
+.react-flow__minimap {
+  background: #2d2d30;
+  border: 1px solid #3e3e42;
+}
+

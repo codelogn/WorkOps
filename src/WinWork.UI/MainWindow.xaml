@@ -184,6 +184,33 @@
                         ToolTip="Manage To Do Items"
                         Click="ToDo_Click"/>
 
+                    <Button Content="🧩 Apps" 
+                        Style="{StaticResource ModernButtonStyle}"
+                        Margin="4,0"
+                        ToolTip="Manage Apps and Workflows"
+                        Click="Apps_Click"/>
+
+                    <!-- Go to App Dropdown -->
+                    <ComboBox Name="GoToAppComboBox"
+                              Width="150"
+                              Margin="4,0"
+                              ToolTip="Quick launch apps"
+                              SelectionChanged="GoToApp_SelectionChanged"
+                              Background="#2d2d30"
+                              Foreground="White"
+                              BorderBrush="#3f3f46"
+                              BorderThickness="1"
+                              Padding="8,4">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Icon}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding Name}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
             <Button Content="⚙️ Settings" 
                 Style="{StaticResource ModernButtonStyle}"
                 Margin="4,0"

@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using WinWork.Core.Interfaces;
+
+namespace WinWork.Core.Components;
+
+/// <summary>
+/// Component for making HTTP requests
+/// </summary>
+public class HttpRequestComponent : IAppComponent
+{
+    private static readonly HttpClient _httpClient = new HttpClient();
+    private readonly ILogger<HttpRequestComponent> _logger;
+
+    public HttpRequestComponent(ILogger<HttpRequestComponent> logger)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    public async Task<Dictionary<string, object>> ExecuteAsync(
+        Dictionary<string, object> inputs,
+        string configuration,
+        CancellationToken cancellationToken = default)
+    {
+        _logger.LogDebug("HttpRequestComponent.ExecuteAsync: Configuration={Configuration}", configuration);
+
+        var config = JsonSerializer.Deserialize<HttpRequestConfig>(configuration);
+        if (config == null)
+            throw new InvalidOperationException("Invalid HttpRequest configuration");
+
+        // Replace variables in URL and body
+        var url = ReplaceVariables(config.Url, inputs);
+        var body = !string.IsNullOrWhiteSpace(config.Body) 
+            ? ReplaceVariables(config.Body, inputs) 
+            : null;
+
+        _logger.LogInformation("HttpRequestComponent: Sending {Method} request to {Url}", config.Method.ToUpper(), url);
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            _logger.LogDebug("HttpRequestComponent: Request body={Body}", body);
+        }
+
+        HttpResponseMessage response;
+        
+        try
+        {
+            switch (config.Method.ToUpper())
+            {
+                case "GET":
+                    response = await _httpClient.GetAsync(url, cancellationToken);
+                    break;
+                    
+                case "POST":
+                    var postContent = new StringContent(
+                        body ?? string.Empty, 
+                        Encoding.UTF8, 
+                        config.ContentType ?? "application/json");
+                    response = await _httpClient.PostAsync(url, postContent, cancellationToken);
+                    break;
+                    
+                case "PUT":
+                    var putContent = new StringContent(
+                        body ?? string.Empty, 
+                        Encoding.UTF8, 
+                        config.ContentType ?? "application/json");
+                    response = await _httpClient.PutAsync(url, putContent, cancellationToken);
+                    break;
+                    
+                case "DELETE":
+                    response = await _httpClient.DeleteAsync(url, cancellationToken);
+                    break;
+                    
+                default:
+                    throw new NotSupportedException($"HTTP method {config.Method} is not supported");
+            }
+
+            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            
+            _logger.LogInformation("HttpRequestComponent: Response StatusCode={StatusCode}, IsSuccess={IsSuccess}, BodyLength={BodyLength}", 
+                (int)response.StatusCode, response.IsSuccessStatusCode, responseBody?.Length ?? 0);
+            _logger.LogDebug("HttpRequestComponent: Response body={ResponseBody}", 
+                responseBody?.Length > 500 ? responseBody.Substring(0, 500) + "..." : responseBody);
+            
+            return new Dictionary<string, object>
+            {
+                { "StatusCode", (int)response.StatusCode },
+                { "IsSuccess", response.IsSuccessStatusCode },
+                { "Body", responseBody },
+                { "Headers", response.Headers.ToString() }
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "HttpRequestComponent: Request failed - {ErrorMessage}", ex.Message);
+            
+            return new Dictionary<string, object>
+            {
+                { "StatusCode", 0 },
+                { "IsSuccess", false },
+                { "Body", string.Empty },
+                { "Error", ex.Message }
+            };
+        }
+    }
+
+    private string ReplaceVariables(string text, Dictionary<string, object> variables)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return text;
+
+        foreach (var kvp in variables)
+        {
+            var placeholder = $"{{{{{kvp.Key}}}}}";
+            text = text.Replace(placeholder, kvp.Value?.ToString() ?? string.Empty);
+        }
+        
+        return text;
+    }
+}
+
+public class HttpRequestConfig
+{
+    [JsonPropertyName("url")]
+    public string Url { get; set; } = string.Empty;
+    
+    [JsonPropertyName("method")]
+    public string Method { get; set; } = "GET"; // GET, POST, PUT, DELETE
+    
+    [JsonPropertyName("body")]
+    public string? Body { get; set; }
+    
+    [JsonPropertyName("contentType")]
+    public string? ContentType { get; set; } = "application/json";
+    
+    [JsonPropertyName("headers")]
+    public string? Headers { get; set; }
+    
+    [JsonPropertyName("timeout")]
+    public int? Timeout { get; set; }
+}

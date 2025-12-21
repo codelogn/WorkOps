@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.Interfaces;
 using WinWork.UI.Services;
 using WinWork.UI.ViewModels;
 using WinWork.UI.Views;
@@ -17,6 +18,7 @@ public static class ServiceCollectionExtensions
     {
         // Register UI services
         services.AddSingleton<IGlobalHotkeyService, GlobalHotkeyService>();
+        services.AddSingleton<IModalService, ModalService>();
         
         // Register ViewModels
         services.AddTransient<GlobalSearchViewModel>();
@@ -27,6 +29,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<GlobalSearchWindow>();
         services.AddTransient<TaskbarSearchBar>();
         services.AddTransient<TimesWindow>();
+        services.AddTransient<Views.Apps.AppsManagementWindow>();
         
         return services;
     }

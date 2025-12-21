@@ -15,6 +15,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.9" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.9" />
     <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
     <PackageReference Include="Microsoft.WindowsAPICodePack-Shell" Version="1.1.0" />
   </ItemGroup>
 
@@ -75,6 +76,47 @@
       <AssemblyMetadata Include="GitCommitHash" Value="$(GitCommitHash)" />
       <AssemblyMetadata Include="BuildDate" Value="$(BuildDate)" />
     </ItemGroup>
+  </Target>
+
+  <!-- Build React workflow designer and copy to output -->
+  <Target Name="BuildReactWorkflowDesigner" BeforeTargets="PreBuildEvent">
+    <PropertyGroup>
+      <ReactAppPath>$(ProjectDir)wwwroot\workflow-designer</ReactAppPath>
+    </PropertyGroup>
+    
+    <!-- Check if node_modules exists, if not run npm install -->
+    <Exec 
+      Condition="!Exists('$(ReactAppPath)\node_modules')"
+      Command="npm install" 
+      WorkingDirectory="$(ReactAppPath)" 
+      ContinueOnError="false" />
+    
+    <!-- Build the React app -->
+    <Exec 
+      Command="npm run build" 
+      WorkingDirectory="$(ReactAppPath)" 
+      ContinueOnError="false" />
+  </Target>
+
+  <!-- Copy React build output to bin directory -->
+  <Target Name="CopyReactBuildOutput" AfterTargets="Build">
+    <PropertyGroup>
+      <ReactDistPath>$(ProjectDir)wwwroot\workflow-designer\dist</ReactDistPath>
+      <OutputWwwRootPath>$(OutputPath)wwwroot\workflow-designer\dist</OutputWwwRootPath>
+    </PropertyGroup>
+    
+    <!-- Create output directory if it doesn't exist -->
+    <MakeDir Directories="$(OutputWwwRootPath)" Condition="!Exists('$(OutputWwwRootPath)')" />
+    
+    <!-- Copy all files from React dist to output -->
+    <ItemGroup>
+      <ReactDistFiles Include="$(ReactDistPath)\**\*.*" />
+    </ItemGroup>
+    
+    <Copy 
+      SourceFiles="@(ReactDistFiles)" 
+      DestinationFiles="@(ReactDistFiles->'$(OutputWwwRootPath)\%(RecursiveDir)%(Filename)%(Extension)')" 
+      SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

@@ -20,6 +20,15 @@ public class WinWorkDbContext : DbContext
     public DbSet<WinWork.Models.HotNav> HotNavs { get; set; }
     public DbSet<WinWork.Models.HotNavRoot> HotNavRoots { get; set; }
     public DbSet<Notification> Notifications { get; set; }
+    
+    // Apps Management
+    public DbSet<ComponentType> ComponentTypes { get; set; }
+    public DbSet<ComponentInstance> ComponentInstances { get; set; }
+    public DbSet<App> Apps { get; set; }
+    public DbSet<AppStep> AppSteps { get; set; }
+    public DbSet<StepConnection> StepConnections { get; set; }
+    public DbSet<AppTrigger> AppTriggers { get; set; }
+    public DbSet<AppExecutionLog> AppExecutionLogs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -110,6 +119,170 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.Status).HasMaxLength(100);
             entity.HasIndex(e => e.CreatedAt);
             entity.HasIndex(e => e.ReadAt);
+        });
+
+        // Configure Apps Management entities
+        
+        // ComponentType
+        modelBuilder.Entity<ComponentType>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.Category).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.DisplayName).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.ExecutorClass).IsRequired().HasMaxLength(500);
+            entity.HasIndex(e => e.Name).IsUnique();
+        });
+
+        // ComponentInstance
+        modelBuilder.Entity<ComponentInstance>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Description).HasMaxLength(500);
+            entity.Property(e => e.Configuration).IsRequired();
+            entity.Property(e => e.Icon).HasMaxLength(10);
+            entity.Property(e => e.Color).HasMaxLength(20);
+            entity.Property(e => e.Version).HasDefaultValue(1);
+            
+            entity.HasOne(e => e.ComponentType)
+                  .WithMany()
+                  .HasForeignKey(e => e.ComponentTypeId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            
+            entity.HasMany(e => e.AppSteps)
+                  .WithOne(e => e.ComponentInstance)
+                  .HasForeignKey(e => e.ComponentInstanceId)
+                  .OnDelete(DeleteBehavior.SetNull);
+            
+            // Unique constraint on instance name
+            entity.HasIndex(e => e.Name).IsUnique();
+            entity.HasIndex(e => e.ComponentTypeId);
+            entity.HasIndex(e => e.CreatedAt);
+        });
+
+        // App
+        modelBuilder.Entity<App>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Description).HasMaxLength(2000);
+            entity.Property(e => e.Icon).HasMaxLength(100);
+            
+            entity.HasMany(e => e.Steps)
+                  .WithOne(e => e.App)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasMany(e => e.Triggers)
+                  .WithOne(e => e.App)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // AppStep
+        modelBuilder.Entity<AppStep>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.StepName).HasMaxLength(255);
+            entity.Property(e => e.Configuration).IsRequired();
+            
+            entity.HasOne(e => e.App)
+                  .WithMany(e => e.Steps)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasOne(e => e.ComponentType)
+                  .WithMany()
+                  .HasForeignKey(e => e.ComponentTypeId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            
+            entity.HasOne(e => e.ComponentInstance)
+                  .WithMany(e => e.AppSteps)
+                  .HasForeignKey(e => e.ComponentInstanceId)
+                  .OnDelete(DeleteBehavior.SetNull);
+                  
+            entity.HasOne(e => e.InvokedApp)
+                  .WithMany()
+                  .HasForeignKey(e => e.InvokedAppId)
+                  .OnDelete(DeleteBehavior.Restrict);
+                  
+            entity.HasMany(e => e.OutgoingConnections)
+                  .WithOne(e => e.FromStep)
+                  .HasForeignKey(e => e.FromStepId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasMany(e => e.IncomingConnections)
+                  .WithOne(e => e.ToStep)
+                  .HasForeignKey(e => e.ToStepId)
+                  .OnDelete(DeleteBehavior.Restrict);
+                  
+            entity.HasIndex(e => e.AppId);
+            entity.HasIndex(e => e.ComponentInstanceId);
+        });
+
+        // StepConnection
+        modelBuilder.Entity<StepConnection>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.FromOutput).HasMaxLength(255);
+            entity.Property(e => e.ToInput).HasMaxLength(255);
+            entity.Property(e => e.Condition).HasMaxLength(1000);
+            
+            entity.HasOne(e => e.App)
+                  .WithMany()
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasOne(e => e.FromStep)
+                  .WithMany(e => e.OutgoingConnections)
+                  .HasForeignKey(e => e.FromStepId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasOne(e => e.ToStep)
+                  .WithMany(e => e.IncomingConnections)
+                  .HasForeignKey(e => e.ToStepId)
+                  .OnDelete(DeleteBehavior.Restrict);
+                  
+            entity.HasIndex(e => e.AppId);
+        });
+
+        // AppTrigger
+        modelBuilder.Entity<AppTrigger>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TriggerType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.TriggerConfig).IsRequired();
+            entity.Property(e => e.CronExpression).HasMaxLength(100);
+            entity.Property(e => e.HotkeyCombo).HasMaxLength(100);
+            
+            entity.HasOne(e => e.App)
+                  .WithMany(e => e.Triggers)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasIndex(e => e.AppId);
+        });
+
+        // AppExecutionLog
+        modelBuilder.Entity<AppExecutionLog>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TriggeredBy).HasMaxLength(255);
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.ErrorMessage).HasMaxLength(4000);
+            
+            entity.HasOne(e => e.App)
+                  .WithMany()
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Restrict);
+                  
+            entity.HasOne(e => e.ParentExecution)
+                  .WithMany()
+                  .HasForeignKey(e => e.ParentExecutionId)
+                  .OnDelete(DeleteBehavior.Restrict);
+                  
+            entity.HasIndex(e => new { e.AppId, e.StartedAt });
         });
 
         // Seed some default data

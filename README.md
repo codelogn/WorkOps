@@ -15,9 +15,17 @@
 
 ---
 
-## 🚀 Latest Release - v1.2.2
+## 🚀 Latest Release - v1.3.0
 
-### 🔔 New: Notification System
+### 🤖 New: Apps Management (Workflow Automation)
+- **Visual Workflow Designer**: Drag-and-drop canvas to build automated workflows
+- **11 Components**: Logic (VariableSet, Condition, Wait, InvokeApp), DataSource (HttpRequest, Database, WebSearch), Action (DisplayModal, Notification, TextToSpeech), Input (Form)
+- **Trigger System**: Schedule workflows with cron, execute on startup, or bind to hotkeys
+- **Connection System**: Visual data flow lines with variable mapping between components
+- **GoToApp Dropdown**: Quick launch menu for active apps in main navigation
+- **Execution Engine**: Full history tracking, nested app invocation, circular dependency detection
+
+### 🔔 Recent: Notification System (v1.2.2)
 - **Bell Icon Toolbar**: Click the 🔔 bell to view notification history
 - **Unread Badge**: Visual indicator shows count of unread notifications
 - **Notification Window**: Modern card-based layout with glassmorphism effects
@@ -25,9 +33,12 @@
 - **Management Tools**: Mark as read, mark all read, or clear all notifications
 
 ### Recent Improvements
+- ✅ 6 new database tables for Apps Management (ComponentTypes, Apps, AppSteps, StepConnections, AppTriggers, AppExecutionLog)
+- ✅ Cron scheduler with timer-based execution
+- ✅ Hotkey registration for app triggers
+- ✅ Modal service abstraction for Core layer dialogs
 - ✅ Custom XAML converters for advanced UI binding
 - ✅ Enhanced dependency injection patterns for WPF windows
-- ✅ New Notifications database table with migration support
 - ✅ INotificationService with full CRUD operations
 - ✅ Improved error handling and user feedback
 
@@ -44,6 +55,9 @@
 - **🎯 Context Menus** - Right-click Open/Edit/Add/Delete actions
 
 ### Advanced Features
+- **🤖 Workflow Automation** - Visual designer with 11 components for building automated workflows
+- **⏰ Trigger System** - Schedule workflows with cron expressions, startup triggers, or hotkeys
+- **🔗 Component Connections** - Visual data flow with variable mapping and conditional execution
 - **🔔 Notifications** - Activity log with unread tracking and history
 - **📥 Import/Export** - Browser bookmarks, JSON, HTML, CSV formats
 - **🖼️ System Tray** - Quick access to Hotnavs and Hotclicks menus
