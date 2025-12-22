@@ -57,14 +57,9 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="250"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
 
         <!-- Toolbar -->
-        <Border Grid.Row="0" Grid.ColumnSpan="2"
+        <Border Grid.Row="0"
                 Background="#2d2d30"
                 BorderBrush="#3f3f46"
                 BorderThickness="0,0,0,1"
@@ -105,57 +100,8 @@
             </StackPanel>
         </Border>
 
-        <!-- Left Panel - Component Palette -->
-        <Border Grid.Row="1" Grid.Column="0"
-                Background="#252526"
-                BorderBrush="#3f3f46"
-                BorderThickness="0,0,1,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0"
-                          Text="📦 Components"
-                          Foreground="White"
-                          FontSize="14"
-                          FontWeight="Bold"
-                          Margin="10"
-                          Padding="5"/>
-
-                <ScrollViewer Grid.Row="1" 
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Disabled">
-                    <ListBox Name="ComponentPalette"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            ItemContainerStyle="{StaticResource ComponentItemStyle}"
-                            MouseDoubleClick="ComponentPalette_MouseDoubleClick">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Icon}" 
-                                              FontSize="18"
-                                              Margin="0,0,10,0"/>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding DisplayName}" 
-                                                  Foreground="White"
-                                                  FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding Category}" 
-                                                  Foreground="#AAB2B9"
-                                                  FontSize="11"/>
-                                    </StackPanel>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </ScrollViewer>
-            </Grid>
-        </Border>
-
-        <!-- WebView2 Area - React Workflow Designer -->
-        <Border Grid.Row="1" Grid.Column="1"
+        <!-- WebView2 Area - React Workflow Designer (Full Width) -->
+        <Border Grid.Row="1"
                 Background="#1e1e1e">
             <wv2:WebView2 Name="WorkflowDesignerWebView"
                          Source="about:blank"/>

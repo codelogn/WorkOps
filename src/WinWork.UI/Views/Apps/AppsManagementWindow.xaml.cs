@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Data;
@@ -156,14 +157,14 @@ public partial class AppsManagementWindow : Window, INotifyPropertyChanged
             var appStepService = scope.ServiceProvider.GetRequiredService<IAppStepService>();
             var componentTypeService = scope.ServiceProvider.GetRequiredService<IComponentTypeService>();
             var componentInstanceService = scope.ServiceProvider.GetRequiredService<IComponentInstanceService>();
-            var context = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+            var contextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<WinWorkDbContext>>();
             
             var designerWindow = new AppDesignerWindow(
                 _appService, 
                 componentTypeService,
                 componentInstanceService,
                 appStepService,
-                context,
+                contextFactory,
                 _selectedApp.Id, 
                 _selectedApp.Name);
             designerWindow.Owner = this;

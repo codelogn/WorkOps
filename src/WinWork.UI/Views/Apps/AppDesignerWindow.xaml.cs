@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Microsoft.EntityFrameworkCore;
 using WinWork.Core.Interfaces;
 using WinWork.Data;
 using WinWork.Models;
@@ -21,7 +22,7 @@ public partial class AppDesignerWindow : Window
     private readonly IComponentTypeService _componentTypeService;
     private readonly IComponentInstanceService _componentInstanceService;
     private readonly IAppStepService _appStepService;
-    private readonly WinWorkDbContext _context;
+    private readonly IDbContextFactory<WinWorkDbContext> _contextFactory;
     private readonly int _appId;
     private WebViewBridge? _bridge;
     
@@ -42,7 +43,7 @@ public partial class AppDesignerWindow : Window
         IComponentTypeService componentTypeService,
         IComponentInstanceService componentInstanceService,
         IAppStepService appStepService,
-        WinWorkDbContext context,
+        IDbContextFactory<WinWorkDbContext> contextFactory,
         int appId, 
         string appName)
     {
@@ -52,11 +53,10 @@ public partial class AppDesignerWindow : Window
         _componentTypeService = componentTypeService;
         _componentInstanceService = componentInstanceService;
         _appStepService = appStepService;
-        _context = context;
+        _contextFactory = contextFactory;
         _appId = appId;
         
         AppNameText.Text = appName;
-        ComponentPalette.ItemsSource = _availableComponents;
         
         Loaded += AppDesignerWindow_Loaded;
     }
@@ -65,6 +65,23 @@ public partial class AppDesignerWindow : Window
     {
         // Initialize WebView2 bridge
         await InitializeWebViewAsync();
+        
+        // Wait for WebView2 to fully initialize and load component data
+        if (_bridge != null)
+        {
+            try
+            {
+                await _bridge.WaitForInitializationAsync();
+                FileLogger.Log("AppDesignerWindow: WebView2 initialization complete", Microsoft.Extensions.Logging.LogLevel.Information);
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "AppDesignerWindow: Waiting for initialization", Microsoft.Extensions.Logging.LogLevel.Error);
+                MessageBox.Show($"Failed to initialize workflow designer:\n{ex.Message}", 
+                    "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+        }
         
         // Load components and existing workflow
         await LoadComponentsAsync();
@@ -75,8 +92,9 @@ public partial class AppDesignerWindow : Window
     {
         try
         {
-            _bridge = new WebViewBridge(WorkflowDesignerWebView, _context, _componentInstanceService);
+            _bridge = new WebViewBridge(WorkflowDesignerWebView, _contextFactory, _componentInstanceService);
             _bridge.WorkflowSaved += Bridge_WorkflowSaved;
+            _bridge.RunDebugRequested += Bridge_RunDebugRequested;
             
             await _bridge.InitializeAsync();
         }
@@ -102,6 +120,136 @@ public partial class AppDesignerWindow : Window
             MessageBox.Show($"Failed to save workflow:\n{ex.Message}", 
                 "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private async void Bridge_RunDebugRequested(object? sender, WorkflowDataEventArgs e)
+    {
+        try
+        {
+            FileLogger.Log("Bridge_RunDebugRequested: Starting debug execution", Microsoft.Extensions.Logging.LogLevel.Information);
+            
+            if (_bridge == null) return;
+            
+            // Notify React that execution has started
+            await _bridge.SendExecutionStartAsync();
+            
+            var workflow = e.Workflow;
+            if (workflow.Nodes == null || workflow.Nodes.Length == 0)
+            {
+                await _bridge.SendExecutionCompleteAsync(false, "No nodes to execute");
+                return;
+            }
+            
+            // Execute nodes in order (for now, simple sequential execution)
+            // TODO: Implement proper topological sort based on edges
+            foreach (var node in workflow.Nodes)
+            {
+                var nodeId = node.Id ?? "";
+                var componentTypeName = node.Data?.ComponentTypeName ?? node.Data?.Label ?? "unknown";
+                
+                try
+                {
+                    // Notify start
+                    await _bridge.SendNodeExecutionStartAsync(nodeId);
+                    
+                    // Simulate execution with timing
+                    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                    
+                    // Get the component implementation and execute it
+                    object? result = await ExecuteNodeAsync(node);
+                    
+                    stopwatch.Stop();
+                    
+                    // Notify completion
+                    await _bridge.SendNodeExecutionCompleteAsync(nodeId, result, stopwatch.ElapsedMilliseconds);
+                    
+                    FileLogger.Log($"Node {nodeId} ({componentTypeName}) completed in {stopwatch.ElapsedMilliseconds}ms", 
+                        Microsoft.Extensions.Logging.LogLevel.Debug);
+                }
+                catch (Exception nodeEx)
+                {
+                    FileLogger.LogException(nodeEx, $"Node {nodeId} execution failed", Microsoft.Extensions.Logging.LogLevel.Error);
+                    await _bridge.SendNodeExecutionErrorAsync(nodeId, nodeEx.Message);
+                    await _bridge.SendExecutionCompleteAsync(false, $"Node {nodeId} failed: {nodeEx.Message}");
+                    return;
+                }
+                
+                // Small delay between nodes for visualization
+                await Task.Delay(100);
+            }
+            
+            await _bridge.SendExecutionCompleteAsync(true);
+            FileLogger.Log("Bridge_RunDebugRequested: Debug execution completed successfully", Microsoft.Extensions.Logging.LogLevel.Information);
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "Bridge_RunDebugRequested", Microsoft.Extensions.Logging.LogLevel.Error);
+            if (_bridge != null)
+            {
+                await _bridge.SendExecutionCompleteAsync(false, ex.Message);
+            }
+        }
+    }
+
+    private async Task<object?> ExecuteNodeAsync(WorkflowNode node)
+    {
+        // Get component type name from the data label (which is the component name)
+        var componentTypeName = node.Data?.ComponentTypeName ?? node.Data?.Label ?? "unknown";
+        var configuration = node.Data?.Configuration;
+        
+        // Find the component implementation
+        var component = await _componentTypeService.GetComponentByNameAsync(componentTypeName);
+        
+        if (component == null)
+        {
+            return new { status = "skipped", message = $"Component type '{componentTypeName}' not found" };
+        }
+        
+        // For now, return simulated results based on component type
+        // TODO: Actually execute the component using IAppComponent implementations
+        return componentTypeName switch
+        {
+            "http_request" or "HttpRequest" => new { 
+                status = "success", 
+                statusCode = 200, 
+                body = new { message = "Simulated HTTP response" },
+                headers = new { contentType = "application/json" }
+            },
+            "display_modal" or "DisplayModal" => new { 
+                status = "success", 
+                displayed = true, 
+                title = "Modal displayed"
+            },
+            "condition" or "Condition" => new { 
+                status = "success", 
+                evaluated = true, 
+                result = true 
+            },
+            "text_input" or "TextInput" => new { 
+                status = "success", 
+                output = "Sample text input" 
+            },
+            "number_input" or "NumberInput" => new { 
+                status = "success", 
+                output = 42 
+            },
+            "json_parse" or "JsonParse" => new { 
+                status = "success", 
+                parsed = new { key = "value" } 
+            },
+            "variable_get" or "VariableGet" => new { 
+                status = "success", 
+                value = "variable_value" 
+            },
+            "loop" or "Loop" => new { 
+                status = "success", 
+                iterations = 3 
+            },
+            _ => new { 
+                status = "success", 
+                componentType = componentTypeName 
+            }
+        };
     }
 
     private async Task LoadComponentsAsync()
@@ -210,90 +358,226 @@ public partial class AppDesignerWindow : Window
             });
         }
         
+        // Load connections from database and convert to edges
+        var connections = await _appStepService.GetAppConnectionsAsync(_appId);
+        var edges = connections.Select(conn => new WorkflowEdge
+        {
+            Id = $"e{conn.FromStepId}-{conn.ToStepId}-{conn.Id}",
+            Source = conn.FromStepId.ToString(),
+            Target = conn.ToStepId.ToString(),
+            Type = "default",
+            SourceHandle = conn.FromOutput,
+            TargetHandle = conn.ToInput
+        }).ToArray();
+        
+        FileLogger.Log($"ConvertStepsToWorkflow: Loaded {edges.Length} edges from database", Microsoft.Extensions.Logging.LogLevel.Debug);
+        
         return new WorkflowData
         {
             Nodes = nodes.ToArray(),
-            Edges = Array.Empty<WorkflowEdge>() // TODO: Load connections from database
+            Edges = edges
         };
     }
 
     private async Task SaveWorkflowToDatabase(WorkflowData? workflow)
     {
+        FileLogger.Log($"SaveWorkflowToDatabase: ENTER - workflow is null? {workflow == null}", Microsoft.Extensions.Logging.LogLevel.Information);
+        
         try
         {
-            FileLogger.Log($"SaveWorkflowToDatabase: workflow is null? {workflow == null}", Microsoft.Extensions.Logging.LogLevel.Debug);
             if (workflow == null)
+            {
+                FileLogger.Log("SaveWorkflowToDatabase: Workflow is null, returning early", Microsoft.Extensions.Logging.LogLevel.Warning);
                 return;
+            }
 
-            FileLogger.Log($"SaveWorkflowToDatabase: Workflow has {workflow.Nodes.Length} nodes", Microsoft.Extensions.Logging.LogLevel.Debug);
+            FileLogger.Log($"SaveWorkflowToDatabase: Workflow has {workflow.Nodes.Length} nodes, {workflow.Edges?.Length ?? 0} edges", Microsoft.Extensions.Logging.LogLevel.Information);
 
             // Get existing steps
+            FileLogger.Log($"SaveWorkflowToDatabase: Loading existing steps for AppId={_appId}", Microsoft.Extensions.Logging.LogLevel.Debug);
             var existingSteps = await _appStepService.GetAppStepsAsync(_appId);
+            FileLogger.Log($"SaveWorkflowToDatabase: Found {existingSteps.Count()} existing steps", Microsoft.Extensions.Logging.LogLevel.Debug);
             var existingStepsDict = existingSteps.ToDictionary(s => s.Id.ToString());
             var processedStepIds = new System.Collections.Generic.HashSet<string>();
+            
+            // Map old node IDs to new step IDs (for newly created nodes)
+            var nodeIdToStepId = new System.Collections.Generic.Dictionary<string, int>();
 
             // Save or update nodes
+            FileLogger.Log($"SaveWorkflowToDatabase: Processing {workflow.Nodes.Length} nodes", Microsoft.Extensions.Logging.LogLevel.Information);
+            int nodeIndex = 0;
             foreach (var node in workflow.Nodes)
             {
-                FileLogger.Log($"SaveWorkflowToDatabase: Processing node {node.Id}, ComponentTypeName={node.Data.ComponentTypeName}", Microsoft.Extensions.Logging.LogLevel.Debug);
-                
-                var componentType = _availableComponents
-                    .FirstOrDefault(c => c.Name == node.Data.ComponentTypeName);
+                nodeIndex++;
+                try
+                {
+                    FileLogger.Log($"SaveWorkflowToDatabase: [{nodeIndex}/{workflow.Nodes.Length}] Processing node Id={node.Id}, ComponentTypeName={node.Data.ComponentTypeName}, Label={node.Data.Label}", Microsoft.Extensions.Logging.LogLevel.Information);
                     
-                if (componentType == null)
-                {
-                    FileLogger.Log($"SaveWorkflowToDatabase: ComponentType not found for {node.Data.ComponentTypeName}", Microsoft.Extensions.Logging.LogLevel.Warning);
-                    continue;
-                }
-
-                // Check if this is an existing step or a new one
-                if (int.TryParse(node.Id, out int existingStepId) && existingStepsDict.ContainsKey(node.Id))
-                {
-                    // Update existing step
-                    var existingStep = existingStepsDict[node.Id];
-                    existingStep.StepName = node.Data.Label;
-                    existingStep.PositionX = node.Position.X;
-                    existingStep.PositionY = node.Position.Y;
-                    existingStep.Configuration = node.Data.Configuration ?? "{}";
-                    
-                    FileLogger.Log($"SaveWorkflowToDatabase: Updating existing step {existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Debug);
-                    await _appStepService.UpdateStepAsync(existingStep);
-                    processedStepIds.Add(node.Id);
-                }
-                else
-                {
-                    // Create new step
-                    var appStep = new AppStep
+                    var componentType = _availableComponents
+                        .FirstOrDefault(c => c.Name == node.Data.ComponentTypeName);
+                        
+                    if (componentType == null)
                     {
-                        AppId = _appId,
-                        ComponentTypeId = componentType.Id,
-                        StepName = node.Data.Label,
-                        PositionX = node.Position.X,
-                        PositionY = node.Position.Y,
-                        Configuration = node.Data.Configuration ?? "{}"
-                    };
+                        FileLogger.Log($"SaveWorkflowToDatabase: ERROR - ComponentType not found for '{node.Data.ComponentTypeName}'. Available: {string.Join(", ", _availableComponents.Select(c => c.Name))}", Microsoft.Extensions.Logging.LogLevel.Error);
+                        continue;
+                    }
 
-                    FileLogger.Log($"SaveWorkflowToDatabase: Creating new step {appStep.StepName} for component {componentType.Name}", Microsoft.Extensions.Logging.LogLevel.Debug);
-                    await _appStepService.CreateStepAsync(appStep);
+                    FileLogger.Log($"SaveWorkflowToDatabase: Found ComponentType Id={componentType.Id}, Name={componentType.Name}", Microsoft.Extensions.Logging.LogLevel.Debug);
+
+                    // Check if this is an existing step or a new one
+                    if (int.TryParse(node.Id, out int existingStepId) && existingStepsDict.ContainsKey(node.Id))
+                    {
+                        // Update existing step
+                        var existingStep = existingStepsDict[node.Id];
+                        FileLogger.Log($"SaveWorkflowToDatabase: Updating existing step StepId={existingStep.Id}, OldName='{existingStep.StepName}', NewName='{node.Data.Label}'", Microsoft.Extensions.Logging.LogLevel.Information);
+                        
+                        existingStep.StepName = node.Data.Label;
+                        existingStep.PositionX = node.Position.X;
+                        existingStep.PositionY = node.Position.Y;
+                        existingStep.Configuration = node.Data.Configuration ?? "{}";
+                        
+                        FileLogger.Log($"SaveWorkflowToDatabase: Calling UpdateStepAsync for StepId={existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Debug);
+                        await _appStepService.UpdateStepAsync(existingStep);
+                        FileLogger.Log($"SaveWorkflowToDatabase: Successfully updated StepId={existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Information);
+                        
+                        processedStepIds.Add(node.Id);
+                        nodeIdToStepId[node.Id] = existingStep.Id;
+                    }
+                    else
+                    {
+                        // Create new step
+                        var appStep = new AppStep
+                        {
+                            AppId = _appId,
+                            ComponentTypeId = componentType.Id,
+                            StepName = node.Data.Label,
+                            PositionX = node.Position.X,
+                            PositionY = node.Position.Y,
+                            Configuration = node.Data.Configuration ?? "{}"
+                        };
+
+                        FileLogger.Log($"SaveWorkflowToDatabase: Creating new step Name='{appStep.StepName}', ComponentType={componentType.Name}, Position=({appStep.PositionX},{appStep.PositionY})", Microsoft.Extensions.Logging.LogLevel.Information);
+                        var createdStep = await _appStepService.CreateStepAsync(appStep);
+                        FileLogger.Log($"SaveWorkflowToDatabase: Successfully created new step with StepId={createdStep.Id}", Microsoft.Extensions.Logging.LogLevel.Information);
+                        
+                        nodeIdToStepId[node.Id] = createdStep.Id;
+                    }
+                }
+                catch (Exception nodeEx)
+                {
+                    FileLogger.LogException(nodeEx, $"SaveWorkflowToDatabase: EXCEPTION while processing node [{nodeIndex}] Id={node.Id}", Microsoft.Extensions.Logging.LogLevel.Error);
+                    throw new InvalidOperationException($"Failed to save node {node.Id} ({node.Data.Label}): {nodeEx.Message}", nodeEx);
                 }
             }
 
             // Delete steps that are no longer in the workflow
+            FileLogger.Log($"SaveWorkflowToDatabase: Checking for steps to delete", Microsoft.Extensions.Logging.LogLevel.Debug);
             foreach (var existingStep in existingStepsDict.Values)
             {
                 if (!processedStepIds.Contains(existingStep.Id.ToString()))
                 {
-                    FileLogger.Log($"SaveWorkflowToDatabase: Deleting step {existingStep.Id} (no longer in workflow)", Microsoft.Extensions.Logging.LogLevel.Debug);
-                    await _appStepService.DeleteStepAsync(existingStep.Id);
+                    FileLogger.Log($"SaveWorkflowToDatabase: Deleting step StepId={existingStep.Id} Name='{existingStep.StepName}' (no longer in workflow)", Microsoft.Extensions.Logging.LogLevel.Information);
+                    try
+                    {
+                        await _appStepService.DeleteStepAsync(existingStep.Id);
+                        FileLogger.Log($"SaveWorkflowToDatabase: Successfully deleted StepId={existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Debug);
+                    }
+                    catch (Exception deleteEx)
+                    {
+                        FileLogger.LogException(deleteEx, $"SaveWorkflowToDatabase: EXCEPTION while deleting step {existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Error);
+                        throw;
+                    }
                 }
             }
             
-            FileLogger.Log("SaveWorkflowToDatabase: All steps saved successfully", Microsoft.Extensions.Logging.LogLevel.Information);
+            // Save edges/connections
+            FileLogger.Log($"SaveWorkflowToDatabase: Saving edges/connections", Microsoft.Extensions.Logging.LogLevel.Information);
+            await SaveEdgesToDatabase(workflow.Edges, nodeIdToStepId);
+            
+            FileLogger.Log("SaveWorkflowToDatabase: EXIT - Successfully saved workflow", Microsoft.Extensions.Logging.LogLevel.Information);
         }
         catch (Exception ex)
         {
             FileLogger.LogException(ex, "SaveWorkflowToDatabase", Microsoft.Extensions.Logging.LogLevel.Error);
             throw;
+        }
+    }
+
+    private async Task SaveEdgesToDatabase(WorkflowEdge[]? edges, System.Collections.Generic.Dictionary<string, int> nodeIdToStepId)
+    {
+        if (edges == null)
+        {
+            FileLogger.Log("SaveEdgesToDatabase: No edges to save", Microsoft.Extensions.Logging.LogLevel.Debug);
+            return;
+        }
+        
+        FileLogger.Log($"SaveEdgesToDatabase: Saving {edges.Length} edges", Microsoft.Extensions.Logging.LogLevel.Debug);
+        
+        // Get existing connections
+        var existingConnections = await _appStepService.GetAppConnectionsAsync(_appId);
+        var existingConnectionsDict = existingConnections.ToDictionary(c => c.Id);
+        var processedConnectionIds = new System.Collections.Generic.HashSet<int>();
+        
+        foreach (var edge in edges)
+        {
+            // Resolve source and target step IDs
+            int fromStepId, toStepId;
+            
+            if (!nodeIdToStepId.TryGetValue(edge.Source, out fromStepId))
+            {
+                if (!int.TryParse(edge.Source, out fromStepId))
+                {
+                    FileLogger.Log($"SaveEdgesToDatabase: Could not resolve source node ID {edge.Source}", Microsoft.Extensions.Logging.LogLevel.Warning);
+                    continue;
+                }
+            }
+            
+            if (!nodeIdToStepId.TryGetValue(edge.Target, out toStepId))
+            {
+                if (!int.TryParse(edge.Target, out toStepId))
+                {
+                    FileLogger.Log($"SaveEdgesToDatabase: Could not resolve target node ID {edge.Target}", Microsoft.Extensions.Logging.LogLevel.Warning);
+                    continue;
+                }
+            }
+            
+            // Check if this connection already exists
+            var existingConnection = existingConnections.FirstOrDefault(c => 
+                c.FromStepId == fromStepId && 
+                c.ToStepId == toStepId &&
+                c.FromOutput == (edge.SourceHandle ?? "output") &&
+                c.ToInput == (edge.TargetHandle ?? "input"));
+                
+            if (existingConnection != null)
+            {
+                processedConnectionIds.Add(existingConnection.Id);
+                FileLogger.Log($"SaveEdgesToDatabase: Connection {existingConnection.Id} already exists, keeping", Microsoft.Extensions.Logging.LogLevel.Debug);
+            }
+            else
+            {
+                // Create new connection
+                var connection = new StepConnection
+                {
+                    AppId = _appId,
+                    FromStepId = fromStepId,
+                    ToStepId = toStepId,
+                    FromOutput = edge.SourceHandle ?? "output",
+                    ToInput = edge.TargetHandle ?? "input"
+                };
+                
+                var created = await _appStepService.CreateConnectionAsync(connection);
+                FileLogger.Log($"SaveEdgesToDatabase: Created connection {created.Id} from {fromStepId} to {toStepId}", Microsoft.Extensions.Logging.LogLevel.Debug);
+            }
+        }
+        
+        // Delete connections that are no longer in the workflow
+        foreach (var existingConnection in existingConnectionsDict.Values)
+        {
+            if (!processedConnectionIds.Contains(existingConnection.Id))
+            {
+                FileLogger.Log($"SaveEdgesToDatabase: Deleting connection {existingConnection.Id} (no longer in workflow)", Microsoft.Extensions.Logging.LogLevel.Debug);
+                await _appStepService.DeleteConnectionAsync(existingConnection.Id);
+            }
         }
     }
 
@@ -466,6 +750,7 @@ public partial class AppDesignerWindow : Window
     }
     */
 
+    /* Legacy WPF palette handler - now handled by React sidebar
     private async void ComponentPalette_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         var selected = ComponentPalette.SelectedItem as ComponentType;
@@ -482,6 +767,7 @@ public partial class AppDesignerWindow : Window
             selected.Description
         );
     }
+    */
 
     /* Legacy canvas event handlers - no longer used with WebView2
     private void Canvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

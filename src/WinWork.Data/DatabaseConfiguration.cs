@@ -118,25 +118,31 @@ public static class DatabaseConfiguration
     /// </summary>
     public static IServiceCollection AddWinWorkDatabase(this IServiceCollection services, string? connectionString = null)
     {
-        connectionString ??= $"Data Source={GetDatabasePath()}";
+        connectionString ??= $"Data Source={GetDatabasePath()};Mode=ReadWriteCreate;Cache=Shared;Pooling=True";
         
         // Register DbContext
         services.AddDbContext<WinWorkDbContext>(options =>
         {
-            options.UseSqlite(connectionString);
+            options.UseSqlite(connectionString, sqliteOptions =>
+            {
+                sqliteOptions.CommandTimeout(30); // 30 second timeout
+            });
             options.ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning));
 
 #if DEBUG
             options.EnableSensitiveDataLogging();
             options.LogTo(Console.WriteLine, LogLevel.Information);
 #endif
-        });
+        }, ServiceLifetime.Scoped);
 
         // Register DbContextFactory for services that need to create their own DbContext instances
         // This is important for multi-threaded scenarios and background services
         services.AddDbContextFactory<WinWorkDbContext>(options =>
         {
-            options.UseSqlite(connectionString);
+            options.UseSqlite(connectionString, sqliteOptions =>
+            {
+                sqliteOptions.CommandTimeout(30); // 30 second timeout
+            });
             options.ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning));
 
 #if DEBUG
@@ -186,6 +192,23 @@ public static class DatabaseConfiguration
             await LogAsync("Checking database connection...");
             bool dbExists = await context.Database.CanConnectAsync();
             await LogAsync($"Can connect to database: {dbExists}");
+
+            // Enable WAL mode for better concurrency
+            await LogAsync("Enabling WAL mode for better concurrency...");
+            try
+            {
+                var connection = context.Database.GetDbConnection();
+                await connection.OpenAsync();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA journal_mode=WAL;";
+                var result = await command.ExecuteScalarAsync();
+                await LogAsync($"WAL mode result: {result}");
+                await connection.CloseAsync();
+            }
+            catch (Exception walEx)
+            {
+                await LogAsync($"WARNING: Failed to enable WAL mode: {walEx.Message}");
+            }
 
             // Use migrations to bring database up-to-date without destructive operations
             await LogAsync("Checking migrations available in assembly...");

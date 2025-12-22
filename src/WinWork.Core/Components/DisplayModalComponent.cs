@@ -41,16 +41,60 @@ public class DisplayModalComponent : IAppComponent
         var message = ReplaceVariables(config.Message, inputs);
         var title = ReplaceVariables(config.Title, inputs);
 
-        _logger.LogInformation("DisplayModalComponent: Showing dialog - Title='{Title}', Message='{Message}', Type='{Type}'", 
-            title, message, config.Type);
+        _logger.LogInformation("DisplayModalComponent: Showing dialog - Title='{Title}', Message='{Message}', Type='{Type}', Buttons='{Buttons}'", 
+            title, message, config.Type, config.Buttons);
 
-        // Show message box
-        await _modalService.ShowModalAsync(title, message);
+        // Parse button type
+        var buttons = config.Buttons?.ToLowerInvariant() switch
+        {
+            "okcancel" or "ok_cancel" => ModalButtons.OkCancel,
+            "yesno" or "yes_no" => ModalButtons.YesNo,
+            "yesnocancel" or "yes_no_cancel" => ModalButtons.YesNoCancel,
+            _ => ModalButtons.Ok
+        };
 
+        // Parse icon type
+        var icon = config.Type?.ToLowerInvariant() switch
+        {
+            "warning" or "warn" => ModalIcon.Warning,
+            "error" or "danger" => ModalIcon.Error,
+            "question" or "confirm" => ModalIcon.Question,
+            "success" => ModalIcon.Information,
+            _ => ModalIcon.Information
+        };
+
+        // Show the modal with proper buttons and icon
+        ModalResult result;
+        if (buttons == ModalButtons.Ok)
+        {
+            await _modalService.ShowModalAsync(title, message);
+            result = ModalResult.Ok;
+        }
+        else
+        {
+            result = await _modalService.ShowModalAsync(title, message, buttons, icon);
+        }
+
+        // Build rich output
         var outputs = new Dictionary<string, object>
         {
-            ["clicked"] = true
+            ["clicked"] = true,
+            ["result"] = result.ToString().ToLowerInvariant(),
+            ["confirmed"] = result == ModalResult.Ok || result == ModalResult.Yes,
+            ["cancelled"] = result == ModalResult.Cancel || result == ModalResult.No,
+            ["title"] = title,
+            ["message"] = message,
+            ["buttonClicked"] = result switch
+            {
+                ModalResult.Ok => "ok",
+                ModalResult.Cancel => "cancel",
+                ModalResult.Yes => "yes",
+                ModalResult.No => "no",
+                _ => "none"
+            }
         };
+
+        _logger.LogInformation("DisplayModalComponent: Dialog closed with result={Result}", result);
 
         return outputs;
     }

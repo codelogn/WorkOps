@@ -1,0 +1,650 @@
+using Microsoft.EntityFrameworkCore;
+using WinWork.Data;
+using WinWork.Models;
+
+// Update component types with proper ConfigSchema (Langflow-style with typed inputs/outputs)
+// Also seeds sample component instances
+
+Console.WriteLine("=== Component Schema Update & Instance Seeding Tool ===\n");
+
+var dbPath = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+    "WinWork", "winwork.db");
+
+if (!File.Exists(dbPath))
+{
+    Console.WriteLine($"Database not found at: {dbPath}");
+    return 1;
+}
+
+Console.WriteLine($"Database path: {dbPath}");
+
+var optionsBuilder = new DbContextOptionsBuilder<WinWorkDbContext>();
+optionsBuilder.UseSqlite($"Data Source={dbPath}");
+
+using var context = new WinWorkDbContext(optionsBuilder.Options);
+
+// ============================================
+// Update Component Type ConfigSchemas
+// ============================================
+Console.WriteLine("\nUpdating component type schemas...\n");
+
+var componentSchemas = new Dictionary<string, string>
+{
+    ["http_request"] = @"{
+        ""inputs"": [
+            { ""name"": ""url_params"", ""label"": ""URL Parameters"", ""type"": ""object"" },
+            { ""name"": ""body_data"", ""label"": ""Request Body"", ""type"": ""object"" },
+            { ""name"": ""headers"", ""label"": ""Headers"", ""type"": ""object"" }
+        ],
+        ""outputs"": [
+            { ""name"": ""response"", ""label"": ""Response"", ""type"": ""object"" },
+            { ""name"": ""body"", ""label"": ""Body"", ""type"": ""string"" },
+            { ""name"": ""status_code"", ""label"": ""Status Code"", ""type"": ""number"" },
+            { ""name"": ""is_success"", ""label"": ""Success"", ""type"": ""boolean"" }
+        ],
+        ""settings"": [
+            { ""name"": ""url"", ""label"": ""URL"", ""type"": ""string"", ""required"": true },
+            { ""name"": ""method"", ""label"": ""Method"", ""type"": ""select"", ""options"": [""GET"", ""POST"", ""PUT"", ""DELETE"", ""PATCH""], ""default"": ""GET"" },
+            { ""name"": ""contentType"", ""label"": ""Content Type"", ""type"": ""string"", ""default"": ""application/json"" },
+            { ""name"": ""body"", ""label"": ""Request Body"", ""type"": ""textarea"" },
+            { ""name"": ""timeout"", ""label"": ""Timeout (ms)"", ""type"": ""number"", ""default"": 30000 }
+        ]
+    }",
+    
+    ["display_modal"] = @"{
+        ""inputs"": [
+            { ""name"": ""data"", ""label"": ""Data"", ""type"": ""any"" },
+            { ""name"": ""title_var"", ""label"": ""Title Variable"", ""type"": ""string"" },
+            { ""name"": ""message_var"", ""label"": ""Message Variable"", ""type"": ""string"" }
+        ],
+        ""outputs"": [
+            { ""name"": ""clicked"", ""label"": ""Clicked"", ""type"": ""boolean"" },
+            { ""name"": ""button"", ""label"": ""Button Pressed"", ""type"": ""string"" }
+        ],
+        ""settings"": [
+            { ""name"": ""title"", ""label"": ""Title"", ""type"": ""string"", ""default"": ""Message"" },
+            { ""name"": ""message"", ""label"": ""Message"", ""type"": ""textarea"" },
+            { ""name"": ""type"", ""label"": ""Type"", ""type"": ""select"", ""options"": [""info"", ""warning"", ""error"", ""success""], ""default"": ""info"" },
+            { ""name"": ""buttons"", ""label"": ""Buttons"", ""type"": ""select"", ""options"": [""ok"", ""okcancel"", ""yesno""], ""default"": ""ok"" },
+            { ""name"": ""showData"", ""label"": ""Show Input Data"", ""type"": ""boolean"", ""default"": false }
+        ]
+    }",
+    
+    ["show_notification"] = @"{
+        ""inputs"": [
+            { ""name"": ""title_var"", ""label"": ""Title Variable"", ""type"": ""string"" },
+            { ""name"": ""message_var"", ""label"": ""Message Variable"", ""type"": ""string"" }
+        ],
+        ""outputs"": [
+            { ""name"": ""shown"", ""label"": ""Was Shown"", ""type"": ""boolean"" }
+        ],
+        ""settings"": [
+            { ""name"": ""title"", ""label"": ""Title"", ""type"": ""string"", ""required"": true },
+            { ""name"": ""message"", ""label"": ""Message"", ""type"": ""textarea"", ""required"": true },
+            { ""name"": ""type"", ""label"": ""Type"", ""type"": ""select"", ""options"": [""info"", ""warning"", ""error"", ""success""], ""default"": ""info"" },
+            { ""name"": ""duration"", ""label"": ""Duration (seconds)"", ""type"": ""number"", ""default"": 5 }
+        ]
+    }",
+    
+    ["condition"] = @"{
+        ""inputs"": [
+            { ""name"": ""value"", ""label"": ""Value to Check"", ""type"": ""any"" }
+        ],
+        ""outputs"": [
+            { ""name"": ""true"", ""label"": ""True"", ""type"": ""any"" },
+            { ""name"": ""false"", ""label"": ""False"", ""type"": ""any"" },
+            { ""name"": ""result"", ""label"": ""Result"", ""type"": ""boolean"" }
+        ],
+        ""settings"": [
+            { ""name"": ""variable"", ""label"": ""Variable Name"", ""type"": ""string"", ""required"": true },
+            { ""name"": ""operator"", ""label"": ""Operator"", ""type"": ""select"", ""options"": [""equals"", ""notequals"", ""contains"", ""notcontains"", ""startswith"", ""endswith"", ""isempty"", ""isnotempty"", ""greaterthan"", ""lessthan"", ""regex""], ""default"": ""equals"" },
+            { ""name"": ""value"", ""label"": ""Compare Value"", ""type"": ""string"" }
+        ]
+    }",
+    
+    ["invoke_app"] = @"{
+        ""inputs"": [
+            { ""name"": ""params"", ""label"": ""Parameters"", ""type"": ""object"" }
+        ],
+        ""outputs"": [
+            { ""name"": ""result"", ""label"": ""Result"", ""type"": ""object"" },
+            { ""name"": ""success"", ""label"": ""Success"", ""type"": ""boolean"" }
+        ],
+        ""settings"": [
+            { ""name"": ""appId"", ""label"": ""App to Invoke"", ""type"": ""app_select"", ""required"": true },
+            { ""name"": ""waitForCompletion"", ""label"": ""Wait for Completion"", ""type"": ""boolean"", ""default"": true }
+        ]
+    }",
+    
+    ["variable_set"] = @"{
+        ""inputs"": [
+            { ""name"": ""value"", ""label"": ""Value"", ""type"": ""any"" }
+        ],
+        ""outputs"": [
+            { ""name"": ""value"", ""label"": ""Value"", ""type"": ""any"" }
+        ],
+        ""settings"": [
+            { ""name"": ""variableName"", ""label"": ""Variable Name"", ""type"": ""string"", ""required"": true },
+            { ""name"": ""value"", ""label"": ""Static Value"", ""type"": ""string"" },
+            { ""name"": ""valueType"", ""label"": ""Value Type"", ""type"": ""select"", ""options"": [""string"", ""number"", ""boolean"", ""json""], ""default"": ""string"" }
+        ]
+    }",
+    
+    ["wait"] = @"{
+        ""inputs"": [
+            { ""name"": ""trigger"", ""label"": ""Trigger"", ""type"": ""any"" }
+        ],
+        ""outputs"": [
+            { ""name"": ""completed"", ""label"": ""Completed"", ""type"": ""boolean"" }
+        ],
+        ""settings"": [
+            { ""name"": ""duration"", ""label"": ""Duration (ms)"", ""type"": ""number"", ""default"": 1000, ""required"": true }
+        ]
+    }",
+    
+    ["form_input"] = @"{
+        ""inputs"": [],
+        ""outputs"": [
+            { ""name"": ""formData"", ""label"": ""Form Data"", ""type"": ""object"" },
+            { ""name"": ""submitted"", ""label"": ""Was Submitted"", ""type"": ""boolean"" }
+        ],
+        ""settings"": [
+            { ""name"": ""title"", ""label"": ""Form Title"", ""type"": ""string"", ""default"": ""Input Form"" },
+            { ""name"": ""fields"", ""label"": ""Form Fields"", ""type"": ""json"", ""default"": ""[]"" },
+            { ""name"": ""submitLabel"", ""label"": ""Submit Button Label"", ""type"": ""string"", ""default"": ""Submit"" }
+        ]
+    }"
+};
+
+// Update categories to Langflow-style
+var categoryUpdates = new Dictionary<string, string>
+{
+    ["http_request"] = "Web & APIs",
+    ["display_modal"] = "Input/Output",
+    ["show_notification"] = "Input/Output",
+    ["condition"] = "Logic & Flow",
+    ["invoke_app"] = "Logic & Flow",
+    ["variable_set"] = "Variables",
+    ["wait"] = "Logic & Flow",
+    ["form_input"] = "Input/Output",
+    ["data_transform"] = "Data Processing",
+    ["run_command"] = "Utilities"
+};
+
+var componentTypes = await context.ComponentTypes.ToListAsync();
+
+foreach (var ct in componentTypes)
+{
+    bool updated = false;
+    
+    // Update ConfigSchema
+    if (componentSchemas.TryGetValue(ct.Name, out var schema))
+    {
+        ct.ConfigSchema = schema.Replace("\n", "").Replace("    ", "");
+        updated = true;
+        Console.WriteLine($"  ✓ Updated schema for '{ct.Name}'");
+    }
+    
+    // Update Category to Langflow-style
+    if (categoryUpdates.TryGetValue(ct.Name, out var category))
+    {
+        ct.Category = category;
+        updated = true;
+    }
+    
+    if (updated)
+    {
+        ct.UpdatedAt = DateTime.UtcNow;
+    }
+}
+
+// ============================================
+// Add new component types
+// ============================================
+Console.WriteLine("\nAdding new component types...\n");
+
+var existingNames = componentTypes.Select(c => c.Name).ToHashSet();
+
+var newComponentTypes = new List<ComponentType>();
+
+if (!existingNames.Contains("variable_get"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "variable_get",
+        Category = "Variables",
+        DisplayName = "Get Variable",
+        Description = "Get a variable value by name",
+        Icon = "📤",
+        ConfigSchema = @"{""inputs"":[{""name"":""key"",""label"":""Variable Name"",""type"":""string""}],""outputs"":[{""name"":""value"",""label"":""Value"",""type"":""any""}],""settings"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string"",""required"":true}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.VariableGetComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'variable_get' component");
+}
+
+if (!existingNames.Contains("text_input"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "text_input",
+        Category = "Input/Output",
+        DisplayName = "Text Input",
+        Description = "Prompt user for text input",
+        Icon = "📝",
+        ConfigSchema = @"{""inputs"":[],""outputs"":[{""name"":""text"",""label"":""Text"",""type"":""string""},{""name"":""submitted"",""label"":""Was Submitted"",""type"":""boolean""}],""settings"":[{""name"":""prompt"",""label"":""Prompt"",""type"":""string"",""default"":""Enter text:""},{""name"":""placeholder"",""label"":""Placeholder"",""type"":""string""},{""name"":""defaultValue"",""label"":""Default Value"",""type"":""string""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.TextInputComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'text_input' component");
+}
+
+if (!existingNames.Contains("number_input"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "number_input",
+        Category = "Input/Output",
+        DisplayName = "Number Input",
+        Description = "Prompt user for a number",
+        Icon = "🔢",
+        ConfigSchema = @"{""inputs"":[],""outputs"":[{""name"":""number"",""label"":""Number"",""type"":""number""},{""name"":""submitted"",""label"":""Was Submitted"",""type"":""boolean""}],""settings"":[{""name"":""prompt"",""label"":""Prompt"",""type"":""string"",""default"":""Enter number:""},{""name"":""min"",""label"":""Minimum"",""type"":""number""},{""name"":""max"",""label"":""Maximum"",""type"":""number""},{""name"":""defaultValue"",""label"":""Default Value"",""type"":""number""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.NumberInputComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'number_input' component");
+}
+
+if (!existingNames.Contains("text_output"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "text_output",
+        Category = "Input/Output",
+        DisplayName = "Text Output",
+        Description = "Display formatted text output",
+        Icon = "📄",
+        ConfigSchema = @"{""inputs"":[{""name"":""data"",""label"":""Data"",""type"":""any""}],""outputs"":[{""name"":""displayed"",""label"":""Was Displayed"",""type"":""boolean""}],""settings"":[{""name"":""format"",""label"":""Format"",""type"":""select"",""options"":[""plain"",""json"",""markdown"",""html""],""default"":""plain""},{""name"":""title"",""label"":""Title"",""type"":""string""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.TextOutputComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'text_output' component");
+}
+
+if (!existingNames.Contains("json_parse"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "json_parse",
+        Category = "Data Processing",
+        DisplayName = "Parse JSON",
+        Description = "Parse a JSON string into an object",
+        Icon = "📋",
+        ConfigSchema = @"{""inputs"":[{""name"":""json_string"",""label"":""JSON String"",""type"":""string""}],""outputs"":[{""name"":""object"",""label"":""Object"",""type"":""object""},{""name"":""success"",""label"":""Success"",""type"":""boolean""}],""settings"":[{""name"":""path"",""label"":""JSON Path (optional)"",""type"":""string""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.JsonParseComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'json_parse' component");
+}
+
+if (!existingNames.Contains("set_variable"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "set_variable",
+        Category = "Variables",
+        DisplayName = "Set Variable",
+        Description = "Store a value in a variable for later use",
+        Icon = "📌",
+        ConfigSchema = @"{""inputs"":[{""name"":""value"",""label"":""Value"",""type"":""any""}],""outputs"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string""},{""name"":""value"",""label"":""Value"",""type"":""any""}],""settings"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string"",""default"":""myVariable""},{""name"":""value"",""label"":""Default Value"",""type"":""string""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.SetVariableComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'set_variable' component");
+}
+
+if (!existingNames.Contains("string_concat"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "string_concat",
+        Category = "Data Processing",
+        DisplayName = "String Concat",
+        Description = "Concatenate multiple strings together",
+        Icon = "🔗",
+        ConfigSchema = @"{""inputs"":[{""name"":""string1"",""label"":""String 1"",""type"":""string""},{""name"":""string2"",""label"":""String 2"",""type"":""string""},{""name"":""string3"",""label"":""String 3"",""type"":""string""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""length"",""label"":""Length"",""type"":""number""}],""settings"":[{""name"":""separator"",""label"":""Separator"",""type"":""string"",""default"":""""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.StringConcatComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'string_concat' component");
+}
+
+if (!existingNames.Contains("string_split"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "string_split",
+        Category = "Data Processing",
+        DisplayName = "String Split",
+        Description = "Split a string into an array",
+        Icon = "✂️",
+        ConfigSchema = @"{""inputs"":[{""name"":""input"",""label"":""Input String"",""type"":""string""}],""outputs"":[{""name"":""parts"",""label"":""Parts"",""type"":""array""},{""name"":""count"",""label"":""Count"",""type"":""number""},{""name"":""firstPart"",""label"":""First Part"",""type"":""string""},{""name"":""lastPart"",""label"":""Last Part"",""type"":""string""}],""settings"":[{""name"":""delimiter"",""label"":""Delimiter"",""type"":""string"",""default"":"",""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.StringSplitComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'string_split' component");
+}
+
+if (!existingNames.Contains("array_filter"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "array_filter",
+        Category = "Data Processing",
+        DisplayName = "Array Filter",
+        Description = "Filter array elements based on a condition",
+        Icon = "🔍",
+        ConfigSchema = @"{""inputs"":[{""name"":""array"",""label"":""Array"",""type"":""array""}],""outputs"":[{""name"":""filtered"",""label"":""Filtered Array"",""type"":""array""},{""name"":""count"",""label"":""Count"",""type"":""number""},{""name"":""originalCount"",""label"":""Original Count"",""type"":""number""}],""settings"":[{""name"":""filterType"",""label"":""Filter Type"",""type"":""select"",""options"":[""non-empty"",""unique""],""default"":""non-empty""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ArrayFilterComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'array_filter' component");
+}
+
+if (!existingNames.Contains("array_join"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "array_join",
+        Category = "Data Processing",
+        DisplayName = "Array Join",
+        Description = "Join array elements into a string",
+        Icon = "🔗",
+        ConfigSchema = @"{""inputs"":[{""name"":""array"",""label"":""Array"",""type"":""array""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""length"",""label"":""Length"",""type"":""number""},{""name"":""itemCount"",""label"":""Item Count"",""type"":""number""}],""settings"":[{""name"":""separator"",""label"":""Separator"",""type"":""string"",""default"":"", ""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ArrayJoinComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'array_join' component");
+}
+
+if (!existingNames.Contains("math_operation"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "math_operation",
+        Category = "Data Processing",
+        DisplayName = "Math Operation",
+        Description = "Perform mathematical operations",
+        Icon = "🔢",
+        ConfigSchema = @"{""inputs"":[{""name"":""number1"",""label"":""Number 1"",""type"":""number""},{""name"":""number2"",""label"":""Number 2"",""type"":""number""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""number""},{""name"":""operation"",""label"":""Operation"",""type"":""string""}],""settings"":[{""name"":""operation"",""label"":""Operation"",""type"":""select"",""options"":[""add"",""subtract"",""multiply"",""divide"",""power"",""modulo""],""default"":""add""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.MathOperationComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'math_operation' component");
+}
+
+if (!existingNames.Contains("delay"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "delay",
+        Category = "Logic & Flow",
+        DisplayName = "Delay",
+        Description = "Pause execution for a specified duration",
+        Icon = "⏱️",
+        ConfigSchema = @"{""inputs"":[],""outputs"":[{""name"":""completed"",""label"":""Completed"",""type"":""boolean""},{""name"":""requestedDuration"",""label"":""Requested Duration (ms)"",""type"":""number""},{""name"":""actualDuration"",""label"":""Actual Duration (ms)"",""type"":""number""},{""name"":""timestamp"",""label"":""Timestamp"",""type"":""string""}],""settings"":[{""name"":""durationMs"",""label"":""Duration (milliseconds)"",""type"":""number"",""default"":1000}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.DelayComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'delay' component");
+}
+
+if (!existingNames.Contains("get_current_datetime"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "get_current_datetime",
+        Category = "Utilities",
+        DisplayName = "Get Current DateTime",
+        Description = "Get the current date and time",
+        Icon = "📅",
+        ConfigSchema = @"{""inputs"":[],""outputs"":[{""name"":""dateTime"",""label"":""DateTime"",""type"":""string""},{""name"":""formatted"",""label"":""Formatted"",""type"":""string""},{""name"":""date"",""label"":""Date"",""type"":""string""},{""name"":""time"",""label"":""Time"",""type"":""string""},{""name"":""year"",""label"":""Year"",""type"":""number""},{""name"":""month"",""label"":""Month"",""type"":""number""},{""name"":""day"",""label"":""Day"",""type"":""number""},{""name"":""hour"",""label"":""Hour"",""type"":""number""},{""name"":""minute"",""label"":""Minute"",""type"":""number""},{""name"":""second"",""label"":""Second"",""type"":""number""},{""name"":""timestamp"",""label"":""Unix Timestamp"",""type"":""number""}],""settings"":[{""name"":""format"",""label"":""Format"",""type"":""string"",""default"":""yyyy-MM-dd HH:mm:ss""},{""name"":""useUtc"",""label"":""Use UTC"",""type"":""boolean"",""default"":false}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.GetCurrentDateTimeComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'get_current_datetime' component");
+}
+
+if (!existingNames.Contains("compose"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "compose",
+        Category = "Data Processing",
+        DisplayName = "Compose",
+        Description = "Compose data using a template",
+        Icon = "🎨",
+        ConfigSchema = @"{""inputs"":[{""name"":""input1"",""label"":""Input 1"",""type"":""any""},{""name"":""input2"",""label"":""Input 2"",""type"":""any""},{""name"":""input3"",""label"":""Input 3"",""type"":""any""}],""outputs"":[{""name"":""output"",""label"":""Output"",""type"":""string""},{""name"":""length"",""label"":""Length"",""type"":""number""}],""settings"":[{""name"":""template"",""label"":""Template (use {{inputName}})"",""type"":""string"",""default"":""{{input1}} {{input2}} {{input3}}""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ComposeComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'compose' component");
+}
+
+if (!existingNames.Contains("switch"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "switch",
+        Category = "Logic & Flow",
+        DisplayName = "Switch",
+        Description = "Route execution based on a value",
+        Icon = "🔀",
+        ConfigSchema = @"{""inputs"":[{""name"":""value"",""label"":""Value"",""type"":""string""}],""outputs"":[{""name"":""output"",""label"":""Output"",""type"":""string""},{""name"":""matchedCase"",""label"":""Matched Case"",""type"":""string""},{""name"":""inputValue"",""label"":""Input Value"",""type"":""string""}],""settings"":[{""name"":""cases"",""label"":""Cases (JSON)"",""type"":""string"",""default"":""{}""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.SwitchComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'switch' component");
+}
+
+if (!existingNames.Contains("loop"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "loop",
+        Category = "Logic & Flow",
+        DisplayName = "Loop",
+        Description = "Iterate over an array or a fixed number of times",
+        Icon = "🔁",
+        ConfigSchema = @"{""inputs"":[{""name"":""items"",""label"":""Items"",""type"":""array""}],""outputs"":[{""name"":""item"",""label"":""Current Item"",""type"":""any""},{""name"":""index"",""label"":""Index"",""type"":""number""},{""name"":""completed"",""label"":""Completed"",""type"":""boolean""}],""settings"":[{""name"":""mode"",""label"":""Mode"",""type"":""select"",""options"":[""foreach"",""count""],""default"":""foreach""},{""name"":""count"",""label"":""Count (if mode=count)"",""type"":""number"",""default"":10}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.LoopComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'loop' component");
+}
+
+if (newComponentTypes.Count > 0)
+{
+    await context.ComponentTypes.AddRangeAsync(newComponentTypes);
+}
+
+// ============================================
+// Seed Sample Component Instances
+// ============================================
+Console.WriteLine("\nSeeding sample component instances...\n");
+
+var existingInstances = await context.ComponentInstances.Select(i => i.Name).ToListAsync();
+
+// Get component type IDs
+var httpRequestType = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "http_request");
+var displayModalType = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "display_modal");
+var notificationType = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "show_notification");
+var conditionType = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "condition");
+
+var newInstances = new List<ComponentInstance>();
+
+if (httpRequestType != null && !existingInstances.Contains("[Sample] JSONPlaceholder API"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = httpRequestType.Id,
+        Name = "[Sample] JSONPlaceholder API",
+        Description = "Sample HTTP request to JSONPlaceholder test API - returns sample posts",
+        Configuration = @"{""url"":""https://jsonplaceholder.typicode.com/posts/1"",""method"":""GET"",""contentType"":""application/json""}",
+        Icon = "🌐",
+        Color = "#10b981",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] JSONPlaceholder API' instance");
+}
+
+if (httpRequestType != null && !existingInstances.Contains("[Sample] GitHub API"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = httpRequestType.Id,
+        Name = "[Sample] GitHub API",
+        Description = "Sample HTTP request to GitHub API - returns GitHub zen message",
+        Configuration = @"{""url"":""https://api.github.com/zen"",""method"":""GET"",""contentType"":""application/json""}",
+        Icon = "🐙",
+        Color = "#6366f1",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] GitHub API' instance");
+}
+
+if (displayModalType != null && !existingInstances.Contains("[Sample] Success Dialog"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = displayModalType.Id,
+        Name = "[Sample] Success Dialog",
+        Description = "Pre-configured success message dialog",
+        Configuration = @"{""title"":""Success!"",""message"":""Operation completed successfully."",""type"":""success"",""buttons"":""ok""}",
+        Icon = "✅",
+        Color = "#10b981",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Success Dialog' instance");
+}
+
+if (displayModalType != null && !existingInstances.Contains("[Sample] Error Dialog"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = displayModalType.Id,
+        Name = "[Sample] Error Dialog",
+        Description = "Pre-configured error message dialog",
+        Configuration = @"{""title"":""Error"",""message"":""An error occurred. Please try again."",""type"":""error"",""buttons"":""ok""}",
+        Icon = "❌",
+        Color = "#ef4444",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Error Dialog' instance");
+}
+
+if (notificationType != null && !existingInstances.Contains("[Sample] Info Notification"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = notificationType.Id,
+        Name = "[Sample] Info Notification",
+        Description = "Pre-configured info notification",
+        Configuration = @"{""title"":""Information"",""message"":""This is an informational notification."",""type"":""info"",""duration"":5}",
+        Icon = "ℹ️",
+        Color = "#3b82f6",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Info Notification' instance");
+}
+
+if (conditionType != null && !existingInstances.Contains("[Sample] Is Empty Check"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = conditionType.Id,
+        Name = "[Sample] Is Empty Check",
+        Description = "Check if a value is empty",
+        Configuration = @"{""variable"":""value"",""operator"":""isempty"",""value"":""""}",
+        Icon = "❓",
+        Color = "#f59e0b",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Is Empty Check' instance");
+}
+
+if (newInstances.Count > 0)
+{
+    await context.ComponentInstances.AddRangeAsync(newInstances);
+}
+
+// Save all changes
+await context.SaveChangesAsync();
+
+Console.WriteLine($"\n=== Complete ===");
+Console.WriteLine($"Updated {componentSchemas.Count} component schemas");
+Console.WriteLine($"Added {newComponentTypes.Count} new component types");
+Console.WriteLine($"Added {newInstances.Count} sample instances");
+
+return 0;
