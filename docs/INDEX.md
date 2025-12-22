@@ -15,7 +15,17 @@ Welcome to the WinWork documentation! This index will help you find the informat
   - Search and filtering
   - Import/export functionality
   - System tray and startup
+  - Apps Management (Workflow Automation)
   - Keyboard shortcuts
+
+- **[Apps Management](APPS_MANAGEMENT.md)** - Complete workflow automation guide
+  - Visual workflow designer
+  - 11 built-in components
+  - Trigger system (cron, startup, hotkey)
+  - Connection system with variable mapping
+  - Execution engine and history
+  - Component configuration examples
+  - User guide and best practices
 
 - **[How to Use](HOW-TO-USE.md)** - Quick reference guide
   - Common tasks
@@ -47,6 +57,10 @@ Welcome to the WinWork documentation! This index will help you find the informat
   - INotificationService
   - IImportExportService
   - ILinkOpenerService
+  - IAppService, IComponentTypeService
+  - IAppStepService, IAppTriggerService
+  - ICronSchedulerService
+  - IAppComponent interface
   - Method signatures and usage
 
 - **[Database Schema](database.md)** - Database structure
@@ -58,7 +72,8 @@ Welcome to the WinWork documentation! This index will help you find the informat
 ### Project Information
 
 - **[Project Status](PROJECT_STATUS.md)** - Current state and progress
-  - Latest features (v1.2.2)
+  - Latest features (v1.3.0)
+  - Apps Management implementation
   - Feature implementation status
   - Build and testing status
   - Technical implementation details

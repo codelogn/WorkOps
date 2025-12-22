@@ -1,0 +1,123 @@
+<Window x:Class="WinWork.UI.Views.Apps.ConnectionEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Create Connection"
+        Width="500" Height="400"
+        Background="#1e1e1e"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize">
+    
+    <Window.Resources>
+        <Style TargetType="Button" x:Key="DialogButtonStyle">
+            <Setter Property="Background" Value="#0078d4"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="20,8"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MinWidth" Value="100"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1a8cff"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#2d2d30"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#3f3f46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Title -->
+        <TextBlock Grid.Row="0"
+                   Text="🔗 Create Connection"
+                   FontSize="18"
+                   FontWeight="Bold"
+                   Margin="0,0,0,15"/>
+
+        <!-- Connection Info -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,15">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                <TextBlock Text="From: " FontWeight="Bold" Width="80"/>
+                <TextBlock Name="FromStepText" Foreground="#0078d4"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="To: " FontWeight="Bold" Width="80"/>
+                <TextBlock Name="ToStepText" Foreground="#0078d4"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Configuration Fields -->
+        <StackPanel Grid.Row="2">
+            <TextBlock Text="From Output Variable:" Margin="0,0,0,5"/>
+            <TextBox Name="FromOutputTextBox" 
+                     Margin="0,0,0,15"
+                     ToolTip="Variable name from source component output (e.g., StatusCode, Body, result)"/>
+
+            <TextBlock Text="To Input Variable:" Margin="0,0,0,5"/>
+            <TextBox Name="ToInputTextBox" 
+                     Margin="0,0,0,15"
+                     ToolTip="Variable name for target component input (e.g., url, message, value)"/>
+
+            <TextBlock Text="Condition (Optional):" Margin="0,0,0,5"/>
+            <TextBox Name="ConditionTextBox" 
+                     Margin="0,0,0,5"
+                     ToolTip="Optional condition: {variable} operator value"/>
+            <TextBlock Text="Example: {StatusCode} == 200" 
+                       Foreground="#AAB2B9"
+                       FontSize="11"
+                       Margin="0,0,0,10"/>
+        </StackPanel>
+
+        <!-- Buttons -->
+        <StackPanel Grid.Row="3"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,15,0,0">
+            <Button Content="❓ Help"
+                    Style="{StaticResource DialogButtonStyle}"
+                    Background="#606060"
+                    Click="Help_Click"/>
+            <Button Content="OK"
+                    Style="{StaticResource DialogButtonStyle}"
+                    Click="OK_Click"
+                    IsDefault="True"/>
+            <Button Content="Cancel"
+                    Style="{StaticResource DialogButtonStyle}"
+                    Background="#606060"
+                    Click="Cancel_Click"
+                    IsCancel="True"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,204 @@
+/* Langflow-style Component Node */
+.component-node.langflow-node {
+  padding: 0;
+  border-radius: 12px;
+  background: #1e1e1e;
+  border: 1px solid #3a3a3a;
+  min-width: 220px;
+  max-width: 280px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.component-node.langflow-node:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  border-color: #4a4a4a;
+}
+
+.component-node.langflow-node.selected {
+  border-color: #0078d4;
+  box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.4), 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.component-node.langflow-node.shared-instance {
+  border-width: 2px;
+  border-style: dashed;
+}
+
+/* Node Header */
+.node-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.node-header .node-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.node-header .node-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-header .shared-indicator {
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+/* Node Body */
+.node-body {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+  min-height: 50px;
+  background: #252526;
+}
+
+.handles-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 80px;
+}
+
+.inputs-column {
+  padding-left: 8px;
+  align-items: flex-start;
+}
+
+.outputs-column {
+  padding-right: 8px;
+  align-items: flex-end;
+}
+
+.handle-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  min-height: 24px;
+}
+
+.handle-row.output-row {
+  flex-direction: row;
+}
+
+.handle-label {
+  font-size: 11px;
+  color: #b0b0b0;
+  white-space: nowrap;
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.handle-label.input-label {
+  padding-left: 16px;
+}
+
+.handle-label.output-label {
+  padding-right: 16px;
+  text-align: right;
+}
+
+.no-handles {
+  font-size: 10px;
+  color: #666;
+  font-style: italic;
+  padding: 4px 12px;
+}
+
+/* Dynamic Handles */
+.node-handle {
+  width: 12px !important;
+  height: 12px !important;
+  border: 2px solid #1e1e1e !important;
+  border-radius: 50% !important;
+  transition: all 0.15s ease !important;
+}
+
+.node-handle:hover {
+  width: 16px !important;
+  height: 16px !important;
+  border-width: 3px !important;
+}
+
+.node-handle.input-handle {
+  left: -6px !important;
+}
+
+.node-handle.output-handle {
+  right: -6px !important;
+}
+
+/* Handle type colors are set inline via style prop */
+
+/* Node Footer */
+.node-footer {
+  padding: 8px 14px;
+  background: #1a1a1a;
+  border-top: 1px solid #3a3a3a;
+}
+
+.node-footer .node-category {
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  opacity: 0.9;
+}
+
+/* Legacy Support - keeping old styles for backward compatibility */
+.component-node:not(.langflow-node) {
+  padding: 16px;
+  border-radius: 8px;
+  background: #2d2d30;
+  border: 2px solid #0078d4;
+  min-width: 180px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.component-node:not(.langflow-node):hover {
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+}
+
+.component-node:not(.langflow-node).shared-instance {
+  border-width: 3px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3), 0 0 0 2px rgba(0, 120, 212, 0.3);
+}
+
+.shared-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  background: #0078d4;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  z-index: 10;
+}
+
+.node-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}

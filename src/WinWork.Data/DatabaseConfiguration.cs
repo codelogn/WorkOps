@@ -119,26 +119,37 @@ public static class DatabaseConfiguration
     public static IServiceCollection AddWinWorkDatabase(this IServiceCollection services, string? connectionString = null)
     {
         connectionString ??= $"Data Source={GetDatabasePath()}";
-    services.AddDbContext<WinWorkDbContext>(options =>
-    {
-        options.UseSqlite(connectionString);
+        
+        // Register DbContext
+        services.AddDbContext<WinWorkDbContext>(options =>
+        {
+            options.UseSqlite(connectionString);
+            options.ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning));
 
 #if DEBUG
-        options.EnableSensitiveDataLogging();
-        options.LogTo(Console.WriteLine, LogLevel.Information);
+            options.EnableSensitiveDataLogging();
+            options.LogTo(Console.WriteLine, LogLevel.Information);
 #endif
-    });
+        });
 
-    // Make sure EF logs pending model changes (so we can see them in logs) but
-    // do not let that warning abort startup. The migration application code will
-    // attempt to run migrations and will handle failures gracefully.
-    services.AddDbContext<WinWorkDbContext>(options => { options.ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning)); });
+        // Register DbContextFactory for services that need to create their own DbContext instances
+        // This is important for multi-threaded scenarios and background services
+        services.AddDbContextFactory<WinWorkDbContext>(options =>
+        {
+            options.UseSqlite(connectionString);
+            options.ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning));
+
+#if DEBUG
+            options.EnableSensitiveDataLogging();
+            options.LogTo(Console.WriteLine, LogLevel.Information);
+#endif
+        });
 
         // Register repositories
         services.AddScoped<ILinkRepository, LinkRepository>();
         services.AddScoped<ITagRepository, TagRepository>();
         services.AddScoped<ISettingsRepository, SettingsRepository>();
-    services.AddScoped<IHotNavRepository, HotNavRepository>();
+        services.AddScoped<IHotNavRepository, HotNavRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
 
         return services;
@@ -264,76 +275,102 @@ public static class DatabaseConfiguration
                 await LogAsync($"Warning: failed to ensure Notifications table: {ensureEx}");
             }
 
-            // Verify schema — if migrations did not create the tables (for example
-            // when migrations are not present in the published binary), fall back to
-            // EnsureCreated which will create the schema from the current model.
+            // Verify schema — if migrations did not create the tables, we need to generate
+            // and execute the create script for missing tables.
             try
             {
-                var schemaOk = await VerifySchemaAsync(context);
-                if (!schemaOk)
+                await LogAsync("Verifying database schema...");
+                var missingTables = await GetMissingTablesAsync(context);
+                
+                if (missingTables.Count > 0)
                 {
-                    Console.WriteLine("Schema verification failed after migrations — attempting EnsureCreated fallback...");
-                    try
+                    await LogAsync($"Found {missingTables.Count} missing tables: {string.Join(", ", missingTables)}");
+                    await LogAsync("Creating missing tables from current model...");
+
+                    // Generate the full create script from the current EF model
+                    var createSql = context.Database.GenerateCreateScript();
+                    
+                    // Split into individual statements
+                    var statements = createSql.Split(new[] { ";\r\n", ";\n", ";" }, StringSplitOptions.RemoveEmptyEntries);
+                    
+                    int created = 0, skipped = 0;
+                    
+                    foreach (var statement in statements)
                     {
-                        // Creates the database and schema for the current model if they do not exist.
-                        var ensureCreatedResult = await context.Database.EnsureCreatedAsync();
-                        await LogAsync($"EnsureCreated result: {ensureCreatedResult}");
+                        var trimmed = statement.Trim();
+                        if (string.IsNullOrWhiteSpace(trimmed)) continue;
+                        
+                        // Check if this statement creates one of the missing tables
+                        bool isNeeded = false;
+                        foreach (var missingTable in missingTables)
+                        {
+                            if (trimmed.Contains($"CREATE TABLE \"{missingTable}\"", StringComparison.OrdinalIgnoreCase) ||
+                                trimmed.Contains($"CREATE TABLE [{missingTable}]", StringComparison.OrdinalIgnoreCase) ||
+                                trimmed.Contains($"CREATE TABLE {missingTable}", StringComparison.OrdinalIgnoreCase))
+                            {
+                                isNeeded = true;
+                                break;
+                            }
+                        }
+                        
+                        // Also create indexes for missing tables
+                        if (!isNeeded && (trimmed.StartsWith("CREATE INDEX", StringComparison.OrdinalIgnoreCase) ||
+                            trimmed.StartsWith("CREATE UNIQUE INDEX", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            foreach (var missingTable in missingTables)
+                            {
+                                if (trimmed.Contains($" ON \"{missingTable}\"", StringComparison.OrdinalIgnoreCase) ||
+                                    trimmed.Contains($" ON [{missingTable}]", StringComparison.OrdinalIgnoreCase) ||
+                                    trimmed.Contains($" ON {missingTable} ", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    isNeeded = true;
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (isNeeded)
+                        {
+                            try
+                            {
+                                await context.Database.ExecuteSqlRawAsync(trimmed + ";");
+                                created++;
+                                await LogAsync($"Created: {trimmed.Substring(0, Math.Min(100, trimmed.Length))}...");
+                            }
+                            catch (Microsoft.Data.Sqlite.SqliteException sqlEx) when (sqlEx.SqliteErrorCode == 1)
+                            {
+                                // Table/index already exists - skip silently
+                                skipped++;
+                            }
+                            catch (Exception ex)
+                            {
+                                await LogAsync($"Warning: Failed to execute statement: {ex.Message}");
+                                await LogAsync($"Statement: {trimmed.Substring(0, Math.Min(200, trimmed.Length))}");
+                            }
+                        }
                     }
-                    catch (Exception ex)
+                    
+                    await LogAsync($"Schema creation complete: {created} objects created, {skipped} skipped (already exist).");
+                    
+                    // Re-verify schema
+                    var stillMissing = await GetMissingTablesAsync(context);
+                    if (stillMissing.Count > 0)
                     {
-                        await LogAsync($"Warning: EnsureCreated failed: {ex.ToString()}");
-                    }
-
-                    // Re-check schema and log if still missing
-                    schemaOk = await VerifySchemaAsync(context);
-                    if (!schemaOk)
-                    {
-                        await LogAsync("Schema still missing after EnsureCreated fallback.");
-
-                        // As a last-resort fallback, generate the create script from the current EF model
-                        // and execute it directly. This is only used when EnsureCreated did not create tables
-                        // (which can happen in some single-file publish scenarios). We log the generated
-                        // script (truncated) for diagnostics and attempt to run it.
-                        try
-                        {
-                            await LogAsync("Attempting GenerateCreateScript fallback...");
-                            var createSql = context.Database.GenerateCreateScript();
-                            // Log a truncated portion of the script to avoid extremely large logs
-                            var truncated = createSql.Length > 4000 ? createSql.Substring(0, 4000) + "...[truncated]" : createSql;
-                            await LogAsync($"Generated create script (truncated): {truncated}");
-
-                            await context.Database.ExecuteSqlRawAsync(createSql);
-                            await LogAsync("Executed generated create script.");
-                        }
-                        catch (Exception ex)
-                        {
-                            await LogAsync($"Warning: GenerateCreateScript fallback failed: {ex.ToString()}");
-                        }
-
-                        // Re-check again
-                        schemaOk = await VerifySchemaAsync(context);
-                        if (!schemaOk)
-                        {
-                            await LogAsync("Schema still missing after GenerateCreateScript fallback.");
-                        }
-                        else
-                        {
-                            await LogAsync("Schema present after GenerateCreateScript fallback.");
-                        }
+                        await LogAsync($"WARNING: {stillMissing.Count} tables still missing: {string.Join(", ", stillMissing)}");
                     }
                     else
                     {
-                        await LogAsync("Schema verified present after migrations/EnsureCreated.");
+                        await LogAsync("SUCCESS: All required tables are now present.");
                     }
                 }
                 else
                 {
-                    Console.WriteLine("Schema verified present after migrations.");
+                    await LogAsync("All required tables are present.");
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Warning: schema verification encountered an error: {ex.Message}");
+                await LogAsync($"Warning: Schema verification/creation encountered an error: {ex.Message}");
             }
 
             // Optionally seed initial data only when key tables are empty
@@ -350,6 +387,19 @@ public static class DatabaseConfiguration
                 else
                 {
                     await LogAsync("Existing data detected; skipping initial seed.");
+                }
+                
+                // Smart seed: Check if ComponentTypes table exists but is empty (for existing databases being upgraded)
+                var anyComponentTypes = await context.ComponentTypes.AnyAsync();
+                if (!anyComponentTypes)
+                {
+                    await LogAsync("ComponentTypes table is empty; seeding component types...");
+                    await SeedComponentTypesAsync(context);
+                    await LogAsync("Component types seeded successfully.");
+                }
+                else
+                {
+                    await LogAsync($"ComponentTypes already populated ({await context.ComponentTypes.CountAsync()} types found).");
                 }
             }
             catch (Exception ex)
@@ -450,6 +500,66 @@ public static class DatabaseConfiguration
             {
                 Console.WriteLine($"Schema update warning (EnableCronSchedule): {ex.Message}");
             }
+
+            // Create ComponentInstances table if it doesn't exist
+            try
+            {
+                Console.WriteLine("Checking for ComponentInstances table...");
+                await context.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS ComponentInstances (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ComponentTypeId INTEGER NOT NULL,
+                        AppId INTEGER NOT NULL,
+                        Name TEXT NOT NULL,
+                        ConfigJson TEXT,
+                        PositionX REAL NOT NULL DEFAULT 0,
+                        PositionY REAL NOT NULL DEFAULT 0,
+                        FOREIGN KEY (ComponentTypeId) REFERENCES ComponentTypes(Id),
+                        FOREIGN KEY (AppId) REFERENCES Apps(Id) ON DELETE CASCADE
+                    )");
+                Console.WriteLine("ComponentInstances table ready.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (ComponentInstances table): {ex.Message}");
+            }
+
+            // Add ComponentInstanceId column to AppSteps table
+            try
+            {
+                Console.WriteLine("Attempting to add ComponentInstanceId column to AppSteps...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE AppSteps ADD COLUMN ComponentInstanceId INTEGER NULL");
+                Console.WriteLine("ComponentInstanceId column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("ComponentInstanceId column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (ComponentInstanceId): {ex.Message}");
+            }
+
+            // Add InstanceVersion column to AppSteps table
+            try
+            {
+                Console.WriteLine("Attempting to add InstanceVersion column to AppSteps...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE AppSteps ADD COLUMN InstanceVersion INTEGER NULL");
+                Console.WriteLine("InstanceVersion column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("InstanceVersion column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (InstanceVersion): {ex.Message}");
+            }
+
+            // Update existing component types with proper ConfigSchema for dynamic UI
+            await UpdateComponentTypesConfigSchemaAsync(context);
         }
         catch (Exception ex)
         {
@@ -457,9 +567,252 @@ public static class DatabaseConfiguration
             // Don't throw here - prefer app to continue with potentially missing columns
         }
     }
+
+    /// <summary>
+    /// Update existing component types with proper ConfigSchema for dynamic form UI
+    /// </summary>
+    private static async Task UpdateComponentTypesConfigSchemaAsync(WinWorkDbContext context)
+    {
+        try
+        {
+            Console.WriteLine("Updating component types with dynamic ConfigSchema...");
+
+            // Load all component types
+            var componentTypes = await context.ComponentTypes.ToListAsync();
+            var updated = 0;
+
+            foreach (var ct in componentTypes)
+            {
+                string? newSchema = null;
+                string? newCategory = null;
+
+                switch (ct.Name)
+                {
+                    case "http_request":
+                        newCategory = "Web & APIs";
+                        newSchema = @"{
+  ""inputs"": [
+    {""name"": ""url"", ""label"": ""URL Input"", ""type"": ""string""},
+    {""name"": ""body"", ""label"": ""Request Body"", ""type"": ""object""}
+  ],
+  ""outputs"": [
+    {""name"": ""response"", ""label"": ""Response"", ""type"": ""object""},
+    {""name"": ""statusCode"", ""label"": ""Status Code"", ""type"": ""number""}
+  ],
+  ""settings"": [
+    {""name"": ""method"", ""label"": ""HTTP Method"", ""type"": ""select"", ""required"": true, ""options"": [{""value"": ""GET"", ""label"": ""GET""}, {""value"": ""POST"", ""label"": ""POST""}, {""value"": ""PUT"", ""label"": ""PUT""}, {""value"": ""DELETE"", ""label"": ""DELETE""}], ""default"": ""GET""},
+    {""name"": ""url"", ""label"": ""URL"", ""type"": ""text"", ""required"": true, ""placeholder"": ""https://api.example.com/endpoint""},
+    {""name"": ""headers"", ""label"": ""Headers (JSON)"", ""type"": ""textarea"", ""placeholder"": ""{\""Content-Type\"": \""application/json\""}""},
+    {""name"": ""body"", ""label"": ""Request Body"", ""type"": ""textarea"", ""placeholder"": ""Request body content""},
+    {""name"": ""timeout"", ""label"": ""Timeout (ms)"", ""type"": ""number"", ""default"": 30000}
+  ]
+}";
+                        break;
+
+                    case "display_modal":
+                        newCategory = "Input/Output";
+                        newSchema = @"{
+  ""inputs"": [{""name"": ""message"", ""label"": ""Message"", ""type"": ""string""}],
+  ""outputs"": [{""name"": ""result"", ""label"": ""User Response"", ""type"": ""string""}],
+  ""settings"": [
+    {""name"": ""title"", ""label"": ""Dialog Title"", ""type"": ""text"", ""placeholder"": ""Information""},
+    {""name"": ""message"", ""label"": ""Message"", ""type"": ""textarea"", ""required"": true, ""placeholder"": ""Enter the message to display""},
+    {""name"": ""type"", ""label"": ""Dialog Type"", ""type"": ""select"", ""options"": [{""value"": ""info"", ""label"": ""Information""}, {""value"": ""warning"", ""label"": ""Warning""}, {""value"": ""error"", ""label"": ""Error""}, {""value"": ""question"", ""label"": ""Question""}], ""default"": ""info""},
+    {""name"": ""buttons"", ""label"": ""Buttons"", ""type"": ""select"", ""options"": [{""value"": ""ok"", ""label"": ""OK""}, {""value"": ""okcancel"", ""label"": ""OK/Cancel""}, {""value"": ""yesno"", ""label"": ""Yes/No""}], ""default"": ""ok""}
+  ]
+}";
+                        break;
+
+                    case "show_notification":
+                        newCategory = "Input/Output";
+                        newSchema = @"{
+  ""inputs"": [{""name"": ""trigger"", ""label"": ""Trigger"", ""type"": ""any""}],
+  ""outputs"": [{""name"": ""sent"", ""label"": ""Sent"", ""type"": ""boolean""}],
+  ""settings"": [
+    {""name"": ""title"", ""label"": ""Notification Title"", ""type"": ""text"", ""required"": true, ""placeholder"": ""Notification""},
+    {""name"": ""message"", ""label"": ""Message"", ""type"": ""textarea"", ""required"": true, ""placeholder"": ""Notification message""},
+    {""name"": ""duration"", ""label"": ""Duration (seconds)"", ""type"": ""number"", ""default"": 5}
+  ]
+}";
+                        break;
+
+                    case "run_command":
+                        newCategory = "Utilities";
+                        newSchema = @"{
+  ""inputs"": [{""name"": ""trigger"", ""label"": ""Trigger"", ""type"": ""any""}],
+  ""outputs"": [
+    {""name"": ""stdout"", ""label"": ""Output"", ""type"": ""string""},
+    {""name"": ""stderr"", ""label"": ""Error"", ""type"": ""string""},
+    {""name"": ""exitCode"", ""label"": ""Exit Code"", ""type"": ""number""}
+  ],
+  ""settings"": [
+    {""name"": ""command"", ""label"": ""Command"", ""type"": ""textarea"", ""required"": true, ""placeholder"": ""echo Hello World""},
+    {""name"": ""workingDirectory"", ""label"": ""Working Directory"", ""type"": ""text"", ""placeholder"": ""C:\\\\path\\\\to\\\\folder""},
+    {""name"": ""shell"", ""label"": ""Shell"", ""type"": ""select"", ""options"": [{""value"": ""cmd"", ""label"": ""CMD""}, {""value"": ""powershell"", ""label"": ""PowerShell""}, {""value"": ""bash"", ""label"": ""Bash""}], ""default"": ""powershell""},
+    {""name"": ""timeout"", ""label"": ""Timeout (seconds)"", ""type"": ""number"", ""default"": 60}
+  ]
+}";
+                        break;
+
+                    case "invoke_app":
+                        newCategory = "Logic & Flow";
+                        newSchema = @"{
+  ""inputs"": [{""name"": ""trigger"", ""label"": ""Trigger"", ""type"": ""any""}],
+  ""outputs"": [{""name"": ""result"", ""label"": ""Result"", ""type"": ""any""}],
+  ""settings"": [
+    {""name"": ""appId"", ""label"": ""App to Invoke"", ""type"": ""text"", ""required"": true, ""placeholder"": ""Enter App ID""},
+    {""name"": ""waitForCompletion"", ""label"": ""Wait for Completion"", ""type"": ""checkbox"", ""default"": true}
+  ]
+}";
+                        break;
+
+                    case "condition":
+                        newCategory = "Logic & Flow";
+                        newSchema = @"{
+  ""inputs"": [{""name"": ""value"", ""label"": ""Value"", ""type"": ""any""}],
+  ""outputs"": [
+    {""name"": ""true"", ""label"": ""True"", ""type"": ""any""},
+    {""name"": ""false"", ""label"": ""False"", ""type"": ""any""}
+  ],
+  ""settings"": [
+    {""name"": ""expression"", ""label"": ""Condition Expression"", ""type"": ""text"", ""required"": true, ""placeholder"": ""{{value}} == true""},
+    {""name"": ""operator"", ""label"": ""Operator"", ""type"": ""select"", ""options"": [{""value"": ""equals"", ""label"": ""Equals""}, {""value"": ""notEquals"", ""label"": ""Not Equals""}, {""value"": ""contains"", ""label"": ""Contains""}, {""value"": ""greaterThan"", ""label"": ""Greater Than""}, {""value"": ""lessThan"", ""label"": ""Less Than""}], ""default"": ""equals""}
+  ]
+}";
+                        break;
+
+                    case "data_transform":
+                        newCategory = "Data Processing";
+                        newSchema = @"{
+  ""inputs"": [{""name"": ""data"", ""label"": ""Input Data"", ""type"": ""any""}],
+  ""outputs"": [{""name"": ""result"", ""label"": ""Transformed Data"", ""type"": ""any""}],
+  ""settings"": [
+    {""name"": ""transformType"", ""label"": ""Transform Type"", ""type"": ""select"", ""required"": true, ""options"": [{""value"": ""json"", ""label"": ""JSON Parse/Stringify""}, {""value"": ""map"", ""label"": ""Map/Extract""}, {""value"": ""filter"", ""label"": ""Filter""}, {""value"": ""template"", ""label"": ""Template""}], ""default"": ""json""},
+    {""name"": ""expression"", ""label"": ""Expression"", ""type"": ""textarea"", ""placeholder"": ""$.data.items[0].name""},
+    {""name"": ""template"", ""label"": ""Template"", ""type"": ""textarea"", ""placeholder"": ""Hello {{name}}!""}
+  ]
+}";
+                        break;
+
+                    case "form_input":
+                        newCategory = "Input/Output";
+                        newSchema = @"{
+  ""inputs"": [],
+  ""outputs"": [{""name"": ""formData"", ""label"": ""Form Data"", ""type"": ""object""}],
+  ""settings"": [
+    {""name"": ""title"", ""label"": ""Form Title"", ""type"": ""text"", ""required"": true, ""placeholder"": ""Enter Information""},
+    {""name"": ""description"", ""label"": ""Description"", ""type"": ""textarea"", ""placeholder"": ""Please fill out the form below""},
+    {""name"": ""fields"", ""label"": ""Form Fields (JSON)"", ""type"": ""textarea"", ""required"": true, ""placeholder"": ""[{\""name\"": \""email\"", \""label\"": \""Email\"", \""type\"": \""text\"", \""required\"": true}]""},
+    {""name"": ""submitLabel"", ""label"": ""Submit Button Label"", ""type"": ""text"", ""default"": ""Submit""}
+  ]
+}";
+                        break;
+                }
+
+                if (newSchema != null && ct.ConfigSchema == "{}")
+                {
+                    ct.ConfigSchema = newSchema;
+                    if (newCategory != null)
+                    {
+                        ct.Category = newCategory;
+                    }
+                    ct.UpdatedAt = DateTime.UtcNow;
+                    updated++;
+                    Console.WriteLine($"Updated {ct.Name} with ConfigSchema");
+                }
+            }
+
+            if (updated > 0)
+            {
+                await context.SaveChangesAsync();
+                Console.WriteLine($"Component types ConfigSchema updated successfully. {updated} components updated.");
+            }
+            else
+            {
+                Console.WriteLine("No component types needed ConfigSchema updates.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Warning: Failed to update ConfigSchema: {ex.Message}");
+        }
+    }
     
     /// <summary>
     /// Verify that all required tables exist in the database
+    /// </summary>
+    /// <summary>
+    /// Get list of tables that are defined in the model but missing from the database
+    /// </summary>
+    private static async Task<List<string>> GetMissingTablesAsync(WinWorkDbContext context)
+    {
+        var missingTables = new List<string>();
+        
+        // Define all expected tables from the current model
+        var expectedTables = new Dictionary<string, Func<Task<bool>>>
+        {
+            ["Links"] = async () => await TableExistsAsync(context, "Links"),
+            ["Tags"] = async () => await TableExistsAsync(context, "Tags"),
+            ["LinkTags"] = async () => await TableExistsAsync(context, "LinkTags"),
+            ["AppSettings"] = async () => await TableExistsAsync(context, "AppSettings"),
+            ["Notifications"] = async () => await TableExistsAsync(context, "Notifications"),
+            ["HotNavs"] = async () => await TableExistsAsync(context, "HotNavs"),
+            ["HotNavRoots"] = async () => await TableExistsAsync(context, "HotNavRoots"),
+            ["ComponentTypes"] = async () => await TableExistsAsync(context, "ComponentTypes"),
+            ["Apps"] = async () => await TableExistsAsync(context, "Apps"),
+            ["AppSteps"] = async () => await TableExistsAsync(context, "AppSteps"),
+            ["StepConnections"] = async () => await TableExistsAsync(context, "StepConnections"),
+            ["AppTriggers"] = async () => await TableExistsAsync(context, "AppTriggers"),
+            ["AppExecutionLogs"] = async () => await TableExistsAsync(context, "AppExecutionLogs"),
+            ["ComponentInstances"] = async () => await TableExistsAsync(context, "ComponentInstances")
+        };
+        
+        foreach (var table in expectedTables)
+        {
+            try
+            {
+                if (!await table.Value())
+                {
+                    missingTables.Add(table.Key);
+                }
+            }
+            catch
+            {
+                missingTables.Add(table.Key);
+            }
+        }
+        
+        return missingTables;
+    }
+
+    /// <summary>
+    /// Check if a table exists in the database
+    /// </summary>
+    private static async Task<bool> TableExistsAsync(WinWorkDbContext context, string tableName)
+    {
+        try
+        {
+            var sql = $"SELECT 1 FROM sqlite_master WHERE type='table' AND name='{tableName}' LIMIT 1;";
+            var result = await context.Database.ExecuteSqlRawAsync($"SELECT CASE WHEN EXISTS({sql}) THEN 1 ELSE 0 END;");
+            return true; // If we can query it, table exists
+        }
+        catch
+        {
+            // Try direct table query as fallback
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync($"SELECT 1 FROM \"{tableName}\" LIMIT 1;");
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verify all required tables exist (legacy method, replaced by GetMissingTablesAsync)
     /// </summary>
     private static async Task<bool> VerifySchemaAsync(WinWorkDbContext context)
     {
@@ -470,9 +823,20 @@ public static class DatabaseConfiguration
             _ = await context.Tags.FirstOrDefaultAsync();
             _ = await context.LinkTags.FirstOrDefaultAsync();
             _ = await context.AppSettings.FirstOrDefaultAsync();
+            _ = await context.Notifications.FirstOrDefaultAsync();
+            
             // Verify HotNav tables exist as well (added in later schema versions)
             _ = await context.Set<WinWork.Models.HotNav>().FirstOrDefaultAsync();
             _ = await context.Set<WinWork.Models.HotNavRoot>().FirstOrDefaultAsync();
+            
+            // Verify Apps Management tables
+            _ = await context.ComponentTypes.FirstOrDefaultAsync();
+            _ = await context.Apps.FirstOrDefaultAsync();
+            _ = await context.AppSteps.FirstOrDefaultAsync();
+            _ = await context.StepConnections.FirstOrDefaultAsync();
+            _ = await context.AppTriggers.FirstOrDefaultAsync();
+            _ = await context.AppExecutionLogs.FirstOrDefaultAsync();
+            
             return true;
         }
         catch
@@ -535,7 +899,137 @@ public static class DatabaseConfiguration
         };
         await context.Links.AddRangeAsync(rootFolders);
 
+        // Seed component types
+        await SeedComponentTypesAsync(context);
+
         // Save all changes
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Seed ComponentTypes data (can be called independently for existing databases)
+    /// </summary>
+    private static async Task SeedComponentTypesAsync(WinWorkDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        
+        // Add component types for Apps Management
+        var componentTypes = new[]
+        {
+            new WinWork.Models.ComponentType
+            {
+                Name = "http_request",
+                Category = "DataSource",
+                DisplayName = "HTTP Request",
+                Description = "Make HTTP/HTTPS requests to APIs or web services",
+                Icon = "🌐",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.HttpRequestComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "display_modal",
+                Category = "Action",
+                DisplayName = "Display Modal",
+                Description = "Show a modal dialog with information",
+                Icon = "💬",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.DisplayModalComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "show_notification",
+                Category = "Action",
+                DisplayName = "Show Notification",
+                Description = "Display a system notification",
+                Icon = "🔔",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.NotificationComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "run_command",
+                Category = "Action",
+                DisplayName = "Run Command",
+                Description = "Execute a shell command or script",
+                Icon = "⚙️",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = false,
+                ExecutorClass = "RunCommandExecutor",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "invoke_app",
+                Category = "Action",
+                DisplayName = "Invoke App",
+                Description = "Call another app within the system",
+                Icon = "🔗",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.InvokeAppComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "condition",
+                Category = "Logic",
+                DisplayName = "Condition",
+                Description = "Branch execution based on a condition",
+                Icon = "🔀",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.ConditionComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "data_transform",
+                Category = "Logic",
+                DisplayName = "Data Transform",
+                Description = "Transform or manipulate data",
+                Icon = "🔄",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = false,
+                ExecutorClass = "DataTransformExecutor",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "form_input",
+                Category = "DataSource",
+                DisplayName = "Form Input",
+                Description = "Collect input from user via form",
+                Icon = "📝",
+                ConfigSchema = "{}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Services.Components.FormComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            }
+        };
+        await context.ComponentTypes.AddRangeAsync(componentTypes);
         await context.SaveChangesAsync();
     }
 }

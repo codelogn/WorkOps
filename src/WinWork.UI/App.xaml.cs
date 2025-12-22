@@ -294,6 +294,18 @@ public partial class App : Application
                     {
                         await DatabaseConfiguration.InitializeDatabaseAsync(dbContext);
 
+                        // Run Apps Management migration if needed
+                        var migrationService = scope.ServiceProvider.GetRequiredService<WinWork.Core.Services.IDatabaseMigrationService>();
+                        if (await migrationService.IsMigrationNeededAsync())
+                        {
+                            if (setupWindow != null && setupText != null)
+                            {
+                                try { setupText.Text = "Migrating database for Apps Management..."; } catch { }
+                            }
+                            
+                            await migrationService.RunMigrationsAsync();
+                        }
+
                         if (setupWindow != null && setupText != null)
                         {
                             try
@@ -858,6 +870,76 @@ public partial class App : Application
                 {
                     FileLogger.Log($"Inner exception: {cronEx.InnerException.Message}\nInner stack trace: {cronEx.InnerException.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
                 }
+            }
+
+            // Start App Cron Scheduler for scheduled app executions
+            try
+            {
+                FileLogger.Log("Starting App Cron Scheduler for scheduled app executions...");
+                var appCronScheduler = _host.Services.GetService<WinWork.Core.Interfaces.ICronSchedulerService>();
+                if (appCronScheduler != null)
+                {
+                    await appCronScheduler.StartSchedulerAsync();
+                    FileLogger.Log("SUCCESS: App Cron Scheduler started successfully");
+                }
+                else
+                {
+                    FileLogger.Log("ERROR: App Cron Scheduler is null - service may not be registered in DI container.", Microsoft.Extensions.Logging.LogLevel.Error);
+                }
+            }
+            catch (Exception appCronEx)
+            {
+                FileLogger.Log($"ERROR: App Cron Scheduler start failed: {appCronEx.Message}\nStack trace: {appCronEx.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                if (appCronEx.InnerException != null)
+                {
+                    FileLogger.Log($"Inner exception: {appCronEx.InnerException.Message}\nInner stack trace: {appCronEx.InnerException.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+                }
+            }
+
+            // Execute startup triggers
+            try
+            {
+                FileLogger.Log("Executing startup triggers...");
+                var triggerService = _host.Services.GetService<WinWork.Core.Interfaces.IAppTriggerService>();
+                var appService = _host.Services.GetService<WinWork.Core.Interfaces.IAppService>();
+                
+                if (triggerService != null && appService != null)
+                {
+                    var startupTriggers = await triggerService.GetStartupTriggersAsync();
+                    foreach (var trigger in startupTriggers)
+                    {
+                        try
+                        {
+                            FileLogger.Log($"Executing startup app: {trigger.AppId}");
+                            _ = Task.Run(async () => await appService.ExecuteAppAsync(trigger.AppId));
+                        }
+                        catch (Exception triggerEx)
+                        {
+                            FileLogger.Log($"ERROR: Failed to execute startup trigger {trigger.Id}: {triggerEx.Message}", Microsoft.Extensions.Logging.LogLevel.Error);
+                        }
+                    }
+                    FileLogger.Log($"SUCCESS: Executed {startupTriggers.Count} startup triggers");
+                }
+            }
+            catch (Exception startupEx)
+            {
+                FileLogger.Log($"ERROR: Startup trigger execution failed: {startupEx.Message}\nStack trace: {startupEx.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
+            }
+
+            // Register app hotkey triggers
+            try
+            {
+                FileLogger.Log("Registering app hotkey triggers...");
+                var appHotkeyService = _host.Services.GetService<WinWork.Core.Services.AppHotkeyService>();
+                if (appHotkeyService != null)
+                {
+                    await appHotkeyService.RegisterAppHotkeysAsync();
+                    FileLogger.Log("SUCCESS: App hotkey triggers registered");
+                }
+            }
+            catch (Exception hotkeyEx)
+            {
+                FileLogger.Log($"ERROR: App hotkey registration failed: {hotkeyEx.Message}\nStack trace: {hotkeyEx.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
             }
 
             // Start auto-backup background task

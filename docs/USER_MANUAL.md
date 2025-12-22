@@ -609,9 +609,244 @@ WinWork can minimize to the system tray:
 
 ## Version Information
 
-**Current Version:** 1.0.0  
+**Current Version:** 1.3.0  
 **Release Date:** October 2025  
 **Platform:** Windows 10/11 with .NET 9  
 **License:** MIT License  
 
 For the latest updates and documentation, visit the project repository.
+
+---
+
+## 🤖 Apps Management (Workflow Automation)
+
+Apps Management is a powerful workflow automation system built into WinWork, similar to Microsoft Power Automate. Build visual workflows with drag-and-drop components, connect them with data flow lines, and trigger execution on schedule, at startup, or with hotkeys.
+
+### **Accessing Apps Management**
+1. Click the **"Apps"** button in the main toolbar
+2. The Apps Management window opens, showing your workflow list
+
+### **Creating Your First App**
+1. Click **[+ New App]** in toolbar
+2. Enter app details:
+   - **Name**: "My First Workflow"
+   - **Description**: "Example automation"
+   - **ShowInMenu**: Check to add to GoToApp dropdown
+3. Click **Save**
+4. Click **[🎨 Design]** to open the workflow designer
+
+### **Workflow Designer**
+
+The designer has three sections:
+- **Left Panel**: Component palette (categorized: Logic, DataSource, Action, Input)
+- **Center Canvas**: Drag-and-drop design area
+- **Component Blocks**: Visual elements with icons
+
+**Adding Components:**
+1. Click a component in the left palette
+2. The component appears on canvas
+3. Drag to reposition
+
+**Connecting Components:**
+1. Right-click source component
+2. Select "Create Connection From Here"
+3. Click target component
+4. Fill in connection details:
+   - **FromOutput**: Variable name from source (e.g., `ResponseBody`)
+   - **ToInput**: Variable name for target (e.g., `Message`)
+   - **Condition** (optional): Conditional expression
+
+**Configuring Components:**
+1. Double-click any component
+2. Edit JSON configuration
+3. Save changes
+
+### **Available Components**
+
+#### Logic Components
+- **VariableSet** 📝 - Set static values
+- **Condition** 🔀 - If/Else branching
+- **Wait** ⏸️ - Pause execution
+- **InvokeApp** 📱 - Call another workflow
+
+#### Data Source Components
+- **HttpRequest** 📡 - API calls (GET/POST/PUT/DELETE)
+- **Database** 💾 - SQL queries (SQLite/MySQL/PostgreSQL)
+- **WebSearch** 🔍 - Search Google/Bing/DuckDuckGo
+
+#### Action Components
+- **DisplayModal** 💬 - Show message dialogs
+- **Notification** 🔔 - Toast/Email/Telegram/Sound alerts
+- **TextToSpeech** 🔊 - Convert text to audio
+
+#### Input Components
+- **Form** 📋 - Collect user input with dialog forms
+
+### **Trigger System**
+
+Apps can be triggered automatically using three methods:
+
+#### **1. Cron Triggers** (Schedule)
+Schedule workflows using cron expressions:
+- **Every 5 minutes**: `*/5 * * * *`
+- **Daily at 9 AM**: `0 9 * * *`
+- **Every hour**: `0 * * * *`
+
+**To add:**
+1. Select app in Apps Management
+2. Click **[⏰ Triggers]**
+3. Click **[Add]**
+4. Type: **Cron**
+5. Expression: Enter cron pattern
+6. Enable: Check
+7. Save
+
+#### **2. Startup Triggers**
+Execute workflows when WinWork starts:
+1. Click **[⏰ Triggers]**
+2. Type: **Startup**
+3. Enable: Check
+4. Save
+
+#### **3. Hotkey Triggers**
+Bind workflows to keyboard shortcuts:
+1. Click **[⏰ Triggers]**
+2. Type: **Hotkey**
+3. Hotkey: Enter combo (e.g., `Ctrl+Alt+A`, `Win+Shift+F`)
+4. Enable: Check
+5. Save
+
+### **GoToApp Dropdown**
+
+For apps with **ShowInMenu** enabled:
+1. Click the **GoToApp** dropdown in main navigation
+2. Select an app
+3. It executes immediately
+
+### **Execution History**
+
+View all app executions:
+1. Select app in Apps Management
+2. Click **[📊 History]**
+3. Filter by status: All, Success, Failed, Running
+4. See duration, trigger source, error messages
+
+### **Example Workflows**
+
+#### **Daily Weather Email**
+1. **HttpRequest** - Fetch weather data from API
+2. **Notification** (Type: email) - Send report email
+3. **Trigger**: Cron `0 8 * * *` (8 AM daily)
+
+#### **Form to Database**
+1. **Form** - Collect username and email
+2. **Database** - INSERT into SQLite
+3. **Notification** (Type: toast) - Confirm success
+4. **Trigger**: Hotkey `Ctrl+Alt+D`
+
+#### **Web Search Automation**
+1. **VariableSet** - Set search term
+2. **WebSearch** - Search Google
+3. **Condition** - Check if results found
+4. **TextToSpeech** - Announce result count
+5. **Trigger**: Hotkey `Ctrl+Alt+S`
+
+### **Component Configuration Examples**
+
+#### HttpRequest Component
+```json
+{
+  "Url": "https://api.weather.com/v1/current?city=Seattle",
+  "Method": "GET",
+  "Headers": {
+    "Authorization": "Bearer YOUR_TOKEN"
+  }
+}
+```
+
+#### Database Component
+```json
+{
+  "DatabaseType": "sqlite",
+  "ConnectionString": "Data Source=myapp.db",
+  "Query": "INSERT INTO Users (Name, Email) VALUES ('{{Username}}', '{{Email}}')"
+}
+```
+
+#### Notification Component (Email)
+```json
+{
+  "Type": "email",
+  "Title": "Daily Report",
+  "Message": "Weather: {{ResponseBody}}",
+  "EmailTo": "user@example.com",
+  "SmtpHost": "smtp.gmail.com",
+  "SmtpPort": 587,
+  "SmtpUseSsl": true,
+  "SmtpUsername": "sender@gmail.com",
+  "SmtpPassword": "app-password"
+}
+```
+
+#### Form Component
+```json
+{
+  "Title": "User Registration",
+  "Fields": [
+    {
+      "Name": "Username",
+      "Label": "Enter your name:",
+      "Type": "text",
+      "Required": true
+    },
+    {
+      "Name": "Email",
+      "Label": "Enter your email:",
+      "Type": "text",
+      "Required": true
+    }
+  ]
+}
+```
+
+### **Best Practices**
+
+- **Name steps clearly**: Use descriptive names for debugging
+- **Test connections**: Verify variable names match outputs
+- **Use conditions**: Control data flow with If/Else logic
+- **Enable/Disable triggers**: Test workflows manually first
+- **Check execution history**: Monitor for errors and performance
+- **Avoid circular dependencies**: Apps calling themselves infinitely
+- **Backup database**: Before making major workflow changes
+
+### **Troubleshooting Apps**
+
+**App won't execute:**
+- Check execution history for error messages
+- Verify trigger is enabled
+- Test components individually
+
+**Connection errors:**
+- Ensure FromOutput variable exists in source component
+- Check ToInput variable name is valid
+- Verify condition syntax if used
+
+**Component configuration errors:**
+- Validate JSON syntax
+- Check required fields are filled
+- Test with sample data
+
+**Cron trigger not firing:**
+- Verify cron expression syntax
+- Check trigger is enabled
+- WinWork must be running for cron triggers
+
+**Database component errors:**
+- Verify connection string is correct
+- Check database file exists and has permissions
+- Test SQL query syntax
+
+For complete documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
+
+---
+

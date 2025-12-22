@@ -32,6 +32,16 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IToastService, ToastService>();
         services.AddSingleton<ReminderService>();
         services.AddSingleton<CronSchedulerService>();
+        
+        // Apps Management services
+        services.AddSingleton<IDatabaseMigrationService, DatabaseMigrationService>();
+        services.AddScoped<IAppService, AppService>();
+        services.AddScoped<IComponentTypeService, ComponentTypeService>();
+        services.AddScoped<IComponentInstanceService, ComponentInstanceService>();
+        services.AddScoped<IAppStepService, AppStepService>();
+        services.AddScoped<IAppTriggerService, AppTriggerService>();
+        services.AddSingleton<ICronSchedulerService, AppCronSchedulerService>();
+        services.AddSingleton<AppHotkeyService>();
 
         return services;
     }
