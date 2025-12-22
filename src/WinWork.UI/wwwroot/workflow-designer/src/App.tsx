@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   ReactFlow,
   Background,
@@ -56,12 +56,22 @@ function App() {
   const [contextMenuNode, setContextMenuNode] = useState<Node | null>(null);
   const { show } = useContextMenu({ id: MENU_ID });
   
+  // Refs to always have current state for bridge callbacks
+  const nodesRef = useRef<Node[]>(nodes);
+  const edgesRef = useRef<Edge[]>(edges);
+  
   // Debug mode state
   const [showDebugPanel, setShowDebugPanel] = useState(false);
   const [debugLogs, setDebugLogs] = useState<ExecutionLogEntry[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   const [executingNodeId, setExecutingNodeId] = useState<string | null>(null);
   const [nodeStatuses, setNodeStatuses] = useState<Record<string, 'pending' | 'running' | 'success' | 'error'>>({});
+  
+  // Keep refs in sync with state
+  useEffect(() => {
+    nodesRef.current = nodes;
+    edgesRef.current = edges;
+  }, [nodes, edges]);
 
   // Initialize bridge and listen for messages from WPF
   useEffect(() => {
@@ -75,7 +85,7 @@ function App() {
       onAddComponent: (component: any, position: { x: number; y: number }) => {
         console.log('onAddComponent - component with configSchema:', component);
         const newNode: Node = {
-          id: `new-${Date.now()}`,
+          id: `node-${Date.now()}`,
           type: 'componentNode',
           position,
           data: {
@@ -85,7 +95,7 @@ function App() {
               category: component.category,
               description: component.description || '',
             },
-            componentTypeName: component.type,  // For database lookups
+            componentTypeName: component.name,  // Use 'name' not 'type' - this is the DB identifier
             configuration: '{}',
             configSchema: component.configSchema,
           },
@@ -108,11 +118,15 @@ function App() {
       },
 
       onGetWorkflow: () => {
-        // Return current workflow state as JSON
-        return {
-          nodes,
-          edges,
+        // Use refs to get current state, avoiding closure issues
+        const result = {
+          nodes: nodesRef.current,
+          edges: edgesRef.current,
         };
+        console.log('onGetWorkflow called - returning nodes:', result.nodes.length, 'edges:', result.edges.length);
+        console.log('onGetWorkflow - edges data:', JSON.stringify(result.edges));
+        // Return as JSON string for reliable C# deserialization
+        return JSON.stringify(result);
       },
 
       onClearWorkflow: () => {
@@ -169,7 +183,7 @@ function App() {
 
     // Request initial data
     sendToWPF('ready', {});
-  }, [setNodes, setEdges, nodes, edges]);
+  }, []); // Empty dependency array - only run once on mount
 
   // Handle connection creation
   const onConnect = useCallback(
@@ -178,6 +192,8 @@ function App() {
         id: `e${params.source}-${params.target}-${Date.now()}`,
         source: params.source ?? '',
         target: params.target ?? '',
+        sourceHandle: params.sourceHandle ?? undefined,
+        targetHandle: params.targetHandle ?? undefined,
         animated: false,
       };
       setEdges((eds) => addEdge(newEdge as any, eds));
@@ -274,6 +290,7 @@ function App() {
           category: isInstance ? 'Instance' : (component as ComponentType).category,
           description: component.description || '',
         },
+        componentTypeName: isInstance ? (component as ComponentInstance).componentType : (component as ComponentType).name,  // DB identifier
         isSharedInstance: isInstance,
         instanceColor: isInstance ? (component as ComponentInstance).color : undefined,
         configuration: isInstance ? (component as ComponentInstance).configuration : '{}',

@@ -322,6 +322,12 @@ public partial class AppDesignerWindow : Window
         {
             var componentType = await _componentTypeService.GetComponentTypeAsync(step.ComponentTypeId);
             
+            if (componentType == null)
+            {
+                FileLogger.Log($"ConvertStepsToWorkflow: WARNING - ComponentType with ID {step.ComponentTypeId} not found for step {step.Id} ({step.StepName}). Skipping.", Microsoft.Extensions.Logging.LogLevel.Warning);
+                continue;
+            }
+            
             // Parse ConfigSchema from database
             object? configSchema = null;
             if (!string.IsNullOrEmpty(componentType.ConfigSchema) && componentType.ConfigSchema != "{}")
@@ -330,8 +336,9 @@ public partial class AppDesignerWindow : Window
                 {
                     configSchema = System.Text.Json.JsonSerializer.Deserialize<object>(componentType.ConfigSchema);
                 }
-                catch
+                catch (Exception ex)
                 {
+                    FileLogger.Log($"ConvertStepsToWorkflow: Failed to parse ConfigSchema for {componentType.Name}: {ex.Message}", Microsoft.Extensions.Logging.LogLevel.Warning);
                     configSchema = null;
                 }
             }
@@ -366,8 +373,9 @@ public partial class AppDesignerWindow : Window
             Source = conn.FromStepId.ToString(),
             Target = conn.ToStepId.ToString(),
             Type = "default",
-            SourceHandle = conn.FromOutput,
-            TargetHandle = conn.ToInput
+            // Only set handles if they're not default values - ReactFlow uses null for default connections
+            SourceHandle = (conn.FromOutput == "output" ? null : conn.FromOutput),
+            TargetHandle = (conn.ToInput == "input" ? null : conn.ToInput)
         }).ToArray();
         
         FileLogger.Log($"ConvertStepsToWorkflow: Loaded {edges.Length} edges from database", Microsoft.Extensions.Logging.LogLevel.Debug);
@@ -383,6 +391,10 @@ public partial class AppDesignerWindow : Window
     {
         FileLogger.Log($"SaveWorkflowToDatabase: ENTER - workflow is null? {workflow == null}", Microsoft.Extensions.Logging.LogLevel.Information);
         
+        // Create a scoped context for the transaction
+        using var context = await _contextFactory.CreateDbContextAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        
         try
         {
             if (workflow == null)
@@ -392,6 +404,7 @@ public partial class AppDesignerWindow : Window
             }
 
             FileLogger.Log($"SaveWorkflowToDatabase: Workflow has {workflow.Nodes.Length} nodes, {workflow.Edges?.Length ?? 0} edges", Microsoft.Extensions.Logging.LogLevel.Information);
+            FileLogger.Log("SaveWorkflowToDatabase: Starting database transaction", Microsoft.Extensions.Logging.LogLevel.Information);
 
             // Get existing steps
             FileLogger.Log($"SaveWorkflowToDatabase: Loading existing steps for AppId={_appId}", Microsoft.Extensions.Logging.LogLevel.Debug);
@@ -402,6 +415,7 @@ public partial class AppDesignerWindow : Window
             
             // Map old node IDs to new step IDs (for newly created nodes)
             var nodeIdToStepId = new System.Collections.Generic.Dictionary<string, int>();
+            var newStepsMapping = new System.Collections.Generic.Dictionary<string, AppStep>();
 
             // Save or update nodes
             FileLogger.Log($"SaveWorkflowToDatabase: Processing {workflow.Nodes.Length} nodes", Microsoft.Extensions.Logging.LogLevel.Information);
@@ -413,13 +427,20 @@ public partial class AppDesignerWindow : Window
                 {
                     FileLogger.Log($"SaveWorkflowToDatabase: [{nodeIndex}/{workflow.Nodes.Length}] Processing node Id={node.Id}, ComponentTypeName={node.Data.ComponentTypeName}, Label={node.Data.Label}", Microsoft.Extensions.Logging.LogLevel.Information);
                     
+                    // Validate ComponentTypeName
+                    if (string.IsNullOrWhiteSpace(node.Data.ComponentTypeName))
+                    {
+                        FileLogger.Log($"SaveWorkflowToDatabase: ERROR - Node {node.Id} has null or empty ComponentTypeName", Microsoft.Extensions.Logging.LogLevel.Error);
+                        throw new InvalidOperationException($"Node {node.Id} ({node.Data.Label}) is missing component type name");
+                    }
+                    
                     var componentType = _availableComponents
                         .FirstOrDefault(c => c.Name == node.Data.ComponentTypeName);
                         
                     if (componentType == null)
                     {
                         FileLogger.Log($"SaveWorkflowToDatabase: ERROR - ComponentType not found for '{node.Data.ComponentTypeName}'. Available: {string.Join(", ", _availableComponents.Select(c => c.Name))}", Microsoft.Extensions.Logging.LogLevel.Error);
-                        continue;
+                        throw new InvalidOperationException($"Component type '{node.Data.ComponentTypeName}' not found for node {node.Id} ({node.Data.Label})");
                     }
 
                     FileLogger.Log($"SaveWorkflowToDatabase: Found ComponentType Id={componentType.Id}, Name={componentType.Name}", Microsoft.Extensions.Logging.LogLevel.Debug);
@@ -427,25 +448,27 @@ public partial class AppDesignerWindow : Window
                     // Check if this is an existing step or a new one
                     if (int.TryParse(node.Id, out int existingStepId) && existingStepsDict.ContainsKey(node.Id))
                     {
-                        // Update existing step
-                        var existingStep = existingStepsDict[node.Id];
-                        FileLogger.Log($"SaveWorkflowToDatabase: Updating existing step StepId={existingStep.Id}, OldName='{existingStep.StepName}', NewName='{node.Data.Label}'", Microsoft.Extensions.Logging.LogLevel.Information);
-                        
-                        existingStep.StepName = node.Data.Label;
-                        existingStep.PositionX = node.Position.X;
-                        existingStep.PositionY = node.Position.Y;
-                        existingStep.Configuration = node.Data.Configuration ?? "{}";
-                        
-                        FileLogger.Log($"SaveWorkflowToDatabase: Calling UpdateStepAsync for StepId={existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Debug);
-                        await _appStepService.UpdateStepAsync(existingStep);
-                        FileLogger.Log($"SaveWorkflowToDatabase: Successfully updated StepId={existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Information);
-                        
-                        processedStepIds.Add(node.Id);
-                        nodeIdToStepId[node.Id] = existingStep.Id;
+                        // Update existing step using the same context that has the transaction
+                        var existingStep = await context.Set<AppStep>().FindAsync(existingStepId);
+                        if (existingStep != null)
+                        {
+                            FileLogger.Log($"SaveWorkflowToDatabase: Updating existing step StepId={existingStep.Id}, OldName='{existingStep.StepName}', NewName='{node.Data.Label}'", Microsoft.Extensions.Logging.LogLevel.Information);
+                            
+                            existingStep.StepName = node.Data.Label;
+                            existingStep.PositionX = node.Position.X;
+                            existingStep.PositionY = node.Position.Y;
+                            existingStep.Configuration = node.Data.Configuration ?? "{}";
+                            
+                            // Mark as modified - will be saved later
+                            context.Entry(existingStep).State = EntityState.Modified;
+                            
+                            processedStepIds.Add(node.Id);
+                            nodeIdToStepId[node.Id] = existingStep.Id;
+                        }
                     }
                     else
                     {
-                        // Create new step
+                        // Create new step using the same context that has the transaction
                         var appStep = new AppStep
                         {
                             AppId = _appId,
@@ -457,10 +480,10 @@ public partial class AppDesignerWindow : Window
                         };
 
                         FileLogger.Log($"SaveWorkflowToDatabase: Creating new step Name='{appStep.StepName}', ComponentType={componentType.Name}, Position=({appStep.PositionX},{appStep.PositionY})", Microsoft.Extensions.Logging.LogLevel.Information);
-                        var createdStep = await _appStepService.CreateStepAsync(appStep);
-                        FileLogger.Log($"SaveWorkflowToDatabase: Successfully created new step with StepId={createdStep.Id}", Microsoft.Extensions.Logging.LogLevel.Information);
+                        context.Set<AppStep>().Add(appStep);
                         
-                        nodeIdToStepId[node.Id] = createdStep.Id;
+                        // Keep track of new steps to map IDs after SaveChanges
+                        newStepsMapping[node.Id] = appStep;
                     }
                 }
                 catch (Exception nodeEx)
@@ -468,6 +491,20 @@ public partial class AppDesignerWindow : Window
                     FileLogger.LogException(nodeEx, $"SaveWorkflowToDatabase: EXCEPTION while processing node [{nodeIndex}] Id={node.Id}", Microsoft.Extensions.Logging.LogLevel.Error);
                     throw new InvalidOperationException($"Failed to save node {node.Id} ({node.Data.Label}): {nodeEx.Message}", nodeEx);
                 }
+            }
+
+            // Save all step changes at once
+            FileLogger.Log($"SaveWorkflowToDatabase: Saving all step changes to database", Microsoft.Extensions.Logging.LogLevel.Information);
+            await context.SaveChangesAsync();
+            FileLogger.Log($"SaveWorkflowToDatabase: Successfully saved all step changes", Microsoft.Extensions.Logging.LogLevel.Information);
+            
+            // Update nodeIdToStepId for newly created steps (they now have IDs assigned by database)
+            foreach (var kvp in newStepsMapping)
+            {
+                var nodeId = kvp.Key;
+                var appStep = kvp.Value;
+                nodeIdToStepId[nodeId] = appStep.Id;
+                FileLogger.Log($"SaveWorkflowToDatabase: Mapped new node '{nodeId}' to StepId={appStep.Id}", Microsoft.Extensions.Logging.LogLevel.Debug);
             }
 
             // Delete steps that are no longer in the workflow
@@ -479,67 +516,126 @@ public partial class AppDesignerWindow : Window
                     FileLogger.Log($"SaveWorkflowToDatabase: Deleting step StepId={existingStep.Id} Name='{existingStep.StepName}' (no longer in workflow)", Microsoft.Extensions.Logging.LogLevel.Information);
                     try
                     {
-                        await _appStepService.DeleteStepAsync(existingStep.Id);
-                        FileLogger.Log($"SaveWorkflowToDatabase: Successfully deleted StepId={existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Debug);
+                        // Delete using the same context that has the transaction (avoid SQLite lock)
+                        var stepToDelete = await context.Set<AppStep>().FindAsync(existingStep.Id);
+                        if (stepToDelete != null)
+                        {
+                            context.Set<AppStep>().Remove(stepToDelete);
+                            FileLogger.Log($"SaveWorkflowToDatabase: Marked StepId={existingStep.Id} for deletion", Microsoft.Extensions.Logging.LogLevel.Debug);
+                        }
                     }
                     catch (Exception deleteEx)
                     {
-                        FileLogger.LogException(deleteEx, $"SaveWorkflowToDatabase: EXCEPTION while deleting step {existingStep.Id}", Microsoft.Extensions.Logging.LogLevel.Error);
+                        FileLogger.LogException(deleteEx, $"SaveWorkflowToDatabase: EXCEPTION while marking step {existingStep.Id} for deletion", Microsoft.Extensions.Logging.LogLevel.Error);
                         throw;
                     }
                 }
             }
             
             // Save edges/connections
-            FileLogger.Log($"SaveWorkflowToDatabase: Saving edges/connections", Microsoft.Extensions.Logging.LogLevel.Information);
-            await SaveEdgesToDatabase(workflow.Edges, nodeIdToStepId);
+            FileLogger.Log($"SaveWorkflowToDatabase: About to save edges. workflow.Edges is {(workflow.Edges == null ? "NULL" : $"array with {workflow.Edges.Length} items")}", Microsoft.Extensions.Logging.LogLevel.Information);
+            if (workflow.Edges != null && workflow.Edges.Length > 0)
+            {
+                foreach (var edge in workflow.Edges)
+                {
+                    FileLogger.Log($"SaveWorkflowToDatabase: Edge Id={edge.Id}, Source={edge.Source}, Target={edge.Target}", Microsoft.Extensions.Logging.LogLevel.Information);
+                }
+            }
+            await SaveEdgesToDatabase(context, workflow.Edges, nodeIdToStepId);
+            
+            // Save all changes (steps, connections, deletions) in one operation
+            FileLogger.Log($"SaveWorkflowToDatabase: Saving all changes before commit", Microsoft.Extensions.Logging.LogLevel.Information);
+            await context.SaveChangesAsync();
+            FileLogger.Log($"SaveWorkflowToDatabase: All changes saved successfully", Microsoft.Extensions.Logging.LogLevel.Information);
+            
+            // Commit the transaction
+            await transaction.CommitAsync();
+            FileLogger.Log("SaveWorkflowToDatabase: Transaction committed successfully", Microsoft.Extensions.Logging.LogLevel.Information);
             
             FileLogger.Log("SaveWorkflowToDatabase: EXIT - Successfully saved workflow", Microsoft.Extensions.Logging.LogLevel.Information);
+            
+            MessageBox.Show("Workflow saved successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
+            // Rollback transaction on error
+            await transaction.RollbackAsync();
+            FileLogger.Log("SaveWorkflowToDatabase: Transaction rolled back due to error", Microsoft.Extensions.Logging.LogLevel.Error);
             FileLogger.LogException(ex, "SaveWorkflowToDatabase", Microsoft.Extensions.Logging.LogLevel.Error);
+            
+            MessageBox.Show($"Failed to save workflow:\n{ex.Message}", "Save Error", MessageBoxButton.OK, MessageBoxImage.Error);
             throw;
         }
     }
 
-    private async Task SaveEdgesToDatabase(WorkflowEdge[]? edges, System.Collections.Generic.Dictionary<string, int> nodeIdToStepId)
+    private async Task SaveEdgesToDatabase(WinWorkDbContext context, WorkflowEdge[]? edges, System.Collections.Generic.Dictionary<string, int> nodeIdToStepId)
     {
         if (edges == null)
         {
-            FileLogger.Log("SaveEdgesToDatabase: No edges to save", Microsoft.Extensions.Logging.LogLevel.Debug);
+            FileLogger.Log("SaveEdgesToDatabase: No edges to save (edges is null)", Microsoft.Extensions.Logging.LogLevel.Warning);
             return;
         }
         
-        FileLogger.Log($"SaveEdgesToDatabase: Saving {edges.Length} edges", Microsoft.Extensions.Logging.LogLevel.Debug);
+        if (edges.Length == 0)
+        {
+            FileLogger.Log("SaveEdgesToDatabase: No edges to save (edges array is empty)", Microsoft.Extensions.Logging.LogLevel.Warning);
+            return;
+        }
         
-        // Get existing connections
-        var existingConnections = await _appStepService.GetAppConnectionsAsync(_appId);
+        FileLogger.Log($"SaveEdgesToDatabase: Saving {edges.Length} edges", Microsoft.Extensions.Logging.LogLevel.Information);
+        
+        // Log nodeIdToStepId dictionary for debugging
+        FileLogger.Log($"SaveEdgesToDatabase: nodeIdToStepId has {nodeIdToStepId.Count} entries:", Microsoft.Extensions.Logging.LogLevel.Debug);
+        foreach (var kvp in nodeIdToStepId)
+        {
+            FileLogger.Log($"SaveEdgesToDatabase:   '{kvp.Key}' -> {kvp.Value}", Microsoft.Extensions.Logging.LogLevel.Debug);
+        }
+        
+        // Get existing connections using the same context that has the transaction
+        var existingConnections = await context.Set<StepConnection>()
+            .Where(c => c.AppId == _appId)
+            .ToListAsync();
         var existingConnectionsDict = existingConnections.ToDictionary(c => c.Id);
         var processedConnectionIds = new System.Collections.Generic.HashSet<int>();
         
+        FileLogger.Log($"SaveEdgesToDatabase: Found {existingConnections.Count} existing connections in database", Microsoft.Extensions.Logging.LogLevel.Debug);
+        
         foreach (var edge in edges)
         {
+            FileLogger.Log($"SaveEdgesToDatabase: Processing edge Id={edge.Id}, Source={edge.Source}, Target={edge.Target}", Microsoft.Extensions.Logging.LogLevel.Debug);
+            
             // Resolve source and target step IDs
             int fromStepId, toStepId;
             
             if (!nodeIdToStepId.TryGetValue(edge.Source, out fromStepId))
             {
+                FileLogger.Log($"SaveEdgesToDatabase: Source '{edge.Source}' not in nodeIdToStepId, trying int.TryParse", Microsoft.Extensions.Logging.LogLevel.Debug);
                 if (!int.TryParse(edge.Source, out fromStepId))
                 {
-                    FileLogger.Log($"SaveEdgesToDatabase: Could not resolve source node ID {edge.Source}", Microsoft.Extensions.Logging.LogLevel.Warning);
+                    FileLogger.Log($"SaveEdgesToDatabase: Could not resolve source node ID {edge.Source} - SKIPPING EDGE", Microsoft.Extensions.Logging.LogLevel.Warning);
                     continue;
                 }
+            }
+            else
+            {
+                FileLogger.Log($"SaveEdgesToDatabase: Resolved source '{edge.Source}' to StepId={fromStepId}", Microsoft.Extensions.Logging.LogLevel.Debug);
             }
             
             if (!nodeIdToStepId.TryGetValue(edge.Target, out toStepId))
             {
+                FileLogger.Log($"SaveEdgesToDatabase: Target '{edge.Target}' not in nodeIdToStepId, trying int.TryParse", Microsoft.Extensions.Logging.LogLevel.Debug);
                 if (!int.TryParse(edge.Target, out toStepId))
                 {
-                    FileLogger.Log($"SaveEdgesToDatabase: Could not resolve target node ID {edge.Target}", Microsoft.Extensions.Logging.LogLevel.Warning);
+                    FileLogger.Log($"SaveEdgesToDatabase: Could not resolve target node ID {edge.Target} - SKIPPING EDGE", Microsoft.Extensions.Logging.LogLevel.Warning);
                     continue;
                 }
             }
+            else
+            {
+                FileLogger.Log($"SaveEdgesToDatabase: Resolved target '{edge.Target}' to StepId={toStepId}", Microsoft.Extensions.Logging.LogLevel.Debug);
+            }
+            
+            FileLogger.Log($"SaveEdgesToDatabase: Creating connection from StepId={fromStepId} to StepId={toStepId}", Microsoft.Extensions.Logging.LogLevel.Debug);
             
             // Check if this connection already exists
             var existingConnection = existingConnections.FirstOrDefault(c => 
@@ -555,7 +651,7 @@ public partial class AppDesignerWindow : Window
             }
             else
             {
-                // Create new connection
+                // Create new connection using the same context that has the transaction
                 var connection = new StepConnection
                 {
                     AppId = _appId,
@@ -565,8 +661,8 @@ public partial class AppDesignerWindow : Window
                     ToInput = edge.TargetHandle ?? "input"
                 };
                 
-                var created = await _appStepService.CreateConnectionAsync(connection);
-                FileLogger.Log($"SaveEdgesToDatabase: Created connection {created.Id} from {fromStepId} to {toStepId}", Microsoft.Extensions.Logging.LogLevel.Debug);
+                context.Set<StepConnection>().Add(connection);
+                FileLogger.Log($"SaveEdgesToDatabase: Marked connection for creation from {fromStepId} to {toStepId}", Microsoft.Extensions.Logging.LogLevel.Debug);
             }
         }
         
@@ -575,10 +671,12 @@ public partial class AppDesignerWindow : Window
         {
             if (!processedConnectionIds.Contains(existingConnection.Id))
             {
-                FileLogger.Log($"SaveEdgesToDatabase: Deleting connection {existingConnection.Id} (no longer in workflow)", Microsoft.Extensions.Logging.LogLevel.Debug);
-                await _appStepService.DeleteConnectionAsync(existingConnection.Id);
+                FileLogger.Log($"SaveEdgesToDatabase: Marking connection {existingConnection.Id} for deletion (no longer in workflow)", Microsoft.Extensions.Logging.LogLevel.Debug);
+                context.Set<StepConnection>().Remove(existingConnection);
             }
         }
+        
+        FileLogger.Log($"SaveEdgesToDatabase: Finished processing edges (changes will be saved with transaction)", Microsoft.Extensions.Logging.LogLevel.Debug);
     }
 
     private async Task LoadStepsAsync()

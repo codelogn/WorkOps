@@ -46,7 +46,7 @@ if (httpRequest == null || displayModal == null || showNotification == null)
     return 1;
 }
 
-// Delete existing sample apps
+// Delete existing sample apps and their related data using raw SQL to avoid FK issues
 var existingSamples = await context.Apps
     .Where(a => a.Name.StartsWith("Sample:") || 
                 a.Name == "Weather Checker" || 
@@ -58,8 +58,16 @@ var existingSamples = await context.Apps
 if (existingSamples.Any())
 {
     Console.WriteLine($"Deleting {existingSamples.Count} existing sample apps...");
-    context.Apps.RemoveRange(existingSamples);
-    await context.SaveChangesAsync();
+    var appIdsList = string.Join(",", existingSamples.Select(a => a.Id));
+    
+    // Delete in correct order to respect foreign keys
+    await context.Database.ExecuteSqlRawAsync($"DELETE FROM StepConnections WHERE AppId IN ({appIdsList})");
+    await context.Database.ExecuteSqlRawAsync($"DELETE FROM AppExecutionLogs WHERE AppId IN ({appIdsList})");
+    await context.Database.ExecuteSqlRawAsync($"DELETE FROM AppTriggers WHERE AppId IN ({appIdsList})");
+    await context.Database.ExecuteSqlRawAsync($"DELETE FROM AppSteps WHERE AppId IN ({appIdsList})");
+    await context.Database.ExecuteSqlRawAsync($"DELETE FROM Apps WHERE Id IN ({appIdsList})");
+    
+    Console.WriteLine("  ✓ Cleanup complete");
 }
 
 // ============================================
@@ -104,7 +112,22 @@ var weatherSteps = new List<AppStep>
 context.AppSteps.AddRange(weatherSteps);
 await context.SaveChangesAsync();
 
-Console.WriteLine($"  ✓ Created Weather Checker (ID: {weatherApp.Id}) with {weatherSteps.Count} steps");
+// Create connections between steps
+var weatherConnections = new List<StepConnection>
+{
+    new StepConnection
+    {
+        AppId = weatherApp.Id,
+        FromStepId = weatherSteps[0].Id,
+        ToStepId = weatherSteps[1].Id,
+        FromOutput = "output",
+        ToInput = "input"
+    }
+};
+context.StepConnections.AddRange(weatherConnections);
+await context.SaveChangesAsync();
+
+Console.WriteLine($"  ✓ Created Weather Checker (ID: {weatherApp.Id}) with {weatherSteps.Count} steps and {weatherConnections.Count} connections");
 
 // ============================================
 // Sample App 2: Math Calculator
@@ -180,7 +203,46 @@ if (mathOperation != null && setVariable != null && stringConcat != null)
     context.AppSteps.AddRange(mathSteps);
     await context.SaveChangesAsync();
 
-    Console.WriteLine($"  ✓ Created Math Calculator (ID: {mathApp.Id}) with {mathSteps.Count} steps");
+    // Create connections between steps
+    var mathConnections = new List<StepConnection>
+    {
+        new StepConnection
+        {
+            AppId = mathApp.Id,
+            FromStepId = mathSteps[0].Id,
+            ToStepId = mathSteps[2].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        },
+        new StepConnection
+        {
+            AppId = mathApp.Id,
+            FromStepId = mathSteps[1].Id,
+            ToStepId = mathSteps[2].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        },
+        new StepConnection
+        {
+            AppId = mathApp.Id,
+            FromStepId = mathSteps[2].Id,
+            ToStepId = mathSteps[3].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        },
+        new StepConnection
+        {
+            AppId = mathApp.Id,
+            FromStepId = mathSteps[3].Id,
+            ToStepId = mathSteps[4].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        }
+    };
+    context.StepConnections.AddRange(mathConnections);
+    await context.SaveChangesAsync();
+
+    Console.WriteLine($"  ✓ Created Math Calculator (ID: {mathApp.Id}) with {mathSteps.Count} steps and {mathConnections.Count} connections");
 }
 
 // ============================================
@@ -227,7 +289,22 @@ if (getCurrentDateTime != null && condition != null)
     context.AppSteps.AddRange(greetingSteps);
     await context.SaveChangesAsync();
 
-    Console.WriteLine($"  ✓ Created Daily Greeting (ID: {greetingApp.Id}) with {greetingSteps.Count} steps");
+    // Create connections between steps
+    var greetingConnections = new List<StepConnection>
+    {
+        new StepConnection
+        {
+            AppId = greetingApp.Id,
+            FromStepId = greetingSteps[0].Id,
+            ToStepId = greetingSteps[1].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        }
+    };
+    context.StepConnections.AddRange(greetingConnections);
+    await context.SaveChangesAsync();
+
+    Console.WriteLine($"  ✓ Created Daily Greeting (ID: {greetingApp.Id}) with {greetingSteps.Count} steps and {greetingConnections.Count} connections");
 }
 
 // ============================================
@@ -284,7 +361,30 @@ if (delay != null)
     context.AppSteps.AddRange(delaySteps);
     await context.SaveChangesAsync();
 
-    Console.WriteLine($"  ✓ Created Delayed Notification (ID: {delayApp.Id}) with {delaySteps.Count} steps");
+    // Create connections between steps
+    var delayConnections = new List<StepConnection>
+    {
+        new StepConnection
+        {
+            AppId = delayApp.Id,
+            FromStepId = delaySteps[0].Id,
+            ToStepId = delaySteps[1].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        },
+        new StepConnection
+        {
+            AppId = delayApp.Id,
+            FromStepId = delaySteps[1].Id,
+            ToStepId = delaySteps[2].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        }
+    };
+    context.StepConnections.AddRange(delayConnections);
+    await context.SaveChangesAsync();
+
+    Console.WriteLine($"  ✓ Created Delayed Notification (ID: {delayApp.Id}) with {delaySteps.Count} steps and {delayConnections.Count} connections");
 }
 
 // ============================================
@@ -365,11 +465,27 @@ if (textInput != null)
     context.AppSteps.AddRange(inputSteps);
     await context.SaveChangesAsync();
 
-    Console.WriteLine($"  ✓ Created User Input Flow (ID: {inputApp.Id}) with {inputSteps.Count} steps");
+    // Create connections between steps
+    var inputConnections = new List<StepConnection>
+    {
+        new StepConnection
+        {
+            AppId = inputApp.Id,
+            FromStepId = inputSteps[0].Id,
+            ToStepId = inputSteps[1].Id,
+            FromOutput = "output",
+            ToInput = "input"
+        }
+    };
+    context.StepConnections.AddRange(inputConnections);
+    await context.SaveChangesAsync();
+
+    Console.WriteLine($"  ✓ Created User Input Flow (ID: {inputApp.Id}) with {inputSteps.Count} steps and {inputConnections.Count} connections");
 }
 
 Console.WriteLine("\n=== Complete ===");
-Console.WriteLine($"Created 6 sample apps with various component flows");
+Console.WriteLine("Created 6 sample apps with fully connected workflows");
+Console.WriteLine("Each app has steps linked with connections for proper execution flow");
 Console.WriteLine("You can now test these apps in the App Designer!");
 
 return 0;

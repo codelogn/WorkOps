@@ -14,6 +14,7 @@ export interface ComponentType {
 export interface ComponentInstance {
   id: number;
   componentTypeId: number;
+  componentType: string;  // The component type name (e.g., 'form_input', 'display_modal')
   name: string;
   description: string;
   icon: string;

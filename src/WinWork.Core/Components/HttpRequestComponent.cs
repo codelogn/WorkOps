@@ -16,7 +16,10 @@ namespace WinWork.Core.Components;
 /// </summary>
 public class HttpRequestComponent : IAppComponent
 {
-    private static readonly HttpClient _httpClient = new HttpClient();
+    private static readonly HttpClient _httpClient = new HttpClient
+    {
+        Timeout = TimeSpan.FromSeconds(30) // Default 30-second timeout
+    };
     private readonly ILogger<HttpRequestComponent> _logger;
 
     public HttpRequestComponent(ILogger<HttpRequestComponent> logger)
@@ -49,12 +52,21 @@ public class HttpRequestComponent : IAppComponent
 
         HttpResponseMessage response;
         
+        // Create timeout token if custom timeout is specified
+        using var timeoutCts = config.Timeout.HasValue 
+            ? new CancellationTokenSource(TimeSpan.FromMilliseconds(config.Timeout.Value))
+            : null;
+        using var linkedCts = timeoutCts != null
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token)
+            : null;
+        var effectiveToken = linkedCts?.Token ?? cancellationToken;
+        
         try
         {
             switch (config.Method.ToUpper())
             {
                 case "GET":
-                    response = await _httpClient.GetAsync(url, cancellationToken);
+                    response = await _httpClient.GetAsync(url, effectiveToken);
                     break;
                     
                 case "POST":
@@ -62,7 +74,7 @@ public class HttpRequestComponent : IAppComponent
                         body ?? string.Empty, 
                         Encoding.UTF8, 
                         config.ContentType ?? "application/json");
-                    response = await _httpClient.PostAsync(url, postContent, cancellationToken);
+                    response = await _httpClient.PostAsync(url, postContent, effectiveToken);
                     break;
                     
                 case "PUT":
@@ -70,18 +82,18 @@ public class HttpRequestComponent : IAppComponent
                         body ?? string.Empty, 
                         Encoding.UTF8, 
                         config.ContentType ?? "application/json");
-                    response = await _httpClient.PutAsync(url, putContent, cancellationToken);
+                    response = await _httpClient.PutAsync(url, putContent, effectiveToken);
                     break;
                     
                 case "DELETE":
-                    response = await _httpClient.DeleteAsync(url, cancellationToken);
+                    response = await _httpClient.DeleteAsync(url, effectiveToken);
                     break;
                     
                 default:
                     throw new NotSupportedException($"HTTP method {config.Method} is not supported");
             }
 
-            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var responseBody = await response.Content.ReadAsStringAsync(effectiveToken);
             
             _logger.LogInformation("HttpRequestComponent: Response StatusCode={StatusCode}, IsSuccess={IsSuccess}, BodyLength={BodyLength}", 
                 (int)response.StatusCode, response.IsSuccessStatusCode, responseBody?.Length ?? 0);
