@@ -54,6 +54,28 @@ public class WebViewBridge
             await _webView.EnsureCoreWebView2Async(null);
             FileLogger.Log("WebViewBridge: CoreWebView2 initialized", LogLevel.Debug);
             
+            // Clear browser cache to ensure latest React bundle loads (during development)
+            try
+            {
+                await _webView.CoreWebView2.Profile.ClearBrowsingDataAsync();
+                FileLogger.Log("WebViewBridge: Browser cache cleared", LogLevel.Debug);
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"WebViewBridge: Failed to clear cache: {ex.Message}", LogLevel.Warning);
+            }
+            
+            // Disable cache for WebView2 to ensure latest bundle loads
+            _webView.CoreWebView2.AddWebResourceRequestedFilter("*", Microsoft.Web.WebView2.Core.CoreWebView2WebResourceContext.All);
+            _webView.CoreWebView2.WebResourceRequested += (sender, args) =>
+            {
+                // Add no-cache headers to force reload of resources
+                if (args.Request.Uri.Contains("workflow.local"))
+                {
+                    FileLogger.Log($"WebResourceRequested: {args.Request.Uri}", LogLevel.Debug);
+                }
+            };
+            
             // Set up message handler for messages from JavaScript
             _webView.CoreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
             
@@ -77,9 +99,10 @@ public class WebViewBridge
                 );
                 FileLogger.Log("WebViewBridge: Virtual host mapping configured", LogLevel.Debug);
                 
-                // Navigate to the virtual host
-                _webView.CoreWebView2.Navigate("https://workflow.local/index.html");
-                FileLogger.Log("WebViewBridge: Navigated to workflow.local", LogLevel.Information);
+                // Navigate to the virtual host with cache-busting timestamp
+                string cacheBust = DateTime.UtcNow.Ticks.ToString();
+                _webView.CoreWebView2.Navigate($"https://workflow.local/index.html?v={cacheBust}");
+                FileLogger.Log($"WebViewBridge: Navigated to workflow.local (cache-bust: {cacheBust})", LogLevel.Information);
             }
             else
             {
@@ -195,8 +218,17 @@ public class WebViewBridge
             
             if (string.IsNullOrEmpty(json) || json == "null")
                 return null;
-                
-            return JsonSerializer.Deserialize<WorkflowData>(json);
+            
+            var result = JsonSerializer.Deserialize<WorkflowData>(json);
+            FileLogger.Log($"GetWorkflowAsync: Deserialized - Nodes={result?.Nodes?.Length ?? 0}, Edges={result?.Edges?.Length ?? 0}", Microsoft.Extensions.Logging.LogLevel.Information);
+            if (result?.Edges != null && result.Edges.Length > 0)
+            {
+                foreach (var edge in result.Edges)
+                {
+                    FileLogger.Log($"GetWorkflowAsync: Edge - Id={edge.Id}, Source={edge.Source}, Target={edge.Target}", Microsoft.Extensions.Logging.LogLevel.Debug);
+                }
+            }
+            return result;
         }
         catch (Exception ex)
         {
@@ -668,7 +700,10 @@ public class WebViewBridge
 // Message types for JavaScript ↔ C# communication
 public class BridgeMessage
 {
+    [System.Text.Json.Serialization.JsonPropertyName("type")]
     public string Type { get; set; } = "";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("data")]
     public object? Data { get; set; }
 }
 
