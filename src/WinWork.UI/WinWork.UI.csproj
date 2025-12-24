@@ -119,4 +119,25 @@
       SkipUnchangedFiles="true" />
   </Target>
 
+  <!-- Copy React build output to publish directory -->
+  <Target Name="CopyReactBuildOutputForPublish" AfterTargets="Publish">
+    <PropertyGroup>
+      <ReactDistPath>$(ProjectDir)wwwroot\workflow-designer\dist</ReactDistPath>
+      <PublishWwwRootPath>$(PublishDir)wwwroot\workflow-designer\dist</PublishWwwRootPath>
+    </PropertyGroup>
+    
+    <!-- Create output directory if it doesn't exist -->
+    <MakeDir Directories="$(PublishWwwRootPath)" Condition="!Exists('$(PublishWwwRootPath)')" />
+    
+    <!-- Copy all files from React dist to publish output -->
+    <ItemGroup>
+      <ReactDistFiles Include="$(ReactDistPath)\**\*.*" />
+    </ItemGroup>
+    
+    <Copy 
+      SourceFiles="@(ReactDistFiles)" 
+      DestinationFiles="@(ReactDistFiles->'$(PublishWwwRootPath)\%(RecursiveDir)%(Filename)%(Extension)')" 
+      SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

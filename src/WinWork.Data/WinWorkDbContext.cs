@@ -24,11 +24,14 @@ public class WinWorkDbContext : DbContext
     // Apps Management
     public DbSet<ComponentType> ComponentTypes { get; set; }
     public DbSet<ComponentInstance> ComponentInstances { get; set; }
+    public DbSet<InstanceVersion> InstanceVersions { get; set; }
     public DbSet<App> Apps { get; set; }
+    public DbSet<AppVersion> AppVersions { get; set; }
     public DbSet<AppStep> AppSteps { get; set; }
     public DbSet<StepConnection> StepConnections { get; set; }
     public DbSet<AppTrigger> AppTriggers { get; set; }
     public DbSet<AppExecutionLog> AppExecutionLogs { get; set; }
+    public DbSet<AppSetting> AppSpecificSettings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -155,9 +158,30 @@ public class WinWorkDbContext : DbContext
                   .HasForeignKey(e => e.ComponentInstanceId)
                   .OnDelete(DeleteBehavior.SetNull);
             
+            entity.HasMany(e => e.VersionHistory)
+                  .WithOne(e => e.ComponentInstance)
+                  .HasForeignKey(e => e.ComponentInstanceId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            
             // Unique constraint on instance name
             entity.HasIndex(e => e.Name).IsUnique();
             entity.HasIndex(e => e.ComponentTypeId);
+            entity.HasIndex(e => e.CreatedAt);
+        });
+        
+        // InstanceVersion
+        modelBuilder.Entity<InstanceVersion>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Configuration).IsRequired();
+            entity.Property(e => e.ChangeNotes).HasMaxLength(1000);
+            
+            entity.HasOne(e => e.ComponentInstance)
+                  .WithMany(e => e.VersionHistory)
+                  .HasForeignKey(e => e.ComponentInstanceId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            
+            entity.HasIndex(e => new { e.ComponentInstanceId, e.VersionNumber });
             entity.HasIndex(e => e.CreatedAt);
         });
 
@@ -168,6 +192,8 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.Name).IsRequired().HasMaxLength(255);
             entity.Property(e => e.Description).HasMaxLength(2000);
             entity.Property(e => e.Icon).HasMaxLength(100);
+            entity.Property(e => e.DraftVersion).HasDefaultValue(0);
+            entity.Property(e => e.PublishedVersion).HasDefaultValue(0);
             
             entity.HasMany(e => e.Steps)
                   .WithOne(e => e.App)
@@ -178,6 +204,49 @@ public class WinWorkDbContext : DbContext
                   .WithOne(e => e.App)
                   .HasForeignKey(e => e.AppId)
                   .OnDelete(DeleteBehavior.Cascade);
+            
+            entity.HasMany(e => e.Versions)
+                  .WithOne(e => e.App)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+                  
+            entity.HasMany(e => e.Settings)
+                  .WithOne(e => e.App)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+        
+        // AppSetting (per-app settings overrides)
+        modelBuilder.Entity<AppSetting>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Key).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.Value).HasMaxLength(2000);
+            
+            entity.HasOne(e => e.App)
+                  .WithMany(e => e.Settings)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            
+            // Unique constraint: one setting per key per app
+            entity.HasIndex(e => new { e.AppId, e.Key }).IsUnique();
+        });
+        
+        // AppVersion
+        modelBuilder.Entity<AppVersion>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.WorkflowJson).IsRequired();
+            entity.Property(e => e.ReleaseNotes).HasMaxLength(2000);
+            
+            entity.HasOne(e => e.App)
+                  .WithMany(e => e.Versions)
+                  .HasForeignKey(e => e.AppId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            
+            entity.HasIndex(e => new { e.AppId, e.VersionNumber }).IsUnique();
+            entity.HasIndex(e => new { e.AppId, e.IsActive });
+            entity.HasIndex(e => e.PublishedAt);
         });
 
         // AppStep
@@ -225,9 +294,14 @@ public class WinWorkDbContext : DbContext
         modelBuilder.Entity<StepConnection>(entity =>
         {
             entity.HasKey(e => e.Id);
+            // Legacy fields - kept for backward compatibility
             entity.Property(e => e.FromOutput).HasMaxLength(255);
             entity.Property(e => e.ToInput).HasMaxLength(255);
             entity.Property(e => e.Condition).HasMaxLength(1000);
+            // New fields
+            entity.Property(e => e.OutputMappingsJson).HasMaxLength(8000);
+            entity.Property(e => e.ConnectionCondition).HasMaxLength(2000);
+            entity.Property(e => e.Priority).HasDefaultValue(0);
             
             entity.HasOne(e => e.App)
                   .WithMany()
@@ -245,6 +319,7 @@ public class WinWorkDbContext : DbContext
                   .OnDelete(DeleteBehavior.Restrict);
                   
             entity.HasIndex(e => e.AppId);
+            entity.HasIndex(e => new { e.FromStepId, e.Priority });
         });
 
         // AppTrigger

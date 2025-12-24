@@ -296,3 +296,9 @@
 .btn-block {
   width: 100%;
 }
+
+.instance-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

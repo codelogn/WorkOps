@@ -1,0 +1,379 @@
+.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(2px);
+}
+
+.panel {
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 8px;
+  width: 700px;
+  max-width: 90vw;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid #3e3e42;
+}
+
+.headerContent {
+  flex: 1;
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.subtitle {
+  margin: 4px 0 0 0;
+  font-size: 13px;
+  color: #888;
+}
+
+.closeBtn {
+  background: none;
+  border: none;
+  color: #888;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+}
+
+.closeBtn:hover {
+  background-color: #3e3e42;
+  color: #fff;
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background-color: rgba(244, 67, 54, 0.15);
+  border-bottom: 1px solid rgba(244, 67, 54, 0.3);
+  color: #ff6b6b;
+  font-size: 13px;
+}
+
+.errorBanner button {
+  background: none;
+  border: none;
+  color: #ff6b6b;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.errorBanner button:hover {
+  text-decoration: underline;
+}
+
+.content {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  gap: 0;
+  min-height: 300px;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 40px;
+  color: #888;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #3e3e42;
+  border-top-color: #0078d4;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 40px;
+  text-align: center;
+}
+
+.emptyIcon {
+  font-size: 48px;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.empty h3 {
+  margin: 0 0 8px 0;
+  color: #999;
+  font-weight: 500;
+}
+
+.empty p {
+  margin: 0;
+  color: #666;
+  font-size: 13px;
+}
+
+.versionList {
+  width: 280px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  border-right: 1px solid #3e3e42;
+  padding: 8px;
+}
+
+.versionItem {
+  padding: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-bottom: 4px;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+}
+
+.versionItem:hover {
+  background-color: #363638;
+}
+
+.versionItem.selected {
+  background-color: rgba(0, 120, 212, 0.2);
+  border-color: #0078d4;
+}
+
+.versionHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.versionNumber {
+  font-weight: 600;
+  font-size: 14px;
+  color: #fff;
+}
+
+.latestBadge {
+  font-size: 10px;
+  padding: 2px 6px;
+  background-color: #10b981;
+  color: #fff;
+  border-radius: 3px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.versionMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #888;
+}
+
+.timestamp {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.changeNotes {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #aaa;
+  padding-left: 2px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailPanel {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  background-color: #252526;
+}
+
+.detailHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.detailHeader h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.toggleBtn {
+  background-color: #3c3c3c;
+  border: 1px solid #555;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.15s ease;
+}
+
+.toggleBtn:hover {
+  background-color: #4c4c4c;
+  border-color: #666;
+}
+
+.detailMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.metaItem {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.metaLabel {
+  color: #888;
+  min-width: 60px;
+}
+
+.configPreview {
+  margin-top: 16px;
+}
+
+.configPreview h4 {
+  margin: 0 0 12px 0;
+  font-size: 13px;
+  color: #888;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.configJson {
+  background-color: #1e1e1e;
+  border: 1px solid #3e3e42;
+  border-radius: 4px;
+  padding: 12px;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px;
+  color: #9cdcfe;
+  overflow-x: auto;
+  white-space: pre;
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid #3e3e42;
+}
+
+.primaryBtn {
+  padding: 10px 20px;
+  background-color: #0078d4;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.primaryBtn:hover:not(:disabled) {
+  background-color: #005a9e;
+}
+
+.primaryBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  padding: 10px 20px;
+  background-color: #3c3c3c;
+  color: white;
+  border: 1px solid #555;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.secondaryBtn:hover {
+  background-color: #4c4c4c;
+  border-color: #666;
+}
+
+/* Scrollbar styling */
+.versionList::-webkit-scrollbar,
+.detailPanel::-webkit-scrollbar,
+.configJson::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.versionList::-webkit-scrollbar-track,
+.detailPanel::-webkit-scrollbar-track,
+.configJson::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.versionList::-webkit-scrollbar-thumb,
+.detailPanel::-webkit-scrollbar-thumb,
+.configJson::-webkit-scrollbar-thumb {
+  background-color: #555;
+  border-radius: 3px;
+}
+
+.versionList::-webkit-scrollbar-thumb:hover,
+.detailPanel::-webkit-scrollbar-thumb:hover,
+.configJson::-webkit-scrollbar-thumb:hover {
+  background-color: #666;
+}

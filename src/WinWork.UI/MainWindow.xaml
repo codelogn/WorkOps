@@ -196,16 +196,16 @@
                               Margin="4,0"
                               ToolTip="Quick launch apps"
                               SelectionChanged="GoToApp_SelectionChanged"
-                              Background="#2d2d30"
-                              Foreground="White"
+                              Background="{DynamicResource ButtonBackground}"
+                              Foreground="{DynamicResource ButtonForeground}"
                               BorderBrush="#3f3f46"
                               BorderThickness="1"
                               Padding="8,4">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Icon}" Margin="0,0,8,0"/>
-                                    <TextBlock Text="{Binding Name}"/>
+                                    <TextBlock Text="{Binding Icon}" Margin="0,0,8,0" Foreground="{DynamicResource ButtonForeground}"/>
+                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource ButtonForeground}"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>

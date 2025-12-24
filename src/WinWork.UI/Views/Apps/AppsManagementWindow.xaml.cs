@@ -6,6 +6,7 @@ using System.Windows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Data;
 using AppModel = WinWork.Models.App;
 
@@ -158,6 +159,7 @@ public partial class AppsManagementWindow : Window, INotifyPropertyChanged
             var componentTypeService = scope.ServiceProvider.GetRequiredService<IComponentTypeService>();
             var componentInstanceService = scope.ServiceProvider.GetRequiredService<IComponentInstanceService>();
             var contextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<WinWorkDbContext>>();
+            var workflowExecutor = scope.ServiceProvider.GetRequiredService<IWorkflowExecutor>();
             
             var designerWindow = new AppDesignerWindow(
                 _appService, 
@@ -165,6 +167,7 @@ public partial class AppsManagementWindow : Window, INotifyPropertyChanged
                 componentInstanceService,
                 appStepService,
                 contextFactory,
+                workflowExecutor,
                 _selectedApp.Id, 
                 _selectedApp.Name);
             designerWindow.Owner = this;

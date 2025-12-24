@@ -37,9 +37,46 @@ public class DisplayModalComponent : IAppComponent
         _logger.LogDebug("DisplayModalComponent.ExecuteAsync: Deserialized config - Title='{Title}', Message='{Message}', Type='{Type}'", 
             config.Title ?? "(null)", config.Message ?? "(null)", config.Type ?? "(null)");
 
-        // Replace variables in message
-        var message = ReplaceVariables(config.Message, inputs);
-        var title = ReplaceVariables(config.Title, inputs);
+        // Priority: 1. Direct input ports (title_var, message_var), 2. Template replacement {{var}}, 3. Static config
+        string title = config.Title ?? "Message";
+        string message = config.Message ?? "";
+
+        // Check for direct input values (title_var, message_var inputs take priority)
+        if (inputs.TryGetValue("title_var", out var titleInput) && titleInput != null)
+        {
+            title = titleInput.ToString() ?? title;
+            _logger.LogDebug("Using title from title_var input: {Title}", title);
+        }
+        
+        if (inputs.TryGetValue("message_var", out var messageInput) && messageInput != null)
+        {
+            message = messageInput.ToString() ?? message;
+            _logger.LogDebug("Using message from message_var input: {Message}", message);
+        }
+
+        // Replace {{variable}} patterns with input values
+        message = ReplaceVariables(message, inputs);
+        title = ReplaceVariables(title, inputs);
+
+        // If showData is true, append formatted input data to message
+        if (config.ShowData && inputs.Any())
+        {
+            var dataText = "\n\n" + string.Join("\n", inputs.Select(kvp => 
+            {
+                // Skip the special input variables we already handled
+                if (kvp.Key == "title_var" || kvp.Key == "message_var")
+                    return null;
+                    
+                var value = kvp.Value;
+                // Format JSON objects nicely
+                if (value is JsonElement jsonElement)
+                {
+                    return $"{kvp.Key}: {JsonSerializer.Serialize(jsonElement, new JsonSerializerOptions { WriteIndented = true })}";
+                }
+                return $"{kvp.Key}: {value}";
+            }).Where(s => s != null));
+            message += dataText;
+        }
 
         _logger.LogInformation("DisplayModalComponent: Showing dialog - Title='{Title}', Message='{Message}', Type='{Type}', Buttons='{Buttons}'", 
             title, message, config.Type, config.Buttons);
@@ -121,5 +158,8 @@ public class DisplayModalComponent : IAppComponent
         
         [JsonPropertyName("buttons")]
         public string? Buttons { get; set; } = "ok";
+        
+        [JsonPropertyName("showData")]
+        public bool ShowData { get; set; } = false;
     }
 }

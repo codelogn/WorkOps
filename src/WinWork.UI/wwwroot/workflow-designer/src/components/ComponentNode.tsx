@@ -20,6 +20,7 @@ interface ComponentNodeProps {
     label: string;
     icon: string;
     componentType: {
+      name: string;
       category: string;
       description: string;
     };
@@ -118,6 +119,7 @@ function ComponentNode({ data, selected }: ComponentNodeProps) {
                   background: getTypeColor(input.type),
                   top: `${calculateHandlePosition(index, inputs.length)}%`
                 }}
+                title={`${input.label} (${input.type}${input.required ? ', required' : ''})`}
               />
               <span className="handle-label input-label" title={`${input.label} (${input.type})`}>
                 {input.label}
@@ -156,6 +158,7 @@ function ComponentNode({ data, selected }: ComponentNodeProps) {
 
       {/* Node Footer */}
       <div className="node-footer">
+        <span className="node-type-name">{data.componentType.name || 'unknown'}</span>
         <span className="node-category" style={{ color }}>
           {data.componentType.category}
         </span>

@@ -36,6 +36,37 @@ dotnet restore "WinWork.sln"
 Write-Host "Building Models project as library..."
 dotnet build "src\WinWork.Models\WinWork.Models.csproj" -c Release -p:OutputType=Library
 
+# Build React workflow designer
+Write-Host "Building React workflow designer..."
+Push-Location "src\WinWork.UI\wwwroot\workflow-designer"
+try {
+    if (Test-Path "package.json") {
+        # Install dependencies if node_modules doesn't exist or is empty
+        if (-not (Test-Path "node_modules") -or (Get-ChildItem "node_modules" -Force | Measure-Object).Count -eq 0) {
+            Write-Host "Installing npm dependencies..."
+            npm install
+        }
+        
+        # Build the React app
+        Write-Host "Running npm build..."
+        npm run build
+        
+        if (-not (Test-Path "dist\index.html")) {
+            Write-Host "ERROR: React build failed - dist/index.html not found" -ForegroundColor Red
+            Pop-Location
+            exit 1
+        }
+        Write-Host "React workflow designer built successfully" -ForegroundColor Green
+    } else {
+        Write-Host "WARNING: package.json not found in workflow-designer directory" -ForegroundColor Yellow
+    }
+} catch {
+    Write-Host "ERROR building React workflow designer: $_" -ForegroundColor Red
+    Pop-Location
+    exit 1
+}
+Pop-Location
+
 # Build the UI project first to avoid CS5001 issues
 Write-Host "Building UI project with Git metadata..."
 dotnet build "src\WinWork.UI\WinWork.UI.csproj" -c Release -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate"

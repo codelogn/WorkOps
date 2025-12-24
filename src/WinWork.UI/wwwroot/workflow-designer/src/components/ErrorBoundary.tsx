@@ -1,14 +1,23 @@
 import { Component } from 'react';
 import type { ReactNode, ErrorInfo } from 'react';
+import styles from './ErrorBoundary.module.css';
 
 interface ErrorBoundaryProps {
+  /** Child components to wrap */
   children: ReactNode;
+  /** Custom fallback UI (optional) */
+  fallback?: ReactNode | ((error: Error, reset: () => void) => ReactNode);
+  /** Callback when error is caught */
+  onError?: (error: Error, errorInfo: ErrorInfo) => void;
+  /** Maximum retry attempts before forcing reload */
+  maxRetries?: number;
 }
 
 interface ErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
+  retryCount: number;
 }
 
 class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -18,6 +27,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
       hasError: false,
       error: null,
       errorInfo: null,
+      retryCount: 0,
     };
   }
 
@@ -26,11 +36,38 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Error Boundary caught an error:', error, errorInfo);
-    this.setState({
-      error,
-      errorInfo,
-    });
+    // Log to console in development
+    console.error('ErrorBoundary caught:', error, errorInfo);
+    
+    // Notify parent component if callback provided
+    this.props.onError?.(error, errorInfo);
+    
+    // Could add external error reporting here (e.g., Sentry, AppInsights)
+    this.reportError(error, errorInfo);
+    
+    this.setState({ error, errorInfo });
+  }
+
+  /**
+   * Report error to external service (stub for future integration)
+   */
+  private reportError(error: Error, errorInfo: ErrorInfo) {
+    // Future: Send to telemetry service
+    // Example: window.appInsights?.trackException({ error, properties: { componentStack: errorInfo.componentStack } });
+    
+    // For now, store in sessionStorage for debugging
+    try {
+      const errorLog = {
+        message: error.message,
+        stack: error.stack,
+        componentStack: errorInfo.componentStack,
+        timestamp: new Date().toISOString(),
+        url: window.location.href,
+      };
+      sessionStorage.setItem('lastError', JSON.stringify(errorLog));
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   handleReload = () => {
@@ -38,132 +75,107 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   };
 
   handleReset = () => {
+    const maxRetries = this.props.maxRetries ?? 3;
+    const newRetryCount = this.state.retryCount + 1;
+    
+    if (newRetryCount >= maxRetries) {
+      // Force reload after max retries to prevent infinite loops
+      console.warn(`Max retries (${maxRetries}) reached, forcing reload`);
+      this.handleReload();
+      return;
+    }
+    
     this.setState({
       hasError: false,
       error: null,
       errorInfo: null,
+      retryCount: newRetryCount,
     });
   };
 
   render() {
-    if (this.state.hasError) {
+    const { hasError, error, errorInfo, retryCount } = this.state;
+    const { children, fallback, maxRetries = 3 } = this.props;
+
+    if (hasError && error) {
+      // Custom fallback UI
+      if (fallback) {
+        if (typeof fallback === 'function') {
+          return <>{fallback(error, this.handleReset)}</>;
+        }
+        return <>{fallback}</>;
+      }
+
+      // Default error UI
       return (
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: '100vh',
-          backgroundColor: '#1e1e1e',
-          color: '#ffffff',
-          padding: '20px',
-          fontFamily: 'Segoe UI, Tahoma, Geneva, Verdana, sans-serif'
-        }}>
-          <div style={{
-            maxWidth: '600px',
-            backgroundColor: '#2d2d30',
-            border: '1px solid #3e3e42',
-            borderRadius: '8px',
-            padding: '30px',
-            textAlign: 'center'
-          }}>
-            <h1 style={{ color: '#f44336', marginBottom: '20px', fontSize: '24px' }}>
+        <div className={styles.container}>
+          <div className={styles.card}>
+            <h1 className={styles.title}>
               ⚠️ Something went wrong
             </h1>
             
-            <p style={{ marginBottom: '20px', color: '#cccccc' }}>
-              The workflow designer encountered an unexpected error. This has been logged.
+            <p className={styles.message}>
+              The workflow designer encountered an unexpected error.
             </p>
             
-            {this.state.error && (
-              <details style={{
-                marginBottom: '20px',
-                textAlign: 'left',
-                backgroundColor: '#1e1e1e',
-                padding: '15px',
-                borderRadius: '4px',
-                border: '1px solid #3e3e42'
-              }}>
-                <summary style={{ cursor: 'pointer', color: '#0078d4', marginBottom: '10px' }}>
-                  Error Details
-                </summary>
-                <div style={{ marginTop: '10px' }}>
-                  <strong style={{ color: '#f44336' }}>Error:</strong>
-                  <pre style={{
-                    whiteSpace: 'pre-wrap',
-                    wordWrap: 'break-word',
-                    fontSize: '12px',
-                    color: '#cccccc',
-                    marginTop: '5px'
-                  }}>
-                    {this.state.error.toString()}
-                  </pre>
-                  
-                  {this.state.errorInfo && (
-                    <>
-                      <strong style={{ color: '#f44336', marginTop: '15px', display: 'block' }}>
-                        Component Stack:
-                      </strong>
-                      <pre style={{
-                        whiteSpace: 'pre-wrap',
-                        wordWrap: 'break-word',
-                        fontSize: '11px',
-                        color: '#999',
-                        marginTop: '5px',
-                        maxHeight: '200px',
-                        overflow: 'auto'
-                      }}>
-                        {this.state.errorInfo.componentStack}
-                      </pre>
-                    </>
-                  )}
-                </div>
-              </details>
-            )}
+            <details className={styles.details}>
+              <summary className={styles.summary}>
+                Error Details
+              </summary>
+              <div className={styles.detailsContent}>
+                <strong className={styles.label}>Error:</strong>
+                <pre className={styles.errorText}>
+                  {error.message || error.toString()}
+                </pre>
+                
+                {error.stack && (
+                  <>
+                    <strong className={styles.label}>Stack Trace:</strong>
+                    <pre className={styles.stackTrace}>
+                      {error.stack}
+                    </pre>
+                  </>
+                )}
+                
+                {errorInfo?.componentStack && (
+                  <>
+                    <strong className={styles.label}>Component Stack:</strong>
+                    <pre className={styles.componentStack}>
+                      {errorInfo.componentStack}
+                    </pre>
+                  </>
+                )}
+              </div>
+            </details>
             
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+            <div className={styles.actions}>
               <button
                 onClick={this.handleReset}
-                style={{
-                  padding: '10px 20px',
-                  backgroundColor: '#0078d4',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontSize: '14px',
-                  fontWeight: '500'
-                }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#005a9e'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#0078d4'}
+                className={styles.primaryButton}
+                disabled={retryCount >= maxRetries - 1}
               >
-                Try Again
+                Try Again {retryCount > 0 && `(${maxRetries - retryCount} left)`}
               </button>
               
               <button
                 onClick={this.handleReload}
-                style={{
-                  padding: '10px 20px',
-                  backgroundColor: '#3c3c3c',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontSize: '14px',
-                  fontWeight: '500'
-                }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#4c4c4c'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#3c3c3c'}
+                className={styles.secondaryButton}
               >
                 Reload Page
               </button>
             </div>
+            
+            {retryCount > 0 && (
+              <p className={styles.retryWarning}>
+                Retry attempt {retryCount} of {maxRetries}
+              </p>
+            )}
           </div>
         </div>
       );
     }
 
-    return this.props.children;
+    return children;
   }
 }
 

@@ -21,6 +21,7 @@ import Sidebar, { type ComponentType, type ComponentInstance } from './component
 import PropertiesPanel from './components/PropertiesPanel';
 import DebugPanel, { type ExecutionLogEntry } from './components/DebugPanel';
 import { initializeBridge, sendToWPF } from './bridge';
+import { isTypeCompatible, isConnectionAllowed, getCoercionWarning } from './utils/typeValidation';
 
 // Define custom node types
 const nodeTypes: NodeTypes = {
@@ -64,8 +65,10 @@ function App() {
   const [showDebugPanel, setShowDebugPanel] = useState(false);
   const [debugLogs, setDebugLogs] = useState<ExecutionLogEntry[]>([]);
   const [isRunning, setIsRunning] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [pausedNodeName, setPausedNodeName] = useState<string | undefined>(undefined);
   const [executingNodeId, setExecutingNodeId] = useState<string | null>(null);
-  const [nodeStatuses, setNodeStatuses] = useState<Record<string, 'pending' | 'running' | 'success' | 'error'>>({});
+  const [nodeStatuses, setNodeStatuses] = useState<Record<string, 'pending' | 'running' | 'success' | 'error' | 'paused'>>({});
   
   // Keep refs in sync with state
   useEffect(() => {
@@ -178,6 +181,28 @@ function App() {
       onExecutionComplete: () => {
         setIsRunning(false);
         setExecutingNodeId(null);
+        setIsPaused(false);
+        setPausedNodeName(undefined);
+      },
+      
+      onExecutionPaused: (data: { nodeId: string; nodeName: string; inputs: any }) => {
+        setIsPaused(true);
+        setPausedNodeName(data.nodeName);
+        setExecutingNodeId(data.nodeId);
+        setNodeStatuses(prev => ({ ...prev, [data.nodeId]: 'paused' }));
+        setDebugLogs(prev => [...prev, {
+          id: `${data.nodeId}-paused-${Date.now()}`,
+          nodeId: data.nodeId,
+          nodeName: data.nodeName,
+          status: 'paused',
+          timestamp: new Date(),
+          inputs: data.inputs
+        }]);
+      },
+      
+      onExecutionResumed: () => {
+        setIsPaused(false);
+        setPausedNodeName(undefined);
       },
     });
 
@@ -185,9 +210,83 @@ function App() {
     sendToWPF('ready', {});
   }, []); // Empty dependency array - only run once on mount
 
+  // Validate if a connection is allowed based on type compatibility
+  const isValidConnection = useCallback(
+    (connection: any): boolean => {
+      if (!('source' in connection) || !('target' in connection)) return false;
+      
+      const sourceNode = nodes.find(n => n.id === connection.source);
+      const targetNode = nodes.find(n => n.id === connection.target);
+      
+      if (!sourceNode || !targetNode) return false;
+      
+      // Self-connections are not allowed
+      if (connection.source === connection.target) return false;
+      
+      // Get output type from source
+      const sourceOutputs = (sourceNode.data as any)?.configSchema?.outputs || [];
+      const sourcePort = sourceOutputs.find((o: any) => o.name === connection.sourceHandle);
+      const sourceType = sourcePort?.type || 'any';
+      
+      // Get input type from target
+      const targetInputs = (targetNode.data as any)?.configSchema?.inputs || [];
+      const targetPort = targetInputs.find((i: any) => i.name === connection.targetHandle);
+      const targetType = targetPort?.type || 'any';
+      
+      // Check if connection is allowed (exact or coercible)
+      const allowed = isConnectionAllowed(sourceType, targetType);
+      
+      if (allowed) {
+        const warning = getCoercionWarning(
+          sourcePort?.label || connection.sourceHandle || 'Output',
+          sourceType,
+          targetPort?.label || connection.targetHandle || 'Input',
+          targetType
+        );
+        if (warning) {
+          console.warn('Type coercion required:', warning);
+        }
+      } else {
+        console.warn(
+          `Cannot connect ${sourcePort?.label || sourceType} to ${targetPort?.label || targetType}: incompatible types`
+        );
+      }
+      
+      return allowed;
+    },
+    [nodes]
+  );
+
+  // Handle connection start (for visual feedback)
+  const onConnectStart = useCallback(
+    (_event: any, params: any) => {
+      const { nodeId, handleId } = params;
+      const node = nodes.find(n => n.id === nodeId);
+      if (!node) return;
+      
+      const outputs = (node.data as any)?.configSchema?.outputs || [];
+      const port = outputs.find((o: any) => o.name === handleId);
+      const handleType = port?.type || 'any';
+      
+      console.log(`Connect start: ${nodeId}/${handleId} (${handleType})`);
+    },
+    [nodes]
+  );
+
+  // Handle connection end (clear visual feedback)
+  const onConnectEnd = useCallback(() => {
+    console.log('Connect end');
+  }, []);
+
   // Handle connection creation
   const onConnect = useCallback(
     (params: Connection) => {
+      // Validate before creating
+      if (!isValidConnection(params)) {
+        console.warn('Connection rejected: type mismatch');
+        return;
+      }
+
       const newEdge: Edge = {
         id: `e${params.source}-${params.target}-${Date.now()}`,
         source: params.source ?? '',
@@ -198,7 +297,7 @@ function App() {
       };
       setEdges((eds) => addEdge(newEdge as any, eds));
       
-      // Notify WPF about new connection
+      // Notify WPF about new connection with explicit port mapping
       sendToWPF('connectionCreated', {
         fromStepId: params.source,
         toStepId: params.target,
@@ -206,7 +305,7 @@ function App() {
         targetHandle: params.targetHandle,
       });
     },
-    [setEdges]
+    [setEdges, isValidConnection]
   );
 
   // Handle node click
@@ -402,6 +501,8 @@ function App() {
   const handleClearLogs = useCallback(() => {
     setDebugLogs([]);
     setNodeStatuses({});
+    setIsPaused(false);
+    setPausedNodeName(undefined);
   }, []);
 
   const handleCopyLogs = useCallback(() => {
@@ -417,12 +518,27 @@ function App() {
     navigator.clipboard.writeText(logText);
   }, [debugLogs]);
 
+  const handleDebugStep = useCallback(() => {
+    sendToWPF('debugStep', {});
+  }, []);
+
+  const handleDebugPauseResume = useCallback(() => {
+    if (isPaused) {
+      sendToWPF('debugResume', {});
+      setIsPaused(false);
+      setPausedNodeName(undefined);
+    } else {
+      sendToWPF('debugPause', {});
+    }
+  }, [isPaused]);
+
   // Apply execution status styling to nodes
   const styledNodes = useMemo(() => {
     return nodes.map(node => {
       const status = nodeStatuses[node.id];
       let className = '';
-      if (executingNodeId === node.id) className = 'node-executing';
+      if (status === 'paused') className = 'node-paused';
+      else if (executingNodeId === node.id) className = 'node-executing';
       else if (status === 'success') className = 'node-success';
       else if (status === 'error') className = 'node-error';
       
@@ -430,16 +546,56 @@ function App() {
     });
   }, [nodes, nodeStatuses, executingNodeId]);
 
-  // Apply selection styling to edges
+  // Apply selection and type-compatibility styling to edges
   const styledEdges = useMemo(() => {
-    return edges.map(edge => ({
-      ...edge,
-      selected: selectedEdge?.id === edge.id,
-      style: selectedEdge?.id === edge.id 
-        ? { stroke: '#00d4ff', strokeWidth: 3 }
-        : { stroke: '#0078d4', strokeWidth: 2 }
-    }));
-  }, [edges, selectedEdge]);
+    return edges.map(edge => {
+      const sourceNode = nodes.find(n => n.id === edge.source);
+      const targetNode = nodes.find(n => n.id === edge.target);
+      
+      let edgeColor = '#0078d4'; // Default blue
+      let edgeStyle: any = { stroke: edgeColor, strokeWidth: 2 };
+      
+      // Check type compatibility
+      if (sourceNode && targetNode && edge.sourceHandle && edge.targetHandle) {
+        const sourceOutputs = (sourceNode.data as any)?.configSchema?.outputs || [];
+        const sourcePort = sourceOutputs.find((o: any) => o.name === edge.sourceHandle);
+        const sourceType = sourcePort?.type || 'any';
+        
+        const targetInputs = (targetNode.data as any)?.configSchema?.inputs || [];
+        const targetPort = targetInputs.find((i: any) => i.name === edge.targetHandle);
+        const targetType = targetPort?.type || 'any';
+        
+        const compatibility = isTypeCompatible(sourceType, targetType);
+        
+        if (compatibility === 'coercible') {
+          // Dashed orange for type coercion
+          edgeStyle = { 
+            stroke: '#f59e0b', 
+            strokeWidth: 2,
+            strokeDasharray: '5,5'
+          };
+        } else if (compatibility === 'incompatible') {
+          // Dashed red for invalid connections (legacy)
+          edgeStyle = {
+            stroke: '#ef4444',
+            strokeWidth: 2,
+            strokeDasharray: '5,5'
+          };
+        }
+      }
+      
+      // Apply selection styling on top
+      if (selectedEdge?.id === edge.id) {
+        edgeStyle = { ...edgeStyle, stroke: '#00d4ff', strokeWidth: 3 };
+      }
+      
+      return {
+        ...edge,
+        selected: selectedEdge?.id === edge.id,
+        style: edgeStyle
+      };
+    });
+  }, [edges, selectedEdge, nodes]);
 
   return (
     <div className="app-container">
@@ -482,6 +638,9 @@ function App() {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onConnectStart={onConnectStart}
+        onConnectEnd={onConnectEnd}
+        isValidConnection={isValidConnection}
         onNodeClick={onNodeClick}
         onNodeDragStop={onNodeDragStop}
         onEdgeClick={onEdgeClick}
@@ -540,9 +699,13 @@ function App() {
         isVisible={showDebugPanel}
         logs={debugLogs}
         isRunning={isRunning}
+        isPaused={isPaused}
+        pausedNodeName={pausedNodeName}
         onClose={() => setShowDebugPanel(false)}
         onClear={handleClearLogs}
         onCopyLogs={handleCopyLogs}
+        onStep={handleDebugStep}
+        onPauseResume={handleDebugPauseResume}
       />
     </div>
   );

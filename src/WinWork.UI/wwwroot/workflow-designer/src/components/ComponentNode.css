@@ -125,12 +125,18 @@
   border: 2px solid #1e1e1e !important;
   border-radius: 50% !important;
   transition: all 0.15s ease !important;
+  cursor: grab !important;
 }
 
 .node-handle:hover {
   width: 16px !important;
   height: 16px !important;
   border-width: 3px !important;
+  box-shadow: 0 0 8px currentColor !important;
+}
+
+.node-handle:active {
+  cursor: grabbing !important;
 }
 
 .node-handle.input-handle {
@@ -141,6 +147,17 @@
   right: -6px !important;
 }
 
+/* Handle compatibility states during drag */
+.node-handle.handle-compatible {
+  opacity: 1 !important;
+  box-shadow: 0 0 12px currentColor !important;
+}
+
+.node-handle.handle-incompatible {
+  opacity: 0.4 !important;
+  cursor: not-allowed !important;
+}
+
 /* Handle type colors are set inline via style prop */
 
 /* Node Footer */
@@ -148,6 +165,22 @@
   padding: 8px 14px;
   background: #1a1a1a;
   border-top: 1px solid #3a3a3a;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.node-footer .node-type-name {
+  font-size: 9px;
+  color: #888;
+  font-family: 'Consolas', 'Monaco', monospace;
+  background: #2a2a2a;
+  padding: 2px 6px;
+  border-radius: 3px;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .node-footer .node-category {
