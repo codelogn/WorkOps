@@ -607,6 +607,393 @@ if (!existingNames.Contains("loop"))
     Console.WriteLine("  ✓ Added 'loop' component");
 }
 
+// === String utilities ===
+if (!existingNames.Contains("string_to_upper"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "string_to_upper",
+        Category = "Data Processing",
+        DisplayName = "To Uppercase",
+        Description = "Convert text to uppercase",
+        Icon = "🔠",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"text\",\"label\":\"Text\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"result\",\"label\":\"Result\",\"type\":\"string\"},{\"name\":\"length\",\"label\":\"Length\",\"type\":\"number\"}],\"settings\":[{\"name\":\"fallback\",\"label\":\"Fallback Text\",\"type\":\"string\"}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.StringToUpperComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'string_to_upper' component");
+}
+
+if (!existingNames.Contains("string_to_lower"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "string_to_lower",
+        Category = "Data Processing",
+        DisplayName = "To Lowercase",
+        Description = "Convert text to lowercase",
+        Icon = "🔡",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"text\",\"label\":\"Text\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"result\",\"label\":\"Result\",\"type\":\"string\"},{\"name\":\"length\",\"label\":\"Length\",\"type\":\"number\"}],\"settings\":[{\"name\":\"fallback\",\"label\":\"Fallback Text\",\"type\":\"string\"}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.StringToLowerComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'string_to_lower' component");
+}
+
+if (!existingNames.Contains("string_trim"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "string_trim",
+        Category = "Data Processing",
+        DisplayName = "Trim",
+        Description = "Trim whitespace from text",
+        Icon = "✂️",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"text\",\"label\":\"Text\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"result\",\"label\":\"Result\",\"type\":\"string\"},{\"name\":\"length\",\"label\":\"Length\",\"type\":\"number\"}],\"settings\":[{\"name\":\"mode\",\"label\":\"Mode\",\"type\":\"select\",\"options\":[\"both\",\"start\",\"end\"],\"default\":\"both\"}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.StringTrimComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'string_trim' component");
+}
+
+if (!existingNames.Contains("string_replace"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "string_replace",
+        Category = "Data Processing",
+        DisplayName = "Replace",
+        Description = "Replace text occurrences",
+        Icon = "🔁",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"text\",\"label\":\"Text\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"result\",\"label\":\"Result\",\"type\":\"string\"},{\"name\":\"count\",\"label\":\"Replacements\",\"type\":\"number\"}],\"settings\":[{\"name\":\"search\",\"label\":\"Search For\",\"type\":\"string\",\"required\":true},{\"name\":\"replace\",\"label\":\"Replace With\",\"type\":\"string\",\"default\":\"\"}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.StringReplaceComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'string_replace' component");
+}
+
+if (!existingNames.Contains("regex_match"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "regex_match",
+        Category = "Data Processing",
+        DisplayName = "Regex Match",
+        Description = "Match text with regex",
+        Icon = "🔎",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"text\",\"label\":\"Text\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"isMatch\",\"label\":\"Is Match\",\"type\":\"boolean\"},{\"name\":\"matches\",\"label\":\"Matches\",\"type\":\"array\"},{\"name\":\"firstMatch\",\"label\":\"First Match\",\"type\":\"string\"}],\"settings\":[{\"name\":\"pattern\",\"label\":\"Pattern\",\"type\":\"string\",\"required\":true},{\"name\":\"ignoreCase\",\"label\":\"Ignore Case\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.RegexMatchComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'regex_match' component");
+}
+
+if (!existingNames.Contains("regex_replace"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "regex_replace",
+        Category = "Data Processing",
+        DisplayName = "Regex Replace",
+        Description = "Replace text using regex",
+        Icon = "🧵",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"text\",\"label\":\"Text\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"result\",\"label\":\"Result\",\"type\":\"string\"},{\"name\":\"count\",\"label\":\"Replacements\",\"type\":\"number\"}],\"settings\":[{\"name\":\"pattern\",\"label\":\"Pattern\",\"type\":\"string\",\"required\":true},{\"name\":\"replace\",\"label\":\"Replace With\",\"type\":\"string\",\"default\":\"\"},{\"name\":\"ignoreCase\",\"label\":\"Ignore Case\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.RegexReplaceComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'regex_replace' component");
+}
+
+// === Array utilities ===
+if (!existingNames.Contains("array_map"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "array_map",
+        Category = "Data Processing",
+        DisplayName = "Array Map",
+        Description = "Map array items using a template",
+        Icon = "🗺️",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"items\",\"label\":\"Items\",\"type\":\"array\"}],\"outputs\":[{\"name\":\"mapped\",\"label\":\"Mapped Items\",\"type\":\"array\"},{\"name\":\"count\",\"label\":\"Count\",\"type\":\"number\"}],\"settings\":[{\"name\":\"template\",\"label\":\"Template (use {{item}})\",\"type\":\"string\",\"default\":\"{{item}}\"},{\"name\":\"asString\",\"label\":\"Force String Output\",\"type\":\"boolean\",\"default\":false}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ArrayMapComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'array_map' component");
+}
+
+if (!existingNames.Contains("array_unique"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "array_unique",
+        Category = "Data Processing",
+        DisplayName = "Array Unique",
+        Description = "Remove duplicate array items",
+        Icon = "🧊",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"items\",\"label\":\"Items\",\"type\":\"array\"}],\"outputs\":[{\"name\":\"unique\",\"label\":\"Unique Items\",\"type\":\"array\"},{\"name\":\"count\",\"label\":\"Count\",\"type\":\"number\"}],\"settings\":[{\"name\":\"stringify\",\"label\":\"Stringify for Comparison\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ArrayUniqueComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'array_unique' component");
+}
+
+if (!existingNames.Contains("array_reverse"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "array_reverse",
+        Category = "Data Processing",
+        DisplayName = "Array Reverse",
+        Description = "Reverse array order",
+        Icon = "🔄",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"items\",\"label\":\"Items\",\"type\":\"array\"}],\"outputs\":[{\"name\":\"reversed\",\"label\":\"Reversed\",\"type\":\"array\"},{\"name\":\"count\",\"label\":\"Count\",\"type\":\"number\"}],\"settings\":[]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ArrayReverseComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'array_reverse' component");
+}
+
+// === Date/Time utilities ===
+if (!existingNames.Contains("format_date"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "format_date",
+        Category = "Utilities",
+        DisplayName = "Format Date",
+        Description = "Format a date/time string",
+        Icon = "🗓️",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"value\",\"label\":\"Date Value\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"formatted\",\"label\":\"Formatted\",\"type\":\"string\"},{\"name\":\"timestamp\",\"label\":\"Unix Timestamp\",\"type\":\"number\"}],\"settings\":[{\"name\":\"format\",\"label\":\"Output Format\",\"type\":\"string\",\"default\":\"yyyy-MM-dd HH:mm:ss\"},{\"name\":\"assumeUtc\",\"label\":\"Assume UTC\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.FormatDateComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'format_date' component");
+}
+
+if (!existingNames.Contains("parse_date"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "parse_date",
+        Category = "Utilities",
+        DisplayName = "Parse Date",
+        Description = "Parse date string into parts",
+        Icon = "⏰",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"value\",\"label\":\"Date Value\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"year\",\"label\":\"Year\",\"type\":\"number\"},{\"name\":\"month\",\"label\":\"Month\",\"type\":\"number\"},{\"name\":\"day\",\"label\":\"Day\",\"type\":\"number\"},{\"name\":\"time\",\"label\":\"Time\",\"type\":\"string\"},{\"name\":\"timestamp\",\"label\":\"Unix Timestamp\",\"type\":\"number\"}],\"settings\":[{\"name\":\"assumeUtc\",\"label\":\"Assume UTC\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ParseDateComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'parse_date' component");
+}
+
+if (!existingNames.Contains("add_duration"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "add_duration",
+        Category = "Utilities",
+        DisplayName = "Add Duration",
+        Description = "Add duration to a date/time",
+        Icon = "➕🕒",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"value\",\"label\":\"Date Value\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"result\",\"label\":\"Result\",\"type\":\"string\"},{\"name\":\"timestamp\",\"label\":\"Unix Timestamp\",\"type\":\"number\"}],\"settings\":[{\"name\":\"amount\",\"label\":\"Amount\",\"type\":\"number\",\"default\":1},{\"name\":\"unit\",\"label\":\"Unit\",\"type\":\"select\",\"options\":[\"seconds\",\"minutes\",\"hours\",\"days\"],\"default\":\"minutes\"},{\"name\":\"assumeUtc\",\"label\":\"Assume UTC\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.AddDurationComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'add_duration' component");
+}
+
+// === Object utilities ===
+if (!existingNames.Contains("get_prop"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "get_prop",
+        Category = "Data Processing",
+        DisplayName = "Get Property",
+        Description = "Get a property using dot notation",
+        Icon = "🧭",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"object\",\"label\":\"Object\",\"type\":\"object\"}],\"outputs\":[{\"name\":\"value\",\"label\":\"Value\",\"type\":\"any\"}],\"settings\":[{\"name\":\"path\",\"label\":\"Path (dot notation)\",\"type\":\"string\",\"required\":true},{\"name\":\"defaultValue\",\"label\":\"Default Value\",\"type\":\"string\"}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.GetPropComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'get_prop' component");
+}
+
+if (!existingNames.Contains("set_prop"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "set_prop",
+        Category = "Data Processing",
+        DisplayName = "Set Property",
+        Description = "Set a property using dot notation",
+        Icon = "🧱",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"object\",\"label\":\"Object\",\"type\":\"object\"},{\"name\":\"value\",\"label\":\"Value\",\"type\":\"any\"}],\"outputs\":[{\"name\":\"result\",\"label\":\"Result Object\",\"type\":\"object\"}],\"settings\":[{\"name\":\"path\",\"label\":\"Path (dot notation)\",\"type\":\"string\",\"required\":true},{\"name\":\"createMissing\",\"label\":\"Create Missing Nodes\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.SetPropComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'set_prop' component");
+}
+
+if (!existingNames.Contains("merge_objects"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "merge_objects",
+        Category = "Data Processing",
+        DisplayName = "Merge Objects",
+        Description = "Merge two objects with second overriding first",
+        Icon = "🧬",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"primary\",\"label\":\"Primary Object\",\"type\":\"object\"},{\"name\":\"secondary\",\"label\":\"Secondary Object\",\"type\":\"object\"}],\"outputs\":[{\"name\":\"merged\",\"label\":\"Merged Object\",\"type\":\"object\"}],\"settings\":[{\"name\":\"deepMerge\",\"label\":\"Deep Merge\",\"type\":\"boolean\",\"default\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.MergeObjectsComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'merge_objects' component");
+}
+
+// === Flow & validation ===
+if (!existingNames.Contains("try_catch"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "try_catch",
+        Category = "Logic & Flow",
+        DisplayName = "Try/Catch",
+        Description = "Handle errors and continue",
+        Icon = "🛟",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"input\",\"label\":\"Input\",\"type\":\"any\"},{\"name\":\"error\",\"label\":\"Error\",\"type\":\"any\"}],\"outputs\":[{\"name\":\"success\",\"label\":\"Success\",\"type\":\"boolean\"},{\"name\":\"result\",\"label\":\"Result\",\"type\":\"any\"},{\"name\":\"caughtError\",\"label\":\"Caught Error\",\"type\":\"any\"}],\"settings\":[{\"name\":\"rethrow\",\"label\":\"Rethrow Error\",\"type\":\"boolean\",\"default\":false}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.TryCatchComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'try_catch' component");
+}
+
+if (!existingNames.Contains("validate_schema"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "validate_schema",
+        Category = "Data Processing",
+        DisplayName = "Validate Schema",
+        Description = "Validate object against a simple schema",
+        Icon = "✅",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"object\",\"label\":\"Object\",\"type\":\"object\"}],\"outputs\":[{\"name\":\"isValid\",\"label\":\"Is Valid\",\"type\":\"boolean\"},{\"name\":\"errors\",\"label\":\"Errors\",\"type\":\"array\"}],\"settings\":[{\"name\":\"requiredFields\",\"label\":\"Required Fields (comma-separated)\",\"type\":\"string\"}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ValidateSchemaComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'validate_schema' component");
+}
+
+// === File utilities ===
+if (!existingNames.Contains("read_file"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "read_file",
+        Category = "Files",
+        DisplayName = "Read File",
+        Description = "Read a text file from a sandboxed path",
+        Icon = "📖",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"relativePath\",\"label\":\"Relative Path\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"content\",\"label\":\"Content\",\"type\":\"string\"},{\"name\":\"exists\",\"label\":\"Exists\",\"type\":\"boolean\"},{\"name\":\"fullPath\",\"label\":\"Full Path\",\"type\":\"string\"}],\"settings\":[{\"name\":\"basePath\",\"label\":\"Base Directory\",\"type\":\"string\",\"required\":true},{\"name\":\"relativePath\",\"label\":\"Relative Path\",\"type\":\"string\"}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.ReadFileComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'read_file' component");
+}
+
+if (!existingNames.Contains("write_file"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "write_file",
+        Category = "Files",
+        DisplayName = "Write File",
+        Description = "Write text to a sandboxed path",
+        Icon = "✍️",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"content\",\"label\":\"Content\",\"type\":\"string\"},{\"name\":\"relativePath\",\"label\":\"Relative Path\",\"type\":\"string\"}],\"outputs\":[{\"name\":\"written\",\"label\":\"Written\",\"type\":\"boolean\"},{\"name\":\"fullPath\",\"label\":\"Full Path\",\"type\":\"string\"}],\"settings\":[{\"name\":\"basePath\",\"label\":\"Base Directory\",\"type\":\"string\",\"required\":true},{\"name\":\"relativePath\",\"label\":\"Relative Path\",\"type\":\"string\"},{\"name\":\"append\",\"label\":\"Append\",\"type\":\"boolean\",\"default\":false}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.WriteFileComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'write_file' component");
+}
+
+// === Database utility ===
+if (!existingNames.Contains("sql_query"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "sql_query",
+        Category = "Databases",
+        DisplayName = "SQL Query",
+        Description = "Execute SQL queries (SQLite/MySQL/PostgreSQL)",
+        Icon = "🗄️",
+        ConfigSchema = @"{\"inputs\":[{\"name\":\"parameters\",\"label\":\"Parameters\",\"type\":\"object\"}],\"outputs\":[{\"name\":\"rows\",\"label\":\"Rows\",\"type\":\"array\"},{\"name\":\"count\",\"label\":\"Row Count\",\"type\":\"number\"}],\"settings\":[{\"name\":\"provider\",\"label\":\"Provider\",\"type\":\"select\",\"options\":[\"sqlite\",\"mysql\",\"postgres\"],\"default\":\"sqlite\"},{\"name\":\"connectionString\",\"label\":\"Connection String\",\"type\":\"string\",\"required\":true},{\"name\":\"query\",\"label\":\"Query\",\"type\":\"textarea\",\"required\":true}]}" ,
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.SqlQueryComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'sql_query' component");
+}
+
 if (newComponentTypes.Count > 0)
 {
     await context.ComponentTypes.AddRangeAsync(newComponentTypes);

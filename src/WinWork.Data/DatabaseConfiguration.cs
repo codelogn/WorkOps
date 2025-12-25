@@ -423,6 +423,8 @@ public static class DatabaseConfiguration
                 else
                 {
                     await LogAsync($"ComponentTypes already populated ({await context.ComponentTypes.CountAsync()} types found).");
+                    // Check if new components need to be added (for upgrades)
+                    await SeedMissingComponentTypesAsync(context);
                 }
             }
             catch (Exception ex)
@@ -635,14 +637,22 @@ public static class DatabaseConfiguration
                     case "display_modal":
                         newCategory = "Input/Output";
                         newSchema = @"{
-  ""inputs"": [{""name"": ""message"", ""label"": ""Message"", ""type"": ""string""}],
-  ""outputs"": [{""name"": ""result"", ""label"": ""User Response"", ""type"": ""string""}],
-  ""settings"": [
-    {""name"": ""title"", ""label"": ""Dialog Title"", ""type"": ""text"", ""placeholder"": ""Information""},
-    {""name"": ""message"", ""label"": ""Message"", ""type"": ""textarea"", ""required"": true, ""placeholder"": ""Enter the message to display""},
-    {""name"": ""type"", ""label"": ""Dialog Type"", ""type"": ""select"", ""options"": [{""value"": ""info"", ""label"": ""Information""}, {""value"": ""warning"", ""label"": ""Warning""}, {""value"": ""error"", ""label"": ""Error""}, {""value"": ""question"", ""label"": ""Question""}], ""default"": ""info""},
-    {""name"": ""buttons"", ""label"": ""Buttons"", ""type"": ""select"", ""options"": [{""value"": ""ok"", ""label"": ""OK""}, {""value"": ""okcancel"", ""label"": ""OK/Cancel""}, {""value"": ""yesno"", ""label"": ""Yes/No""}], ""default"": ""ok""}
-  ]
+    ""inputs"": [
+        { ""name"": ""data"", ""label"": ""Data"", ""type"": ""any"" },
+        { ""name"": ""title_var"", ""label"": ""Title Variable"", ""type"": ""string"" },
+        { ""name"": ""message_var"", ""label"": ""Message Variable"", ""type"": ""string"" }
+    ],
+    ""outputs"": [
+        { ""name"": ""clicked"", ""label"": ""Clicked"", ""type"": ""boolean"" },
+        { ""name"": ""button"", ""label"": ""Button Pressed"", ""type"": ""string"" }
+    ],
+    ""settings"": [
+        { ""name"": ""title"", ""label"": ""Title"", ""type"": ""string"", ""default"": ""Message"" },
+        { ""name"": ""message"", ""label"": ""Message"", ""type"": ""textarea"" },
+        { ""name"": ""type"", ""label"": ""Type"", ""type"": ""select"", ""options"": [""info"", ""warning"", ""error"", ""success""], ""default"": ""info"" },
+        { ""name"": ""buttons"", ""label"": ""Buttons"", ""type"": ""select"", ""options"": [""ok"", ""okcancel"", ""yesno""], ""default"": ""ok"" },
+        { ""name"": ""showData"", ""label"": ""Show Input Data"", ""type"": ""boolean"", ""default"": false }
+    ]
 }";
                         break;
 
@@ -732,7 +742,11 @@ public static class DatabaseConfiguration
                         break;
                 }
 
-                if (newSchema != null && ct.ConfigSchema == "{}")
+                var isDefaultSchema = string.IsNullOrWhiteSpace(ct.ConfigSchema) || ct.ConfigSchema == "{}";
+                var missingShowData = ct.Name == "display_modal" && (string.IsNullOrEmpty(ct.ConfigSchema) || !ct.ConfigSchema.Contains("showData", StringComparison.OrdinalIgnoreCase));
+                var needsUpdate = isDefaultSchema || missingShowData;
+
+                if (newSchema != null && needsUpdate)
                 {
                     ct.ConfigSchema = newSchema;
                     if (newCategory != null)
@@ -1050,9 +1064,365 @@ public static class DatabaseConfiguration
                 ExecutorClass = "WinWork.Core.Services.Components.FormComponent, WinWork.Core",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            // String utilities
+            new WinWork.Models.ComponentType
+            {
+                Name = "string_to_upper",
+                Category = "Data Processing",
+                DisplayName = "To Uppercase",
+                Description = "Convert text to uppercase",
+                Icon = "🔠",
+                ConfigSchema = @"{""inputs"":[{""name"":""text"",""label"":""Text"",""type"":""string""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""length"",""label"":""Length"",""type"":""number""}],""settings"":[{""name"":""fallback"",""label"":""Fallback Text"",""type"":""string""}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.StringToUpperComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "string_to_lower",
+                Category = "Data Processing",
+                DisplayName = "To Lowercase",
+                Description = "Convert text to lowercase",
+                Icon = "🔡",
+                ConfigSchema = @"{""inputs"":[{""name"":""text"",""label"":""Text"",""type"":""string""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""length"",""label"":""Length"",""type"":""number""}],""settings"":[{""name"":""fallback"",""label"":""Fallback Text"",""type"":""string""}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.StringToLowerComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "string_trim",
+                Category = "Data Processing",
+                DisplayName = "Trim",
+                Description = "Trim whitespace from text",
+                Icon = "✂️",
+                ConfigSchema = @"{""inputs"":[{""name"":""text"",""label"":""Text"",""type"":""string""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""length"",""label"":""Length"",""type"":""number""}],""settings"":[{""name"":""mode"",""label"":""Mode"",""type"":""select"",""options"":[""both"",""start"",""end""],""default"":""both""}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.StringTrimComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "string_replace",
+                Category = "Data Processing",
+                DisplayName = "Replace",
+                Description = "Replace text occurrences",
+                Icon = "🔁",
+                ConfigSchema = @"{""inputs"":[{""name"":""text"",""label"":""Text"",""type"":""string""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""count"",""label"":""Replacements"",""type"":""number""}],""settings"":[{""name"":""search"",""label"":""Search For"",""type"":""string"",""required"":true},{""name"":""replace"",""label"":""Replace With"",""type"":""string"",""default"":""""}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.StringReplaceComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "regex_match",
+                Category = "Data Processing",
+                DisplayName = "Regex Match",
+                Description = "Match text with regex",
+                Icon = "🔎",
+                ConfigSchema = @"{""inputs"":[{""name"":""text"",""label"":""Text"",""type"":""string""}],""outputs"":[{""name"":""isMatch"",""label"":""Is Match"",""type"":""boolean""},{""name"":""matches"",""label"":""Matches"",""type"":""array""},{""name"":""firstMatch"",""label"":""First Match"",""type"":""string""}],""settings"":[{""name"":""pattern"",""label"":""Pattern"",""type"":""string"",""required"":true},{""name"":""ignoreCase"",""label"":""Ignore Case"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.RegexMatchComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "regex_replace",
+                Category = "Data Processing",
+                DisplayName = "Regex Replace",
+                Description = "Replace text using regex",
+                Icon = "🧵",
+                ConfigSchema = @"{""inputs"":[{""name"":""text"",""label"":""Text"",""type"":""string""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""count"",""label"":""Replacements"",""type"":""number""}],""settings"":[{""name"":""pattern"",""label"":""Pattern"",""type"":""string"",""required"":true},{""name"":""replace"",""label"":""Replace With"",""type"":""string"",""default"":""""},{""name"":""ignoreCase"",""label"":""Ignore Case"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.RegexReplaceComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            // Array utilities
+            new WinWork.Models.ComponentType
+            {
+                Name = "array_map",
+                Category = "Data Processing",
+                DisplayName = "Array Map",
+                Description = "Map array items using a template",
+                Icon = "🗺️",
+                ConfigSchema = @"{""inputs"":[{""name"":""items"",""label"":""Items"",""type"":""array""}],""outputs"":[{""name"":""mapped"",""label"":""Mapped Items"",""type"":""array""},{""name"":""count"",""label"":""Count"",""type"":""number""}],""settings"":[{""name"":""template"",""label"":""Template (use {{item}})"",""type"":""string"",""default"":""{{item}}""},{""name"":""asString"",""label"":""Force String Output"",""type"":""boolean"",""default"":false}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.ArrayMapComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "array_unique",
+                Category = "Data Processing",
+                DisplayName = "Array Unique",
+                Description = "Remove duplicate array items",
+                Icon = "🧊",
+                ConfigSchema = @"{""inputs"":[{""name"":""items"",""label"":""Items"",""type"":""array""}],""outputs"":[{""name"":""unique"",""label"":""Unique Items"",""type"":""array""},{""name"":""count"",""label"":""Count"",""type"":""number""}],""settings"":[{""name"":""stringify"",""label"":""Stringify for Comparison"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.ArrayUniqueComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "array_reverse",
+                Category = "Data Processing",
+                DisplayName = "Array Reverse",
+                Description = "Reverse array order",
+                Icon = "🔄",
+                ConfigSchema = @"{""inputs"":[{""name"":""items"",""label"":""Items"",""type"":""array""}],""outputs"":[{""name"":""reversed"",""label"":""Reversed"",""type"":""array""},{""name"":""count"",""label"":""Count"",""type"":""number""}],""settings"":[]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.ArrayReverseComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            // Date/Time utilities
+            new WinWork.Models.ComponentType
+            {
+                Name = "format_date",
+                Category = "Utilities",
+                DisplayName = "Format Date",
+                Description = "Format a date/time string",
+                Icon = "🗓️",
+                ConfigSchema = @"{""inputs"":[{""name"":""value"",""label"":""Date Value"",""type"":""string""}],""outputs"":[{""name"":""formatted"",""label"":""Formatted"",""type"":""string""},{""name"":""timestamp"",""label"":""Unix Timestamp"",""type"":""number""}],""settings"":[{""name"":""format"",""label"":""Output Format"",""type"":""string"",""default"":""yyyy-MM-dd HH:mm:ss""},{""name"":""assumeUtc"",""label"":""Assume UTC"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.FormatDateComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "parse_date",
+                Category = "Utilities",
+                DisplayName = "Parse Date",
+                Description = "Parse date string into parts",
+                Icon = "⏰",
+                ConfigSchema = @"{""inputs"":[{""name"":""value"",""label"":""Date Value"",""type"":""string""}],""outputs"":[{""name"":""year"",""label"":""Year"",""type"":""number""},{""name"":""month"",""label"":""Month"",""type"":""number""},{""name"":""day"",""label"":""Day"",""type"":""number""},{""name"":""time"",""label"":""Time"",""type"":""string""},{""name"":""timestamp"",""label"":""Unix Timestamp"",""type"":""number""}],""settings"":[{""name"":""assumeUtc"",""label"":""Assume UTC"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.ParseDateComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "add_duration",
+                Category = "Utilities",
+                DisplayName = "Add Duration",
+                Description = "Add duration to a date/time",
+                Icon = "➕🕒",
+                ConfigSchema = @"{""inputs"":[{""name"":""value"",""label"":""Date Value"",""type"":""string""}],""outputs"":[{""name"":""result"",""label"":""Result"",""type"":""string""},{""name"":""timestamp"",""label"":""Unix Timestamp"",""type"":""number""}],""settings"":[{""name"":""amount"",""label"":""Amount"",""type"":""number"",""default"":1},{""name"":""unit"",""label"":""Unit"",""type"":""select"",""options"":[""seconds"",""minutes"",""hours"",""days""],""default"":""minutes""},{""name"":""assumeUtc"",""label"":""Assume UTC"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.AddDurationComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            // Object utilities
+            new WinWork.Models.ComponentType
+            {
+                Name = "get_prop",
+                Category = "Data Processing",
+                DisplayName = "Get Property",
+                Description = "Get a property using dot notation",
+                Icon = "🧭",
+                ConfigSchema = @"{""inputs"":[{""name"":""object"",""label"":""Object"",""type"":""object""}],""outputs"":[{""name"":""value"",""label"":""Value"",""type"":""any""}],""settings"":[{""name"":""path"",""label"":""Path (dot notation)"",""type"":""string"",""required"":true},{""name"":""defaultValue"",""label"":""Default Value"",""type"":""string""}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.GetPropComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "set_prop",
+                Category = "Data Processing",
+                DisplayName = "Set Property",
+                Description = "Set a property using dot notation",
+                Icon = "🧱",
+                ConfigSchema = @"{""inputs"":[{""name"":""object"",""label"":""Object"",""type"":""object""},{""name"":""value"",""label"":""Value"",""type"":""any""}],""outputs"":[{""name"":""result"",""label"":""Result Object"",""type"":""object""}],""settings"":[{""name"":""path"",""label"":""Path (dot notation)"",""type"":""string"",""required"":true},{""name"":""createMissing"",""label"":""Create Missing Nodes"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.SetPropComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "merge_objects",
+                Category = "Data Processing",
+                DisplayName = "Merge Objects",
+                Description = "Merge two objects with second overriding first",
+                Icon = "🧬",
+                ConfigSchema = @"{""inputs"":[{""name"":""primary"",""label"":""Primary Object"",""type"":""object""},{""name"":""secondary"",""label"":""Secondary Object"",""type"":""object""}],""outputs"":[{""name"":""merged"",""label"":""Merged Object"",""type"":""object""}],""settings"":[{""name"":""deepMerge"",""label"":""Deep Merge"",""type"":""boolean"",""default"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.MergeObjectsComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            // Flow & validation
+            new WinWork.Models.ComponentType
+            {
+                Name = "try_catch",
+                Category = "Logic & Flow",
+                DisplayName = "Try/Catch",
+                Description = "Handle errors and continue",
+                Icon = "🛟",
+                ConfigSchema = @"{""inputs"":[{""name"":""input"",""label"":""Input"",""type"":""any""},{""name"":""error"",""label"":""Error"",""type"":""any""}],""outputs"":[{""name"":""success"",""label"":""Success"",""type"":""boolean""},{""name"":""result"",""label"":""Result"",""type"":""any""},{""name"":""caughtError"",""label"":""Caught Error"",""type"":""any""}],""settings"":[{""name"":""rethrow"",""label"":""Rethrow Error"",""type"":""boolean"",""default"":false}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.TryCatchComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "validate_schema",
+                Category = "Data Processing",
+                DisplayName = "Validate Schema",
+                Description = "Validate object against a simple schema",
+                Icon = "✅",
+                ConfigSchema = @"{""inputs"":[{""name"":""object"",""label"":""Object"",""type"":""object""}],""outputs"":[{""name"":""isValid"",""label"":""Is Valid"",""type"":""boolean""},{""name"":""errors"",""label"":""Errors"",""type"":""array""}],""settings"":[{""name"":""requiredFields"",""label"":""Required Fields (comma-separated)"",""type"":""string""}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.ValidateSchemaComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            // File utilities
+            new WinWork.Models.ComponentType
+            {
+                Name = "read_file",
+                Category = "Files",
+                DisplayName = "Read File",
+                Description = "Read a text file from a sandboxed path",
+                Icon = "📖",
+                ConfigSchema = @"{""inputs"":[{""name"":""relativePath"",""label"":""Relative Path"",""type"":""string""}],""outputs"":[{""name"":""content"",""label"":""Content"",""type"":""string""},{""name"":""exists"",""label"":""Exists"",""type"":""boolean""},{""name"":""fullPath"",""label"":""Full Path"",""type"":""string""}],""settings"":[{""name"":""basePath"",""label"":""Base Directory"",""type"":""string"",""required"":true},{""name"":""relativePath"",""label"":""Relative Path"",""type"":""string""}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.ReadFileComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new WinWork.Models.ComponentType
+            {
+                Name = "write_file",
+                Category = "Files",
+                DisplayName = "Write File",
+                Description = "Write text to a sandboxed path",
+                Icon = "✍️",
+                ConfigSchema = @"{""inputs"":[{""name"":""content"",""label"":""Content"",""type"":""string""},{""name"":""relativePath"",""label"":""Relative Path"",""type"":""string""}],""outputs"":[{""name"":""written"",""label"":""Written"",""type"":""boolean""},{""name"":""fullPath"",""label"":""Full Path"",""type"":""string""}],""settings"":[{""name"":""basePath"",""label"":""Base Directory"",""type"":""string"",""required"":true},{""name"":""relativePath"",""label"":""Relative Path"",""type"":""string""},{""name"":""append"",""label"":""Append"",""type"":""boolean"",""default"":false}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.WriteFileComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            // Database utility
+            new WinWork.Models.ComponentType
+            {
+                Name = "sql_query",
+                Category = "Databases",
+                DisplayName = "SQL Query",
+                Description = "Execute SQL queries (SQLite/MySQL/PostgreSQL)",
+                Icon = "🗄️",
+                ConfigSchema = @"{""inputs"":[{""name"":""parameters"",""label"":""Parameters"",""type"":""object""}],""outputs"":[{""name"":""rows"",""label"":""Rows"",""type"":""array""},{""name"":""count"",""label"":""Row Count"",""type"":""number""}],""settings"":[{""name"":""provider"",""label"":""Provider"",""type"":""select"",""options"":[""sqlite"",""mysql"",""postgres""],""default"":""sqlite""},{""name"":""connectionString"",""label"":""Connection String"",""type"":""string"",""required"":true},{""name"":""query"",""label"":""Query"",""type"":""textarea"",""required"":true}]}",
+                IsBuiltIn = true,
+                IsEnabled = true,
+                ExecutorClass = "WinWork.Core.Components.SqlQueryComponent, WinWork.Core",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
         await context.ComponentTypes.AddRangeAsync(componentTypes);
         await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Seed only missing component types (for database upgrades)
+    /// </summary>
+    private static async Task SeedMissingComponentTypesAsync(WinWorkDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        var existingNames = await context.ComponentTypes.Select(c => c.Name).ToListAsync();
+        var newComponents = new List<WinWork.Models.ComponentType>();
+
+        // Define all component types
+        var allComponentTypes = new[]
+        {
+            ("http_request", "DataSource", "HTTP Request", "Make HTTP/HTTPS requests to APIs or web services", "🌐", "WinWork.Core.Components.HttpRequestComponent, WinWork.Core"),
+            ("display_modal", "Action", "Display Modal", "Show a modal dialog with information", "💬", "WinWork.Core.Components.DisplayModalComponent, WinWork.Core"),
+            ("show_notification", "Action", "Show Notification", "Display a system notification", "🔔", "WinWork.Core.Components.NotificationComponent, WinWork.Core"),
+            ("invoke_app", "Action", "Invoke App", "Call another app within the system", "🔗", "WinWork.Core.Components.InvokeAppComponent, WinWork.Core"),
+            ("condition", "Logic", "Condition", "Branch execution based on a condition", "🔀", "WinWork.Core.Components.ConditionComponent, WinWork.Core"),
+            ("form_input", "DataSource", "Form Input", "Collect input from user via form", "📝", "WinWork.Core.Services.Components.FormComponent, WinWork.Core"),
+            ("string_to_upper", "Data Processing", "To Uppercase", "Convert text to uppercase", "🔠", "WinWork.Core.Components.StringToUpperComponent, WinWork.Core"),
+            ("string_to_lower", "Data Processing", "To Lowercase", "Convert text to lowercase", "🔡", "WinWork.Core.Components.StringToLowerComponent, WinWork.Core"),
+            ("string_trim", "Data Processing", "Trim", "Trim whitespace from text", "✂️", "WinWork.Core.Components.StringTrimComponent, WinWork.Core"),
+            ("string_replace", "Data Processing", "Replace", "Replace text occurrences", "🔁", "WinWork.Core.Components.StringReplaceComponent, WinWork.Core"),
+            ("regex_match", "Data Processing", "Regex Match", "Match text with regex", "🔎", "WinWork.Core.Components.RegexMatchComponent, WinWork.Core"),
+            ("regex_replace", "Data Processing", "Regex Replace", "Replace text using regex", "🧵", "WinWork.Core.Components.RegexReplaceComponent, WinWork.Core"),
+            ("array_map", "Data Processing", "Array Map", "Map array items using a template", "🗺️", "WinWork.Core.Components.ArrayMapComponent, WinWork.Core"),
+            ("array_unique", "Data Processing", "Array Unique", "Remove duplicate array items", "🧊", "WinWork.Core.Components.ArrayUniqueComponent, WinWork.Core"),
+            ("array_reverse", "Data Processing", "Array Reverse", "Reverse array order", "🔄", "WinWork.Core.Components.ArrayReverseComponent, WinWork.Core"),
+            ("format_date", "Utilities", "Format Date", "Format a date/time string", "🗓️", "WinWork.Core.Components.FormatDateComponent, WinWork.Core"),
+            ("parse_date", "Utilities", "Parse Date", "Parse date string into parts", "⏰", "WinWork.Core.Components.ParseDateComponent, WinWork.Core"),
+            ("add_duration", "Utilities", "Add Duration", "Add duration to a date/time", "➕🕒", "WinWork.Core.Components.AddDurationComponent, WinWork.Core"),
+            ("get_prop", "Data Processing", "Get Property", "Get a property using dot notation", "🧭", "WinWork.Core.Components.GetPropComponent, WinWork.Core"),
+            ("set_prop", "Data Processing", "Set Property", "Set a property using dot notation", "🧱", "WinWork.Core.Components.SetPropComponent, WinWork.Core"),
+            ("merge_objects", "Data Processing", "Merge Objects", "Merge two objects with second overriding first", "🧬", "WinWork.Core.Components.MergeObjectsComponent, WinWork.Core"),
+            ("try_catch", "Logic & Flow", "Try/Catch", "Handle errors and continue", "🛟", "WinWork.Core.Components.TryCatchComponent, WinWork.Core"),
+            ("validate_schema", "Data Processing", "Validate Schema", "Validate object against a simple schema", "✅", "WinWork.Core.Components.ValidateSchemaComponent, WinWork.Core"),
+            ("read_file", "Files", "Read File", "Read a text file from a sandboxed path", "📖", "WinWork.Core.Components.ReadFileComponent, WinWork.Core"),
+            ("write_file", "Files", "Write File", "Write text to a sandboxed path", "✍️", "WinWork.Core.Components.WriteFileComponent, WinWork.Core"),
+            ("sql_query", "Databases", "SQL Query", "Execute SQL queries (SQLite/MySQL/PostgreSQL)", "🗄️", "WinWork.Core.Components.SqlQueryComponent, WinWork.Core")
+        };
+
+        foreach (var (name, category, displayName, description, icon, executorClass) in allComponentTypes)
+        {
+            if (!existingNames.Contains(name))
+            {
+                newComponents.Add(new WinWork.Models.ComponentType
+                {
+                    Name = name,
+                    Category = category,
+                    DisplayName = displayName,
+                    Description = description,
+                    Icon = icon,
+                    ConfigSchema = "{}",
+                    IsBuiltIn = true,
+                    IsEnabled = true,
+                    ExecutorClass = executorClass,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+            }
+        }
+
+        if (newComponents.Count > 0)
+        {
+            await context.ComponentTypes.AddRangeAsync(newComponents);
+            await context.SaveChangesAsync();
+            Console.WriteLine($"Added {newComponents.Count} new component types during upgrade.");
+        }
     }
 }

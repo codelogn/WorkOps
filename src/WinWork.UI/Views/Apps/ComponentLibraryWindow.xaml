@@ -4,174 +4,212 @@
         xmlns:converters="clr-namespace:WinWork.UI.Converters"
         Title="Component Library"
         Width="800" Height="600"
-        Background="#1e1e1e"
-        WindowStartupLocation="CenterOwner">
+        MinWidth="600" MinHeight="400"
+        WindowStartupLocation="CenterOwner"
+        AllowsTransparency="True"
+        WindowStyle="None"
+        Background="Transparent">
     
     <Window.Resources>
-        <converters:BoolToStatusConverter x:Key="BoolToStatusConverter"/>
-        <converters:BoolToColorConverter x:Key="BoolToColorConverter"/>
-        
-        <Style TargetType="Button" x:Key="ActionButtonStyle">
-            <Setter Property="Background" Value="#0078d4"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="Margin" Value="4,0"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#1a8cff"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/ModernStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            
+            <converters:BoolToStatusConverter x:Key="BoolToStatusConverter"/>
+            <converters:BoolToColorConverter x:Key="BoolToColorConverter"/>
+            
+            <Style TargetType="Button" x:Key="ActionButtonStyle">
+                <Setter Property="Background" Value="#0078d4"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="12,6"/>
+                <Setter Property="Margin" Value="4,0"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}"
+                                    CornerRadius="4"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#1a8cff"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
 
-        <Style TargetType="ListViewItem">
-            <Setter Property="Background" Value="#2d2d30"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="Padding" Value="8"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#3e3e42"/>
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#094771"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+            <Style TargetType="ListViewItem">
+                <Setter Property="Background" Value="#19FFFFFF"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Margin" Value="0,2"/>
+                <Setter Property="Padding" Value="8"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#33FFFFFF"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="#4D0078d4"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            
+            <Style TargetType="GridViewColumnHeader">
+                <Setter Property="Background" Value="#33FFFFFF"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Padding" Value="8,4"/>
+                <Setter Property="BorderThickness" Value="0"/>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
-    <Grid Margin="10">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <WindowChrome.WindowChrome>
+        <WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </WindowChrome.WindowChrome>
 
-        <!-- Title -->
-        <TextBlock Grid.Row="0" 
-                   Text="📚 Component Library" 
-                   FontSize="20" 
-                   FontWeight="Bold" 
-                   Foreground="White"
-                   Margin="0,0,0,15"/>
+    <Border x:Name="MainBorder"
+            Background="#E6000000"
+            CornerRadius="12"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1">
 
-        <!-- Category Filter -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <TextBlock Text="Category:" 
-                       Foreground="White" 
-                       VerticalAlignment="Center" 
-                       Margin="0,0,10,0"/>
-            <ComboBox Name="CategoryFilter"
-                      Width="200"
-                      Background="#2d2d30"
-                      Foreground="White"
-                      SelectionChanged="CategoryFilter_SelectionChanged">
-                <ComboBoxItem Content="All Categories" IsSelected="True"/>
-                <ComboBoxItem Content="Action"/>
-                <ComboBoxItem Content="Logic"/>
-                <ComboBoxItem Content="DataSource"/>
-            </ComboBox>
-            
-            <Button Content="🔄 Refresh" 
-                    Style="{StaticResource ActionButtonStyle}"
-                    Margin="15,0,0,0"
-                    Click="Refresh_Click"/>
-        </StackPanel>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="Black" Opacity="0.3"/>
+        </Border.Effect>
 
-        <!-- Component List -->
-        <ListView Grid.Row="2" 
-                  Name="ComponentsListView"
-                  Background="#252526"
-                  BorderThickness="1"
-                  BorderBrush="#3f3f46"
-                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListView.View>
-                <GridView>
-                    <GridViewColumn Header="Icon" Width="50">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Icon}" 
-                                          FontSize="20"
-                                          HorizontalAlignment="Center"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    
-                    <GridViewColumn Header="Name" Width="200">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding DisplayName}" 
-                                          Foreground="White"
-                                          FontWeight="SemiBold"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    
-                    <GridViewColumn Header="Category" Width="120">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Category}" 
-                                          Foreground="#AAB2B9"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    
-                    <GridViewColumn Header="Description" Width="350">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Description}" 
-                                          Foreground="#AAB2B9"
-                                          TextWrapping="Wrap"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    
-                    <GridViewColumn Header="Status" Width="70">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding IsEnabled, Converter={StaticResource BoolToStatusConverter}}" 
-                                          Foreground="{Binding IsEnabled, Converter={StaticResource BoolToColorConverter}}"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                </GridView>
-            </ListView.View>
-        </ListView>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/> <!-- Title Bar -->
+                <RowDefinition Height="Auto"/> <!-- Filter -->
+                <RowDefinition Height="*"/> <!-- Content -->
+                <RowDefinition Height="Auto"/> <!-- Actions -->
+            </Grid.RowDefinitions>
 
-        <!-- Action Buttons -->
-        <StackPanel Grid.Row="3" 
-                    Orientation="Horizontal" 
-                    HorizontalAlignment="Right"
-                    Margin="0,10,0,0">
-            <Button Content="ℹ️ View Details" 
-                    Style="{StaticResource ActionButtonStyle}"
-                    Click="ViewDetails_Click"/>
-            <Button Content="✅ Enable" 
-                    Style="{StaticResource ActionButtonStyle}"
-                    Click="Enable_Click"/>
-            <Button Content="🚫 Disable" 
-                    Style="{StaticResource ActionButtonStyle}"
-                    Click="Disable_Click"/>
-            <Button Content="Close" 
-                    Style="{StaticResource ActionButtonStyle}"
-                    Background="#606060"
-                    Click="Close_Click"/>
-        </StackPanel>
-    </Grid>
+            <!-- Custom Title Bar -->
+            <Border Grid.Row="0" Background="#33FFFFFF" CornerRadius="12,12,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="📚 Component Library" Foreground="White" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="16,0,0,0"/>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Name="MinimizeButton" Content="🗕" Style="{StaticResource WindowControlButtonStyle}" Click="MinimizeButton_Click"/>
+                        <Button Name="MaximizeButton" Content="{Binding RelativeSource={RelativeSource Self}, Path=Tag}" Tag="🗖" Style="{StaticResource WindowControlButtonStyle}" Click="MaximizeButton_Click"/>
+                        <Button Name="CloseButton" Content="✕" Style="{StaticResource WindowControlButtonStyle}" Click="CloseButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Category Filter -->
+            <Border Grid.Row="1" Background="#19FFFFFF" Padding="10" BorderBrush="#33FFFFFF" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Category:" 
+                               Foreground="White" 
+                               VerticalAlignment="Center" 
+                               Margin="0,0,10,0"/>
+                    <ComboBox Name="CategoryFilter"
+                              Width="200"
+                              Background="#2d2d30"
+                              Foreground="White"
+                              SelectionChanged="CategoryFilter_SelectionChanged">
+                        <ComboBoxItem Content="All Categories" IsSelected="True"/>
+                        <ComboBoxItem Content="Action"/>
+                        <ComboBoxItem Content="Logic"/>
+                        <ComboBoxItem Content="DataSource"/>
+                    </ComboBox>
+                    
+                    <Button Content="🔄 Refresh" 
+                            Style="{StaticResource ActionButtonStyle}"
+                            Margin="15,0,0,0"
+                            Click="Refresh_Click"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Component List -->
+            <ListView Grid.Row="2" 
+                      Name="ComponentsListView"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      Margin="10"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.View>
+                    <GridView>
+                        <GridViewColumn Header="Icon" Width="50">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Icon}" 
+                                              FontSize="20"
+                                              HorizontalAlignment="Center"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        
+                        <GridViewColumn Header="Name" Width="200">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayName}" 
+                                              Foreground="White"
+                                              FontWeight="SemiBold"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        
+                        <GridViewColumn Header="Category" Width="120">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Category}" 
+                                              Foreground="#AAB2B9"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        
+                        <GridViewColumn Header="Description" Width="350">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Description}" 
+                                              Foreground="#AAB2B9"
+                                              TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        
+                        <GridViewColumn Header="Status" Width="70">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding IsEnabled, Converter={StaticResource BoolToStatusConverter}}" 
+                                              Foreground="{Binding IsEnabled, Converter={StaticResource BoolToColorConverter}}"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+
+            <!-- Action Buttons -->
+            <Border Grid.Row="3" Background="#19FFFFFF" Padding="10" CornerRadius="0,0,12,12">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="ℹ️ View Details" 
+                            Style="{StaticResource ActionButtonStyle}"
+                            Click="ViewDetails_Click"/>
+                    <Button Content="✅ Enable" 
+                            Style="{StaticResource ActionButtonStyle}"
+                            Click="Enable_Click"/>
+                    <Button Content="🚫 Disable" 
+                            Style="{StaticResource ActionButtonStyle}"
+                            Click="Disable_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
 </Window>

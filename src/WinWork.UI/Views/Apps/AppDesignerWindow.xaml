@@ -4,107 +4,114 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="App Designer"
         Width="1400" Height="800"
-        Background="#1e1e1e"
+        MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterOwner"
-        WindowState="Maximized">
+        WindowState="Maximized"
+        AllowsTransparency="True"
+        WindowStyle="None"
+        Background="Transparent">
     
     <Window.Resources>
-        <Style TargetType="Button" x:Key="ToolbarButtonStyle">
-            <Setter Property="Background" Value="#0078d4"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="Margin" Value="4,0"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#1a8cff"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style TargetType="ListBoxItem" x:Key="ComponentItemStyle">
-            <Setter Property="Background" Value="#2d2d30"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Margin" Value="4"/>
-            <Setter Property="Padding" Value="8"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#3f3f46"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#3e3e42"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/ModernStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            
+            <Style TargetType="Button" x:Key="ToolbarButtonStyle">
+                <Setter Property="Background" Value="#0078d4"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="10,6"/>
+                <Setter Property="Margin" Value="4,0"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}"
+                                    CornerRadius="4"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#1a8cff"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <WindowChrome.WindowChrome>
+        <WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </WindowChrome.WindowChrome>
 
-        <!-- Toolbar -->
-        <Border Grid.Row="0"
-                Background="#2d2d30"
-                BorderBrush="#3f3f46"
-                BorderThickness="0,0,0,1"
-                Padding="10">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="🎨 App Designer: " 
-                          Foreground="White"
-                          FontSize="16"
-                          FontWeight="Bold"
-                          VerticalAlignment="Center"/>
-                <TextBlock Name="AppNameText"
-                          Foreground="#0078d4"
-                          FontSize="16"
-                          FontWeight="Bold"
-                          VerticalAlignment="Center"/>
-                
-                <Separator Width="20" Background="Transparent"/>
-                
-                <Button Content="💾 Save" 
-                        Style="{StaticResource ToolbarButtonStyle}"
-                        Click="Save_Click"/>
-                <Button Content="▶️ Run" 
-                        Style="{StaticResource ToolbarButtonStyle}"
-                        Background="#5cb85c"
-                        Click="Run_Click"/>
-                <Button Content="🔄 Refresh" 
-                        Style="{StaticResource ToolbarButtonStyle}"
-                        Click="Refresh_Click"/>
-                <Button Content="🗑️ Clear Canvas" 
-                        Style="{StaticResource ToolbarButtonStyle}"
-                        Background="#d9534f"
-                        Click="Clear_Click"/>
-                <Button Content="Close" 
-                        Style="{StaticResource ToolbarButtonStyle}"
-                        Background="#606060"
-                        HorizontalAlignment="Right"
-                        Click="Close_Click"/>
-            </StackPanel>
-        </Border>
+    <Border x:Name="MainBorder"
+            Background="#E6000000"
+            CornerRadius="12"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1">
 
-        <!-- WebView2 Area - React Workflow Designer (Full Width) -->
-        <Border Grid.Row="1"
-                Background="#1e1e1e">
-            <wv2:WebView2 Name="WorkflowDesignerWebView"
-                         Source="about:blank"/>
-        </Border>
-    </Grid>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="Black" Opacity="0.3"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/> <!-- Title Bar -->
+                <RowDefinition Height="Auto"/> <!-- Toolbar -->
+                <RowDefinition Height="*"/> <!-- Content -->
+            </Grid.RowDefinitions>
+
+            <!-- Custom Title Bar -->
+            <Border Grid.Row="0" Background="#33FFFFFF" CornerRadius="12,12,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <TextBlock Text="🎨 App Designer: " Foreground="White" FontSize="14" FontWeight="Medium"/>
+                        <TextBlock Name="AppNameText" Foreground="#0078d4" FontSize="14" FontWeight="Bold"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Name="MinimizeButton" Content="🗕" Style="{StaticResource WindowControlButtonStyle}" Click="MinimizeButton_Click"/>
+                        <Button Name="MaximizeButton" Content="🗗" Style="{StaticResource WindowControlButtonStyle}" Click="MaximizeButton_Click"/>
+                        <Button Name="CloseButton" Content="✕" Style="{StaticResource WindowControlButtonStyle}" Click="CloseButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Toolbar -->
+            <Border Grid.Row="1" Background="#19FFFFFF" Padding="10" BorderBrush="#33FFFFFF" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="💾 Save" 
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="Save_Click"/>
+                    <Button Content="▶️ Run" 
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Background="#5cb85c"
+                            Click="Run_Click"/>
+                    <Button Content="🔄 Refresh" 
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="Refresh_Click"/>
+                    <Button Content="🗑️ Clear Canvas" 
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Background="#d9534f"
+                            Click="Clear_Click"/>
+                </StackPanel>
+            </Border>
+
+            <!-- WebView2 Area - React Workflow Designer -->
+            <Border Grid.Row="2" Background="Transparent" CornerRadius="0,0,12,12">
+                <wv2:WebView2 Name="WorkflowDesignerWebView" Source="about:blank"/>
+            </Border>
+        </Grid>
+    </Border>
 </Window>
