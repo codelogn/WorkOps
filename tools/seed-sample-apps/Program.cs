@@ -209,7 +209,7 @@ var apiSteps = new List<AppStep>
         StepOrder = 2,
         PositionX = 450,
         PositionY = 150,
-        Configuration = @"{""title"":""Your Public IP Address"",""message"":""API response shown below"",""type"":""info"",""buttons"":""ok"",""showData"":true}"
+        Configuration = @"{""title"":""Your Public IP Address"",""message"":""Your public IP: {{ip}}"",""type"":""info"",""buttons"":""ok"",""showData"":true}"
     }
 };
 context.AppSteps.AddRange(apiSteps);
