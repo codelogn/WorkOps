@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import './PropertiesPanel.css';
+import VersionHistoryPanel from './VersionHistoryPanel';
 
 interface PropertiesPanelProps {
   selectedNode: any | null;
@@ -17,6 +18,7 @@ export default function PropertiesPanel({
   const [config, setConfig] = useState<any>({});
   const [label, setLabel] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
+  const [showVersionHistory, setShowVersionHistory] = useState(false);
 
   useEffect(() => {
     if (selectedNode) {
@@ -253,12 +255,21 @@ export default function PropertiesPanel({
           <>
             <div className="section-divider"></div>
             <div className="config-section">
-              <button 
-                className="btn btn-secondary btn-block"
-                onClick={() => onConvertToIndependent(selectedNode.id)}
-              >
-                🔓 Convert to Independent Copy
-              </button>
+              <h4>Instance Actions</h4>
+              <div className="instance-actions">
+                <button 
+                  className="btn btn-secondary btn-block"
+                  onClick={() => setShowVersionHistory(true)}
+                >
+                  📜 Version History
+                </button>
+                <button 
+                  className="btn btn-secondary btn-block"
+                  onClick={() => onConvertToIndependent(selectedNode.id)}
+                >
+                  🔓 Convert to Independent Copy
+                </button>
+              </div>
             </div>
           </>
         )}
@@ -274,6 +285,15 @@ export default function PropertiesPanel({
           Save Changes
         </button>
       </div>
+
+      {showVersionHistory && selectedNode.data.componentInstanceId && (
+        <VersionHistoryPanel
+          instanceId={selectedNode.data.componentInstanceId}
+          instanceName={selectedNode.data.label || 'Component Instance'}
+          currentVersion={selectedNode.data.instanceVersion || 1}
+          onClose={() => setShowVersionHistory(false)}
+        />
+      )}
     </div>
   );
 }

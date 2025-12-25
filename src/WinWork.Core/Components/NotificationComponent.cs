@@ -28,7 +28,8 @@ public class NotificationComponent : IAppComponent
         string configuration,
         CancellationToken cancellationToken = default)
     {
-        var config = JsonSerializer.Deserialize<NotificationConfig>(configuration);
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var config = JsonSerializer.Deserialize<NotificationConfig>(configuration, options);
         if (config == null)
             throw new InvalidOperationException("Invalid Notification configuration");
 

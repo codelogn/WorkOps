@@ -78,6 +78,17 @@ public class ComponentInstanceService : IComponentInstanceService
         if (!await IsNameUniqueAsync(name, id))
             throw new ArgumentException($"A component instance with the name '{name}' already exists", nameof(name));
 
+        // Save current configuration as a version before updating
+        var versionSnapshot = new InstanceVersion
+        {
+            ComponentInstanceId = id,
+            VersionNumber = instance.Version,
+            Configuration = instance.Configuration,
+            ChangeNotes = null,
+            CreatedAt = DateTime.UtcNow
+        };
+        _context.InstanceVersions.Add(versionSnapshot);
+
         instance.Name = name;
         instance.Description = description;
         instance.Configuration = configuration;
@@ -231,5 +242,65 @@ public class ComponentInstanceService : IComponentInstanceService
         step.InstanceVersion = null;
 
         await _context.SaveChangesAsync();
+    }
+    
+    public async Task<List<InstanceVersion>> GetVersionHistoryAsync(int instanceId)
+    {
+        return await _context.InstanceVersions
+            .Where(v => v.ComponentInstanceId == instanceId)
+            .OrderByDescending(v => v.VersionNumber)
+            .ToListAsync();
+    }
+    
+    public async Task<InstanceVersion?> GetVersionAsync(int versionId)
+    {
+        return await _context.InstanceVersions
+            .Include(v => v.ComponentInstance)
+            .FirstOrDefaultAsync(v => v.Id == versionId);
+    }
+    
+    public async Task<ComponentInstance> RollbackToVersionAsync(int instanceId, int targetVersionId, string? changeNotes = null)
+    {
+        var instance = await _context.ComponentInstances.FindAsync(instanceId);
+        if (instance == null)
+            throw new ArgumentException($"ComponentInstance with ID {instanceId} not found", nameof(instanceId));
+        
+        var targetVersion = await _context.InstanceVersions
+            .FirstOrDefaultAsync(v => v.Id == targetVersionId && v.ComponentInstanceId == instanceId);
+        
+        if (targetVersion == null)
+            throw new ArgumentException($"InstanceVersion with ID {targetVersionId} not found for instance {instanceId}", nameof(targetVersionId));
+        
+        // Save current configuration as a new version before rolling back
+        var currentVersion = new InstanceVersion
+        {
+            ComponentInstanceId = instanceId,
+            VersionNumber = instance.Version,
+            Configuration = instance.Configuration,
+            ChangeNotes = "Auto-saved before rollback",
+            CreatedAt = DateTime.UtcNow
+        };
+        _context.InstanceVersions.Add(currentVersion);
+        
+        // Apply the rollback
+        instance.Configuration = targetVersion.Configuration;
+        instance.Version += 1;
+        instance.UpdatedAt = DateTime.UtcNow;
+        
+        // Save the rollback as a new version
+        var rollbackVersion = new InstanceVersion
+        {
+            ComponentInstanceId = instanceId,
+            VersionNumber = instance.Version,
+            Configuration = instance.Configuration,
+            ChangeNotes = changeNotes ?? $"Rolled back to version {targetVersion.VersionNumber}",
+            CreatedAt = DateTime.UtcNow
+        };
+        _context.InstanceVersions.Add(rollbackVersion);
+        
+        await _context.SaveChangesAsync();
+        
+        // Reload to include ComponentType navigation
+        return await GetByIdAsync(instance.Id) ?? instance;
     }
 }

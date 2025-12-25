@@ -61,4 +61,23 @@ public interface IComponentInstanceService
     /// Convert a specific AppStep from shared instance to independent copy
     /// </summary>
     Task ConvertToIndependentAsync(int appStepId);
+    
+    /// <summary>
+    /// Get version history for a component instance
+    /// </summary>
+    Task<List<InstanceVersion>> GetVersionHistoryAsync(int instanceId);
+    
+    /// <summary>
+    /// Rollback a component instance to a specific version
+    /// </summary>
+    /// <param name="instanceId">Component instance ID</param>
+    /// <param name="targetVersionId">InstanceVersion ID to rollback to</param>
+    /// <param name="changeNotes">Optional notes for the rollback</param>
+    /// <returns>The updated component instance</returns>
+    Task<ComponentInstance> RollbackToVersionAsync(int instanceId, int targetVersionId, string? changeNotes = null);
+    
+    /// <summary>
+    /// Get a specific version by ID
+    /// </summary>
+    Task<InstanceVersion?> GetVersionAsync(int versionId);
 }

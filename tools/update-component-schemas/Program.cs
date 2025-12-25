@@ -291,9 +291,9 @@ if (!existingNames.Contains("json_parse"))
         Name = "json_parse",
         Category = "Data Processing",
         DisplayName = "Parse JSON",
-        Description = "Parse a JSON string into an object",
+        Description = "Parse JSON and extract values using JSONPath expressions. Supports full JSONPath syntax including filters, wildcards, and array access.",
         Icon = "📋",
-        ConfigSchema = @"{""inputs"":[{""name"":""json_string"",""label"":""JSON String"",""type"":""string""}],""outputs"":[{""name"":""object"",""label"":""Object"",""type"":""object""},{""name"":""success"",""label"":""Success"",""type"":""boolean""}],""settings"":[{""name"":""path"",""label"":""JSON Path (optional)"",""type"":""string""}]}",
+        ConfigSchema = @"{""inputs"":[{""name"":""json"",""label"":""JSON Input"",""type"":""string"",""description"":""JSON string to parse (also accepts: body, response, data)""},{""name"":""body"",""label"":""Body"",""type"":""string"",""hidden"":true},{""name"":""response"",""label"":""Response"",""type"":""string"",""hidden"":true},{""name"":""data"",""label"":""Data"",""type"":""string"",""hidden"":true}],""outputs"":[{""name"":""success"",""label"":""Success"",""type"":""boolean""},{""name"":""rawJson"",""label"":""Raw JSON"",""type"":""string""},{""name"":""parsed"",""label"":""Parsed Values"",""type"":""object""},{""name"":""object"",""label"":""Object (legacy)"",""type"":""object""}],""settings"":[{""name"":""path"",""label"":""JSONPath (legacy single path)"",""type"":""string"",""description"":""e.g., $.data.ip""},{""name"":""extractions"",""label"":""Extractions"",""type"":""array"",""description"":""List of JSONPath extraction rules"",""items"":{""type"":""object"",""properties"":{""outputName"":{""label"":""Output Name"",""type"":""string""},""jsonPath"":{""label"":""JSONPath"",""type"":""string"",""description"":""e.g., $.data.ip, $.items[*].name, $.users[?(@.active==true)].email""},""defaultValue"":{""label"":""Default Value"",""type"":""string""}}}}]}",
         IsBuiltIn = true,
         IsEnabled = true,
         ExecutorClass = "WinWork.Core.Components.JsonParseComponent, WinWork.Core",
@@ -320,6 +320,101 @@ if (!existingNames.Contains("set_variable"))
         UpdatedAt = DateTime.UtcNow
     });
     Console.WriteLine("  ✓ Added 'set_variable' component");
+}
+
+if (!existingNames.Contains("initialize_variable"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "initialize_variable",
+        Category = "Variables",
+        DisplayName = "Initialize Variable",
+        Description = "Initialize a variable with a specific type and value",
+        Icon = "🔤",
+        ConfigSchema = @"{""inputs"":[],""outputs"":[{""name"":""value"",""label"":""Value"",""type"":""any""}],""settings"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string"",""required"":true,""default"":""variable""},{""name"":""type"",""label"":""Type"",""type"":""select"",""options"":[""string"",""integer"",""float"",""boolean"",""array"",""object""],""default"":""string""},{""name"":""value"",""label"":""Initial Value"",""type"":""string""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.InitializeVariableComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'initialize_variable' component");
+}
+
+if (!existingNames.Contains("increment_variable"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "increment_variable",
+        Category = "Variables",
+        DisplayName = "Increment Variable",
+        Description = "Increment a numeric variable by a specified amount",
+        Icon = "➕",
+        ConfigSchema = @"{""inputs"":[],""outputs"":[{""name"":""value"",""label"":""New Value"",""type"":""number""}],""settings"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string"",""required"":true,""default"":""counter""},{""name"":""incrementBy"",""label"":""Increment By"",""type"":""number"",""default"":1}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.IncrementVariableComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'increment_variable' component");
+}
+
+if (!existingNames.Contains("decrement_variable"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "decrement_variable",
+        Category = "Variables",
+        DisplayName = "Decrement Variable",
+        Description = "Decrement a numeric variable by a specified amount",
+        Icon = "➖",
+        ConfigSchema = @"{""inputs"":[],""outputs"":[{""name"":""value"",""label"":""New Value"",""type"":""number""}],""settings"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string"",""required"":true,""default"":""counter""},{""name"":""decrementBy"",""label"":""Decrement By"",""type"":""number"",""default"":1}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.DecrementVariableComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'decrement_variable' component");
+}
+
+if (!existingNames.Contains("append_to_array"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "append_to_array",
+        Category = "Variables",
+        DisplayName = "Append to Array Variable",
+        Description = "Append a value to an array variable",
+        Icon = "📝",
+        ConfigSchema = @"{""inputs"":[{""name"":""value"",""label"":""Value to Append"",""type"":""any""}],""outputs"":[{""name"":""array"",""label"":""Array"",""type"":""array""},{""name"":""length"",""label"":""Array Length"",""type"":""number""}],""settings"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string"",""required"":true,""default"":""array""},{""name"":""value"",""label"":""Static Value"",""type"":""string""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.AppendToArrayComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'append_to_array' component");
+}
+
+if (!existingNames.Contains("append_to_string"))
+{
+    newComponentTypes.Add(new ComponentType
+    {
+        Name = "append_to_string",
+        Category = "Variables",
+        DisplayName = "Append to String Variable",
+        Description = "Append text to a string variable",
+        Icon = "📄",
+        ConfigSchema = @"{""inputs"":[{""name"":""value"",""label"":""Value to Append"",""type"":""string""}],""outputs"":[{""name"":""value"",""label"":""String Value"",""type"":""string""},{""name"":""length"",""label"":""String Length"",""type"":""number""}],""settings"":[{""name"":""variableName"",""label"":""Variable Name"",""type"":""string"",""required"":true,""default"":""text""},{""name"":""value"",""label"":""Static Value"",""type"":""string""},{""name"":""separator"",""label"":""Separator"",""type"":""string""}]}",
+        IsBuiltIn = true,
+        IsEnabled = true,
+        ExecutorClass = "WinWork.Core.Components.AppendToStringComponent, WinWork.Core",
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added 'append_to_string' component");
 }
 
 if (!existingNames.Contains("string_concat"))
@@ -632,6 +727,77 @@ if (conditionType != null && !existingInstances.Contains("[Sample] Is Empty Chec
         UpdatedAt = DateTime.UtcNow
     });
     Console.WriteLine("  ✓ Added '[Sample] Is Empty Check' instance");
+}
+
+// JSON Parse instances
+var jsonParseType = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "json_parse");
+
+if (jsonParseType != null && !existingInstances.Contains("[Sample] Extract IP Address"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = jsonParseType.Id,
+        Name = "[Sample] Extract IP Address",
+        Description = "Extract IP address from ip-api.com response using JSONPath",
+        Configuration = @"{""extractions"":[{""outputName"":""ip"",""jsonPath"":""$.query""},{""outputName"":""city"",""jsonPath"":""$.city""},{""outputName"":""country"",""jsonPath"":""$.country""}]}",
+        Icon = "📍",
+        Color = "#8b5cf6",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Extract IP Address' instance");
+}
+
+if (jsonParseType != null && !existingInstances.Contains("[Sample] Extract Array Items"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = jsonParseType.Id,
+        Name = "[Sample] Extract Array Items",
+        Description = "Extract all items from a JSON array using JSONPath wildcard",
+        Configuration = @"{""extractions"":[{""outputName"":""allItems"",""jsonPath"":""$[*]""},{""outputName"":""firstItem"",""jsonPath"":""$[0]""},{""outputName"":""lastItem"",""jsonPath"":""$[-1:]""}]}",
+        Icon = "📋",
+        Color = "#06b6d4",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Extract Array Items' instance");
+}
+
+if (httpRequestType != null && !existingInstances.Contains("[Sample] Get Public IP"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = httpRequestType.Id,
+        Name = "[Sample] Get Public IP",
+        Description = "Get public IP address and location info from ip-api.com",
+        Configuration = @"{""url"":""http://ip-api.com/json"",""method"":""GET"",""contentType"":""application/json""}",
+        Icon = "🌍",
+        Color = "#14b8a6",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Get Public IP' instance");
+}
+
+if (httpRequestType != null && !existingInstances.Contains("[Sample] Get Random Quote"))
+{
+    newInstances.Add(new ComponentInstance
+    {
+        ComponentTypeId = httpRequestType.Id,
+        Name = "[Sample] Get Random Quote",
+        Description = "Get a random inspirational quote from quotable.io",
+        Configuration = @"{""url"":""https://api.quotable.io/random"",""method"":""GET"",""contentType"":""application/json""}",
+        Icon = "💬",
+        Color = "#ec4899",
+        Version = 1,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow
+    });
+    Console.WriteLine("  ✓ Added '[Sample] Get Random Quote' instance");
 }
 
 if (newInstances.Count > 0)

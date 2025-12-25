@@ -1,8 +1,8 @@
 # Requires: winwork-logo.png in the current directory
-# Output: winwork-logo.ico with 16x16, 32x32, 48x48, 256x256 sizes
+# Output: winwork-logo.ico with multiple sizes for all Windows scenarios
 Add-Type -AssemblyName System.Drawing
 
-$sizes = @(16, 32, 48, 256)
+$sizes = @(16, 20, 24, 32, 40, 48, 64, 256)
 $iconStreams = @()
 
 foreach ($size in $sizes) {

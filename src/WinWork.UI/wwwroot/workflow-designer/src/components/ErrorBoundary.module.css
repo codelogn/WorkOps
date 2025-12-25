@@ -1,0 +1,196 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  background-color: #1e1e1e;
+  color: #ffffff;
+  padding: 20px;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.card {
+  max-width: 600px;
+  width: 100%;
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 8px;
+  padding: 30px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.title {
+  color: #f44336;
+  margin: 0 0 20px 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.message {
+  margin-bottom: 20px;
+  color: #cccccc;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.details {
+  margin-bottom: 20px;
+  text-align: left;
+  background-color: #1e1e1e;
+  padding: 15px;
+  border-radius: 4px;
+  border: 1px solid #3e3e42;
+}
+
+.summary {
+  cursor: pointer;
+  color: #0078d4;
+  font-weight: 500;
+  user-select: none;
+  padding: 4px 0;
+}
+
+.summary:hover {
+  color: #1a8cff;
+}
+
+.detailsContent {
+  margin-top: 12px;
+}
+
+.label {
+  color: #f44336;
+  display: block;
+  margin-top: 12px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.label:first-child {
+  margin-top: 0;
+}
+
+.errorText {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 13px;
+  color: #ff6b6b;
+  margin: 4px 0 0 0;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  background-color: rgba(244, 67, 54, 0.1);
+  padding: 8px;
+  border-radius: 4px;
+}
+
+.stackTrace {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 11px;
+  color: #999;
+  margin: 4px 0 0 0;
+  max-height: 150px;
+  overflow: auto;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  line-height: 1.4;
+}
+
+.componentStack {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 11px;
+  color: #888;
+  margin: 4px 0 0 0;
+  max-height: 200px;
+  overflow: auto;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  line-height: 1.4;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.primaryButton {
+  padding: 10px 20px;
+  background-color: #0078d4;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+  min-width: 120px;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background-color: #005a9e;
+}
+
+.primaryButton:active:not(:disabled) {
+  background-color: #004578;
+}
+
+.primaryButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondaryButton {
+  padding: 10px 20px;
+  background-color: #3c3c3c;
+  color: white;
+  border: 1px solid #555;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  min-width: 120px;
+}
+
+.secondaryButton:hover {
+  background-color: #4c4c4c;
+  border-color: #666;
+}
+
+.secondaryButton:active {
+  background-color: #555555;
+}
+
+.retryWarning {
+  margin-top: 16px;
+  margin-bottom: 0;
+  color: #ff9800;
+  font-size: 12px;
+}
+
+/* Scrollbar styling for error details */
+.stackTrace::-webkit-scrollbar,
+.componentStack::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.stackTrace::-webkit-scrollbar-track,
+.componentStack::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.stackTrace::-webkit-scrollbar-thumb,
+.componentStack::-webkit-scrollbar-thumb {
+  background-color: #555;
+  border-radius: 3px;
+}
+
+.stackTrace::-webkit-scrollbar-thumb:hover,
+.componentStack::-webkit-scrollbar-thumb:hover {
+  background-color: #666;
+}

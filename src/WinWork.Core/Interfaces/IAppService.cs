@@ -28,6 +28,11 @@ public interface IAppService
     
     // Execution history
     Task<IEnumerable<AppExecutionLog>> GetExecutionHistoryAsync(int appId, int limit = 100);
+    
+    // Versioning
+    Task<AppVersion> PublishAppAsync(int appId, string? releaseNotes = null);
+    Task<IEnumerable<AppVersion>> GetAppVersionsAsync(int appId);
+    Task RestoreAppVersionAsync(int appId, int versionNumber);
 }
 
 /// <summary>

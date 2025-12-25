@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +16,19 @@ public class AppService : IAppService
 {
     private readonly WinWorkDbContext _context;
     private readonly IComponentTypeService _componentTypeService;
+    private readonly IWorkflowExecutor _workflowExecutor;
     private readonly ILogger<AppService> _logger;
     private readonly HashSet<int> _executionStack = new();
 
-    public AppService(WinWorkDbContext context, IComponentTypeService componentTypeService, ILogger<AppService> logger)
+    public AppService(
+        WinWorkDbContext context, 
+        IComponentTypeService componentTypeService,
+        IWorkflowExecutor workflowExecutor,
+        ILogger<AppService> logger)
     {
         _context = context;
         _componentTypeService = componentTypeService;
+        _workflowExecutor = workflowExecutor;
         _logger = logger;
     }
 
@@ -128,105 +135,61 @@ public class AppService : IAppService
 
         try
         {
-            _logger.LogDebug("ExecuteAppAsync: Loading app with steps and connections");
+            _logger.LogDebug("ExecuteAppAsync: Loading app with steps, connections, and component instances");
             
-            // Load app with steps and connections
-            var app = await GetAppAsync(appId);
+            // Load app with all necessary data for execution
+            var app = await _context.Set<App>()
+                .Include(a => a.Steps).ThenInclude(s => s.ComponentType)
+                .Include(a => a.Steps).ThenInclude(s => s.ComponentInstance)
+                .Include(a => a.Steps).ThenInclude(s => s.OutgoingConnections)
+                .Include(a => a.Steps).ThenInclude(s => s.IncomingConnections)
+                .Include(a => a.Triggers)
+                .FirstOrDefaultAsync(a => a.Id == appId, cancellationToken);
+                
+            if (app == null)
+                throw new KeyNotFoundException($"App with ID {appId} not found");
+                
             _logger.LogInformation("ExecuteAppAsync: Loaded app '{AppName}' with {StepCount} steps", app.Name, app.Steps.Count);
             
-            var steps = app.Steps.OrderBy(s => s.StepOrder).ToList();
-            _logger.LogDebug("ExecuteAppAsync: Ordered {StepCount} steps for execution", steps.Count);
-            
-            var connections = await _context.Set<StepConnection>()
-                .Where(c => c.AppId == appId)
-                .ToListAsync();
-            _logger.LogDebug("ExecuteAppAsync: Loaded {ConnectionCount} connections", connections.Count);
+            // Convert initial variables to nullable dictionary for WorkflowExecutor
+            var variables = initialVariables?.ToDictionary(
+                kvp => kvp.Key, 
+                kvp => (object?)kvp.Value) ?? new Dictionary<string, object?>();
 
-            // Initialize variables
-            var variables = initialVariables ?? new Dictionary<string, object>();
-            _logger.LogDebug("ExecuteAppAsync: Initialized with {VariableCount} initial variables", variables.Count);
+            // Execute using the new graph-based WorkflowExecutor
+            var result = await _workflowExecutor.ExecuteAsync(app, variables, cancellationToken);
 
-            // Execute steps sequentially
-            _logger.LogInformation("ExecuteAppAsync: Beginning sequential step execution");
-            foreach (var step in steps)
-            {
-                _logger.LogDebug("ExecuteAppAsync: Processing step {StepId} '{StepName}' (ComponentType={ComponentType})", step.Id, step.StepName, step.ComponentType?.Name ?? "NULL");
-                
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    _logger.LogWarning("ExecuteAppAsync: Cancellation requested, stopping execution");
-                    executionLog.Status = "Cancelled";
-                    executionLog.CompletedAt = DateTime.UtcNow;
-                    await _context.SaveChangesAsync();
-                    break;
-                }
-
-                // Check if ComponentType is loaded
-                if (step.ComponentType == null)
-                {
-                    _logger.LogError("ExecuteAppAsync: Step {StepId} '{StepName}' has NULL ComponentType (ComponentTypeId={ComponentTypeId})", step.Id, step.StepName, step.ComponentTypeId);
-                    throw new InvalidOperationException($"Step {step.Id} '{step.StepName}' has no ComponentType (ComponentTypeId={step.ComponentTypeId})");
-                }
-
-                _logger.LogDebug("ExecuteAppAsync: Getting executor for ExecutorClass='{ExecutorClass}'", step.ComponentType.ExecutorClass);
-                
-                // Get component executor
-                var executor = _componentTypeService.GetComponentExecutor(step.ComponentType.ExecutorClass);
-                
-                if (executor == null)
-                {
-                    _logger.LogError("ExecuteAppAsync: No executor found for ExecutorClass='{ExecutorClass}'", step.ComponentType.ExecutorClass);
-                    throw new InvalidOperationException($"No executor found for ExecutorClass '{step.ComponentType.ExecutorClass}'");
-                }
-                
-                _logger.LogDebug("ExecuteAppAsync: Executor found: {ExecutorType}", executor.GetType().Name);
-
-                // Get inputs for this step from connections
-                var stepInputs = new Dictionary<string, object>();
-                var incomingConnections = connections.Where(c => c.ToStepId == step.Id).ToList();
-                _logger.LogDebug("ExecuteAppAsync: Step {StepId} has {ConnectionCount} incoming connections", step.Id, incomingConnections.Count);
-                
-                foreach (var connection in incomingConnections)
-                {
-                    if (variables.ContainsKey(connection.FromOutput))
-                    {
-                        // TODO: Add condition checking here
-                        stepInputs[connection.ToInput] = variables[connection.FromOutput];
-                        _logger.LogDebug("ExecuteAppAsync: Mapped connection: {FromOutput} -> {ToInput}", connection.FromOutput, connection.ToInput);
-                    }
-                    else
-                    {
-                        _logger.LogWarning("ExecuteAppAsync: Variable '{FromOutput}' not found for connection", connection.FromOutput);
-                    }
-                }
-
-                // Execute component
-                _logger.LogInformation("ExecuteAppAsync: Executing step {StepId} '{StepName}' with {InputCount} inputs and configuration length={ConfigLength}", step.Id, step.StepName, stepInputs.Count, step.Configuration?.Length ?? 0);
-                var outputs = await executor.ExecuteAsync(stepInputs, step.Configuration, cancellationToken);
-                _logger.LogDebug("ExecuteAppAsync: Step {StepId} completed, produced {OutputCount} outputs", step.Id, outputs.Count);
-
-                // Merge outputs into variables
-                foreach (var (key, value) in outputs)
-                {
-                    variables[key] = value;
-                    _logger.LogDebug("ExecuteAppAsync: Added variable '{Key}' = {ValueType}", key, value?.GetType().Name ?? "NULL");
-                }
-            }
-
-            // Success
-            _logger.LogInformation("ExecuteAppAsync: All steps completed successfully, total variables={VariableCount}", variables.Count);
-            executionLog.Status = "Success";
+            // Update execution log
+            executionLog.Status = result.Success ? "Success" : "Failed";
+            executionLog.ErrorMessage = result.ErrorMessage;
             executionLog.CompletedAt = DateTime.UtcNow;
-            executionLog.ExecutionData = System.Text.Json.JsonSerializer.Serialize(variables);
+            executionLog.ExecutionData = JsonSerializer.Serialize(new
+            {
+                Variables = result.Variables,
+                StepResults = result.StepResults.Select(kvp => new
+                {
+                    StepName = kvp.Key,
+                    Success = kvp.Value.Success,
+                    Duration = kvp.Value.Duration.TotalMilliseconds,
+                    Status = kvp.Value.Status.ToString()
+                })
+            });
             await _context.SaveChangesAsync();
             
-            _logger.LogInformation("ExecuteAppAsync: Execution completed successfully in {ElapsedMs}ms", (DateTime.UtcNow - startTime).TotalMilliseconds);
+            _logger.LogInformation("ExecuteAppAsync: Execution completed in {ElapsedMs}ms, Success={Success}", 
+                result.Duration.TotalMilliseconds, result.Success);
+
+            // Convert back to non-nullable for return type compatibility
+            var returnVariables = result.Variables.ToDictionary(
+                kvp => kvp.Key,
+                kvp => kvp.Value ?? new object());
 
             return new AppExecutionResult
             {
                 ExecutionLogId = executionLog.Id,
-                Success = true,
-                Variables = variables,
+                Success = result.Success,
+                ErrorMessage = result.ErrorMessage,
+                Variables = returnVariables,
                 StartedAt = startTime,
                 CompletedAt = DateTime.UtcNow
             };
@@ -264,5 +227,168 @@ public class AppService : IAppService
             .OrderByDescending(log => log.StartedAt)
             .Take(limit)
             .ToListAsync();
+    }
+
+    /// <summary>
+    /// Publishes the current draft version of the app as a new version.
+    /// </summary>
+    public async Task<AppVersion> PublishAppAsync(int appId, string? releaseNotes = null)
+    {
+        var app = await _context.Set<App>()
+            .Include(a => a.Steps).ThenInclude(s => s.OutgoingConnections)
+            .Include(a => a.Steps).ThenInclude(s => s.IncomingConnections)
+            .Include(a => a.Steps).ThenInclude(s => s.ComponentType)
+            .Include(a => a.Versions)
+            .FirstOrDefaultAsync(a => a.Id == appId);
+
+        if (app == null)
+            throw new KeyNotFoundException($"App with ID {appId} not found");
+
+        // Calculate new version number
+        var newVersionNumber = (app.Versions?.Max(v => (int?)v.VersionNumber) ?? 0) + 1;
+
+        // Serialize the current workflow state
+        var workflowData = new
+        {
+            Steps = app.Steps.Select(s => new
+            {
+                s.Id,
+                s.StepName,
+                s.StepOrder,
+                s.ComponentTypeId,
+                ComponentTypeName = s.ComponentType?.Name,
+                s.ComponentInstanceId,
+                s.Configuration,
+                s.PositionX,
+                s.PositionY,
+                s.IsSharedInstance,
+                OutgoingConnections = s.OutgoingConnections?.Select(c => new
+                {
+                    c.Id,
+                    c.FromStepId,
+                    c.ToStepId,
+                    c.OutputMappingsJson,
+                    c.ConnectionCondition,
+                    c.Priority
+                })
+            }),
+            app.Name,
+            app.Description,
+            app.Icon
+        };
+
+        var workflowJson = JsonSerializer.Serialize(workflowData, new JsonSerializerOptions 
+        { 
+            WriteIndented = true 
+        });
+
+        // Deactivate previous active versions
+        var activeVersions = app.Versions?.Where(v => v.IsActive).ToList() ?? new List<AppVersion>();
+        foreach (var version in activeVersions)
+        {
+            version.IsActive = false;
+        }
+
+        // Create new version
+        var newVersion = new AppVersion
+        {
+            AppId = appId,
+            VersionNumber = newVersionNumber,
+            WorkflowJson = workflowJson,
+            ReleaseNotes = releaseNotes,
+            IsActive = true,
+            PublishedBy = Environment.UserName,
+            PublishedAt = DateTime.UtcNow
+        };
+
+        _context.Set<AppVersion>().Add(newVersion);
+
+        // Update app's published version
+        app.PublishedVersion = newVersionNumber;
+        app.DraftVersion = newVersionNumber;
+        app.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        _logger.LogInformation("Published app {AppId} '{AppName}' as version {Version}", appId, app.Name, newVersionNumber);
+
+        return newVersion;
+    }
+
+    /// <summary>
+    /// Gets all published versions of an app.
+    /// </summary>
+    public async Task<IEnumerable<AppVersion>> GetAppVersionsAsync(int appId)
+    {
+        return await _context.Set<AppVersion>()
+            .Where(v => v.AppId == appId)
+            .OrderByDescending(v => v.VersionNumber)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Restores an app to a specific published version.
+    /// </summary>
+    public async Task RestoreAppVersionAsync(int appId, int versionNumber)
+    {
+        var version = await _context.Set<AppVersion>()
+            .FirstOrDefaultAsync(v => v.AppId == appId && v.VersionNumber == versionNumber);
+
+        if (version == null)
+            throw new KeyNotFoundException($"Version {versionNumber} not found for app {appId}");
+
+        // Parse the workflow JSON and restore steps
+        var workflowData = JsonSerializer.Deserialize<JsonElement>(version.WorkflowJson);
+        
+        // Delete existing steps (cascade deletes connections)
+        var existingSteps = await _context.Set<AppStep>()
+            .Where(s => s.AppId == appId)
+            .ToListAsync();
+        _context.Set<AppStep>().RemoveRange(existingSteps);
+
+        // Recreate steps from version
+        if (workflowData.TryGetProperty("Steps", out var stepsElement))
+        {
+            foreach (var stepElement in stepsElement.EnumerateArray())
+            {
+                var step = new AppStep
+                {
+                    AppId = appId,
+                    StepName = stepElement.GetProperty("StepName").GetString() ?? "",
+                    StepOrder = stepElement.GetProperty("StepOrder").GetInt32(),
+                    ComponentTypeId = stepElement.GetProperty("ComponentTypeId").GetInt32(),
+                    Configuration = stepElement.GetProperty("Configuration").GetString() ?? "{}",
+                    PositionX = stepElement.TryGetProperty("PositionX", out var px) ? px.GetDouble() : 0,
+                    PositionY = stepElement.TryGetProperty("PositionY", out var py) ? py.GetDouble() : 0
+                };
+                
+                // Set ComponentInstanceId if present (this will make IsSharedInstance return true)
+                if (stepElement.TryGetProperty("ComponentInstanceId", out var instanceId) && 
+                    instanceId.ValueKind != JsonValueKind.Null)
+                {
+                    step.ComponentInstanceId = instanceId.GetInt32();
+                    
+                    if (stepElement.TryGetProperty("InstanceVersion", out var instVer) && 
+                        instVer.ValueKind != JsonValueKind.Null)
+                    {
+                        step.InstanceVersion = instVer.GetInt32();
+                    }
+                }
+
+                _context.Set<AppStep>().Add(step);
+            }
+        }
+
+        // Update app version numbers
+        var app = await _context.Set<App>().FindAsync(appId);
+        if (app != null)
+        {
+            app.DraftVersion = versionNumber;
+            app.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _context.SaveChangesAsync();
+        
+        _logger.LogInformation("Restored app {AppId} to version {Version}", appId, versionNumber);
     }
 }

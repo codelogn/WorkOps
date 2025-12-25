@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Microsoft.EntityFrameworkCore;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Data;
 using WinWork.Models;
 using WinWork.UI.Services;
@@ -25,6 +27,13 @@ public partial class AppDesignerWindow : Window
     private readonly IDbContextFactory<WinWorkDbContext> _contextFactory;
     private readonly int _appId;
     private WebViewBridge? _bridge;
+    
+    // Debug execution state
+    private IWorkflowExecutor? _workflowExecutor;
+    private readonly ManualResetEventSlim _debugStepGate = new ManualResetEventSlim(false);
+    private bool _isDebugPaused = false;
+    private bool _isPauseBeforeStepEnabled = false;
+    private CancellationTokenSource? _executionCancellation;
     
     private ObservableCollection<ComponentType> _availableComponents = new();
     private ObservableCollection<AppStepViewModel> _steps = new();
@@ -44,6 +53,7 @@ public partial class AppDesignerWindow : Window
         IComponentInstanceService componentInstanceService,
         IAppStepService appStepService,
         IDbContextFactory<WinWorkDbContext> contextFactory,
+        IWorkflowExecutor workflowExecutor,
         int appId, 
         string appName)
     {
@@ -54,6 +64,7 @@ public partial class AppDesignerWindow : Window
         _componentInstanceService = componentInstanceService;
         _appStepService = appStepService;
         _contextFactory = contextFactory;
+        _workflowExecutor = workflowExecutor;
         _appId = appId;
         
         AppNameText.Text = appName;
@@ -95,6 +106,10 @@ public partial class AppDesignerWindow : Window
             _bridge = new WebViewBridge(WorkflowDesignerWebView, _contextFactory, _componentInstanceService);
             _bridge.WorkflowSaved += Bridge_WorkflowSaved;
             _bridge.RunDebugRequested += Bridge_RunDebugRequested;
+            _bridge.DebugStepRequested += Bridge_DebugStepRequested;
+            _bridge.DebugPauseRequested += Bridge_DebugPauseRequested;
+            _bridge.DebugResumeRequested += Bridge_DebugResumeRequested;
+            _bridge.DebugClearRequested += Bridge_DebugClearRequested;
             
             await _bridge.InitializeAsync();
         }
@@ -128,58 +143,54 @@ public partial class AppDesignerWindow : Window
         {
             FileLogger.Log("Bridge_RunDebugRequested: Starting debug execution", Microsoft.Extensions.Logging.LogLevel.Information);
             
-            if (_bridge == null) return;
+            if (_bridge == null || _workflowExecutor == null) return;
+            
+            // Cancel any existing execution
+            _executionCancellation?.Cancel();
+            _executionCancellation = new CancellationTokenSource();
+            
+            // Set up debug options
+            var debugOptions = new DebugExecutionOptions
+            {
+                PauseBeforeStep = _isPauseBeforeStepEnabled,
+                StepGate = _debugStepGate
+            };
+            _workflowExecutor.SetDebugOptions(debugOptions);
+            
+            // Subscribe to debug pause events
+            _workflowExecutor.DebugPaused += WorkflowExecutor_DebugPaused;
+            
+            // Subscribe to step execution events for React UI updates
+            _workflowExecutor.StepStarted += WorkflowExecutor_StepStarted;
+            _workflowExecutor.StepCompleted += WorkflowExecutor_StepCompleted;
+            _workflowExecutor.StepFailed += WorkflowExecutor_StepFailed;
             
             // Notify React that execution has started
             await _bridge.SendExecutionStartAsync();
             
-            var workflow = e.Workflow;
-            if (workflow.Nodes == null || workflow.Nodes.Length == 0)
+            // Convert workflow data to App model for execution
+            var app = await ConvertWorkflowToApp(e.Workflow);
+            
+            if (app == null || !app.Steps.Any())
             {
-                await _bridge.SendExecutionCompleteAsync(false, "No nodes to execute");
+                await _bridge.SendExecutionCompleteAsync(false, "No steps to execute");
                 return;
             }
             
-            // Execute nodes in order (for now, simple sequential execution)
-            // TODO: Implement proper topological sort based on edges
-            foreach (var node in workflow.Nodes)
-            {
-                var nodeId = node.Id ?? "";
-                var componentTypeName = node.Data?.ComponentTypeName ?? node.Data?.Label ?? "unknown";
-                
-                try
-                {
-                    // Notify start
-                    await _bridge.SendNodeExecutionStartAsync(nodeId);
-                    
-                    // Simulate execution with timing
-                    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-                    
-                    // Get the component implementation and execute it
-                    object? result = await ExecuteNodeAsync(node);
-                    
-                    stopwatch.Stop();
-                    
-                    // Notify completion
-                    await _bridge.SendNodeExecutionCompleteAsync(nodeId, result, stopwatch.ElapsedMilliseconds);
-                    
-                    FileLogger.Log($"Node {nodeId} ({componentTypeName}) completed in {stopwatch.ElapsedMilliseconds}ms", 
-                        Microsoft.Extensions.Logging.LogLevel.Debug);
-                }
-                catch (Exception nodeEx)
-                {
-                    FileLogger.LogException(nodeEx, $"Node {nodeId} execution failed", Microsoft.Extensions.Logging.LogLevel.Error);
-                    await _bridge.SendNodeExecutionErrorAsync(nodeId, nodeEx.Message);
-                    await _bridge.SendExecutionCompleteAsync(false, $"Node {nodeId} failed: {nodeEx.Message}");
-                    return;
-                }
-                
-                // Small delay between nodes for visualization
-                await Task.Delay(100);
-            }
+            // Execute the workflow
+            var result = await _workflowExecutor.ExecuteAsync(app, null, _executionCancellation.Token);
             
-            await _bridge.SendExecutionCompleteAsync(true);
-            FileLogger.Log("Bridge_RunDebugRequested: Debug execution completed successfully", Microsoft.Extensions.Logging.LogLevel.Information);
+            // Notify completion
+            await _bridge.SendExecutionCompleteAsync(result.Success, result.ErrorMessage);
+            FileLogger.Log($"Bridge_RunDebugRequested: Execution completed. Success={result.Success}", Microsoft.Extensions.Logging.LogLevel.Information);
+        }
+        catch (OperationCanceledException)
+        {
+            FileLogger.Log("Bridge_RunDebugRequested: Execution was cancelled", Microsoft.Extensions.Logging.LogLevel.Information);
+            if (_bridge != null)
+            {
+                await _bridge.SendExecutionCompleteAsync(false, "Execution cancelled");
+            }
         }
         catch (Exception ex)
         {
@@ -188,6 +199,87 @@ public partial class AppDesignerWindow : Window
             {
                 await _bridge.SendExecutionCompleteAsync(false, ex.Message);
             }
+        }
+        finally
+        {
+            // Unsubscribe from events
+            if (_workflowExecutor != null)
+            {
+                _workflowExecutor.DebugPaused -= WorkflowExecutor_DebugPaused;
+                _workflowExecutor.StepStarted -= WorkflowExecutor_StepStarted;
+                _workflowExecutor.StepCompleted -= WorkflowExecutor_StepCompleted;
+                _workflowExecutor.StepFailed -= WorkflowExecutor_StepFailed;
+            }
+        }
+    }
+    
+    private async void WorkflowExecutor_DebugPaused(object? sender, DebugPauseEventArgs e)
+    {
+        try
+        {
+            _isDebugPaused = true;
+            
+            // Find the node ID from step ID
+            var nodeId = e.StepId.ToString();
+            
+            if (_bridge != null)
+            {
+                await _bridge.SendExecutionPausedAsync(nodeId, e.StepName);
+            }
+            
+            FileLogger.Log($"WorkflowExecutor paused at step: {e.StepName} (ID: {e.StepId})", Microsoft.Extensions.Logging.LogLevel.Debug);
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "WorkflowExecutor_DebugPaused", Microsoft.Extensions.Logging.LogLevel.Error);
+        }
+    }
+    
+    private async void WorkflowExecutor_StepStarted(object? sender, StepExecutionEventArgs e)
+    {
+        try
+        {
+            var nodeId = e.StepId.ToString();
+            if (_bridge != null)
+            {
+                await _bridge.SendNodeExecutionStartAsync(nodeId, e.StepName, e.Inputs);
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "WorkflowExecutor_StepStarted", Microsoft.Extensions.Logging.LogLevel.Error);
+        }
+    }
+    
+    private async void WorkflowExecutor_StepCompleted(object? sender, StepExecutionEventArgs e)
+    {
+        try
+        {
+            var nodeId = e.StepId.ToString();
+            if (_bridge != null)
+            {
+                await _bridge.SendNodeExecutionCompleteAsync(nodeId, e.Outputs, (long)e.Duration.TotalMilliseconds, e.StepName);
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "WorkflowExecutor_StepCompleted", Microsoft.Extensions.Logging.LogLevel.Error);
+        }
+    }
+    
+    private async void WorkflowExecutor_StepFailed(object? sender, StepExecutionEventArgs e)
+    {
+        try
+        {
+            var nodeId = e.StepId.ToString();
+            if (_bridge != null)
+            {
+                await _bridge.SendNodeExecutionErrorAsync(nodeId, e.ErrorMessage ?? "Unknown error", (long)e.Duration.TotalMilliseconds, e.StepName);
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "WorkflowExecutor_StepFailed", Microsoft.Extensions.Logging.LogLevel.Error);
         }
     }
 
@@ -385,6 +477,40 @@ public partial class AppDesignerWindow : Window
             Nodes = nodes.ToArray(),
             Edges = edges
         };
+    }
+    
+    private async Task<Models.App?> ConvertWorkflowToApp(WorkflowData workflow)
+    {
+        try
+        {
+            // Load the app from database with full navigation properties
+            using var context = await _contextFactory.CreateDbContextAsync();
+            var app = await context.Apps
+                .Include(a => a.Steps)
+                    .ThenInclude(s => s.ComponentType)
+                .Include(a => a.Steps)
+                    .ThenInclude(s => s.ComponentInstance)
+                .Include(a => a.Steps)
+                    .ThenInclude(s => s.OutgoingConnections)
+                .Include(a => a.Steps)
+                    .ThenInclude(s => s.IncomingConnections)
+                .FirstOrDefaultAsync(a => a.Id == _appId);
+            
+            if (app == null)
+            {
+                FileLogger.Log($"ConvertWorkflowToApp: App {_appId} not found", Microsoft.Extensions.Logging.LogLevel.Error);
+                return null;
+            }
+            
+            FileLogger.Log($"ConvertWorkflowToApp: Loaded app {app.Name} with {app.Steps.Count} steps", Microsoft.Extensions.Logging.LogLevel.Debug);
+            
+            return app;
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "ConvertWorkflowToApp", Microsoft.Extensions.Logging.LogLevel.Error);
+            return null;
+        }
     }
 
     private async Task SaveWorkflowToDatabase(WorkflowData? workflow)
@@ -637,12 +763,10 @@ public partial class AppDesignerWindow : Window
             
             FileLogger.Log($"SaveEdgesToDatabase: Creating connection from StepId={fromStepId} to StepId={toStepId}", Microsoft.Extensions.Logging.LogLevel.Debug);
             
-            // Check if this connection already exists
+            // Check if this connection already exists (by step IDs only, not by handle names)
             var existingConnection = existingConnections.FirstOrDefault(c => 
                 c.FromStepId == fromStepId && 
-                c.ToStepId == toStepId &&
-                c.FromOutput == (edge.SourceHandle ?? "output") &&
-                c.ToInput == (edge.TargetHandle ?? "input"));
+                c.ToStepId == toStepId);
                 
             if (existingConnection != null)
             {
@@ -652,13 +776,14 @@ public partial class AppDesignerWindow : Window
             else
             {
                 // Create new connection using the same context that has the transaction
+                // Leave FromOutput/ToInput empty to trigger fallback that passes ALL outputs
                 var connection = new StepConnection
                 {
                     AppId = _appId,
                     FromStepId = fromStepId,
                     ToStepId = toStepId,
-                    FromOutput = edge.SourceHandle ?? "output",
-                    ToInput = edge.TargetHandle ?? "input"
+                    FromOutput = "",  // Empty triggers "pass all outputs" fallback
+                    ToInput = ""      // Empty triggers "pass all outputs" fallback
                 };
                 
                 context.Set<StepConnection>().Add(connection);
@@ -1028,6 +1153,88 @@ public partial class AppDesignerWindow : Window
     {
         Close();
     }
+    
+    #region Debug Control Handlers
+    
+    private void Bridge_DebugStepRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            FileLogger.Log("DebugStep: Continue to next step", Microsoft.Extensions.Logging.LogLevel.Debug);
+            
+            if (_isDebugPaused && _workflowExecutor != null)
+            {
+                _isDebugPaused = false;
+                _workflowExecutor.ContinueStep();
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "Bridge_DebugStepRequested", Microsoft.Extensions.Logging.LogLevel.Error);
+        }
+    }
+    
+    private void Bridge_DebugPauseRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            FileLogger.Log("DebugPause: Enabling pause-before-step mode", Microsoft.Extensions.Logging.LogLevel.Debug);
+            _isPauseBeforeStepEnabled = true;
+            
+            // If already executing, the next step will pause
+            // If not executing yet, the RunDebug will use this flag
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "Bridge_DebugPauseRequested", Microsoft.Extensions.Logging.LogLevel.Error);
+        }
+    }
+    
+    private async void Bridge_DebugResumeRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            FileLogger.Log("DebugResume: Disabling pause-before-step mode and continuing", Microsoft.Extensions.Logging.LogLevel.Debug);
+            _isPauseBeforeStepEnabled = false;
+            
+            if (_isDebugPaused && _workflowExecutor != null)
+            {
+                _isDebugPaused = false;
+                _workflowExecutor.ContinueStep();
+                
+                if (_bridge != null)
+                {
+                    await _bridge.SendExecutionResumedAsync();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "Bridge_DebugResumeRequested", Microsoft.Extensions.Logging.LogLevel.Error);
+        }
+    }
+    
+    private void Bridge_DebugClearRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            FileLogger.Log("DebugClear: Cancelling execution and clearing debug state", Microsoft.Extensions.Logging.LogLevel.Debug);
+            
+            // Cancel any running execution
+            _executionCancellation?.Cancel();
+            
+            // Reset debug state
+            _isDebugPaused = false;
+            _isPauseBeforeStepEnabled = false;
+            _debugStepGate.Set(); // Release any waiting threads
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "Bridge_DebugClearRequested", Microsoft.Extensions.Logging.LogLevel.Error);
+        }
+    }
+    
+    #endregion
 }
 
 public class AppStepViewModel

@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
         
         // Apps Management services
         services.AddSingleton<IDatabaseMigrationService, DatabaseMigrationService>();
+        services.AddSingleton<AutoMigrationService>();
         services.AddScoped<IAppService, AppService>();
         services.AddScoped<IComponentTypeService, ComponentTypeService>();
         services.AddScoped<IComponentInstanceService, ComponentInstanceService>();
@@ -42,6 +43,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAppTriggerService, AppTriggerService>();
         services.AddSingleton<ICronSchedulerService, AppCronSchedulerService>();
         services.AddSingleton<AppHotkeyService>();
+        services.AddScoped<ITieredSettingsService, TieredSettingsService>();
+        
+        // Workflow execution services
+        services.AddSingleton<IExpressionEvaluator, ExpressionEvaluator>();
+        services.AddSingleton<IComponentExecutorFactory, ComponentExecutorFactory>();
+        services.AddScoped<IWorkflowExecutor, WorkflowExecutor>();
 
         return services;
     }

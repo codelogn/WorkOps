@@ -5,7 +5,7 @@ export interface ExecutionLogEntry {
   id: string;
   nodeId: string;
   nodeName: string;
-  status: 'pending' | 'running' | 'success' | 'error';
+  status: 'pending' | 'running' | 'success' | 'error' | 'paused';
   timestamp: Date;
   duration?: number;
   inputs?: Record<string, any>;
@@ -17,18 +17,26 @@ interface DebugPanelProps {
   isVisible: boolean;
   logs: ExecutionLogEntry[];
   isRunning: boolean;
+  isPaused: boolean;
+  pausedNodeName?: string;
   onClose: () => void;
   onClear: () => void;
   onCopyLogs: () => void;
+  onStep: () => void;
+  onPauseResume: () => void;
 }
 
 export default function DebugPanel({ 
   isVisible, 
   logs, 
   isRunning,
+  isPaused,
+  pausedNodeName,
   onClose, 
   onClear,
-  onCopyLogs 
+  onCopyLogs,
+  onStep,
+  onPauseResume 
 }: DebugPanelProps) {
   const [expandedLogs, setExpandedLogs] = useState<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -56,6 +64,7 @@ export default function DebugPanel({
       case 'running': return '🔄';
       case 'success': return '✅';
       case 'error': return '❌';
+      case 'paused': return '⏸️';
       default: return '•';
     }
   };
@@ -96,10 +105,34 @@ export default function DebugPanel({
         <div className="debug-panel-title">
           <span className="debug-icon">🔍</span>
           <span>Execution Logs</span>
-          {isRunning && <span className="running-indicator">Running...</span>}
+          {isRunning && !isPaused && <span className="running-indicator">Running...</span>}
+          {isPaused && (
+            <span className="paused-indicator">
+              ⏸️ Paused{pausedNodeName ? ` at: ${pausedNodeName}` : ''}
+            </span>
+          )}
           <span className="log-count">({logs.length} entries)</span>
         </div>
         <div className="debug-panel-actions">
+          {isRunning && (
+            <>
+              <button 
+                className="debug-btn step-btn" 
+                onClick={onStep} 
+                title="Execute next step"
+                disabled={!isPaused}
+              >
+                ▶️ Step
+              </button>
+              <button 
+                className="debug-btn pause-btn" 
+                onClick={onPauseResume} 
+                title={isPaused ? "Resume execution" : "Pause execution"}
+              >
+                {isPaused ? '⏵ Resume' : '⏸ Pause'}
+              </button>
+            </>
+          )}
           <button className="debug-btn" onClick={onCopyLogs} title="Copy logs to clipboard">
             📋 Copy
           </button>

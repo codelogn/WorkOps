@@ -29,6 +29,10 @@ public class WebViewBridge
     public event EventHandler<WorkflowDataEventArgs>? WorkflowSaved;
     public event EventHandler<string>? WorkflowLoaded;
     public event EventHandler<WorkflowDataEventArgs>? RunDebugRequested;
+    public event EventHandler? DebugStepRequested;
+    public event EventHandler? DebugPauseRequested;
+    public event EventHandler? DebugResumeRequested;
+    public event EventHandler? DebugClearRequested;
     
     /// <summary>
     /// Task that completes when the WebView2 is fully initialized and ready
@@ -301,35 +305,53 @@ public class WebViewBridge
     /// <summary>
     /// Notify React that a node has started executing
     /// </summary>
-    public async Task SendNodeExecutionStartAsync(string nodeId)
+    public async Task SendNodeExecutionStartAsync(string nodeId, string? nodeName = null, Dictionary<string, object?>? inputs = null)
     {
         if (!_isInitialized) return;
-        var escapedId = JsonSerializer.Serialize(nodeId);
-        await _webView.CoreWebView2.ExecuteScriptAsync($"window.onNodeExecutionStart && window.onNodeExecutionStart({escapedId});");
+        var data = new
+        {
+            nodeId = nodeId,
+            nodeName = nodeName ?? nodeId,
+            inputs = inputs ?? new Dictionary<string, object?>()
+        };
+        var json = JsonSerializer.Serialize(data);
+        await _webView.CoreWebView2.ExecuteScriptAsync($"window.onNodeExecutionStart && window.onNodeExecutionStart({json});");
     }
 
     /// <summary>
     /// Notify React that a node has completed execution
     /// </summary>
-    public async Task SendNodeExecutionCompleteAsync(string nodeId, object? result, long executionTimeMs)
+    public async Task SendNodeExecutionCompleteAsync(string nodeId, object? result, long executionTimeMs, string? nodeName = null)
     {
         if (!_isInitialized) return;
-        var escapedId = JsonSerializer.Serialize(nodeId);
-        var resultJson = JsonSerializer.Serialize(result ?? new { });
+        var data = new
+        {
+            nodeId = nodeId,
+            nodeName = nodeName ?? nodeId,
+            outputs = result ?? new { },
+            duration = executionTimeMs
+        };
+        var json = JsonSerializer.Serialize(data);
         await _webView.CoreWebView2.ExecuteScriptAsync(
-            $"window.onNodeExecutionComplete && window.onNodeExecutionComplete({escapedId}, {resultJson}, {executionTimeMs});");
+            $"window.onNodeExecutionComplete && window.onNodeExecutionComplete({json});");
     }
 
     /// <summary>
     /// Notify React that a node execution failed
     /// </summary>
-    public async Task SendNodeExecutionErrorAsync(string nodeId, string error)
+    public async Task SendNodeExecutionErrorAsync(string nodeId, string error, long executionTimeMs = 0, string? nodeName = null)
     {
         if (!_isInitialized) return;
-        var escapedId = JsonSerializer.Serialize(nodeId);
-        var escapedError = JsonSerializer.Serialize(error);
+        var data = new
+        {
+            nodeId = nodeId,
+            nodeName = nodeName ?? nodeId,
+            error = error,
+            duration = executionTimeMs
+        };
+        var json = JsonSerializer.Serialize(data);
         await _webView.CoreWebView2.ExecuteScriptAsync(
-            $"window.onNodeExecutionError && window.onNodeExecutionError({escapedId}, {escapedError});");
+            $"window.onNodeExecutionError && window.onNodeExecutionError({json});");
     }
 
     /// <summary>
@@ -341,6 +363,28 @@ public class WebViewBridge
         var errorJson = error == null ? "null" : JsonSerializer.Serialize(error);
         await _webView.CoreWebView2.ExecuteScriptAsync(
             $"window.onExecutionComplete && window.onExecutionComplete({(success ? "true" : "false")}, {errorJson});");
+    }
+    
+    /// <summary>
+    /// Notify React that execution is paused at a step
+    /// </summary>
+    public async Task SendExecutionPausedAsync(string nodeId, string nodeName)
+    {
+        if (!_isInitialized) return;
+        var escapedId = JsonSerializer.Serialize(nodeId);
+        var escapedName = JsonSerializer.Serialize(nodeName);
+        await _webView.CoreWebView2.ExecuteScriptAsync(
+            $"window.onExecutionPaused && window.onExecutionPaused({escapedId}, {escapedName});");
+    }
+    
+    /// <summary>
+    /// Notify React that execution has resumed from a pause
+    /// </summary>
+    public async Task SendExecutionResumedAsync()
+    {
+        if (!_isInitialized) return;
+        await _webView.CoreWebView2.ExecuteScriptAsync(
+            "window.onExecutionResumed && window.onExecutionResumed();");
     }
     
     #endregion
@@ -508,6 +552,34 @@ public class WebViewBridge
                     }
                     break;
                     
+                case "debugStep":
+                    FileLogger.Log("DebugStep requested from React", LogLevel.Debug);
+                    DebugStepRequested?.Invoke(this, EventArgs.Empty);
+                    break;
+                    
+                case "debugPause":
+                    FileLogger.Log("DebugPause requested from React", LogLevel.Debug);
+                    DebugPauseRequested?.Invoke(this, EventArgs.Empty);
+                    break;
+                    
+                case "debugResume":
+                    FileLogger.Log("DebugResume requested from React", LogLevel.Debug);
+                    DebugResumeRequested?.Invoke(this, EventArgs.Empty);
+                    break;
+                    
+                case "debugClear":
+                    FileLogger.Log("DebugClear requested from React", LogLevel.Debug);
+                    DebugClearRequested?.Invoke(this, EventArgs.Empty);
+                    break;
+                    
+                case "getVersionHistory":
+                    _ = HandleGetVersionHistoryAsync(message.Data);
+                    break;
+                    
+                case "rollbackVersion":
+                    _ = HandleRollbackVersionAsync(message.Data);
+                    break;
+                    
                 case "error":
                     FileLogger.Log($"WebView React Error: {message.Data}", LogLevel.Error);
                     break;
@@ -649,6 +721,77 @@ public class WebViewBridge
         catch (Exception ex)
         {
             FileLogger.LogException(ex, "HandleDeleteInstanceAsync", LogLevel.Error);
+        }
+    }
+
+    private async Task HandleGetVersionHistoryAsync(object? data)
+    {
+        try
+        {
+            var json = data?.ToString() ?? "{}";
+            var request = JsonSerializer.Deserialize<GetVersionHistoryRequest>(json);
+            
+            if (request == null || request.InstanceId <= 0)
+                return;
+
+            var versions = await _componentInstanceService.GetVersionHistoryAsync(request.InstanceId);
+            
+            var versionDtos = versions.Select(v => new InstanceVersionDto
+            {
+                Id = v.Id,
+                ComponentInstanceId = v.ComponentInstanceId,
+                VersionNumber = v.VersionNumber,
+                Configuration = v.Configuration,
+                ChangeNotes = v.ChangeNotes,
+                CreatedAt = v.CreatedAt
+            }).ToList();
+            
+            var response = new { instanceId = request.InstanceId, versions = versionDtos };
+            var responseJson = JsonSerializer.Serialize(response);
+            await _webView.CoreWebView2.ExecuteScriptAsync($"window.onVersionHistoryLoaded({responseJson});");
+            
+            FileLogger.Log($"Loaded {versions.Count} versions for instance {request.InstanceId}", LogLevel.Debug);
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "HandleGetVersionHistoryAsync", LogLevel.Error);
+        }
+    }
+
+    private async Task HandleRollbackVersionAsync(object? data)
+    {
+        try
+        {
+            var json = data?.ToString() ?? "{}";
+            var request = JsonSerializer.Deserialize<RollbackVersionRequest>(json);
+            
+            if (request == null || request.InstanceId <= 0 || request.VersionId <= 0)
+                return;
+
+            await _componentInstanceService.RollbackToVersionAsync(
+                request.InstanceId, 
+                request.VersionId, 
+                request.ChangeNotes
+            );
+            
+            FileLogger.Log($"Rolled back instance {request.InstanceId} to version {request.VersionId}", LogLevel.Information);
+            
+            // Reload instances to update UI
+            await LoadComponentInstancesAsync();
+            
+            // Send success response
+            var response = new { success = true, instanceId = request.InstanceId };
+            var responseJson = JsonSerializer.Serialize(response);
+            await _webView.CoreWebView2.ExecuteScriptAsync($"window.onRollbackComplete({responseJson});");
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "HandleRollbackVersionAsync", LogLevel.Error);
+            
+            // Send error response
+            var response = new { success = false, error = ex.Message };
+            var responseJson = JsonSerializer.Serialize(response);
+            await _webView.CoreWebView2.ExecuteScriptAsync($"window.onRollbackComplete({responseJson});");
         }
     }
 
@@ -870,4 +1013,26 @@ public class DeleteInstanceRequest
 {
     public int InstanceId { get; set; }
     public bool ConvertToIndependent { get; set; }
+}
+
+public class GetVersionHistoryRequest
+{
+    public int InstanceId { get; set; }
+}
+
+public class RollbackVersionRequest
+{
+    public int InstanceId { get; set; }
+    public int VersionId { get; set; }
+    public string? ChangeNotes { get; set; }
+}
+
+public class InstanceVersionDto
+{
+    public int Id { get; set; }
+    public int ComponentInstanceId { get; set; }
+    public int VersionNumber { get; set; }
+    public string Configuration { get; set; } = "";
+    public string? ChangeNotes { get; set; }
+    public DateTime CreatedAt { get; set; }
 }

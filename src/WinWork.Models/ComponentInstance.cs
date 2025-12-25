@@ -72,5 +72,6 @@ namespace WinWork.Models
         // Navigation properties
         public virtual ComponentType? ComponentType { get; set; }
         public virtual ICollection<AppStep> AppSteps { get; set; } = new List<AppStep>();
+        public virtual ICollection<InstanceVersion> VersionHistory { get; set; } = new List<InstanceVersion>();
     }
 }

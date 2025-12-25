@@ -13,6 +13,21 @@ interface MessageHandlers {
   onNodeExecutionComplete?: (data: { nodeId: string; nodeName: string; outputs: any; duration: number }) => void;
   onNodeExecutionError?: (data: { nodeId: string; nodeName: string; error: string; duration: number }) => void;
   onExecutionComplete?: () => void;
+  // Debug pause/resume handlers
+  onExecutionPaused?: (data: { nodeId: string; nodeName: string; inputs: any }) => void;
+  onExecutionResumed?: () => void;
+  // Version history handlers
+  onVersionHistoryLoaded?: (data: { instanceId: number; versions: InstanceVersion[] }) => void;
+  onRollbackComplete?: (data: { success: boolean; instanceId?: number; error?: string }) => void;
+}
+
+export interface InstanceVersion {
+  id: number;
+  componentInstanceId: number;
+  versionNumber: number;
+  configuration: string;
+  changeNotes?: string;
+  createdAt: string;
 }
 
 let messageHandlers: MessageHandlers = {};
@@ -84,6 +99,33 @@ export function initializeBridge(handlers: MessageHandlers) {
   (window as any).onExecutionComplete = () => {
     console.log('onExecutionComplete called from C#');
     messageHandlers.onExecutionComplete?.();
+  };
+
+  (window as any).onExecutionPaused = (data: { nodeId: string; nodeName: string; inputs: any }) => {
+    console.log('onExecutionPaused called from C#:', data);
+    messageHandlers.onExecutionPaused?.(data);
+  };
+
+  (window as any).onExecutionResumed = () => {
+    console.log('onExecutionResumed called from C#');
+    messageHandlers.onExecutionResumed?.();
+  };
+
+  // Version history functions for WPF to call
+  (window as any).onVersionHistoryLoaded = (data: { instanceId: number; versions: InstanceVersion[] }) => {
+    console.log('onVersionHistoryLoaded called from C#:', data);
+    messageHandlers.onVersionHistoryLoaded?.(data);
+    // Also dispatch an event for components listening
+    const event = new CustomEvent('versionHistoryLoaded', { detail: data });
+    window.dispatchEvent(event);
+  };
+
+  (window as any).onRollbackComplete = (data: { success: boolean; instanceId?: number; error?: string }) => {
+    console.log('onRollbackComplete called from C#:', data);
+    messageHandlers.onRollbackComplete?.(data);
+    // Also dispatch an event for components listening
+    const event = new CustomEvent('rollbackComplete', { detail: data });
+    window.dispatchEvent(event);
   };
 
   // Listen for messages from WPF via WebView2
@@ -159,5 +201,17 @@ declare global {
     onNodeExecutionComplete: (data: { nodeId: string; nodeName: string; outputs: any; duration: number }) => void;
     onNodeExecutionError: (data: { nodeId: string; nodeName: string; error: string; duration: number }) => void;
     onExecutionComplete: () => void;
+    // Version history functions
+    onVersionHistoryLoaded: (data: { instanceId: number; versions: InstanceVersion[] }) => void;
+    onRollbackComplete: (data: { success: boolean; instanceId?: number; error?: string }) => void;
   }
+}
+
+// Helper functions for version history
+export function getVersionHistory(instanceId: number) {
+  sendToWPF('getVersionHistory', { instanceId });
+}
+
+export function rollbackToVersion(instanceId: number, versionId: number, changeNotes?: string) {
+  sendToWPF('rollbackVersion', { instanceId, versionId, changeNotes });
 }
