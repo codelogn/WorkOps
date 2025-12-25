@@ -29,6 +29,11 @@
     </WindowChrome.WindowChrome>
     
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Styles/ModernStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        
         <!-- Context Menu Style -->
         <Style x:Key="DarkContextMenuStyle" TargetType="ContextMenu">
             <Setter Property="Background" Value="#CC000000"/>
@@ -51,6 +56,7 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        </ResourceDictionary>
     </Window.Resources>
     
     <!-- Keyboard shortcuts -->
@@ -196,16 +202,13 @@
                               Margin="4,0"
                               ToolTip="Quick launch apps"
                               SelectionChanged="GoToApp_SelectionChanged"
-                              Background="{DynamicResource ButtonBackground}"
-                              Foreground="{DynamicResource ButtonForeground}"
-                              BorderBrush="#3f3f46"
-                              BorderThickness="1"
-                              Padding="8,4">
+                              Style="{StaticResource ModernComboBoxStyle}"
+                              ItemContainerStyle="{StaticResource ModernComboBoxItemStyle}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Icon}" Margin="0,0,8,0" Foreground="{DynamicResource ButtonForeground}"/>
-                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource ButtonForeground}"/>
+                                    <TextBlock Text="{Binding Icon}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding Name}"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>

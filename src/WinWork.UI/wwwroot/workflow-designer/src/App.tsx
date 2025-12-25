@@ -95,6 +95,7 @@ function App() {
             label: component.displayName,
             icon: component.icon || '',
             componentType: {
+              name: component.name,
               category: component.category,
               description: component.description || '',
             },

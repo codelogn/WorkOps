@@ -100,13 +100,55 @@ public class HttpRequestComponent : IAppComponent
             _logger.LogDebug("HttpRequestComponent: Response body={ResponseBody}", 
                 responseBody?.Length > 500 ? responseBody.Substring(0, 500) + "..." : responseBody);
             
-            return new Dictionary<string, object>
+            var outputs = new Dictionary<string, object>
             {
                 { "StatusCode", (int)response.StatusCode },
                 { "IsSuccess", response.IsSuccessStatusCode },
                 { "Body", responseBody },
                 { "Headers", response.Headers.ToString() }
             };
+            
+            // Try to parse JSON response and add individual fields
+            if (!string.IsNullOrWhiteSpace(responseBody) && 
+                (config.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) ?? false || 
+                 responseBody.TrimStart().StartsWith("{") || 
+                 responseBody.TrimStart().StartsWith("[")))
+            {
+                try
+                {
+                    using var jsonDoc = JsonDocument.Parse(responseBody);
+                    var root = jsonDoc.RootElement;
+                    
+                    // If it's a JSON object, add each property as an output
+                    if (root.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var property in root.EnumerateObject())
+                        {
+                            // Skip if key already exists
+                            if (!outputs.ContainsKey(property.Name))
+                            {
+                                object? value = property.Value.ValueKind switch
+                                {
+                                    JsonValueKind.String => property.Value.GetString(),
+                                    JsonValueKind.Number => property.Value.GetDouble(),
+                                    JsonValueKind.True => true,
+                                    JsonValueKind.False => false,
+                                    JsonValueKind.Null => null,
+                                    _ => property.Value.ToString()
+                                };
+                                outputs[property.Name] = value ?? string.Empty;
+                                _logger.LogDebug("HttpRequestComponent: Parsed JSON field {Name}={Value}", property.Name, value);
+                            }
+                        }
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogDebug("HttpRequestComponent: Could not parse response as JSON: {Error}", ex.Message);
+                }
+            }
+            
+            return outputs;
         }
         catch (Exception ex)
         {
