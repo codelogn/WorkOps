@@ -68,20 +68,21 @@ public class HotNavsTrayService : IDisposable
 
         var menu = new ContextMenuStrip();
         
-        // Apply modern dark theme styling
+        // Apply modern dark theme styling with transparency
         menu.RenderMode = ToolStripRenderMode.Professional;
         menu.Renderer = new DarkToolStripRenderer();
-        menu.BackColor = Color.FromArgb(30, 30, 30);
+        menu.BackColor = Color.FromArgb(230, 30, 30, 30); // 90% opacity
         menu.ForeColor = Color.FromArgb(240, 240, 240);
         menu.ShowImageMargin = false;
         menu.AutoSize = true;
         menu.Padding = new Padding(4);
         menu.DropShadowEnabled = true;
+        menu.Opacity = 0.95;
 
         // Add Hotnavs section
         var hotNavsHeader = new ToolStripMenuItem("📁 Hotnavs") 
         { 
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
             ForeColor = Color.FromArgb(96, 165, 250),
             Padding = new Padding(8, 6, 8, 6)
         };
@@ -93,9 +94,10 @@ public class HotNavsTrayService : IDisposable
             {
                 dropdown.RenderMode = ToolStripRenderMode.Professional;
                 dropdown.Renderer = new DarkToolStripRenderer();
-                dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                dropdown.BackColor = Color.FromArgb(230, 30, 30, 30);
                 dropdown.ForeColor = Color.White;
                 dropdown.ShowImageMargin = false;
+                dropdown.Opacity = 0.95;
             }
         };
         
@@ -150,7 +152,7 @@ public class HotNavsTrayService : IDisposable
             {
                 var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") 
                 { 
-                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                     ForeColor = Color.FromArgb(96, 165, 250),
                     Padding = new Padding(8, 6, 8, 6)
                 };
@@ -162,9 +164,10 @@ public class HotNavsTrayService : IDisposable
                     {
                         dropdown.RenderMode = ToolStripRenderMode.Professional;
                         dropdown.Renderer = new DarkToolStripRenderer();
-                        dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                        dropdown.BackColor = Color.FromArgb(230, 30, 30, 30);
                         dropdown.ForeColor = Color.White;
                         dropdown.ShowImageMargin = false;
+                        dropdown.Opacity = 0.95;
                     }
                 };
                 
@@ -187,7 +190,7 @@ public class HotNavsTrayService : IDisposable
                 // Add Hotclicks section (tags with hotclick links)
                 var hotclicksHeader = new ToolStripMenuItem("🔥 Hotclicks") 
                 { 
-                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                     ForeColor = Color.FromArgb(96, 165, 250),
                     Padding = new Padding(8, 6, 8, 6)
                 };
@@ -199,9 +202,10 @@ public class HotNavsTrayService : IDisposable
                     {
                         dropdown.RenderMode = ToolStripRenderMode.Professional;
                         dropdown.Renderer = new DarkToolStripRenderer();
-                        dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                        dropdown.BackColor = Color.FromArgb(230, 30, 30, 30);
                         dropdown.ForeColor = Color.White;
                         dropdown.ShowImageMargin = false;
+                        dropdown.Opacity = 0.95;
                     }
                 };
                 
@@ -231,7 +235,7 @@ public class HotNavsTrayService : IDisposable
         {
             var globalSearchItem = new ToolStripMenuItem("🔍 Search WinWork") 
             { 
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(96, 165, 250),
                 Padding = new Padding(8, 6, 8, 6)
             };
@@ -240,20 +244,20 @@ public class HotNavsTrayService : IDisposable
             menu.Items.Add(new ToolStripSeparator());
         }
 
-        var hotNavsMgrItem = new ToolStripMenuItem("Hotnavs Manager");
+        var hotNavsMgrItem = new ToolStripMenuItem("📁 Hotnavs Manager") { Padding = new Padding(8, 6, 8, 6) };
         hotNavsMgrItem.Click += (s, e) => { _openManager?.Invoke(); };
         menu.Items.Add(hotNavsMgrItem);
 
         if (_openHotclicksManager != null)
         {
-            var hotclicksManagerItem = new ToolStripMenuItem("Hotclicks Manager");
+            var hotclicksManagerItem = new ToolStripMenuItem("🔥 Hotclicks Manager") { Padding = new Padding(8, 6, 8, 6) };
             hotclicksManagerItem.Click += (s, e) => { _openHotclicksManager?.Invoke(); };
             menu.Items.Add(hotclicksManagerItem);
         }
 
         if (_openMainWindow != null)
         {
-            var mainWindowItem = new ToolStripMenuItem("Open Main Window");
+            var mainWindowItem = new ToolStripMenuItem("🪟 Open Main Window") { Padding = new Padding(8, 6, 8, 6) };
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
         }
