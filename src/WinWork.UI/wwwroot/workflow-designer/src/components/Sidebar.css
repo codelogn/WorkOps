@@ -9,8 +9,8 @@
 }
 
 .sidebar.langflow-sidebar {
-  background: #1a1a1a;
-  border-right: 1px solid #2a2a2a;
+  background: var(--app-surface, #1c1d1f);
+  border-right: 1px solid var(--app-surface-border, #2a2a2a);
 }
 
 .sidebar-header {
@@ -20,8 +20,8 @@
 
 .langflow-sidebar .sidebar-header {
   padding: 16px 14px;
-  border-bottom: 1px solid #2a2a2a;
-  background: #1e1e1e;
+  border-bottom: 1px solid var(--app-surface-border, #2a2a2a);
+  background: var(--app-surface-2, #1f2124);
 }
 
 .sidebar-header h3 {
@@ -47,19 +47,19 @@
 .search-box input {
   width: 100%;
   padding: 8px 12px;
-  background: #1e1e1e;
-  border: 1px solid #3f3f46;
+  background: var(--app-surface-2, #1f2124);
+  border: 1px solid var(--app-surface-border, #3f3f46);
   border-radius: 4px;
   color: #ffffff;
   font-size: 13px;
   outline: none;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .langflow-sidebar .search-box input {
   padding: 10px 32px 10px 36px;
-  background: #252526;
-  border: 1px solid #3a3a3a;
+  background: var(--app-surface, #1c1d1f);
+  border: 1px solid var(--app-surface-border-strong, #3a3a3a);
   border-radius: 8px;
 }
 
@@ -99,11 +99,11 @@
 }
 
 .sidebar-content::-webkit-scrollbar-track {
-  background: #1e1e1e;
+  background: var(--app-surface-2, #1f2124);
 }
 
 .sidebar-content::-webkit-scrollbar-thumb {
-  background: #3f3f46;
+  background: var(--app-surface-border, #3f3f46);
   border-radius: 4px;
 }
 
@@ -123,12 +123,12 @@
   user-select: none;
   transition: background 0.2s;
   gap: 8px;
-  background: #2d2d30;
-  border-bottom: 1px solid #3f3f46;
+  background: var(--app-surface-2, #1f2124);
+  border-bottom: 1px solid var(--app-surface-border, #3f3f46);
 }
 
 .section-header:hover {
-  background: #3f3f46;
+  background: var(--app-surface-hover, #2a2d31);
 }
 
 .section-icon {
@@ -169,19 +169,20 @@
   padding: 10px 16px 10px 32px;
   cursor: pointer;
   user-select: none;
-  transition: background 0.2s;
+  transition: background 0.2s, border-color 0.2s;
   gap: 8px;
   border-left: 3px solid transparent;
+  background: var(--app-surface, #1c1d1f);
 }
 
 .category-header:hover {
-  background: #2d2d30;
+  background: var(--app-surface-hover, #2a2d31);
   border-left-color: var(--category-color, #0078d4);
 }
 
 .category-header.expanded {
   border-left-color: var(--category-color, #0078d4);
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, var(--category-color, #0078d4) 8%, transparent);
 }
 
 .category-icon {
@@ -227,10 +228,11 @@
   transition: all 0.2s;
   gap: 10px;
   border-left: 3px solid transparent;
+  background: var(--app-surface, #1c1d1f);
 }
 
 .component-item:hover {
-  background: #2d2d30;
+  background: var(--app-surface-hover, #2a2d31);
   border-left-color: var(--component-color, #0078d4);
   transform: translateX(2px);
 }

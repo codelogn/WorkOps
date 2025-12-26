@@ -44,6 +44,26 @@ public class ComponentExecutorFactory : IComponentExecutorFactory
         RegisterExecutor("get_current_datetime", typeof(GetCurrentDateTimeComponent));
         RegisterExecutor("invoke_app", typeof(InvokeAppComponent));
         RegisterExecutor("array_join", typeof(ArrayJoinComponent));
+        RegisterExecutor("string_to_upper", typeof(StringToUpperComponent));
+        RegisterExecutor("string_to_lower", typeof(StringToLowerComponent));
+        RegisterExecutor("string_trim", typeof(StringTrimComponent));
+        RegisterExecutor("string_replace", typeof(StringReplaceComponent));
+        RegisterExecutor("regex_match", typeof(RegexMatchComponent));
+        RegisterExecutor("regex_replace", typeof(RegexReplaceComponent));
+        RegisterExecutor("array_map", typeof(ArrayMapComponent));
+        RegisterExecutor("array_unique", typeof(ArrayUniqueComponent));
+        RegisterExecutor("array_reverse", typeof(ArrayReverseComponent));
+        RegisterExecutor("format_date", typeof(FormatDateComponent));
+        RegisterExecutor("parse_date", typeof(ParseDateComponent));
+        RegisterExecutor("add_duration", typeof(AddDurationComponent));
+        RegisterExecutor("get_prop", typeof(GetPropComponent));
+        RegisterExecutor("set_prop", typeof(SetPropComponent));
+        RegisterExecutor("merge_objects", typeof(MergeObjectsComponent));
+        RegisterExecutor("try_catch", typeof(TryCatchComponent));
+        RegisterExecutor("validate_schema", typeof(ValidateSchemaComponent));
+        RegisterExecutor("read_file", typeof(ReadFileComponent));
+        RegisterExecutor("write_file", typeof(WriteFileComponent));
+        RegisterExecutor("sql_query", typeof(SqlQueryComponent));
         
         // Components in Services folder
         RegisterExecutor("form", typeof(Services.Components.FormComponent));

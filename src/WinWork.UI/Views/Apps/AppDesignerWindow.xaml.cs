@@ -15,6 +15,7 @@ using WinWork.Data;
 using WinWork.Models;
 using WinWork.UI.Services;
 using WinWork.UI.Utils;
+using WinWork.UI;
 
 namespace WinWork.UI.Views.Apps;
 
@@ -58,6 +59,12 @@ public partial class AppDesignerWindow : Window
         string appName)
     {
         InitializeComponent();
+
+        // Match main window styling (background/opacity from settings)
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var settingsService = mainWindow?.ViewModel?.SettingsService;
+        WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        WindowStylingHelper.ApplyModernChrome(this);
         
         _appService = appService;
         _componentTypeService = componentTypeService;
@@ -1149,7 +1156,41 @@ public partial class AppDesignerWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    // Window control methods
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            MaximizeButton_Click(sender, e);
+        }
+        else
+        {
+            DragMove();
+        }
+    }
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void MaximizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            WindowState = WindowState.Normal;
+            MaximizeButton.Content = "🗖";
+            MainBorder.CornerRadius = new CornerRadius(12);
+        }
+        else
+        {
+            WindowState = WindowState.Maximized;
+            MaximizeButton.Content = "🗗";
+            MainBorder.CornerRadius = new CornerRadius(0);
+        }
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
         Close();
     }

@@ -147,16 +147,19 @@ export default function PropertiesPanel({
           />
         );
       case 'checkbox':
+      case 'boolean': {
+        const resolved = value ?? setting.default ?? false;
         return (
-          <label className="checkbox-label">
+          <div className="checkbox-field">
             <input
               type="checkbox"
-              checked={value || false}
+              checked={!!resolved}
               onChange={(e) => onChange(e.target.checked)}
             />
-            {setting.checkboxLabel || setting.label}
-          </label>
+            {setting.checkboxLabel && <span className="checkbox-text">{setting.checkboxLabel}</span>}
+          </div>
         );
+      }
       default:
         return (
           <input
@@ -175,7 +178,7 @@ export default function PropertiesPanel({
       <div className="panel-header">
         <div className="panel-title">
           <span className="node-icon">{selectedNode.data.icon || '📦'}</span>
-          <span>{selectedNode.data.label || selectedNode.data.componentType?.category || 'Component'}</span>
+          <span>{selectedNode.data.label || selectedNode.data.componentType?.category || 'Component'}{hasChanges && ' *'}</span>
         </div>
         <button className="close-btn" onClick={onClose}>✕</button>
       </div>

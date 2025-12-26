@@ -606,9 +606,9 @@ function App() {
           className={`toolbar-btn run-btn ${isRunning ? 'running' : ''}`}
           onClick={handleRunDebug}
           disabled={isRunning || nodes.length === 0}
-          title="Run workflow in debug mode"
+          title="Run workflow and show logs"
         >
-          {isRunning ? '⏳ Running...' : '▶️ Run Debug'}
+          {isRunning ? '⏳ Running...' : '▶️ Run & Show Logs'}
         </button>
         <button 
           className="toolbar-btn save-btn"

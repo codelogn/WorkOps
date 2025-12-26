@@ -5,159 +5,186 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Apps Management" Height="600" Width="900"
+        MinHeight="500" MinWidth="700"
         WindowStartupLocation="CenterScreen"
-        Background="#1e1e1e"
-        Foreground="White">
-    <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#0078d4"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="Margin" Value="5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" 
-                                CornerRadius="3"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#106ebe"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        AllowsTransparency="True"
+        WindowStyle="None"
+        Background="Transparent">
 
-        <Style TargetType="ListViewItem">
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Background" Value="#2d2d30"/>
-            <Setter Property="Margin" Value="2"/>
-            <Setter Property="Padding" Value="8"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#3e3e42"/>
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#0078d4"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Styles/ModernStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <WindowChrome.WindowChrome>
+        <WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </WindowChrome.WindowChrome>
 
-        <!-- Toolbar -->
-        <Border Grid.Row="0" Background="#2d2d30" Padding="10" BorderBrush="#3e3e42" BorderThickness="0,0,0,1">
-            <StackPanel Orientation="Horizontal">
-                <Button Content="➕ New App" Click="NewApp_Click"/>
-                <Button Content="✏️ Edit" Click="EditApp_Click" IsEnabled="{Binding HasSelectedApp}"/>
-                <Button Content="🗑️ Delete" Click="DeleteApp_Click" IsEnabled="{Binding HasSelectedApp}"/>
-                <Button Content="▶️ Run" Click="RunApp_Click" IsEnabled="{Binding HasSelectedApp}"/>
-                <Button Content="🎨 Design" Click="DesignApp_Click" IsEnabled="{Binding HasSelectedApp}"/>
-                <Button Content="⏰ Triggers" Click="ManageTriggers_Click" IsEnabled="{Binding HasSelectedApp}"/>
-                <Separator Margin="10,0" Width="1" Background="#3e3e42"/>
-                <Button Content="📋 Components..." Click="ManageComponents_Click"/>
-                <Button Content="📊 History..." Click="ViewHistory_Click" IsEnabled="{Binding HasSelectedApp}"/>
-                <Button Content="🔄 Refresh" Click="Refresh_Click"/>
-            </StackPanel>
-        </Border>
+    <Border x:Name="MainBorder"
+            Background="#E6000000"
+            CornerRadius="12"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1">
 
-        <!-- Apps List -->
-        <ListView Grid.Row="1" 
-                  Name="AppsListView"
-                  Background="#1e1e1e"
-                  BorderThickness="0"
-                  SelectionChanged="AppsListView_SelectionChanged">
-            <ListView.View>
-                <GridView>
-                    <GridViewColumn Header="Name" Width="200">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Icon}" Margin="0,0,8,0" FontSize="16"/>
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn Header="Description" Width="300">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn Header="Type" Width="150">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="📱 Menu" Margin="0,0,8,0">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="Black" Opacity="0.3"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/> <!-- Title Bar -->
+                <RowDefinition Height="Auto"/> <!-- Toolbar -->
+                <RowDefinition Height="*"/> <!-- Content -->
+            </Grid.RowDefinitions>
+
+            <!-- Custom Title Bar -->
+            <Border Grid.Row="0" Background="#33FFFFFF" CornerRadius="12,12,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="📋 Apps Management" Foreground="White" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="16,0,0,0"/>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Name="MinimizeButton" Content="🗕" Style="{StaticResource WindowControlButtonStyle}" Click="MinimizeButton_Click"/>
+                        <Button Name="MaximizeButton" Content="{Binding RelativeSource={RelativeSource Self}, Path=Tag}" Tag="🗖" Style="{StaticResource WindowControlButtonStyle}" Click="MaximizeButton_Click"/>
+                        <Button Name="CloseButton" Content="✕" Style="{StaticResource WindowControlButtonStyle}" Click="CloseButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Toolbar -->
+            <Border Grid.Row="1" Background="#19FFFFFF" Padding="10" BorderBrush="#33FFFFFF" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="➕ New App" Click="NewApp_Click" Style="{StaticResource ModernButtonStyle}" Margin="0,0,4,0"/>
+                    <Button Content="✏️ Edit" Click="EditApp_Click" IsEnabled="{Binding HasSelectedApp}" Style="{StaticResource ModernButtonStyle}" Margin="4,0"/>
+                    <Button Content="🗑️ Delete" Click="DeleteApp_Click" IsEnabled="{Binding HasSelectedApp}" Style="{StaticResource DangerButtonStyle}" Margin="4,0"/>
+                    <Button Content="▶️ Run" Click="RunApp_Click" IsEnabled="{Binding HasSelectedApp}" Style="{StaticResource SuccessButtonStyle}" Margin="4,0"/>
+                    <Button Content="🎨 Design" Click="DesignApp_Click" IsEnabled="{Binding HasSelectedApp}" Style="{StaticResource ModernButtonStyle}" Margin="4,0"/>
+                    <Button Content="⏰ Triggers" Click="ManageTriggers_Click" IsEnabled="{Binding HasSelectedApp}" Style="{StaticResource ModernButtonStyle}" Margin="4,0"/>
+                    <Separator Margin="10,0" Width="1" Background="#33FFFFFF"/>
+                    <Button Content="📋 Components..." Click="ManageComponents_Click" Style="{StaticResource ModernButtonStyle}" Margin="4,0"/>
+                    <Button Content="📊 History..." Click="ViewHistory_Click" IsEnabled="{Binding HasSelectedApp}" Style="{StaticResource ModernButtonStyle}" Margin="4,0"/>
+                    <Button Content="🔄 Refresh" Click="Refresh_Click" Style="{StaticResource ModernButtonStyle}" Margin="4,0,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Apps List -->
+            <ListView Grid.Row="2" 
+                      Name="AppsListView"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      Foreground="White"
+                      Margin="10"
+                      SelectionChanged="AppsListView_SelectionChanged">
+                <ListView.Resources>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="Foreground" Value="White"/>
+                        <Setter Property="Background" Value="#19FFFFFF"/>
+                        <Setter Property="Margin" Value="0,2"/>
+                        <Setter Property="Padding" Value="8"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#33FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="#4D0078d4"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                    <Style TargetType="GridViewColumnHeader">
+                        <Setter Property="Background" Value="#33FFFFFF"/>
+                        <Setter Property="Foreground" Value="White"/>
+                        <Setter Property="Padding" Value="8,4"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                    </Style>
+                </ListView.Resources>
+                <ListView.View>
+                    <GridView>
+                        <GridViewColumn Header="Name" Width="200">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Icon}" Margin="0,0,8,0" FontSize="16"/>
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="Description" Width="300">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Foreground="#CCFFFFFF"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="Type" Width="150">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="📱 Menu" Margin="0,0,8,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ShowInMenu}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="⚙️ Service">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding RunAsService}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="Status" Width="100">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock>
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Setter Property="Text" Value="✅ Active"/>
+                                                <Setter Property="Foreground" Value="#10b981"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ShowInMenu}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    <DataTrigger Binding="{Binding IsActive}" Value="False">
+                                                        <Setter Property="Text" Value="⏸️ Inactive"/>
+                                                        <Setter Property="Foreground" Value="#6b7280"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <TextBlock Text="⚙️ Service">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding RunAsService}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn Header="Status" Width="100">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock>
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="✅ Active"/>
-                                            <Setter Property="Foreground" Value="#10b981"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsActive}" Value="False">
-                                                    <Setter Property="Text" Value="⏸️ Inactive"/>
-                                                    <Setter Property="Foreground" Value="#6b7280"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn Header="Created" Width="140">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding CreatedAt, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                </GridView>
-            </ListView.View>
-        </ListView>
-    </Grid>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="Created" Width="140">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding CreatedAt, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}" Foreground="#AAFFFFFF"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+        </Grid>
+    </Border>
 </Window>
