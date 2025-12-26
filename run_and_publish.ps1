@@ -129,5 +129,4 @@ Write-Host "Main executable: WinWork.UI.exe (~180MB with full .NET 9 runtime inc
 Write-Host "WebView2 Runtime: MicrosoftEdgeWebview2Setup.exe (included)"
 Write-Host "Build includes commit hash: $GitCommitHash"
 Write-Host ""
-Write-Host "IMPORTANT: Users need to run MicrosoftEdgeWebview2Setup.exe if they don't have WebView2 Runtime installed." -ForegroundColor Yellow
-Write-Host "Most Windows 11 systems already have it. Windows 10 users may need to install it." -ForegroundColor Yellow
+Write-Host "NOTE: WebView2 Runtime will be automatically installed on first launch if not present." -ForegroundColor Green

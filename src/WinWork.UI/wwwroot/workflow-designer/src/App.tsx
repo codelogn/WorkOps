@@ -76,6 +76,34 @@ function App() {
     edgesRef.current = edges;
   }, [nodes, edges]);
 
+  // Populate componentTypeId for nodes that don't have it (older workflows)
+  useEffect(() => {
+    if (componentTypes.length === 0) return;
+    
+    setNodes(currentNodes => {
+      let hasChanges = false;
+      const updatedNodes = currentNodes.map(node => {
+        const data = node.data as any;
+        // If node doesn't have componentTypeId but has componentTypeName, look it up
+        if (!data.componentTypeId && data.componentTypeName) {
+          const matchingType = componentTypes.find(ct => ct.name === data.componentTypeName);
+          if (matchingType) {
+            hasChanges = true;
+            return {
+              ...node,
+              data: {
+                ...data,
+                componentTypeId: matchingType.id,
+              },
+            };
+          }
+        }
+        return node;
+      });
+      return hasChanges ? updatedNodes : currentNodes;
+    });
+  }, [componentTypes]);
+
   // Initialize bridge and listen for messages from WPF
   useEffect(() => {
     initializeBridge({
@@ -380,6 +408,17 @@ function App() {
   const handleAddComponent = useCallback((component: ComponentType | ComponentInstance, isInstance: boolean) => {
     console.log('handleAddComponent - component:', component);
     console.log('handleAddComponent - configSchema:', (component as ComponentType).configSchema);
+    
+    // Get componentTypeId - for instances, we need to look up the parent type ID
+    let componentTypeId: number | undefined;
+    if (isInstance) {
+      // For instances, find the parent component type by name
+      const parentType = componentTypes.find(ct => ct.name === (component as ComponentInstance).componentType);
+      componentTypeId = parentType?.id;
+    } else {
+      componentTypeId = (component as ComponentType).id;
+    }
+    
     const newNode: Node = {
       id: `node-${Date.now()}`,
       type: 'componentNode',
@@ -391,6 +430,7 @@ function App() {
           category: isInstance ? 'Instance' : (component as ComponentType).category,
           description: component.description || '',
         },
+        componentTypeId: componentTypeId,  // Store ID for saving as instance
         componentTypeName: isInstance ? (component as ComponentInstance).componentType : (component as ComponentType).name,  // DB identifier
         isSharedInstance: isInstance,
         instanceColor: isInstance ? (component as ComponentInstance).color : undefined,
@@ -399,9 +439,10 @@ function App() {
       },
     };
     console.log('handleAddComponent - newNode.data.configSchema:', newNode.data.configSchema);
+    console.log('handleAddComponent - componentTypeId:', componentTypeId);
     setNodes(nds => [...nds, newNode]);
     sendToWPF('componentAdded', { node: newNode, isInstance });
-  }, [setNodes]);
+  }, [setNodes, componentTypes]);
 
   // Handle updating node from properties panel
   const handleUpdateNode = useCallback((nodeId: string, updates: any) => {
@@ -474,12 +515,30 @@ function App() {
   const handleSaveAsInstance = useCallback(() => {
     if (!contextMenuNode) return;
     
+    console.log('handleSaveAsInstance - contextMenuNode.data:', contextMenuNode.data);
+    
+    const componentTypeId = (contextMenuNode.data as any).componentTypeId;
+    
+    if (!componentTypeId) {
+      alert('Error: Unable to save instance - component type ID is missing. This may be an older workflow. Try re-adding the component.');
+      console.error('Missing componentTypeId in node data:', contextMenuNode.data);
+      return;
+    }
+    
     const name = prompt('Enter a name for this component instance:', `${contextMenuNode.data.label} Instance`);
     
     if (name && name.trim()) {
-      const componentTypeId = (contextMenuNode.data as any).componentTypeId || 1;
       const configuration = (contextMenuNode.data as any).configuration || '{}';
       const componentType = (contextMenuNode.data as any).componentType;
+      
+      console.log('Saving instance:', {
+        componentTypeId,
+        name: name.trim(),
+        description: componentType?.description || '',
+        configuration,
+        icon: (contextMenuNode.data as any).icon || '',
+        color: (contextMenuNode.data as any).instanceColor || '#666'
+      });
       
       sendToWPF('saveAsInstance', {
         componentTypeId,
