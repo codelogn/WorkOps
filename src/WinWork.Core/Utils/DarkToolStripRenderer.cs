@@ -5,46 +5,83 @@ using System.Windows.Forms;
 namespace WinWork.Core.Utils
 {
     /// <summary>
-    /// Custom ToolStrip renderer that applies dark theme styling matching the main app's appearance
-    /// Background: #CC000000 (80% opacity black)
-    /// Border: #33FFFFFF (20% opacity white)
-    /// Text: White with hover highlighting
+    /// Modern dark theme renderer with rounded corners, gradients, and VS Code-inspired colors
+    /// - Background: #1E1E1E (VS Code dark)
+    /// - Border: #3F3F46 (Subtle gray)
+    /// - Hover: Linear gradient with accent
+    /// - Accent: #0078D4 (Modern blue)
     /// </summary>
     public class DarkToolStripRenderer : ToolStripProfessionalRenderer
     {
-        // Using darker solid colors for better WinForms compatibility
-        private static readonly Color BackgroundColor = Color.FromArgb(30, 30, 30); // Dark gray background
-        private static readonly Color BorderColor = Color.FromArgb(60, 60, 60); // Medium gray border
-        private static readonly Color HighlightColor = Color.FromArgb(50, 50, 50); // Lighter gray for hover
-        private static readonly Color TextColor = Color.White;
-        private static readonly Color DisabledTextColor = Color.FromArgb(120, 120, 120); // Gray for disabled
-        private static readonly Color SeparatorColor = Color.FromArgb(60, 60, 60); // Medium gray
+        // Modern color palette inspired by VS Code, Discord, and Windows 11
+        private static readonly Color BackgroundColor = Color.FromArgb(30, 30, 30); // Dark charcoal #1E1E1E
+        private static readonly Color BorderColor = Color.FromArgb(63, 63, 70); // Subtle border #3F3F46
+        private static readonly Color HighlightColor = Color.FromArgb(45, 45, 48); // Hover state #2D2D30
+        private static readonly Color AccentColor = Color.FromArgb(0, 120, 212); // Modern blue #0078D4
+        private static readonly Color AccentHoverColor = Color.FromArgb(26, 140, 255); // Lighter blue #1A8CFF
+        private static readonly Color TextColor = Color.FromArgb(240, 240, 240); // Off-white #F0F0F0
+        private static readonly Color DisabledTextColor = Color.FromArgb(133, 133, 133); // Muted gray #858585
+        private static readonly Color SeparatorColor = Color.FromArgb(63, 63, 70); // #3F3F46
+        private static readonly Color HeaderTextColor = Color.FromArgb(96, 165, 250); // Blue accent for headers #60A5FA
+
+        private const int CornerRadius = 8; // Rounded corners
+        private const int ItemPadding = 8; // Extra padding for modern look
 
         public DarkToolStripRenderer() : base(new DarkColorTable())
         {
-            RoundedEdges = false;
+            RoundedEdges = true; // Enable modern rounded style
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
+            if (!e.Item.Enabled)
+            {
+                using (var brush = new SolidBrush(BackgroundColor))
+                {
+                    e.Graphics.FillRectangle(brush, e.Item.ContentRectangle);
+                }
+                return;
+            }
+
             var bounds = new Rectangle(Point.Empty, e.Item.Size);
+            
+            // Add padding for modern spacing
+            bounds.Inflate(-2, -1);
+
+            // Enable anti-aliasing for smooth rendering
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             
             if (e.Item.Selected || e.Item.Pressed)
             {
-                // Draw highlighted background
-                using (var brush = new SolidBrush(HighlightColor))
+                // Modern gradient hover effect with accent color
+                using (var path = GetRoundedRectPath(bounds, 4))
+                using (var brush = new LinearGradientBrush(
+                    bounds, 
+                    Color.FromArgb(20, AccentColor.R, AccentColor.G, AccentColor.B), // Subtle accent tint
+                    HighlightColor,
+                    LinearGradientMode.Vertical))
                 {
-                    e.Graphics.FillRectangle(brush, bounds);
+                    e.Graphics.FillPath(brush, path);
+                }
+                
+                // Add subtle left accent border
+                using (var accentPen = new Pen(AccentColor, 2))
+                {
+                    e.Graphics.DrawLine(accentPen, 
+                        bounds.Left, bounds.Top + 2, 
+                        bounds.Left, bounds.Bottom - 2);
                 }
             }
             else
             {
-                // Draw normal background
+                // Normal background
                 using (var brush = new SolidBrush(BackgroundColor))
                 {
                     e.Graphics.FillRectangle(brush, bounds);
                 }
             }
+            
+            e.Graphics.SmoothingMode = SmoothingMode.Default;
         }
 
         protected override void OnRenderItemBackground(ToolStripItemRenderEventArgs e)
@@ -69,21 +106,42 @@ namespace WinWork.Core.Utils
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            // Fill background
-            using (var brush = new SolidBrush(BackgroundColor))
+            // Modern gradient background
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            
+            using (var brush = new LinearGradientBrush(
+                e.AffectedBounds, 
+                Color.FromArgb(32, 32, 35), // Slightly lighter at top
+                BackgroundColor, 
+                LinearGradientMode.Vertical))
             {
                 e.Graphics.FillRectangle(brush, e.AffectedBounds);
             }
+            
+            e.Graphics.SmoothingMode = SmoothingMode.Default;
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
-            // Draw border
+            // Rounded border with modern styling
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            
+            var bounds = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            
+            using (var path = GetRoundedRectPath(bounds, CornerRadius))
             using (var pen = new Pen(BorderColor, 1))
             {
-                var bounds = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
-                e.Graphics.DrawRectangle(pen, bounds);
+                e.Graphics.DrawPath(pen, path);
             }
+            
+            // Add subtle inner glow for depth
+            using (var path = GetRoundedRectPath(new Rectangle(1, 1, bounds.Width - 2, bounds.Height - 2), CornerRadius - 1))
+            using (var pen = new Pen(Color.FromArgb(15, 255, 255, 255), 1)) // 15% white
+            {
+                e.Graphics.DrawPath(pen, path);
+            }
+            
+            e.Graphics.SmoothingMode = SmoothingMode.Default;
         }
 
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
@@ -97,30 +155,88 @@ namespace WinWork.Core.Utils
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
-            // Draw horizontal separator line
+            // Modern thin separator with gradient effect
+            var bounds = e.Item.ContentRectangle;
+            var y = bounds.Top + bounds.Height / 2;
+            
+            // Draw gradient line for depth
             using (var pen = new Pen(SeparatorColor))
             {
-                var bounds = e.Item.ContentRectangle;
-                var y = bounds.Top + bounds.Height / 2;
-                e.Graphics.DrawLine(pen, bounds.Left + 2, y, bounds.Right - 2, y);
+                e.Graphics.DrawLine(pen, bounds.Left + 8, y, bounds.Right - 8, y);
+            }
+            
+            // Add subtle highlight below
+            using (var pen = new Pen(Color.FromArgb(10, 255, 255, 255)))
+            {
+                e.Graphics.DrawLine(pen, bounds.Left + 8, y + 1, bounds.Right - 8, y + 1);
             }
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            // Set text color based on enabled state
+            // Modern text rendering with proper spacing
             e.TextColor = e.Item.Enabled ? TextColor : DisabledTextColor;
+            
+            // Apply accent color to header/bold items
+            if (e.Item.Font != null && e.Item.Font.Bold)
+            {
+                e.TextColor = HeaderTextColor;
+            }
+            
+            // Add padding for better spacing
+            var textRect = e.TextRectangle;
+            textRect.Offset(ItemPadding / 2, 0);
+            e.TextRectangle = textRect;
+            
+            // Enable text anti-aliasing
+            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            
             base.OnRenderItemText(e);
         }
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            // Render submenu arrow in white
+            // Modern arrow with accent color
             if (e.Item != null)
             {
-                e.ArrowColor = e.Item.Enabled ? TextColor : DisabledTextColor;
+                e.ArrowColor = e.Item.Enabled ? 
+                    (e.Item.Selected ? AccentHoverColor : HeaderTextColor) : 
+                    DisabledTextColor;
             }
             base.OnRenderArrow(e);
+        }
+
+        /// <summary>
+        /// Create a rounded rectangle path for modern UI
+        /// </summary>
+        private GraphicsPath GetRoundedRectPath(Rectangle rect, int radius)
+        {
+            var path = new GraphicsPath();
+            int diameter = radius * 2;
+            
+            // Adjust for small rectangles
+            if (diameter > rect.Width) diameter = rect.Width;
+            if (diameter > rect.Height) diameter = rect.Height;
+            
+            var arc = new Rectangle(rect.Location, new Size(diameter, diameter));
+            
+            // Top left
+            path.AddArc(arc, 180, 90);
+            
+            // Top right
+            arc.X = rect.Right - diameter;
+            path.AddArc(arc, 270, 90);
+            
+            // Bottom right
+            arc.Y = rect.Bottom - diameter;
+            path.AddArc(arc, 0, 90);
+            
+            // Bottom left
+            arc.X = rect.Left;
+            path.AddArc(arc, 90, 90);
+            
+            path.CloseFigure();
+            return path;
         }
 
         /// <summary>

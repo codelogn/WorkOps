@@ -63,20 +63,26 @@ public class UnifiedTrayService : IDisposable
 
         var menu = new ContextMenuStrip();
         
-        // Apply dark theme renderer and styling
+        // Apply modern dark theme styling
         menu.RenderMode = ToolStripRenderMode.Professional;
         menu.Renderer = new DarkToolStripRenderer();
-        menu.BackColor = Color.FromArgb(30, 30, 30); // Dark background
-        menu.ForeColor = Color.White;
-        menu.ShowImageMargin = false; // Cleaner look without image margin
+        menu.BackColor = Color.FromArgb(30, 30, 30); // Dark background matching renderer
+        menu.ForeColor = Color.FromArgb(240, 240, 240); // Off-white text
+        menu.ShowImageMargin = false; // Cleaner modern look
+        menu.AutoSize = true;
+        menu.Padding = new Padding(4); // Modern spacing
+        
+        // Modern drop shadow effect (Windows 11 style)
+        menu.DropShadowEnabled = true;
 
         try
         {
-            // Add Hotnavs section
+            // Add Hotnavs section with modern emoji and styling
             var hotNavsHeader = new ToolStripMenuItem("📁 Hotnavs") 
             { 
-                Font = new Font("Segoe UI", 9, FontStyle.Bold),
-                ForeColor = Color.White
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), // Slightly larger, modern font
+                ForeColor = Color.FromArgb(96, 165, 250), // Blue accent color
+                Padding = new Padding(8, 6, 8, 6) // Modern comfortable padding
             };
             
             // Add event handler to style dropdown when it opens
@@ -121,8 +127,9 @@ public class UnifiedTrayService : IDisposable
             // Add WinWork section (renamed from old Hotclicks - shows all links)  
             var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") 
             { 
-                Font = new Font("Segoe UI", 9, FontStyle.Bold),
-                ForeColor = Color.White
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(96, 165, 250),
+                Padding = new Padding(8, 6, 8, 6)
             };
             
             // Add event handler to style dropdown when it opens
@@ -172,8 +179,9 @@ public class UnifiedTrayService : IDisposable
             // Add new Hotclicks section (only links with IsHotclick = true)
             var hotclicksHeader = new ToolStripMenuItem("⚡ Hotclicks") 
             { 
-                Font = new Font("Segoe UI", 9, FontStyle.Bold),
-                ForeColor = Color.White
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(96, 165, 250),
+                Padding = new Padding(8, 6, 8, 6)
             };
             
             // Add event handler to style dropdown when it opens
@@ -222,8 +230,9 @@ public class UnifiedTrayService : IDisposable
             
             var searchItem = new ToolStripMenuItem("🔍 Search WinWork") 
             { 
-                Font = new Font("Segoe UI", 9, FontStyle.Bold),
-                ForeColor = Color.White
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(96, 165, 250),
+                Padding = new Padding(8, 6, 8, 6)
             };
             searchItem.Click += (s, e) => { _openGlobalSearch?.Invoke(); };
             menu.Items.Add(searchItem);
@@ -231,23 +240,43 @@ public class UnifiedTrayService : IDisposable
             // Add separator and management options
             menu.Items.Add(new ToolStripSeparator());
             
-            var hotNavsMgrItem = new ToolStripMenuItem("Hotnavs Manager") { ForeColor = Color.White };
+            var hotNavsMgrItem = new ToolStripMenuItem("Hotnavs Manager") 
+            { 
+                ForeColor = Color.FromArgb(240, 240, 240),
+                Padding = new Padding(8, 4, 8, 4)
+            };
             hotNavsMgrItem.Click += (s, e) => { _openHotNavsManager?.Invoke(); };
             menu.Items.Add(hotNavsMgrItem);
 
-            var hotclicksMgrItem = new ToolStripMenuItem("Hotclicks Manager") { ForeColor = Color.White };
+            var hotclicksMgrItem = new ToolStripMenuItem("Hotclicks Manager") 
+            { 
+                ForeColor = Color.FromArgb(240, 240, 240),
+                Padding = new Padding(8, 4, 8, 4)
+            };
             hotclicksMgrItem.Click += (s, e) => { _openHotclicksManager?.Invoke(); };
             menu.Items.Add(hotclicksMgrItem);
 
-            var mainWindowItem = new ToolStripMenuItem("Open Main Window") { ForeColor = Color.White };
+            var mainWindowItem = new ToolStripMenuItem("Open Main Window") 
+            { 
+                ForeColor = Color.FromArgb(240, 240, 240),
+                Padding = new Padding(8, 4, 8, 4)
+            };
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
 
-            var settingsItem = new ToolStripMenuItem("Settings") { ForeColor = Color.White };
+            var settingsItem = new ToolStripMenuItem("⚙️ Settings") 
+            { 
+                ForeColor = Color.FromArgb(240, 240, 240),
+                Padding = new Padding(8, 4, 8, 4)
+            };
             settingsItem.Click += (s, e) => { _openSettings?.Invoke(); };
             menu.Items.Add(settingsItem);
 
-            var exitItem = new ToolStripMenuItem("Exit WinWork") { ForeColor = Color.White };
+            var exitItem = new ToolStripMenuItem("✖️ Exit WinWork") 
+            { 
+                ForeColor = Color.FromArgb(239, 68, 68), // Red accent for exit #EF4444
+                Padding = new Padding(8, 4, 8, 4)
+            };
             exitItem.Click += (s, e) => { 
                 _notifyIcon?.Dispose(); 
                 // Exit the entire application process

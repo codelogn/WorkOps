@@ -3,6 +3,7 @@ using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
+using WinWork.Core.Utils;
 using WinWork.Models;
 
 namespace WinWork.Core.Services;
@@ -66,9 +67,38 @@ public class HotNavsTrayService : IDisposable
             return;
 
         var menu = new ContextMenuStrip();
+        
+        // Apply modern dark theme styling
+        menu.RenderMode = ToolStripRenderMode.Professional;
+        menu.Renderer = new DarkToolStripRenderer();
+        menu.BackColor = Color.FromArgb(30, 30, 30);
+        menu.ForeColor = Color.FromArgb(240, 240, 240);
+        menu.ShowImageMargin = false;
+        menu.AutoSize = true;
+        menu.Padding = new Padding(4);
+        menu.DropShadowEnabled = true;
 
         // Add Hotnavs section
-        var hotNavsHeader = new ToolStripMenuItem("📁 Hotnavs") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+        var hotNavsHeader = new ToolStripMenuItem("📁 Hotnavs") 
+        { 
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(96, 165, 250),
+            Padding = new Padding(8, 6, 8, 6)
+        };
+        
+        // Style dropdown when it opens
+        hotNavsHeader.DropDownOpening += (s, e) =>
+        {
+            if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+            {
+                dropdown.RenderMode = ToolStripRenderMode.Professional;
+                dropdown.Renderer = new DarkToolStripRenderer();
+                dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                dropdown.ForeColor = Color.White;
+                dropdown.ShowImageMargin = false;
+            }
+        };
+        
         using (var scope = _serviceProvider.CreateScope())
         {
             var hotNavService = scope.ServiceProvider.GetRequiredService<IHotNavService>();
@@ -118,7 +148,26 @@ public class HotNavsTrayService : IDisposable
             
             if (linkService != null && linkOpenerService != null)
             {
-                var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+                var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") 
+                { 
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(96, 165, 250),
+                    Padding = new Padding(8, 6, 8, 6)
+                };
+                
+                // Style dropdown when it opens
+                winWorkHeader.DropDownOpening += (s, e) =>
+                {
+                    if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+                    {
+                        dropdown.RenderMode = ToolStripRenderMode.Professional;
+                        dropdown.Renderer = new DarkToolStripRenderer();
+                        dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                        dropdown.ForeColor = Color.White;
+                        dropdown.ShowImageMargin = false;
+                    }
+                };
+                
                 try
                 {
                     var rootLinks = await linkService.GetRootLinksAsync();
@@ -136,7 +185,26 @@ public class HotNavsTrayService : IDisposable
                 menu.Items.Add(new ToolStripSeparator());
 
                 // Add Hotclicks section (tags with hotclick links)
-                var hotclicksHeader = new ToolStripMenuItem("🔥 Hotclicks") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+                var hotclicksHeader = new ToolStripMenuItem("🔥 Hotclicks") 
+                { 
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(96, 165, 250),
+                    Padding = new Padding(8, 6, 8, 6)
+                };
+                
+                // Style dropdown when it opens
+                hotclicksHeader.DropDownOpening += (s, e) =>
+                {
+                    if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+                    {
+                        dropdown.RenderMode = ToolStripRenderMode.Professional;
+                        dropdown.Renderer = new DarkToolStripRenderer();
+                        dropdown.BackColor = Color.FromArgb(30, 30, 30);
+                        dropdown.ForeColor = Color.White;
+                        dropdown.ShowImageMargin = false;
+                    }
+                };
+                
                 try
                 {
                     var tagService = scope.ServiceProvider.GetService<ITagService>();
@@ -161,7 +229,12 @@ public class HotNavsTrayService : IDisposable
         // Add Global Search option if available
         if (_openGlobalSearch != null)
         {
-            var globalSearchItem = new ToolStripMenuItem("🔍 Search WinWork") { Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+            var globalSearchItem = new ToolStripMenuItem("🔍 Search WinWork") 
+            { 
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(96, 165, 250),
+                Padding = new Padding(8, 6, 8, 6)
+            };
             globalSearchItem.Click += (s, e) => { _openGlobalSearch?.Invoke(); };
             menu.Items.Add(globalSearchItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -187,7 +260,7 @@ public class HotNavsTrayService : IDisposable
 
         if (_openSettings != null)
         {
-            var settingsMenuItem = new ToolStripMenuItem("Settings");
+            var settingsMenuItem = new ToolStripMenuItem("⚙️ Settings") { Padding = new Padding(8, 6, 8, 6) };
             settingsMenuItem.Click += (s, e) => { _openSettings?.Invoke(); };
             menu.Items.Add(settingsMenuItem);
         }
@@ -211,7 +284,11 @@ public class HotNavsTrayService : IDisposable
         
         menu.Items.Add(debugMenu);
 
-        var exitItem = new ToolStripMenuItem("Exit WinWork");
+        var exitItem = new ToolStripMenuItem("✖️ Exit WinWork") 
+        { 
+            ForeColor = Color.FromArgb(239, 68, 68),
+            Padding = new Padding(8, 6, 8, 6)
+        };
         exitItem.Click += (s, e) => { 
             _notifyIcon?.Dispose(); 
             // Exit the entire application process

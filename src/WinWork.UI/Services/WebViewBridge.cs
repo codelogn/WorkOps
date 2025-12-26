@@ -469,7 +469,8 @@ public class WebViewBridge
                 Icon = ci.Icon ?? "",
                 Color = ci.Color ?? "",
                 Version = ci.Version,
-                ComponentType = ci.ComponentType?.Name ?? ""
+                ComponentType = ci.ComponentType?.Name ?? "",
+                ConfigSchema = ci.ComponentType?.ConfigSchema ?? "{}"
             }).ToList();
 
             var json = JsonSerializer.Serialize(instancesDto);
@@ -618,10 +619,21 @@ public class WebViewBridge
         try
         {
             var json = data?.ToString() ?? "{}";
+            FileLogger.Log($"HandleSaveAsInstanceAsync received: {json}", LogLevel.Debug);
+            
             var request = JsonSerializer.Deserialize<SaveAsInstanceRequest>(json);
             
-            if (request == null || request.ComponentTypeId <= 0 || string.IsNullOrEmpty(request.Name))
+            if (request == null)
+            {
+                FileLogger.Log($"Failed to deserialize SaveAsInstanceRequest from: {json}", LogLevel.Warning);
                 return;
+            }
+            
+            if (request.ComponentTypeId <= 0 || string.IsNullOrEmpty(request.Name))
+            {
+                FileLogger.Log($"Invalid SaveAsInstanceRequest: ComponentTypeId={request.ComponentTypeId}, Name='{request.Name}'", LogLevel.Warning);
+                return;
+            }
 
             await _componentInstanceService.CreateAsync(
                 request.ComponentTypeId,
@@ -898,6 +910,9 @@ public class WorkflowNodeData
     [System.Text.Json.Serialization.JsonPropertyName("componentTypeName")]
     public string ComponentTypeName { get; set; } = "";  // For database lookups
     
+    [System.Text.Json.Serialization.JsonPropertyName("componentTypeId")]
+    public int? ComponentTypeId { get; set; }  // For saving as instance
+    
     [System.Text.Json.Serialization.JsonPropertyName("icon")]
     public string Icon { get; set; } = "";
     
@@ -977,53 +992,85 @@ public class ComponentInstanceDto
     public string Color { get; set; } = "";
     public int Version { get; set; }
     public string ComponentType { get; set; } = "";
+    public string ConfigSchema { get; set; } = "";
 }
 
 // Request DTOs from React
 public class DuplicateInstanceRequest
 {
+    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
+    
+    [System.Text.Json.Serialization.JsonPropertyName("newName")]
     public string NewName { get; set; } = "";
 }
 
 public class SaveAsInstanceRequest
 {
+    [System.Text.Json.Serialization.JsonPropertyName("componentTypeId")]
     public int ComponentTypeId { get; set; }
+    
+    [System.Text.Json.Serialization.JsonPropertyName("name")]
     public string Name { get; set; } = "";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("description")]
     public string Description { get; set; } = "";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("configuration")]
     public string Configuration { get; set; } = "";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("icon")]
     public string Icon { get; set; } = "";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("color")]
     public string Color { get; set; } = "";
 }
 
 public class UpdateInstanceRequest
 {
+    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
+    
+    [System.Text.Json.Serialization.JsonPropertyName("name")]
     public string Name { get; set; } = "";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("description")]
     public string Description { get; set; } = "";
+    
+    [System.Text.Json.Serialization.JsonPropertyName("configuration")]
     public string Configuration { get; set; } = "";
 }
 
 public class ConvertToIndependentRequest
 {
+    [System.Text.Json.Serialization.JsonPropertyName("appStepId")]
     public int AppStepId { get; set; }
 }
 
 public class DeleteInstanceRequest
 {
+    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
+    
+    [System.Text.Json.Serialization.JsonPropertyName("convertToIndependent")]
     public bool ConvertToIndependent { get; set; }
 }
 
 public class GetVersionHistoryRequest
 {
+    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
 }
 
 public class RollbackVersionRequest
 {
+    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
+    
+    [System.Text.Json.Serialization.JsonPropertyName("versionId")]
     public int VersionId { get; set; }
+    
+    [System.Text.Json.Serialization.JsonPropertyName("changeNotes")]
     public string? ChangeNotes { get; set; }
 }
 
