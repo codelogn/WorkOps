@@ -77,6 +77,29 @@ public partial class AppDesignerWindow : Window
         AppNameText.Text = appName;
         
         Loaded += AppDesignerWindow_Loaded;
+        StateChanged += AppDesignerWindow_StateChanged;
+        
+        // Sync initial state if starting maximized
+        SyncWindowStateUI();
+    }
+    
+    private void SyncWindowStateUI()
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            MaximizeButton.Content = "🗗";
+            MainBorder.CornerRadius = new CornerRadius(0);
+        }
+        else
+        {
+            MaximizeButton.Content = "🗖";
+            MainBorder.CornerRadius = new CornerRadius(12);
+        }
+    }
+    
+    private void AppDesignerWindow_StateChanged(object? sender, EventArgs e)
+    {
+        SyncWindowStateUI();
     }
 
     private async void AppDesignerWindow_Loaded(object sender, RoutedEventArgs e)
@@ -452,6 +475,7 @@ public partial class AppDesignerWindow : Window
                     Label = string.IsNullOrEmpty(step.StepName) ? componentType.DisplayName : step.StepName,
                     Category = componentType.Category,
                     ComponentTypeName = componentType.Name,
+                    ComponentTypeId = componentType.Id,  // Add ID for saving as instance
                     Icon = componentType.Icon ?? "📦",
                     Configuration = step.Configuration ?? "{}",
                     ConfigSchema = configSchema,
@@ -1176,18 +1200,9 @@ public partial class AppDesignerWindow : Window
 
     private void MaximizeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (WindowState == WindowState.Maximized)
-        {
-            WindowState = WindowState.Normal;
-            MaximizeButton.Content = "🗖";
-            MainBorder.CornerRadius = new CornerRadius(12);
-        }
-        else
-        {
-            WindowState = WindowState.Maximized;
-            MaximizeButton.Content = "🗗";
-            MainBorder.CornerRadius = new CornerRadius(0);
-        }
+        WindowState = WindowState == WindowState.Maximized 
+            ? WindowState.Normal 
+            : WindowState.Maximized;
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)

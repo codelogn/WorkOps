@@ -426,6 +426,28 @@ public static class DatabaseConfiguration
                     // Check if new components need to be added (for upgrades)
                     await SeedMissingComponentTypesAsync(context);
                 }
+                
+                // Smart seed: Check if Apps table exists but has no sample apps (for new or existing databases)
+                var anySampleApps = await context.Apps.AnyAsync(a => 
+                    a.Name.StartsWith("Learn:") || 
+                    a.Name.StartsWith("Sample:") ||
+                    a.Name == "Weather Checker" ||
+                    a.Name == "Math Calculator");
+                    
+                if (!anySampleApps && anyComponentTypes)
+                {
+                    await LogAsync("No sample apps found; seeding educational sample apps...");
+                    await SeedSampleAppsAsync(context);
+                    await LogAsync("Sample apps seeded successfully.");
+                }
+                else if (!anyComponentTypes)
+                {
+                    await LogAsync("Skipping sample apps (component types not yet seeded).");
+                }
+                else
+                {
+                    await LogAsync($"Sample apps already exist ({await context.Apps.CountAsync(a => a.Name.StartsWith("Learn:") || a.Name.StartsWith("Sample:"))} found).");
+                }
             }
             catch (Exception ex)
             {
@@ -524,6 +546,40 @@ public static class DatabaseConfiguration
             catch (Exception ex)
             {
                 Console.WriteLine($"Schema update warning (EnableCronSchedule): {ex.Message}");
+            }
+
+            // Add NotificationType column for notification preferences per link
+            try
+            {
+                Console.WriteLine("Attempting to add NotificationType column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN NotificationType INTEGER NOT NULL DEFAULT 0");
+                Console.WriteLine("NotificationType column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("NotificationType column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (NotificationType): {ex.Message}");
+            }
+
+            // Add Status column for ToDo items
+            try
+            {
+                Console.WriteLine("Attempting to add Status column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN Status TEXT NULL");
+                Console.WriteLine("Status column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("Status column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (Status): {ex.Message}");
             }
 
             // Create ComponentInstances table if it doesn't exist
@@ -1424,5 +1480,334 @@ public static class DatabaseConfiguration
             await context.SaveChangesAsync();
             Console.WriteLine($"Added {newComponents.Count} new component types during upgrade.");
         }
+    }
+
+    /// <summary>
+    /// Seed educational sample apps for new users
+    /// </summary>
+    private static async Task SeedSampleAppsAsync(WinWorkDbContext context)
+    {
+        // Get component types
+        var showNotification = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "show_notification");
+        var httpRequest = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "http_request");
+        var displayModal = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "display_modal");
+        var condition = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "condition");
+        var formInput = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "form_input");
+        var runCommand = await context.ComponentTypes.FirstOrDefaultAsync(c => c.Name == "run_command");
+        
+        if (showNotification == null || httpRequest == null || displayModal == null)
+        {
+            Console.WriteLine("Required component types not found for sample apps. Skipping sample app seeding.");
+            return;
+        }
+
+        // ============================================
+        // LESSON 1: Hello World - Basic Notification
+        // ============================================
+        var helloApp = new WinWork.Models.App
+        {
+            Name = "Learn: 1. Hello World",
+            Description = "The simplest workflow - just one notification component. Start here to understand the basics.",
+            Icon = "👋",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        context.Apps.Add(helloApp);
+        await context.SaveChangesAsync();
+
+        context.AppSteps.Add(new WinWork.Models.AppStep
+        {
+            AppId = helloApp.Id,
+            StepName = "Say Hello",
+            ComponentTypeId = showNotification.Id,
+            Configuration = @"{""title"":""Hello, World!"",""message"":""Congratulations! You just ran your first workflow."",""type"":""success"",""duration"":5}",
+            StepOrder = 1,
+            PositionX = 250,
+            PositionY = 150
+        });
+
+        // ============================================
+        // LESSON 2: Two Steps Connected
+        // ============================================
+        var twoStepsApp = new WinWork.Models.App
+        {
+            Name = "Learn: 2. Connected Steps",
+            Description = "Learn how to connect two components. The output of the first flows to the second.",
+            Icon = "🔗",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        context.Apps.Add(twoStepsApp);
+        await context.SaveChangesAsync();
+
+        var step1 = new WinWork.Models.AppStep
+        {
+            AppId = twoStepsApp.Id,
+            StepName = "Step 1",
+            ComponentTypeId = showNotification.Id,
+            Configuration = @"{""title"":""Step 1 of 2"",""message"":""This runs first. When done, the next step runs automatically."",""type"":""info"",""duration"":3}",
+            StepOrder = 1,
+            PositionX = 100,
+            PositionY = 150
+        };
+        var step2 = new WinWork.Models.AppStep
+        {
+            AppId = twoStepsApp.Id,
+            StepName = "Step 2",
+            ComponentTypeId = showNotification.Id,
+            Configuration = @"{""title"":""Step 2 of 2"",""message"":""This is the second step. Workflow complete!"",""type"":""success"",""duration"":4}",
+            StepOrder = 2,
+            PositionX = 450,
+            PositionY = 150
+        };
+        context.AppSteps.AddRange(new[] { step1, step2 });
+        await context.SaveChangesAsync();
+
+        context.StepConnections.Add(new WinWork.Models.StepConnection
+        {
+            AppId = twoStepsApp.Id,
+            FromStepId = step1.Id,
+            ToStepId = step2.Id,
+            ConnectionCondition = "success",
+            OutputMappingsJson = "{}"
+        });
+
+        // ============================================
+        // LESSON 3: HTTP Request - Fetch Your IP
+        // ============================================
+        var apiApp = new WinWork.Models.App
+        {
+            Name = "Learn: 3. Web API Request",
+            Description = "Learn to fetch data from web APIs. This example gets your public IP address.",
+            Icon = "🌐",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        context.Apps.Add(apiApp);
+        await context.SaveChangesAsync();
+
+        var apiStep1 = new WinWork.Models.AppStep
+        {
+            AppId = apiApp.Id,
+            StepName = "Get My IP",
+            ComponentTypeId = httpRequest.Id,
+            Configuration = @"{""url"":""https://api.ipify.org?format=json"",""method"":""GET"",""timeout"":10000}",
+            StepOrder = 1,
+            PositionX = 100,
+            PositionY = 150
+        };
+        var apiStep2 = new WinWork.Models.AppStep
+        {
+            AppId = apiApp.Id,
+            StepName = "Show Result",
+            ComponentTypeId = displayModal.Id,
+            Configuration = @"{""title"":""Your Public IP Address"",""message"":""Your public IP: {{ip}}"",""type"":""info"",""buttons"":""ok"",""showData"":true}",
+            StepOrder = 2,
+            PositionX = 450,
+            PositionY = 150
+        };
+        context.AppSteps.AddRange(new[] { apiStep1, apiStep2 });
+        await context.SaveChangesAsync();
+
+        context.StepConnections.Add(new WinWork.Models.StepConnection
+        {
+            AppId = apiApp.Id,
+            FromStepId = apiStep1.Id,
+            ToStepId = apiStep2.Id,
+            ConnectionCondition = "success",
+            OutputMappingsJson = "{}"
+        });
+
+        // ============================================
+        // LESSON 4: User Input with Form (if available)
+        // ============================================
+        if (formInput != null)
+        {
+            var formApp = new WinWork.Models.App
+            {
+                Name = "Learn: 4. User Input",
+                Description = "Learn to collect user input with forms. Enter your name and see personalized output.",
+                Icon = "📝",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            context.Apps.Add(formApp);
+            await context.SaveChangesAsync();
+
+            var formStep1 = new WinWork.Models.AppStep
+            {
+                AppId = formApp.Id,
+                StepName = "Enter Details",
+                ComponentTypeId = formInput.Id,
+                Configuration = @"{""title"":""Welcome Form"",""fields"":[{""name"":""username"",""label"":""Your Name"",""type"":""text"",""required"":true,""placeholder"":""Enter your name""},{""name"":""favoriteColor"",""label"":""Favorite Color"",""type"":""text"",""required"":false,""placeholder"":""e.g., Blue""}]}",
+                StepOrder = 1,
+                PositionX = 100,
+                PositionY = 150
+            };
+            var formStep2 = new WinWork.Models.AppStep
+            {
+                AppId = formApp.Id,
+                StepName = "Greet User",
+                ComponentTypeId = displayModal.Id,
+                Configuration = @"{""title"":""Hello!"",""message"":""Nice to meet you! Here's what you entered:"",""type"":""success"",""buttons"":""ok"",""showData"":true}",
+                StepOrder = 2,
+                PositionX = 450,
+                PositionY = 150
+            };
+            context.AppSteps.AddRange(new[] { formStep1, formStep2 });
+            await context.SaveChangesAsync();
+
+            context.StepConnections.Add(new WinWork.Models.StepConnection
+            {
+                AppId = formApp.Id,
+                FromStepId = formStep1.Id,
+                ToStepId = formStep2.Id,
+                ConnectionCondition = "success",
+                OutputMappingsJson = "{}"
+            });
+        }
+
+        // ============================================
+        // LESSON 5: Conditional Logic (if available)
+        // ============================================
+        if (condition != null && formInput != null)
+        {
+            var conditionApp = new WinWork.Models.App
+            {
+                Name = "Learn: 5. Conditions",
+                Description = "Learn conditional branching. The workflow takes different paths based on input.",
+                Icon = "🔀",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            context.Apps.Add(conditionApp);
+            await context.SaveChangesAsync();
+
+            var condStep1 = new WinWork.Models.AppStep
+            {
+                AppId = conditionApp.Id,
+                StepName = "Enter Number",
+                ComponentTypeId = formInput.Id,
+                Configuration = @"{""title"":""Number Check"",""fields"":[{""name"":""number"",""label"":""Enter a number"",""type"":""text"",""required"":true,""placeholder"":""e.g., 42""}]}",
+                StepOrder = 1,
+                PositionX = 50,
+                PositionY = 150
+            };
+            var condStep2 = new WinWork.Models.AppStep
+            {
+                AppId = conditionApp.Id,
+                StepName = "Check if > 10",
+                ComponentTypeId = condition.Id,
+                Configuration = @"{""expression"":""@{int(input.number) > 10}"",""trueLabel"":""Greater than 10"",""falseLabel"":""10 or less""}",
+                StepOrder = 2,
+                PositionX = 300,
+                PositionY = 150
+            };
+            var condStep3 = new WinWork.Models.AppStep
+            {
+                AppId = conditionApp.Id,
+                StepName = "Yes Path",
+                ComponentTypeId = showNotification.Id,
+                Configuration = @"{""title"":""Big Number!"",""message"":""Your number is greater than 10"",""type"":""success"",""duration"":4}",
+                StepOrder = 3,
+                PositionX = 550,
+                PositionY = 50
+            };
+            var condStep4 = new WinWork.Models.AppStep
+            {
+                AppId = conditionApp.Id,
+                StepName = "No Path",
+                ComponentTypeId = showNotification.Id,
+                Configuration = @"{""title"":""Small Number"",""message"":""Your number is 10 or less"",""type"":""warning"",""duration"":4}",
+                StepOrder = 4,
+                PositionX = 550,
+                PositionY = 250
+            };
+            context.AppSteps.AddRange(new[] { condStep1, condStep2, condStep3, condStep4 });
+            await context.SaveChangesAsync();
+
+            context.StepConnections.AddRange(new[]
+            {
+                new WinWork.Models.StepConnection
+                {
+                    AppId = conditionApp.Id,
+                    FromStepId = condStep1.Id,
+                    ToStepId = condStep2.Id,
+                    ConnectionCondition = "success",
+                    OutputMappingsJson = "{}"
+                },
+                new WinWork.Models.StepConnection
+                {
+                    AppId = conditionApp.Id,
+                    FromStepId = condStep2.Id,
+                    ToStepId = condStep3.Id,
+                    ConnectionCondition = "true",
+                    OutputMappingsJson = "{}"
+                },
+                new WinWork.Models.StepConnection
+                {
+                    AppId = conditionApp.Id,
+                    FromStepId = condStep2.Id,
+                    ToStepId = condStep4.Id,
+                    ConnectionCondition = "false",
+                    OutputMappingsJson = "{}"
+                }
+            });
+        }
+
+        // ============================================
+        // PRACTICAL: Weather Checker
+        // ============================================
+        var weatherApp = new WinWork.Models.App
+        {
+            Name = "Sample: Weather Checker",
+            Description = "Practical example: Fetches current weather conditions from wttr.in API",
+            Icon = "☁️",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        context.Apps.Add(weatherApp);
+        await context.SaveChangesAsync();
+
+        var weatherStep1 = new WinWork.Models.AppStep
+        {
+            AppId = weatherApp.Id,
+            StepName = "Get Weather",
+            ComponentTypeId = httpRequest.Id,
+            Configuration = @"{""url"":""https://wttr.in/?format=j1"",""method"":""GET"",""timeout"":15000}",
+            StepOrder = 1,
+            PositionX = 100,
+            PositionY = 100
+        };
+        var weatherStep2 = new WinWork.Models.AppStep
+        {
+            AppId = weatherApp.Id,
+            StepName = "Show Weather",
+            ComponentTypeId = displayModal.Id,
+            Configuration = @"{""title"":""Current Weather"",""message"":""Weather data from wttr.in"",""type"":""info"",""buttons"":""ok"",""showData"":true}",
+            StepOrder = 2,
+            PositionX = 450,
+            PositionY = 100
+        };
+        context.AppSteps.AddRange(new[] { weatherStep1, weatherStep2 });
+        await context.SaveChangesAsync();
+
+        context.StepConnections.Add(new WinWork.Models.StepConnection
+        {
+            AppId = weatherApp.Id,
+            FromStepId = weatherStep1.Id,
+            ToStepId = weatherStep2.Id,
+            ConnectionCondition = "success",
+            OutputMappingsJson = "{}"
+        });
+
+        await context.SaveChangesAsync();
+        Console.WriteLine("Sample apps seeded successfully.");
     }
 }

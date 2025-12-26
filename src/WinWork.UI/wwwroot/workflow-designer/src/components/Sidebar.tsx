@@ -20,6 +20,7 @@ export interface ComponentInstance {
   icon: string;
   color: string;
   configuration: string;
+  configSchema?: any;  // Schema from parent ComponentType for rendering form fields
 }
 
 interface SidebarProps {
@@ -88,6 +89,10 @@ export default function Sidebar({ componentTypes, componentInstances, onAddCompo
     return name.toLowerCase().includes(searchLower) || 
            description.toLowerCase().includes(searchLower);
   });
+  
+  console.log('Sidebar - componentInstances:', componentInstances);
+  console.log('Sidebar - filteredInstances:', filteredInstances);
+  console.log('Sidebar - expandedSection:', expandedSection);
 
   const toggleSection = (section: string) => {
     setExpandedSection(expandedSection === section ? null : section);

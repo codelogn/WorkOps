@@ -1,7 +1,6 @@
 .properties-panel {
   width: 350px;
   height: 100%;
-  max-height: 100%;
   flex-shrink: 0;
   background: #252526;
   border-left: 1px solid #3f3f46;
@@ -103,8 +102,9 @@
 }
 
 .panel-content {
-  flex: 1;
+  flex: 1 1 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px;
   min-height: 0; /* Important for flex child scrolling */
 }
@@ -282,6 +282,7 @@
   justify-content: flex-end;
   flex-shrink: 0; /* Prevent footer from shrinking */
   background: #252526; /* Ensure footer has solid background */
+  min-height: 60px; /* Ensure minimum height */
 }
 
 .btn {

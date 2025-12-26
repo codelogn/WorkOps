@@ -12,8 +12,15 @@ body {
 }
 
 #root {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .app-container {
@@ -100,7 +107,6 @@ body {
   flex: 1 1 0;
   overflow: hidden;
   min-height: 0; /* Important for proper flex height calculation */
-  max-height: calc(100vh - 48px); /* Subtract toolbar height */
 }
 
 .canvas-container {

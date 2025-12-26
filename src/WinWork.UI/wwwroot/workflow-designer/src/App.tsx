@@ -147,6 +147,8 @@ function App() {
       },
       
       onLoadComponentInstances: (instances: ComponentInstance[]) => {
+        console.log('App.tsx - onLoadComponentInstances received:', instances);
+        console.log('App.tsx - Number of instances:', instances?.length);
         setComponentInstances(instances);
       },
 
@@ -411,12 +413,24 @@ function App() {
     
     // Get componentTypeId - for instances, we need to look up the parent type ID
     let componentTypeId: number | undefined;
+    let parentType: ComponentType | undefined;
+    let configSchema: any;
+    
     if (isInstance) {
-      // For instances, find the parent component type by name
-      const parentType = componentTypes.find(ct => ct.name === (component as ComponentInstance).componentType);
-      componentTypeId = parentType?.id;
+      const instance = component as ComponentInstance;
+      // Use configSchema from instance if available (loaded from DB), otherwise look up parent type
+      if (instance.configSchema) {
+        configSchema = instance.configSchema;
+        componentTypeId = instance.componentTypeId;
+      } else {
+        // Fallback: find the parent component type by name
+        parentType = componentTypes.find(ct => ct.name === instance.componentType);
+        componentTypeId = parentType?.id;
+        configSchema = parentType?.configSchema;
+      }
     } else {
       componentTypeId = (component as ComponentType).id;
+      configSchema = (component as ComponentType).configSchema;
     }
     
     const newNode: Node = {
@@ -435,7 +449,7 @@ function App() {
         isSharedInstance: isInstance,
         instanceColor: isInstance ? (component as ComponentInstance).color : undefined,
         configuration: isInstance ? (component as ComponentInstance).configuration : '{}',
-        configSchema: isInstance ? {} : (component as ComponentType).configSchema,
+        configSchema: configSchema,  // Use schema from instance or parent type
       },
     };
     console.log('handleAddComponent - newNode.data.configSchema:', newNode.data.configSchema);
