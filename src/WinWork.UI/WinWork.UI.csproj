@@ -23,6 +23,15 @@
     <Resource Include="winwork-logo.ico" />
   </ItemGroup>
 
+  <!-- Include React workflow designer dist files as content -->
+  <ItemGroup>
+    <Content Include="wwwroot\workflow-designer\dist\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>wwwroot\workflow-designer\dist\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>

@@ -130,11 +130,16 @@ export default function PropertiesPanel({
         return (
           <select value={value || setting.default || ''} onChange={(e) => onChange(e.target.value)}>
             <option value="">Select...</option>
-            {setting.options?.map((opt: any) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+            {setting.options?.map((opt: any) => {
+              // Handle both string options and object options {value, label}
+              const optValue = typeof opt === 'string' ? opt : opt.value;
+              const optLabel = typeof opt === 'string' ? opt : opt.label;
+              return (
+                <option key={optValue} value={optValue}>
+                  {optLabel}
+                </option>
+              );
+            })}
           </select>
         );
       case 'textarea':

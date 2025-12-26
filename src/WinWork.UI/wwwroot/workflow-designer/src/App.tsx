@@ -99,6 +99,7 @@ function App() {
               category: component.category,
               description: component.description || '',
             },
+            componentTypeId: component.id,  // Store ID for saving as instance
             componentTypeName: component.name,  // Use 'name' not 'type' - this is the DB identifier
             configuration: '{}',
             configSchema: component.configSchema,

@@ -141,12 +141,158 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Check if WebView2 Runtime is installed and install it automatically if missing
+    /// </summary>
+    private async System.Threading.Tasks.Task EnsureWebView2RuntimeInstalled()
+    {
+        try
+        {
+            // Try to get the WebView2 Runtime version
+            string? version = Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString();
+            
+            if (!string.IsNullOrEmpty(version))
+            {
+                FileLogger.Log($"WebView2 Runtime detected: {version}");
+                return; // Already installed
+            }
+        }
+        catch
+        {
+            // Exception means WebView2 Runtime is not installed
+        }
+
+        // WebView2 Runtime not found - install it
+        FileLogger.Log("WebView2 Runtime not detected. Installing...");
+
+        try
+        {
+            // Look for the bootstrapper in the same directory as the executable
+            string appDir = AppDomain.CurrentDomain.BaseDirectory;
+            string bootstrapperPath = Path.Combine(appDir, "MicrosoftEdgeWebview2Setup.exe");
+
+            if (!File.Exists(bootstrapperPath))
+            {
+                FileLogger.Log($"WebView2 installer not found at: {bootstrapperPath}", Microsoft.Extensions.Logging.LogLevel.Error);
+                MessageBox.Show(
+                    "WebView2 Runtime is required but the installer was not found.\n\n" +
+                    "Please download and install Microsoft Edge WebView2 Runtime from:\n" +
+                    "https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+                    "WebView2 Runtime Required",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            // Show a simple progress window
+            var progressWindow = new Window
+            {
+                Title = "Installing WebView2 Runtime",
+                Width = 450,
+                Height = 150,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStyle = WindowStyle.ToolWindow,
+                ShowInTaskbar = false,
+                Topmost = true,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(30, 30, 30))
+            };
+
+            var grid = new System.Windows.Controls.Grid { Margin = new Thickness(20) };
+            var stack = new System.Windows.Controls.StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            
+            var titleText = new System.Windows.Controls.TextBlock
+            {
+                Text = "Installing Microsoft Edge WebView2 Runtime",
+                Foreground = System.Windows.Media.Brushes.White,
+                FontSize = 14,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 0, 0, 15),
+                TextWrapping = TextWrapping.Wrap
+            };
+            
+            var statusText = new System.Windows.Controls.TextBlock
+            {
+                Text = "This is required for the App Designer. Please wait...",
+                Foreground = System.Windows.Media.Brushes.LightGray,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap
+            };
+
+            stack.Children.Add(titleText);
+            stack.Children.Add(statusText);
+            grid.Children.Add(stack);
+            progressWindow.Content = grid;
+
+            progressWindow.Show();
+
+            // Launch the installer and wait for it to complete
+            var processStartInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = bootstrapperPath,
+                Arguments = "/silent /install", // Silent installation
+                UseShellExecute = true,
+                Verb = "runas" // Request admin elevation
+            };
+
+            using (var process = System.Diagnostics.Process.Start(processStartInfo))
+            {
+                if (process != null)
+                {
+                    await process.WaitForExitAsync();
+                    
+                    if (process.ExitCode == 0)
+                    {
+                        FileLogger.Log("WebView2 Runtime installed successfully");
+                    }
+                    else
+                    {
+                        FileLogger.Log($"WebView2 installer exited with code: {process.ExitCode}", Microsoft.Extensions.Logging.LogLevel.Error);
+                    }
+                }
+            }
+
+            progressWindow.Close();
+
+            // Verify installation
+            try
+            {
+                string? installedVersion = Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString();
+                if (!string.IsNullOrEmpty(installedVersion))
+                {
+                    FileLogger.Log($"WebView2 Runtime verified after installation: {installedVersion}");
+                }
+            }
+            catch (Exception verifyEx)
+            {
+                FileLogger.Log($"Failed to verify WebView2 installation: {verifyEx.Message}", Microsoft.Extensions.Logging.LogLevel.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "Failed to install WebView2 Runtime");
+            
+            MessageBox.Show(
+                $"Failed to install WebView2 Runtime automatically.\n\n" +
+                $"Error: {ex.Message}\n\n" +
+                "Please install it manually from:\n" +
+                "https://go.microsoft.com/fwlink/p/?LinkId=2124703\n\n" +
+                "The App Designer will not work without it.",
+                "WebView2 Installation Failed",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         try
         {
             // Register global exception handlers early
             RegisterGlobalExceptionHandlers();
+
+            // Check and install WebView2 Runtime if needed (required for App Designer)
+            await EnsureWebView2RuntimeInstalled();
 
             // Single instance check - prevent multiple WinWork instances
             bool isNewInstance;

@@ -158,10 +158,7 @@ function ComponentNode({ data, selected }: ComponentNodeProps) {
 
       {/* Node Footer */}
       <div className="node-footer">
-        <span className="node-type-name">{data.componentType.name || 'unknown'}</span>
-        <span className="node-category" style={{ color }}>
-          {data.componentType.category}
-        </span>
+        <span className="node-type-name">{data.componentType.category || ''}</span>
       </div>
     </div>
   );
