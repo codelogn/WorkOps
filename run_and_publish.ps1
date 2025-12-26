@@ -75,10 +75,59 @@ dotnet build "src\WinWork.UI\WinWork.UI.csproj" -c Release -p:GitCommitHash=$Git
 Write-Host "Publishing application as single-file self-contained portable executable..."
 dotnet publish "src\WinWork.UI\WinWork.UI.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate" -o "C:\bin\WinWork"
 
+# Download and include WebView2 Runtime bootstrapper
+Write-Host "Downloading WebView2 Runtime bootstrapper..."
+$webView2BootstrapperUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+$webView2BootstrapperPath = "C:\bin\WinWork\MicrosoftEdgeWebview2Setup.exe"
+
+try {
+    # Use Invoke-WebRequest with proper error handling
+    $ProgressPreference = 'SilentlyContinue' # Speeds up download
+    Invoke-WebRequest -Uri $webView2BootstrapperUrl -OutFile $webView2BootstrapperPath -UseBasicParsing
+    Write-Host "WebView2 Runtime bootstrapper downloaded successfully" -ForegroundColor Green
+    Write-Host "File size: $((Get-Item $webView2BootstrapperPath).Length / 1MB) MB"
+} catch {
+    Write-Host "WARNING: Failed to download WebView2 Runtime bootstrapper: $_" -ForegroundColor Yellow
+    Write-Host "Users will need to install WebView2 Runtime manually from: https://developer.microsoft.com/microsoft-edge/webview2/" -ForegroundColor Yellow
+}
+
+# Create a README for WebView2 installation
+$readmePath = "C:\bin\WinWork\WebView2-README.txt"
+$readmeContent = @"
+WebView2 Runtime Requirement
+=============================
+
+WinWork requires Microsoft Edge WebView2 Runtime for the workflow designer feature.
+
+INSTALLATION:
+1. Run MicrosoftEdgeWebview2Setup.exe (included in this folder)
+   OR
+2. Download from: https://go.microsoft.com/fwlink/p/?LinkId=2124703
+
+The WebView2 Runtime is a small download (~2MB) that installs the required components.
+Most Windows 11 systems already have it installed.
+
+If you encounter issues with the workflow designer not displaying properly,
+please install or update the WebView2 Runtime.
+
+For more information: https://developer.microsoft.com/microsoft-edge/webview2/
+"@
+
+Set-Content -Path $readmePath -Value $readmeContent -Force
+Write-Host "Created WebView2-README.txt with installation instructions" -ForegroundColor Green
+
 # Remove debug files for production deployment
 Write-Host "Cleaning up debug files..."
 Remove-Item "C:\bin\WinWork\*.pdb" -Force -ErrorAction SilentlyContinue
 
-Write-Host "Application has been published as a single-file self-contained portable executable to C:\bin\WinWork"
+Write-Host ""
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "Application has been published successfully!" -ForegroundColor Green
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "Location: C:\bin\WinWork"
 Write-Host "Main executable: WinWork.UI.exe (~180MB with full .NET 9 runtime included)"
+Write-Host "WebView2 Runtime: MicrosoftEdgeWebview2Setup.exe (included)"
 Write-Host "Build includes commit hash: $GitCommitHash"
+Write-Host ""
+Write-Host "IMPORTANT: Users need to run MicrosoftEdgeWebview2Setup.exe if they don't have WebView2 Runtime installed." -ForegroundColor Yellow
+Write-Host "Most Windows 11 systems already have it. Windows 10 users may need to install it." -ForegroundColor Yellow
