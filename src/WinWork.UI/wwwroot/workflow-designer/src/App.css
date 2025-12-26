@@ -97,8 +97,10 @@ body {
 /* Main content layout */
 .main-content {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   overflow: hidden;
+  min-height: 0; /* Important for proper flex height calculation */
+  max-height: calc(100vh - 48px); /* Subtract toolbar height */
 }
 
 .canvas-container {
