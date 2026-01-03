@@ -6,15 +6,15 @@ namespace WinWork.Core.Utils
 {
     /// <summary>
     /// Modern dark theme renderer with rounded corners, gradients, and VS Code-inspired colors
-    /// - Background: #1E1E1E (VS Code dark)
+    /// - Background: #1E1E1E (VS Code dark) or custom color
     /// - Border: #3F3F46 (Subtle gray)
     /// - Hover: Linear gradient with accent
     /// - Accent: #0078D4 (Modern blue)
     /// </summary>
     public class DarkToolStripRenderer : ToolStripProfessionalRenderer
     {
-        // Modern color palette inspired by VS Code, Discord, and Windows 11
-        private static readonly Color BackgroundColor = Color.FromArgb(30, 30, 30); // Dark charcoal #1E1E1E
+        // Default color palette inspired by VS Code, Discord, and Windows 11
+        private static readonly Color DefaultBackgroundColor = Color.FromArgb(30, 30, 30); // Dark charcoal #1E1E1E
         private static readonly Color BorderColor = Color.FromArgb(63, 63, 70); // Subtle border #3F3F46
         private static readonly Color HighlightColor = Color.FromArgb(45, 45, 48); // Hover state #2D2D30
         private static readonly Color AccentColor = Color.FromArgb(0, 120, 212); // Modern blue #0078D4
@@ -26,17 +26,27 @@ namespace WinWork.Core.Utils
 
         private const int CornerRadius = 8; // Rounded corners
         private const int ItemPadding = 8; // Extra padding for modern look
+        
+        // Instance background color (can be customized)
+        private readonly Color _backgroundColor;
 
         public DarkToolStripRenderer() : base(new DarkColorTable())
         {
             RoundedEdges = true; // Enable modern rounded style
+            _backgroundColor = DefaultBackgroundColor;
+        }
+        
+        public DarkToolStripRenderer(Color backgroundColor) : base(new DarkColorTable())
+        {
+            RoundedEdges = true;
+            _backgroundColor = backgroundColor;
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
             if (!e.Item.Enabled)
             {
-                using (var brush = new SolidBrush(BackgroundColor))
+                using (var brush = new SolidBrush(_backgroundColor))
                 {
                     e.Graphics.FillRectangle(brush, e.Item.ContentRectangle);
                 }
@@ -75,7 +85,7 @@ namespace WinWork.Core.Utils
             else
             {
                 // Normal background
-                using (var brush = new SolidBrush(BackgroundColor))
+                using (var brush = new SolidBrush(_backgroundColor))
                 {
                     e.Graphics.FillRectangle(brush, bounds);
                 }
@@ -97,7 +107,7 @@ namespace WinWork.Core.Utils
             else
             {
                 // Draw normal background
-                using (var brush = new SolidBrush(BackgroundColor))
+                using (var brush = new SolidBrush(_backgroundColor))
                 {
                     e.Graphics.FillRectangle(brush, e.Item.ContentRectangle);
                 }
@@ -106,13 +116,20 @@ namespace WinWork.Core.Utils
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            // Modern gradient background
+            // Modern gradient background using custom color
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            
+            // Create a slightly lighter version for gradient top
+            Color lighterColor = Color.FromArgb(
+                _backgroundColor.A,
+                Math.Min(255, _backgroundColor.R + 5),
+                Math.Min(255, _backgroundColor.G + 5),
+                Math.Min(255, _backgroundColor.B + 5));
             
             using (var brush = new LinearGradientBrush(
                 e.AffectedBounds, 
-                Color.FromArgb(32, 32, 35), // Slightly lighter at top
-                BackgroundColor, 
+                lighterColor,
+                _backgroundColor, 
                 LinearGradientMode.Vertical))
             {
                 e.Graphics.FillRectangle(brush, e.AffectedBounds);
@@ -146,8 +163,8 @@ namespace WinWork.Core.Utils
 
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
         {
-            // Fill image margin with dark background
-            using (var brush = new SolidBrush(BackgroundColor))
+            // Fill image margin with custom background
+            using (var brush = new SolidBrush(_backgroundColor))
             {
                 e.Graphics.FillRectangle(brush, e.AffectedBounds);
             }

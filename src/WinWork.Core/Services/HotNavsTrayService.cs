@@ -19,6 +19,8 @@ public class HotNavsTrayService : IDisposable
     private Action? _openSettings;
     private Action? _openTodaysLog;
     private Action? _openLogsDirectory;
+    private ContextMenuStrip? _currentMenu;
+    private DateTime _menuClosedTime = DateTime.MinValue;
 
     public HotNavsTrayService(IServiceProvider serviceProvider)
     {
@@ -52,6 +54,21 @@ public class HotNavsTrayService : IDisposable
         {
             if (e.Button == MouseButtons.Left)
             {
+                // If menu just closed (within 300ms), ignore this click to prevent flicker
+                if ((DateTime.Now - _menuClosedTime).TotalMilliseconds < 300)
+                {
+                    return;
+                }
+                
+                // Close any existing menu first
+                if (_currentMenu != null)
+                {
+                    _currentMenu.Close();
+                    _currentMenu.Dispose();
+                    _currentMenu = null;
+                    return; // Just close, don't reopen
+                }
+                
                 await ShowMenuAsync();
             }
             else if (e.Button == MouseButtons.Right)
@@ -68,16 +85,32 @@ public class HotNavsTrayService : IDisposable
 
         var menu = new ContextMenuStrip();
         
-        // Apply modern dark theme styling with transparency
+        // Load tray menu customization settings
+        var settingsService = _serviceProvider.GetService<ISettingsService>();
+        string trayMenuColorHex = "#1E1E1E"; // Default dark gray
+        int trayMenuOpacity = 100; // Default fully opaque
+        
+        if (settingsService != null)
+        {
+            trayMenuColorHex = await settingsService.GetTrayMenuBackgroundColorAsync();
+            trayMenuOpacity = await settingsService.GetTrayMenuOpacityAsync();
+        }
+        
+        // Parse hex color and apply opacity
+        Color baseColor = ColorTranslator.FromHtml(trayMenuColorHex);
+        int alpha = (int)(trayMenuOpacity / 100.0 * 255);
+        Color menuColor = Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B);
+        
+        // Apply modern dark theme styling with custom colors
         menu.RenderMode = ToolStripRenderMode.Professional;
-        menu.Renderer = new DarkToolStripRenderer();
-        menu.BackColor = Color.FromArgb(230, 30, 30, 30); // 90% opacity
+        menu.Renderer = new DarkToolStripRenderer(menuColor);
+        menu.BackColor = menuColor;
         menu.ForeColor = Color.FromArgb(240, 240, 240);
         menu.ShowImageMargin = false;
         menu.AutoSize = true;
         menu.Padding = new Padding(4);
         menu.DropShadowEnabled = true;
-        menu.Opacity = 0.95;
+        menu.Opacity = trayMenuOpacity / 100.0;
 
         // Add Hotnavs section
         var hotNavsHeader = new ToolStripMenuItem("📁 Hotnavs") 
@@ -93,12 +126,20 @@ public class HotNavsTrayService : IDisposable
             if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
             {
                 dropdown.RenderMode = ToolStripRenderMode.Professional;
-                dropdown.Renderer = new DarkToolStripRenderer();
-                dropdown.BackColor = Color.FromArgb(230, 30, 30, 30);
+                dropdown.Renderer = new DarkToolStripRenderer(menuColor);
+                dropdown.BackColor = menuColor;
                 dropdown.ForeColor = Color.White;
                 dropdown.ShowImageMargin = false;
-                dropdown.Opacity = 0.95;
+                dropdown.Opacity = trayMenuOpacity / 100.0;
             }
+        };
+        
+        // Store reference and track close time
+        _currentMenu = menu;
+        menu.Closed += (s, e) => 
+        { 
+            _currentMenu = null; 
+            _menuClosedTime = DateTime.Now;
         };
         
         using (var scope = _serviceProvider.CreateScope())
@@ -163,11 +204,11 @@ public class HotNavsTrayService : IDisposable
                     if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
                     {
                         dropdown.RenderMode = ToolStripRenderMode.Professional;
-                        dropdown.Renderer = new DarkToolStripRenderer();
-                        dropdown.BackColor = Color.FromArgb(230, 30, 30, 30);
+                        dropdown.Renderer = new DarkToolStripRenderer(menuColor);
+                        dropdown.BackColor = menuColor;
                         dropdown.ForeColor = Color.White;
                         dropdown.ShowImageMargin = false;
-                        dropdown.Opacity = 0.95;
+                        dropdown.Opacity = trayMenuOpacity / 100.0;
                     }
                 };
                 
@@ -201,11 +242,11 @@ public class HotNavsTrayService : IDisposable
                     if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
                     {
                         dropdown.RenderMode = ToolStripRenderMode.Professional;
-                        dropdown.Renderer = new DarkToolStripRenderer();
-                        dropdown.BackColor = Color.FromArgb(230, 30, 30, 30);
+                        dropdown.Renderer = new DarkToolStripRenderer(menuColor);
+                        dropdown.BackColor = menuColor;
                         dropdown.ForeColor = Color.White;
                         dropdown.ShowImageMargin = false;
-                        dropdown.Opacity = 0.95;
+                        dropdown.Opacity = trayMenuOpacity / 100.0;
                     }
                 };
                 
