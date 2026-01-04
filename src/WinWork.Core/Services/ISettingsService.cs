@@ -31,6 +31,10 @@ public interface ISettingsService
     Task<bool> SetBackgroundColorAsync(string color);
     Task<int> GetBackgroundOpacityAsync();
     Task<bool> SetBackgroundOpacityAsync(int opacity);
+    Task<string> GetTrayMenuBackgroundColorAsync();
+    Task<bool> SetTrayMenuBackgroundColorAsync(string color);
+    Task<int> GetTrayMenuOpacityAsync();
+    Task<bool> SetTrayMenuOpacityAsync(int opacity);
 
     // Terminal specific settings
     Task<string> GetTerminalPowerShellPathAsync();

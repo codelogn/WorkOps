@@ -277,6 +277,37 @@ public class SettingsService : ISettingsService
         return await SetSettingAsync("BackgroundOpacity", opacity);
     }
 
+    public async Task<string> GetTrayMenuBackgroundColorAsync()
+    {
+        return await GetSettingAsync("TrayMenuBackgroundColor") ?? "#1E1E1E";
+    }
+
+    public async Task<bool> SetTrayMenuBackgroundColorAsync(string color)
+    {
+        if (string.IsNullOrWhiteSpace(color))
+            return false;
+
+        // Basic validation for hex color format
+        if (!IsValidHexColor(color))
+            return false;
+
+        return await SetSettingAsync("TrayMenuBackgroundColor", color);
+    }
+
+    public async Task<int> GetTrayMenuOpacityAsync()
+    {
+        var value = await GetSettingAsync<int>("TrayMenuOpacity");
+        return value ?? 100;
+    }
+
+    public async Task<bool> SetTrayMenuOpacityAsync(int opacity)
+    {
+        if (opacity < 50 || opacity > 100)
+            return false;
+
+        return await SetSettingAsync("TrayMenuOpacity", opacity);
+    }
+
     private bool IsValidHexColor(string color)
     {
         if (string.IsNullOrWhiteSpace(color))

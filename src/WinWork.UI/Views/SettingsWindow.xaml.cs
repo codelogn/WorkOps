@@ -858,6 +858,87 @@ public partial class SettingsWindow : Window
                 System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         });
+
+        // System Tray Menu Customization
+        AddSectionSubHeader("System Tray Menu");
+        string currentTrayBg = settingsService != null ? (await settingsService.GetTrayMenuBackgroundColorAsync()) : "#1E1E1E";
+        int currentTrayOpacity = settingsService != null ? (await settingsService.GetTrayMenuOpacityAsync()) : 100;
+        
+        AddButton("Pick tray menu background color", async () =>
+        {
+            try
+            {
+                var cd = new System.Windows.Forms.ColorDialog();
+                if (!string.IsNullOrWhiteSpace(currentTrayBg))
+                {
+                    try
+                    {
+                        var sc = System.Windows.Media.ColorConverter.ConvertFromString(currentTrayBg) as System.Windows.Media.Color?;
+                        if (sc.HasValue)
+                        {
+                            var c = sc.Value;
+                            cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
+                        }
+                    }
+                    catch { }
+                }
+
+                var res = cd.ShowDialog();
+                if (res == System.Windows.Forms.DialogResult.OK)
+                {
+                    var sel = cd.Color;
+                    var hex = $"#{sel.R:X2}{sel.G:X2}{sel.B:X2}"; // No alpha for base color
+                    if (settingsService != null)
+                    {
+                        await settingsService.SetTrayMenuBackgroundColorAsync(hex);
+                    }
+                    System.Windows.MessageBox.Show($"Tray menu color saved: {hex}\\nReopen the tray menu to see changes.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Failed to pick tray menu color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+        
+        AddTrayMenuOpacitySlider(currentTrayOpacity, settingsService);
+    }
+
+    private void AddTrayMenuOpacitySlider(int currentOpacity, WinWork.Core.Services.ISettingsService? settingsService)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+        
+        var labelBlock = new TextBlock
+        {
+            Text = $"Tray menu opacity (%): {currentOpacity}%",
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        
+        var slider = new Slider
+        {
+            Minimum = 50,
+            Maximum = 100,
+            Value = currentOpacity,
+            Width = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        
+        slider.ValueChanged += async (s, e) => 
+        {
+            labelBlock.Text = $"Tray menu opacity (%): {slider.Value:F0}%";
+            
+            if (settingsService != null)
+            {
+                await settingsService.SetTrayMenuOpacityAsync((int)Math.Round(slider.Value));
+            }
+        };
+        
+        panel.Children.Add(labelBlock);
+        panel.Children.Add(slider);
+        SettingsContentPanel.Children.Add(panel);
     }
 
     /// <summary>
