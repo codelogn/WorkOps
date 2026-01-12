@@ -582,6 +582,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (Status): {ex.Message}");
             }
 
+            // Add TrayMenuPlacement column for system tray menu placement
+            try
+            {
+                Console.WriteLine("Attempting to add TrayMenuPlacement column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN TrayMenuPlacement TEXT DEFAULT ''");
+                Console.WriteLine("TrayMenuPlacement column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("TrayMenuPlacement column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (TrayMenuPlacement): {ex.Message}");
+            }
+
             // Create ComponentInstances table if it doesn't exist
             try
             {

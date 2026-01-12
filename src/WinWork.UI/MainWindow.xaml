@@ -1745,6 +1745,28 @@
                                                Margin="28,0,0,0"/>
                                 </StackPanel>
                                 
+                                <!-- Tray Menu Placement Field -->
+                                <StackPanel Margin="0,0,0,16">
+                                    <TextBlock Text="System Tray Placement" 
+                                               Foreground="White" 
+                                               FontWeight="Medium" 
+                                               Margin="0,0,0,8"/>
+                                    <ComboBox ItemsSource="{Binding TrayMenuPlacementOptions}"
+                                              SelectedValuePath="Key"
+                                              DisplayMemberPath="Value"
+                                              SelectedValue="{Binding EditTrayMenuPlacement, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Background="#33FFFFFF"
+                                              Foreground="White"
+                                              BorderBrush="#66FFFFFF"
+                                              BorderThickness="1"
+                                              Padding="8,6"
+                                              FontSize="14"/>
+                                    <TextBlock Text="Choose where this item appears in the system tray menu" 
+                                               Foreground="#99FFFFFF" 
+                                               FontSize="11"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                                
                                 <!-- Start with Windows Field -->
                                 <StackPanel Margin="0,0,0,16">
                                     <CheckBox IsChecked="{Binding EditIsWinStartEnabled, UpdateSourceTrigger=PropertyChanged}"

@@ -35,6 +35,7 @@ public class LinkDialogViewModel : ViewModelBase
     private string _cronValidationMessage = string.Empty;
     private bool _isHotclick = false;
     private bool _isWinStartEnabled = false;
+    private string _trayMenuPlacement = "";
     private string _validationMessage = string.Empty;
     private int _sortOrder = 0;
     // Time dialog fields
@@ -437,6 +438,12 @@ public class LinkDialogViewModel : ViewModelBase
         set => SetProperty(ref _isWinStartEnabled, value);
     }
 
+    public string TrayMenuPlacement
+    {
+        get => _trayMenuPlacement;
+        set => SetProperty(ref _trayMenuPlacement, value);
+    }
+
     public int SortOrder
     {
         get => _sortOrder;
@@ -494,6 +501,13 @@ public class LinkDialogViewModel : ViewModelBase
     private readonly WinWork.Core.Services.ISettingsService? _uiSettingsService;
 
     public ObservableCollection<string> TerminalOptions { get; } = new ObservableCollection<string>();
+
+    public ObservableCollection<KeyValuePair<string, string>> TrayMenuPlacementOptions { get; } = new(new[]
+    {
+        new KeyValuePair<string, string>("", "None"),
+        new KeyValuePair<string, string>("MainMenu", "Main System Tray Menu"),
+        new KeyValuePair<string, string>("QuickLaunch", "Quick Launch Menu"),
+    });
 
     public LinkDialogViewModel(WinWork.Core.Services.ISettingsService? settingsService = null)
     {
@@ -643,6 +657,7 @@ public class LinkDialogViewModel : ViewModelBase
         Command = link.Command ?? string.Empty;
         IsHotclick = link.IsHotclick;
         IsWinStartEnabled = link.IsWinStartEnabled;
+        TrayMenuPlacement = link.TrayMenuPlacement ?? "";
         SortOrder = link.SortOrder;
 
         // Load Time-type fields into dialog when editing
@@ -922,7 +937,7 @@ public class LinkDialogViewModel : ViewModelBase
         }
     }
 
-    private void Save()
+    private async void Save()
     {
         
     if (!CanSave) 
@@ -939,6 +954,7 @@ public class LinkDialogViewModel : ViewModelBase
         link.Type = _selectedLinkType;
         link.IsHotclick = _isHotclick;
         link.IsWinStartEnabled = _isWinStartEnabled;
+        link.TrayMenuPlacement = _trayMenuPlacement ?? "";
         link.SortOrder = _sortOrder;
         if (_selectedLinkType == LinkType.Terminal)
         {
@@ -1007,6 +1023,20 @@ public class LinkDialogViewModel : ViewModelBase
         link.UpdatedAt = DateTime.UtcNow;
 
         LinkSaved?.Invoke(this, new LinkSaveEventArgs(link, TagsString, IsEditMode));
+
+        // Refresh tray menu to reflect TrayMenuPlacement changes
+        try
+        {
+            if (System.Windows.Application.Current is App app)
+            {
+                var trayService = app.Services?.GetService(typeof(WinWork.Core.Services.UnifiedTrayService)) as WinWork.Core.Services.UnifiedTrayService;
+                if (trayService != null)
+                {
+                    await trayService.RefreshTrayMenuAsync();
+                }
+            }
+        }
+        catch { /* Ignore errors during tray menu refresh */ }
     }
 
     private void Cancel()

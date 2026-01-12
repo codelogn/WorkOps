@@ -98,6 +98,7 @@ public class MainWindowViewModel : ViewModelBase
     private string _editTerminalType = string.Empty;
     private bool _editIsHotclick = false;
     private bool _editIsWinStartEnabled = false;
+    private string _editTrayMenuPlacement = "";
     private int _editSortOrder = 0;
     private bool _isEditingItem = false;
     private Link? _originalLinkForEdit;
@@ -119,6 +120,12 @@ public class MainWindowViewModel : ViewModelBase
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParentItems { get; }
     public ObservableCollection<string> TerminalOptions { get; }
+    public ObservableCollection<KeyValuePair<string, string>> TrayMenuPlacementOptions { get; } = new(new[]
+    {
+        new KeyValuePair<string, string>("", "None"),
+        new KeyValuePair<string, string>("MainMenu", "Main System Tray Menu"),
+        new KeyValuePair<string, string>("QuickLaunch", "Quick Launch Menu"),
+    });
     public ObservableCollection<KeyValuePair<int, string>> RecurrenceKindOptions { get; } = new(new[]
     {
         new KeyValuePair<int, string>(0, "None"),
@@ -471,6 +478,7 @@ public class MainWindowViewModel : ViewModelBase
                 TerminalType = _editTerminalType,
                 IsHotclick = _editIsHotclick,
                 IsWinStartEnabled = _editIsWinStartEnabled,
+                TrayMenuPlacement = _editTrayMenuPlacement,
                 SortOrder = _editSortOrder,
                 RecurrenceKind = _editRecurrenceKind,
                 NotifyBeforeMinutes = _editNotifyBeforeMinutes,
@@ -716,6 +724,12 @@ public class MainWindowViewModel : ViewModelBase
     {
         get => _editIsWinStartEnabled;
         set => SetProperty(ref _editIsWinStartEnabled, value);
+    }
+
+    public string EditTrayMenuPlacement
+    {
+        get => _editTrayMenuPlacement;
+        set => SetProperty(ref _editTrayMenuPlacement, value);
     }
 
     public int EditSortOrder
@@ -1282,6 +1296,7 @@ public class MainWindowViewModel : ViewModelBase
             EditType = _selectedLink.Link.Type;
             EditIsHotclick = _selectedLink.Link.IsHotclick;
             EditIsWinStartEnabled = _selectedLink.Link.IsWinStartEnabled;
+            EditTrayMenuPlacement = _selectedLink.Link.TrayMenuPlacement ?? "";
             EditSortOrder = _selectedLink.Link.SortOrder;
             // If terminal, load terminal-specific fields
             EditTerminalType = _selectedLink.Link.TerminalType ?? string.Empty;
@@ -1333,6 +1348,7 @@ public class MainWindowViewModel : ViewModelBase
         EditType = LinkType.WebUrl;
         EditIsHotclick = false;
         EditIsWinStartEnabled = false;
+        EditTrayMenuPlacement = "";
         EditSortOrder = 0;
         EditParentItem = null;
         EditCommand = string.Empty;
@@ -1553,6 +1569,7 @@ public class MainWindowViewModel : ViewModelBase
             _originalLinkForEdit.Type = EditType;
             _originalLinkForEdit.IsHotclick = EditIsHotclick;
             _originalLinkForEdit.IsWinStartEnabled = EditIsWinStartEnabled;
+            _originalLinkForEdit.TrayMenuPlacement = EditTrayMenuPlacement ?? "";
             _originalLinkForEdit.SortOrder = EditSortOrder;
             _originalLinkForEdit.EnableReminder = EditEnableReminder;
             _originalLinkForEdit.MinutesInterval = Math.Max(1, EditMinutesInterval);
@@ -1599,6 +1616,20 @@ public class MainWindowViewModel : ViewModelBase
             }
 
             await _linkService.UpdateLinkAsync(_originalLinkForEdit);
+
+            // Refresh tray menu to reflect TrayMenuPlacement changes
+            try
+            {
+                if (System.Windows.Application.Current is App app)
+                {
+                    var trayService = app.Services?.GetService(typeof(WinWork.Core.Services.UnifiedTrayService)) as WinWork.Core.Services.UnifiedTrayService;
+                    if (trayService != null)
+                    {
+                        await trayService.RefreshTrayMenuAsync();
+                    }
+                }
+            }
+            catch { /* Ignore errors during tray menu refresh */ }
 
             // Handle tags after updating the link
             await UpdateLinkTagsAsync(_originalLinkForEdit.Id, EditTags);
