@@ -303,6 +303,91 @@ public class HotNavsTrayService : IDisposable
             menu.Items.Add(mainWindowItem);
         }
 
+        // Add Quick Launch submenu (items with TrayMenuPlacement = "QuickLaunch")
+        using (var qlScope = _serviceProvider.CreateScope())
+        {
+            var qlLinkService = qlScope.ServiceProvider.GetService<WinWork.Core.Interfaces.ILinkService>();
+            var qlLinkOpenerService = qlScope.ServiceProvider.GetService<ILinkOpenerService>();
+            
+            if (qlLinkService != null)
+            {
+                try
+                {
+                    var allLinks = await qlLinkService.GetAllLinksAsync();
+                    var quickLaunchLinks = allLinks
+                        .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement) && 
+                                    l.TrayMenuPlacement.Trim().Equals("QuickLaunch", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(l => l.SortOrder)
+                        .ToList();
+                    
+                    if (quickLaunchLinks.Count > 0)
+                    {
+                        var quickLaunchHeader = new ToolStripMenuItem("⚡ Quick Launch") 
+                        { 
+                            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                            ForeColor = Color.FromArgb(96, 165, 250),
+                            Padding = new Padding(8, 6, 8, 6)
+                        };
+                        
+                        // Style dropdown when it opens
+                        quickLaunchHeader.DropDownOpening += (s, e) =>
+                        {
+                            if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+                            {
+                                dropdown.RenderMode = ToolStripRenderMode.Professional;
+                                dropdown.Renderer = new DarkToolStripRenderer(menuColor);
+                                dropdown.BackColor = menuColor;
+                                dropdown.ForeColor = Color.White;
+                                dropdown.ShowImageMargin = false;
+                                dropdown.Opacity = trayMenuOpacity / 100.0;
+                            }
+                        };
+                        
+                        foreach (var link in quickLaunchLinks)
+                        {
+                            var linkItem = await CreateLinkMenuItemAsync(link, qlLinkService, qlLinkOpenerService);
+                            quickLaunchHeader.DropDownItems.Add(linkItem);
+                        }
+                        
+                        menu.Items.Add(quickLaunchHeader);
+                    }
+                }
+                catch { /* Ignore errors loading Quick Launch */ }
+            }
+        }
+        
+        // Add Main Menu items directly (items with TrayMenuPlacement = "MainMenu")
+        using (var mmScope = _serviceProvider.CreateScope())
+        {
+            var mmLinkService = mmScope.ServiceProvider.GetService<WinWork.Core.Interfaces.ILinkService>();
+            var mmLinkOpenerService = mmScope.ServiceProvider.GetService<ILinkOpenerService>();
+            
+            if (mmLinkService != null)
+            {
+                try
+                {
+                    var allLinks = await mmLinkService.GetAllLinksAsync();
+                    var mainMenuLinks = allLinks
+                        .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement) && 
+                                    l.TrayMenuPlacement.Trim().Equals("MainMenu", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(l => l.SortOrder)
+                        .ToList();
+                    
+                    if (mainMenuLinks.Count > 0)
+                    {
+                        menu.Items.Add(new ToolStripSeparator());
+                        
+                        foreach (var link in mainMenuLinks)
+                        {
+                            var linkItem = await CreateLinkMenuItemAsync(link, mmLinkService, mmLinkOpenerService);
+                            menu.Items.Add(linkItem);
+                        }
+                    }
+                }
+                catch { /* Ignore errors loading Main Menu items */ }
+            }
+        }
+
         if (_openSettings != null)
         {
             var settingsMenuItem = new ToolStripMenuItem("⚙️ Settings") { Padding = new Padding(8, 6, 8, 6) };

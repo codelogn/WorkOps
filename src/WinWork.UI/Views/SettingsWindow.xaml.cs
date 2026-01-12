@@ -588,7 +588,14 @@ public partial class SettingsWindow : Window
         var showTreeIcons = settingsService != null ? (await settingsService.GetSettingAsync<bool>("ShowTreeViewIcons") ?? true) : true;
         var glassmorphism = settingsService != null ? (await settingsService.GetSettingAsync<bool>("GlassmorphismEffects") ?? true) : true;
         
+        // Window Appearance section
+        AddSeparator();
+        AddSectionSubHeader("Window Appearance");
         AddThemeComboBox("Theme:", new[] { "Dark", "Light", "Auto" }, currentTheme);
+        AddCheckBox("Show tree view icons", showTreeIcons);
+        AddCheckBox("Enable glassmorphism effects", glassmorphism);
+        AddTransparencySlider("Window transparency (%):", currentTransparency);
+        AddCheckBox("Auto-save changes", autoSave);
         // Terminal settings UI
         var psPath = settingsService != null ? await settingsService.GetTerminalPowerShellPathAsync() : "powershell.exe";
         var gitPath = settingsService != null ? await settingsService.GetTerminalGitBashPathAsync() : string.Empty;
@@ -620,6 +627,7 @@ public partial class SettingsWindow : Window
             }
         }
 
+    AddSeparator();
     AddSectionSubHeader("Terminal Settings");
     AddFilePathSetting("PowerShell path:", psPath);
     AddFilePathSetting("Git Bash path:", gitPath);
@@ -795,12 +803,9 @@ public partial class SettingsWindow : Window
             System.Windows.MessageBox.Show($"Failed to launch test terminal: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     });
-        AddCheckBox("Show tree view icons", showTreeIcons);
-        AddCheckBox("Enable glassmorphism effects", glassmorphism);
-        AddTransparencySlider("Window transparency (%):", currentTransparency);
-        AddCheckBox("Auto-save changes", autoSave);
     
         // Background color picker: allow user to set app background color
+        AddSeparator();
         AddSectionSubHeader("Appearance");
         string currentBg = settingsService != null ? (await settingsService.GetSettingAsync("BackgroundColor") ?? "") : "";
         AddTextSetting("Application background color (CSS/Hex):", currentBg);
@@ -860,6 +865,7 @@ public partial class SettingsWindow : Window
         });
 
         // System Tray Menu Customization
+        AddSeparator();
         AddSectionSubHeader("System Tray Menu");
         string currentTrayBg = settingsService != null ? (await settingsService.GetTrayMenuBackgroundColorAsync()) : "#1E1E1E";
         int currentTrayOpacity = settingsService != null ? (await settingsService.GetTrayMenuOpacityAsync()) : 100;
@@ -901,16 +907,16 @@ public partial class SettingsWindow : Window
             }
         });
         
-        AddTrayMenuOpacitySlider(currentTrayOpacity, settingsService);
+        AddTrayMenuTransparencySlider(currentTrayOpacity, settingsService);
     }
 
-    private void AddTrayMenuOpacitySlider(int currentOpacity, WinWork.Core.Services.ISettingsService? settingsService)
+    private void AddTrayMenuTransparencySlider(int currentTransparency, WinWork.Core.Services.ISettingsService? settingsService)
     {
         var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
         
         var labelBlock = new TextBlock
         {
-            Text = $"Tray menu opacity (%): {currentOpacity}%",
+            Text = $"Tray menu transparency (%): {currentTransparency}%",
             Foreground = GetForegroundBrush(),
             FontSize = 14,
             Margin = new Thickness(0, 0, 0, 4)
@@ -920,7 +926,7 @@ public partial class SettingsWindow : Window
         {
             Minimum = 50,
             Maximum = 100,
-            Value = currentOpacity,
+            Value = currentTransparency,
             Width = 200,
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 4, 0, 0)
@@ -928,7 +934,7 @@ public partial class SettingsWindow : Window
         
         slider.ValueChanged += async (s, e) => 
         {
-            labelBlock.Text = $"Tray menu opacity (%): {slider.Value:F0}%";
+            labelBlock.Text = $"Tray menu transparency (%): {slider.Value:F0}%";
             
             if (settingsService != null)
             {

@@ -1398,6 +1398,57 @@
                                    TextWrapping="Wrap"/>
                     </StackPanel>
 
+                    <!-- Tray Menu Placement -->
+                    <StackPanel Margin="0,0,0,16">
+                        <TextBlock Text="System Tray Placement" Foreground="White" FontWeight="Medium" Margin="0,0,0,8"/>
+                        <ComboBox ItemsSource="{Binding TrayMenuPlacementOptions}"
+                                  SelectedValuePath="Key"
+                                  DisplayMemberPath="Value"
+                                  SelectedValue="{Binding TrayMenuPlacement, Mode=TwoWay}"
+                                  Background="#33FFFFFF"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  Padding="12,8"
+                                  FontSize="14">
+                            <ComboBox.Resources>
+                                <Style TargetType="Popup">
+                                    <Setter Property="AllowsTransparency" Value="True"/>
+                                </Style>
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="Padding" Value="12,8"/>
+                                    <Setter Property="FontSize" Value="14"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBoxItem">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        BorderThickness="0">
+                                                    <ContentPresenter TextBlock.Foreground="White"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsHighlighted" Value="True">
+                                                        <Setter Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="Background" Value="#4D000000"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Resources>
+                        </ComboBox>
+                        <TextBlock Text="Choose where this item appears in the system tray menu" 
+                                   Foreground="#99FFFFFF" 
+                                   FontSize="11"
+                                   Margin="0,8,0,0"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+
                     <!-- Start with Windows -->
                     <StackPanel Margin="0,0,0,16">
                         <CheckBox IsChecked="{Binding IsWinStartEnabled}"

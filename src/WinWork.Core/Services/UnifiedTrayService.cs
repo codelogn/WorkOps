@@ -65,6 +65,29 @@ public class UnifiedTrayService : IDisposable
     }
 
     /// <summary>
+    /// Refresh the tray menu to pick up new items with TrayMenuPlacement values
+    /// </summary>
+    public async Task RefreshTrayMenuAsync()
+    {
+        try
+        {
+            if (_notifyIcon == null) return;
+
+            var oldMenu = _notifyIcon.ContextMenuStrip;
+            _notifyIcon.ContextMenuStrip = null;
+            
+            // Trigger a fresh menu build next time it's opened
+            _currentMenu = null;
+            
+            oldMenu?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error refreshing tray menu: {ex.Message}");
+        }
+    }
+
+    /// <summary>
     /// Initialize the unified tray icon with combined Hotnavs, WinWork, and Hotclicks menu.
     /// </summary>
     public async Task InitializeAsync(Icon icon, Action? openHotNavsManager = null, Action? openMainWindow = null, Action? openHotclicksManager = null, Action? openGlobalSearch = null, Action? openSettings = null)
@@ -334,6 +357,118 @@ public class UnifiedTrayService : IDisposable
             };
             mainWindowItem.Click += (s, e) => { _openMainWindow?.Invoke(); };
             menu.Items.Add(mainWindowItem);
+
+            // Add Quick Launch submenu (items with TrayMenuPlacement = "QuickLaunch")
+            var quickLaunchHeader = new ToolStripMenuItem("⚡ Quick Launch") 
+            { 
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(96, 165, 250),
+                Padding = new Padding(8, 6, 8, 6)
+            };
+            
+            quickLaunchHeader.DropDownOpening += (s, e) =>
+            {
+                if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
+                {
+                    dropdown.RenderMode = ToolStripRenderMode.Professional;
+                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.BackColor = menuColor;
+                    dropdown.ForeColor = Color.White;
+                    dropdown.ShowImageMargin = false;
+                }
+            };
+            
+            // Always add the Quick Launch header to the menu first
+            menu.Items.Add(quickLaunchHeader);
+            
+            // Then populate Quick Launch items
+            try
+            {
+                using var qlScope = _serviceProvider.CreateScope();
+                var qlLinkService = qlScope.ServiceProvider.GetService<ILinkService>();
+                var qlLinkOpenerService = qlScope.ServiceProvider.GetService<ILinkOpenerService>();
+                
+                if (qlLinkService != null)
+                {
+                    var allLinksForQL = await qlLinkService.GetAllLinksAsync();
+                    var quickLaunchLinks = allLinksForQL
+                        .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement) && 
+                                    l.TrayMenuPlacement.Trim().Equals("QuickLaunch", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(l => l.SortOrder)
+                        .ToList();
+                    
+                    System.Diagnostics.Debug.WriteLine($"[TrayMenu] Found {quickLaunchLinks.Count} Quick Launch items");
+                    
+                    if (quickLaunchLinks.Count == 0)
+                    {
+                        var noItemsItem = new ToolStripMenuItem("(No items configured)")  
+                        { 
+                            Enabled = false,
+                            ForeColor = Color.FromArgb(150, 150, 150)
+                        };
+                        quickLaunchHeader.DropDownItems.Add(noItemsItem);
+                    }
+                    else
+                    {
+                        foreach (var link in quickLaunchLinks)
+                        {
+                            var linkItem = await CreateLinkMenuItemAsync(link, qlLinkService, qlLinkOpenerService);
+                            quickLaunchHeader.DropDownItems.Add(linkItem);
+                            ApplyForeColorRecursively(linkItem);
+                        }
+                    }
+                }
+                else
+                {
+                    var noServiceItem = new ToolStripMenuItem("(Service unavailable)") { Enabled = false };
+                    quickLaunchHeader.DropDownItems.Add(noServiceItem);
+                }
+            }
+            catch (Exception qlEx)
+            {
+                System.Diagnostics.Debug.WriteLine($"[TrayMenu] Quick Launch error: {qlEx.Message}");
+                var errorItem = new ToolStripMenuItem($"Error: {qlEx.Message}") { Enabled = false };
+                quickLaunchHeader.DropDownItems.Add(errorItem);
+            }
+            
+            // Add separator before main menu items
+            menu.Items.Add(new ToolStripSeparator());
+            
+            // Add Main Menu items (items with TrayMenuPlacement = "MainMenu")
+            try
+            {
+                using var mmScope = _serviceProvider.CreateScope();
+                var mmLinkService = mmScope.ServiceProvider.GetService<ILinkService>();
+                var mmLinkOpenerService = mmScope.ServiceProvider.GetService<ILinkOpenerService>();
+                
+                if (mmLinkService != null)
+                {
+                    var allLinksForMM = await mmLinkService.GetAllLinksAsync();
+                    var mainMenuLinks = allLinksForMM
+                        .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement) && 
+                                    l.TrayMenuPlacement.Trim().Equals("MainMenu", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(l => l.SortOrder)
+                        .ToList();
+                    
+                    System.Diagnostics.Debug.WriteLine($"[TrayMenu] Found {mainMenuLinks.Count} Main Menu items");
+                    
+                    foreach (var link in mainMenuLinks)
+                    {
+                        var linkItem = await CreateLinkMenuItemAsync(link, mmLinkService, mmLinkOpenerService);
+                        menu.Items.Add(linkItem);
+                        ApplyForeColorRecursively(linkItem);
+                    }
+                    
+                    if (mainMenuLinks.Count > 0)
+                    {
+                        menu.Items.Add(new ToolStripSeparator());
+                    }
+                }
+            }
+            catch (Exception mmEx) 
+            {
+                System.Diagnostics.Debug.WriteLine($"[TrayMenu] Main Menu error: {mmEx.Message}");
+            }
 
             var settingsItem = new ToolStripMenuItem("⚙️ Settings") 
             { 

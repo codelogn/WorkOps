@@ -126,6 +126,11 @@ public class Link
     /// </summary>
     public string? Status { get; set; }
     
+    /// <summary>
+    /// Placement in system tray menu: "" (None), "MainMenu" (Main system tray menu), "QuickLaunch" (Quick Launch submenu)
+    /// </summary>
+    public string TrayMenuPlacement { get; set; } = "";
+    
     // Navigation properties
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; } = new List<Link>();
