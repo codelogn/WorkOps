@@ -765,7 +765,8 @@ public partial class App : Application
                         if (linkOpenerService != null)
                         {
                             linkOpenerService.NotesOpenRequested += OnNotesOpenRequested;
-                            FileLogger.Log("Notes window handler setup successfully");
+                            linkOpenerService.WebViewOpenRequested += OnWebViewOpenRequested;
+                            FileLogger.Log("Notes and WebView window handlers setup successfully");
                         }
                         else
                         {
@@ -1465,6 +1466,37 @@ public partial class App : Application
         {
             // Log error but don't crash
             System.Diagnostics.Debug.WriteLine($"Failed to handle Notes open request: {ex.Message}");
+        }
+    }
+    
+    /// <summary>
+    /// Handle WebView open request by creating and showing WebView window
+    /// </summary>
+    private void OnWebViewOpenRequested(object? sender, WinWork.Core.Services.WebViewOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    var url = e.Link.Url ?? "https://www.google.com";
+                    var title = $"Web View - {e.Link.Name}";
+                    var webViewWindow = new WinWork.UI.Views.WinWorkWebViewWindow(url, title);
+                    webViewWindow.Show();
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("WebView Window Error", 
+                                  "Failed to open web view window.", 
+                                  ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"Failed to handle WebView open request: {ex.Message}");
         }
     }
 }

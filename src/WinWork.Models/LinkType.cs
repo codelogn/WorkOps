@@ -58,5 +58,10 @@ public enum LinkType
     /// <summary>
     /// To Do task item
     /// </summary>
-    ToDo = 10
+    ToDo = 10,
+    
+    /// <summary>
+    /// WebView - embedded mini browser window
+    /// </summary>
+    WebView = 11
 }
