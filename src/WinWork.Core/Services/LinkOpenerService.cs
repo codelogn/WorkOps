@@ -20,6 +20,11 @@ public class LinkOpenerService : ILinkOpenerService
     /// Event fired when a Notes link needs to be opened (requires UI interaction)
     /// </summary>
     public event EventHandler<NotesOpenRequestEventArgs>? NotesOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a WebView link needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<WebViewOpenRequestEventArgs>? WebViewOpenRequested;
 
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
@@ -57,6 +62,13 @@ public class LinkOpenerService : ILinkOpenerService
         {
             // For Notes type, fire event to let UI layer handle window opening
             NotesOpenRequested?.Invoke(this, new NotesOpenRequestEventArgs(link));
+            return true; // Assume success since we fired the event
+        }
+        
+        if (link.Type == LinkType.WebView)
+        {
+            // For WebView type, fire event to let UI layer handle window opening
+            WebViewOpenRequested?.Invoke(this, new WebViewOpenRequestEventArgs(link));
             return true; // Assume success since we fired the event
         }
 
@@ -106,6 +118,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.SystemLocation => true,
             LinkType.Notes => true,
             LinkType.Terminal => true,
+            LinkType.WebView => true,
             _ => false
         };
     }
@@ -127,6 +140,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.WindowsStoreApp => ValidateWindowsStoreApp(url),
             LinkType.SystemLocation => ValidateSystemLocation(url),
             LinkType.Notes => true, // Notes can contain any text content
+            LinkType.WebView => ValidateWebUrl(url),
             _ => false
         };
     }

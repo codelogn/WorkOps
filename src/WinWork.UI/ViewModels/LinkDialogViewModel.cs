@@ -87,6 +87,7 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.Terminal => "Terminal Command",
                 LinkType.Time => "Time Reminder",
                 LinkType.ToDo => "To Do Task",
+                LinkType.WebView => "Web View",
                 _ => "Item"
             };
             

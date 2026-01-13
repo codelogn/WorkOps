@@ -16,6 +16,19 @@ public class NotesOpenRequestEventArgs : EventArgs
 }
 
 /// <summary>
+/// Event args for WebView opening request
+/// </summary>
+public class WebViewOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+
+    public WebViewOpenRequestEventArgs(Link link)
+    {
+        Link = link;
+    }
+}
+
+/// <summary>
 /// Service interface for opening various types of links
 /// </summary>
 public interface ILinkOpenerService
@@ -24,6 +37,11 @@ public interface ILinkOpenerService
     /// Event fired when a Notes link needs to be opened (requires UI interaction)
     /// </summary>
     event EventHandler<NotesOpenRequestEventArgs>? NotesOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a WebView link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<WebViewOpenRequestEventArgs>? WebViewOpenRequested;
     
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);
