@@ -4,6 +4,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.EntityFrameworkCore;
 using WinWork.Data;
 using WinWork.Core;
+using WinWork.Core.Interfaces;
+using WinWork.Core.Remote;
 using WinWork.UI.Services;
 using WinWork.UI.ViewModels;
 using WinWork.Core.Services;
@@ -357,7 +359,8 @@ public partial class App : Application
                 try { System.Diagnostics.EventLog.WriteEntry("WinWork", $"FileLogger startup error: {ex}", System.Diagnostics.EventLogEntryType.Error); } catch { }
             }
 
-            // Initialize database before showing UI
+            // Initialize database / remote API before showing UI
+            var currentStorageMode = StorageConfiguration.GetStartupStorageMode();
             using (var scope = _host.Services.CreateScope())
             {
                 try
@@ -382,7 +385,12 @@ public partial class App : Application
                     var grid = new System.Windows.Controls.Grid { Margin = new Thickness(12) };
                     var setupText = new System.Windows.Controls.TextBlock
                     {
-                        Text = "Initializing database...",
+                        Text = currentStorageMode switch
+                        {
+                            StorageMode.RemoteOnly => "Connecting to remote server...",
+                            StorageMode.LocalWithSync => "Initializing database & sync...",
+                            _ => "Initializing database...",
+                        },
                         Foreground = System.Windows.Media.Brushes.White,
                         FontSize = 14,
                         VerticalAlignment = VerticalAlignment.Center,
@@ -403,13 +411,44 @@ public partial class App : Application
 
                     try
                     {
-                        // Run automatic database migration (creates database and applies all pending migrations)
+                        // Always initialize local SQLite (used as primary in local mode, cache in remote mode)
                         var autoMigrationService = scope.ServiceProvider.GetRequiredService<WinWork.Core.Services.AutoMigrationService>();
                         await autoMigrationService.EnsureDatabaseAsync();
 
-                        // Initialize default data
                         var dbContext = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
                         await DatabaseConfiguration.InitializeDatabaseAsync(dbContext);
+
+                        // In remote/sync modes, also verify API connectivity and authenticate
+                        if (currentStorageMode is StorageMode.RemoteOnly or StorageMode.LocalWithSync)
+                        {
+                            if (setupText != null)
+                            {
+                                try { setupText.Text = "Authenticating with remote server..."; } catch { }
+                            }
+
+                            var apiClient = scope.ServiceProvider.GetRequiredService<IRemoteApiClient>();
+                            var storageConfig2 = scope.ServiceProvider.GetRequiredService<IStorageConfiguration>();
+
+                            // Auto-login if credentials are stored
+                            var config = StorageConfiguration.GetStartupConfig();
+                            if (!string.IsNullOrEmpty(config.ApiUsername) && !string.IsNullOrEmpty(config.ApiPassword))
+                            {
+                                var loginResult = await apiClient.LoginAsync(config.ApiUsername, config.ApiPassword);
+                                if (!loginResult)
+                                {
+                                    FileLogger.Log("STARTUP: Remote API login failed. Falling back to cached local data.");
+                                    // Non-fatal: app can still work with cached local data
+                                }
+                                else
+                                {
+                                    FileLogger.Log("STARTUP: Remote API login successful.");
+                                }
+                            }
+                            else
+                            {
+                                FileLogger.Log("STARTUP: Remote mode configured but no credentials stored. User will need to log in via Settings.");
+                            }
+                        }
 
                         if (setupWindow != null && setupText != null)
                         {
@@ -424,15 +463,23 @@ public partial class App : Application
                     }
                     catch (Exception dbEx)
                     {
-                        // Close setup window before showing an error dialog
-                        try { setupWindow?.Close(); } catch { }
+                        if (currentStorageMode == StorageMode.RemoteOnly)
+                        {
+                            // In pure remote mode, local DB failure is non-fatal — log and continue
+                            FileLogger.Log($"STARTUP WARNING: Local cache DB init failed (non-fatal in remote mode): {dbEx.Message}");
+                        }
+                        else
+                        {
+                            // In local mode, DB failure is fatal
+                            try { setupWindow?.Close(); } catch { }
 
-                        ShowErrorDialog(
-                            "Database Initialization Error",
-                            $"Failed to initialize database at {dbPath}. The application will now exit.",
-                            $"Error details:\n{dbEx.Message}\n\nStack trace:\n{dbEx.StackTrace}");
-                        Shutdown(1);
-                        return;
+                            ShowErrorDialog(
+                                "Database Initialization Error",
+                                $"Failed to initialize database at {dbPath}. The application will now exit.",
+                                $"Error details:\n{dbEx.Message}\n\nStack trace:\n{dbEx.StackTrace}");
+                            Shutdown(1);
+                            return;
+                        }
                     }
 
                     // Close the setup window now that initialization has finished
@@ -514,6 +561,73 @@ public partial class App : Application
             catch (Exception ex)
             {
                 FileLogger.LogException(ex, "Failed to register custom notification handler");
+            }
+
+            // Wire up sync conflict detection to show conflict resolution UI
+            try
+            {
+                var syncService = _host.Services.GetService<ISyncService>();
+                if (syncService != null)
+                {
+                    syncService.ConflictDetected += (sender, args) =>
+                    {
+                        Application.Current?.Dispatcher.InvokeAsync(async () =>
+                        {
+                            try
+                            {
+                                // Show a toast notification about the conflict
+                                var toastSvc = _host.Services.GetService<IToastService>();
+                                toastSvc?.ShowReminder(
+                                    "⚠️ Sync Conflict Detected",
+                                    $"A conflict was found for {args.Conflict.EntityType}. Open Settings → Sync & Conflicts to resolve.");
+                                FileLogger.Log($"Sync conflict detected for {args.Conflict.EntityType} (local ID: {args.Conflict.LocalId})");
+                            }
+                            catch (Exception ex2)
+                            {
+                                FileLogger.LogException(ex2, "Failed to handle sync conflict notification");
+                            }
+                        });
+                    };
+
+                    syncService.SyncCompleted += (sender, args) =>
+                    {
+                        if (args.Result.ConflictCount > 0)
+                        {
+                            Application.Current?.Dispatcher.InvokeAsync(async () =>
+                            {
+                                try
+                                {
+                                    var result = System.Windows.MessageBox.Show(
+                                        $"Sync completed with {args.Result.ConflictCount} conflict(s).\n\n" +
+                                        "Would you like to resolve them now?",
+                                        "Sync Conflicts",
+                                        MessageBoxButton.YesNo,
+                                        MessageBoxImage.Warning);
+
+                                    if (result == MessageBoxResult.Yes)
+                                    {
+                                        var conflicts = await syncService.GetPendingConflictsAsync();
+                                        var conflictWindow = new WinWork.UI.Views.SyncConflictWindow(syncService, conflicts)
+                                        {
+                                            Owner = Application.Current.MainWindow
+                                        };
+                                        conflictWindow.ShowDialog();
+                                    }
+                                }
+                                catch (Exception ex2)
+                                {
+                                    FileLogger.LogException(ex2, "Failed to show sync conflict resolution window");
+                                }
+                            });
+                        }
+                    };
+
+                    FileLogger.Log("Sync conflict event handlers registered successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "Failed to register sync conflict handlers");
             }
 
             // Load the application's bundled icon (winwork-logo.ico) for tray services
@@ -1130,14 +1244,35 @@ public partial class App : Application
 
     private IHost CreateHost()
     {
+        // Determine storage mode before building DI container
+        var storageMode = StorageConfiguration.GetStartupStorageMode();
+        var storageConfig = StorageConfiguration.GetStartupConfig();
+
         return Host.CreateDefaultBuilder()
             .ConfigureServices((context, services) =>
             {
-                // Configure database
+                // Always register local database for SQLite (primary in Local/Sync, cache in Remote)
                 services.AddWinWorkDatabase();
                 
-                // Configure core services  
-                services.AddWinWorkCore();
+                switch (storageMode)
+                {
+                    case StorageMode.RemoteOnly:
+                        // Remote repos override local repos (last-in wins)
+                        services.AddWinWorkRemoteFull(storageConfig);
+                        break;
+                    
+                    case StorageMode.LocalWithSync:
+                        // Local repos are primary, plus register sync + API services
+                        services.AddWinWorkCore();
+                        services.AddWinWorkSync(storageConfig);
+                        break;
+                    
+                    default: // LocalOnly
+                        services.AddWinWorkCore();
+                        // Register storage config so Settings UI can switch modes
+                        services.AddSingleton<IStorageConfiguration, StorageConfiguration>();
+                        break;
+                }
                 
                 // Configure UI services
                 services.AddWinWorkUI();

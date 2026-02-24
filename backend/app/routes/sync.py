@@ -1,0 +1,876 @@
+"""Sync routes — bidirectional sync between desktop SQLite and remote API."""
+from datetime import datetime, timezone, timedelta
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity
+from app.database import db
+from app.models.sync_metadata import SyncMetadata
+from app.models.sync_lock import SyncLock
+from app.models.link import Link
+from app.models.tag import Tag, LinkTag
+from app.models.settings import AppSettings, AppSetting
+from app.models.notification import Notification
+from app.models.hotnav import HotNav, HotNavRoot
+from app.models.app import App, AppVersion, AppExecutionLog
+from app.models.app_step import AppStep, StepConnection
+from app.models.app_trigger import AppTrigger
+from app.models.component import ComponentType, ComponentInstance, InstanceVersion
+
+sync_bp = Blueprint('sync', __name__)
+
+# Map entity type strings to model classes
+ENTITY_MAP = {
+    'link': Link,
+    'tag': Tag,
+    'link_tag': LinkTag,
+    'app_settings': AppSettings,
+    'app_setting': AppSetting,
+    'notification': Notification,
+    'hot_nav': HotNav,
+    'hot_nav_root': HotNavRoot,
+    'app': App,
+    'app_version': AppVersion,
+    'app_execution_log': AppExecutionLog,
+    'app_step': AppStep,
+    'step_connection': StepConnection,
+    'app_trigger': AppTrigger,
+    'component_type': ComponentType,
+    'component_instance': ComponentInstance,
+    'instance_version': InstanceVersion,
+}
+
+
+def get_user_id():
+    return int(get_jwt_identity())
+
+
+@sync_bp.route('/push', methods=['POST'])
+@jwt_required()
+def push_changes():
+    """
+    Client pushes local changes to server.
+    
+    Request body:
+    {
+        "client_id": "desktop-abc123",
+        "changes": [
+            {
+                "entity_type": "link",
+                "action": "create|update|delete",
+                "local_id": 42,
+                "data": { ... entity fields ... },
+                "client_sync_version": 5
+            }
+        ]
+    }
+    
+    Response:
+    {
+        "results": [
+            {
+                "entity_type": "link",
+                "local_id": 42,
+                "server_id": 101,
+                "status": "applied|conflict|error",
+                "server_sync_version": 6,
+                "conflict_data": null | { ... server version ... }
+            }
+        ]
+    }
+    """
+    uid = get_user_id()
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Missing request body'}), 400
+    
+    client_id = data.get('client_id', 'unknown')
+    changes = data.get('changes', [])
+    results = []
+    
+    # Check for lock — another client might be pushing
+    _cleanup_expired_locks(uid)
+    active_lock = _get_active_lock(uid)
+    if active_lock and active_lock.client_id != client_id:
+        return jsonify({
+            'error': 'Sync locked by another client',
+            'held_by': active_lock.client_id,
+            'retry_after_seconds': max(1, int((active_lock.expires_at - datetime.now(timezone.utc)).total_seconds())),
+        }), 409
+    
+    for change in changes:
+        entity_type = change.get('entity_type')
+        action = change.get('action')
+        local_id = change.get('local_id')
+        entity_data = change.get('data', {})
+        client_sync_version = change.get('client_sync_version', 0)
+        
+        model_class = ENTITY_MAP.get(entity_type)
+        if not model_class:
+            results.append({
+                'entity_type': entity_type,
+                'local_id': local_id,
+                'status': 'error',
+                'error': f'Unknown entity type: {entity_type}'
+            })
+            continue
+        
+        try:
+            result = _process_change(
+                uid, client_id, model_class, entity_type,
+                action, local_id, entity_data, client_sync_version
+            )
+            results.append(result)
+        except Exception as e:
+            db.session.rollback()
+            results.append({
+                'entity_type': entity_type,
+                'local_id': local_id,
+                'status': 'error',
+                'error': str(e)
+            })
+    
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': f'Commit failed: {str(e)}'}), 500
+    
+    return jsonify({'results': results}), 200
+
+
+@sync_bp.route('/pull', methods=['POST'])
+@jwt_required()
+def pull_changes():
+    """
+    Client pulls server changes since last sync.
+    
+    Request body:
+    {
+        "client_id": "desktop-abc123",
+        "last_sync_versions": {
+            "link": 10,
+            "tag": 5,
+            "app": 3
+        }
+    }
+    
+    Response:
+    {
+        "changes": {
+            "link": [
+                {
+                    "server_id": 101,
+                    "local_id": 42,
+                    "action": "create|update|delete",
+                    "data": { ... },
+                    "sync_version": 11
+                }
+            ]
+        },
+        "current_versions": {
+            "link": 15,
+            "tag": 5,
+            "app": 7
+        }
+    }
+    """
+    uid = get_user_id()
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Missing request body'}), 400
+    
+    client_id = data.get('client_id', 'unknown')
+    last_sync_versions = data.get('last_sync_versions', {})
+    
+    changes = {}
+    current_versions = {}
+    
+    for entity_type, model_class in ENTITY_MAP.items():
+        # Skip join tables without user_id
+        if entity_type == 'link_tag':
+            continue
+        
+        last_version = last_sync_versions.get(entity_type, 0)
+        
+        # Get changes from sync metadata
+        sync_records = SyncMetadata.query.filter(
+            SyncMetadata.user_id == uid,
+            SyncMetadata.entity_type == entity_type,
+            SyncMetadata.sync_version > last_version,
+            SyncMetadata.client_id != client_id  # Don't echo back own changes
+        ).order_by(SyncMetadata.sync_version).all()
+        
+        if sync_records:
+            entity_changes = []
+            for rec in sync_records:
+                change_entry = {
+                    'server_id': rec.entity_id,
+                    'local_id': rec.local_id,
+                    'action': rec.action,
+                    'sync_version': rec.sync_version,
+                }
+                
+                if rec.action != 'delete':
+                    # Fetch current entity data
+                    if hasattr(model_class, 'user_id'):
+                        entity = model_class.query.filter_by(
+                            id=rec.entity_id, user_id=uid
+                        ).first()
+                    else:
+                        entity = model_class.query.get(rec.entity_id)
+                    
+                    if entity and hasattr(entity, 'to_dict'):
+                        change_entry['data'] = entity.to_dict()
+                    elif entity:
+                        change_entry['data'] = {
+                            c.name: getattr(entity, c.name)
+                            for c in entity.__table__.columns
+                        }
+                
+                entity_changes.append(change_entry)
+            
+            changes[entity_type] = entity_changes
+        
+        # Get max sync version for this entity type
+        max_version = db.session.query(
+            db.func.max(SyncMetadata.sync_version)
+        ).filter_by(
+            user_id=uid,
+            entity_type=entity_type
+        ).scalar()
+        current_versions[entity_type] = max_version or 0
+    
+    return jsonify({
+        'changes': changes,
+        'current_versions': current_versions
+    }), 200
+
+
+@sync_bp.route('/status', methods=['GET'])
+@jwt_required()
+def sync_status():
+    """Get current sync status — version counts per entity."""
+    uid = get_user_id()
+    
+    status = {}
+    for entity_type in ENTITY_MAP:
+        if entity_type == 'link_tag':
+            continue
+        max_version = db.session.query(
+            db.func.max(SyncMetadata.sync_version)
+        ).filter_by(user_id=uid, entity_type=entity_type).scalar()
+        
+        total = db.session.query(db.func.count(SyncMetadata.id))\
+            .filter_by(user_id=uid, entity_type=entity_type).scalar()
+        
+        status[entity_type] = {
+            'max_sync_version': max_version or 0,
+            'total_sync_records': total or 0,
+        }
+    
+    return jsonify({'sync_status': status}), 200
+
+
+@sync_bp.route('/resolve-conflict', methods=['POST'])
+@jwt_required()
+def resolve_conflict():
+    """
+    Resolve a sync conflict.
+    
+    Request body:
+    {
+        "entity_type": "link",
+        "server_id": 101,
+        "resolution": "keep_server|keep_client|merge",
+        "merged_data": { ... }  // Only if resolution == "merge"
+    }
+    """
+    uid = get_user_id()
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Missing request body'}), 400
+    
+    entity_type = data.get('entity_type')
+    server_id = data.get('server_id') or data.get('entity_id')
+    resolution = data.get('resolution')
+    
+    model_class = ENTITY_MAP.get(entity_type)
+    if not model_class:
+        return jsonify({'error': f'Unknown entity type: {entity_type}'}), 400
+    
+    # Clear conflict flags
+    conflicts = SyncMetadata.query.filter_by(
+        user_id=uid,
+        entity_type=entity_type,
+        entity_id=server_id,
+        has_conflict=True
+    ).all()
+    
+    if not conflicts:
+        return jsonify({'error': 'No conflict found'}), 404
+    
+    if resolution == 'keep_server':
+        # Just clear the conflict, server data stays
+        for c in conflicts:
+            c.has_conflict = False
+            c.conflict_data = None
+        db.session.commit()
+        
+        entity = model_class.query.filter_by(id=server_id, user_id=uid).first()
+        return jsonify({
+            'resolution': 'keep_server',
+            'data': entity.to_dict() if entity and hasattr(entity, 'to_dict') else None
+        }), 200
+    
+    elif resolution == 'keep_client':
+        # Apply client data from conflict_data
+        merged_data = data.get('merged_data')
+        if not merged_data:
+            # Use conflict_data from the last conflict record
+            import json
+            for c in conflicts:
+                if c.conflict_data:
+                    merged_data = json.loads(c.conflict_data) if isinstance(c.conflict_data, str) else c.conflict_data
+                    break
+        
+        if merged_data:
+            entity = model_class.query.filter_by(id=server_id, user_id=uid).first()
+            if entity:
+                _apply_data(entity, merged_data)
+        
+        for c in conflicts:
+            c.has_conflict = False
+            c.conflict_data = None
+        
+        db.session.commit()
+        entity = model_class.query.filter_by(id=server_id, user_id=uid).first()
+        return jsonify({
+            'resolution': 'keep_client',
+            'data': entity.to_dict() if entity and hasattr(entity, 'to_dict') else None
+        }), 200
+    
+    elif resolution == 'merge':
+        merged_data = data.get('merged_data', {})
+        entity = model_class.query.filter_by(id=server_id, user_id=uid).first()
+        if entity:
+            _apply_data(entity, merged_data)
+        
+        for c in conflicts:
+            c.has_conflict = False
+            c.conflict_data = None
+        
+        db.session.commit()
+        return jsonify({
+            'resolution': 'merge',
+            'data': entity.to_dict() if entity and hasattr(entity, 'to_dict') else None
+        }), 200
+    
+    elif resolution == 'save_as_copy':
+        # Accept server version for original entity AND create a new copy from client data
+        import json as json_mod
+        import copy as copy_mod
+        
+        # Get client_data from request (the local version to save as copy)
+        client_data = data.get('client_data')
+        if isinstance(client_data, str):
+            try:
+                client_data = json_mod.loads(client_data)
+            except (json_mod.JSONDecodeError, TypeError):
+                client_data = None
+        
+        # If no client_data in request, try conflict_data from DB
+        if not client_data:
+            for c in conflicts:
+                if c.conflict_data:
+                    client_data = json_mod.loads(c.conflict_data) if isinstance(c.conflict_data, str) else c.conflict_data
+                    break
+        
+        copy_id = None
+        if client_data:
+            # Create a new entity as a copy
+            new_entity = model_class(user_id=uid)
+            _apply_data(new_entity, client_data, exclude=['id', 'user_id'])
+            
+            # Distinguish the copy — append " (copy)" to name/title if it has one
+            for name_field in ('name', 'title', 'label', 'text'):
+                if hasattr(new_entity, name_field):
+                    current = getattr(new_entity, name_field)
+                    if current:
+                        setattr(new_entity, name_field, f"{current} (copy)")
+                    break
+            
+            db.session.add(new_entity)
+            db.session.flush()  # get the new ID
+            copy_id = new_entity.id
+            
+            # Create sync metadata for the copy
+            copy_meta = SyncMetadata(
+                user_id=uid,
+                entity_type=entity_type,
+                entity_id=copy_id,
+                sync_version=1,
+                has_conflict=False
+            )
+            db.session.add(copy_meta)
+        
+        # Clear conflict on original
+        for c in conflicts:
+            c.has_conflict = False
+            c.conflict_data = None
+        
+        db.session.commit()
+        
+        original = model_class.query.filter_by(id=server_id, user_id=uid).first()
+        original_meta = SyncMetadata.query.filter_by(
+            user_id=uid, entity_type=entity_type, entity_id=server_id
+        ).first()
+        
+        return jsonify({
+            'resolution': 'save_as_copy',
+            'data': original.to_dict() if original and hasattr(original, 'to_dict') else None,
+            'sync_version': original_meta.sync_version if original_meta else 0,
+            'copy_id': copy_id
+        }), 200
+    
+    return jsonify({'error': 'Invalid resolution type'}), 400
+
+
+@sync_bp.route('/full-export', methods=['GET'])
+@jwt_required()
+def full_export():
+    """Export all user data — used for initial sync from server to client."""
+    uid = get_user_id()
+    
+    export = {}
+    for entity_type, model_class in ENTITY_MAP.items():
+        if entity_type == 'link_tag':
+            continue
+        
+        if hasattr(model_class, 'user_id'):
+            entities = model_class.query.filter_by(user_id=uid).all()
+        else:
+            continue
+        
+        if hasattr(entities[0], 'to_dict') if entities else False:
+            export[entity_type] = [e.to_dict() for e in entities]
+        else:
+            export[entity_type] = [
+                {c.name: getattr(e, c.name) for c in e.__table__.columns}
+                for e in entities
+            ]
+    
+    return jsonify({'export': export}), 200
+
+
+@sync_bp.route('/full-import', methods=['POST'])
+@jwt_required()
+def full_import():
+    """Import all data from client — used for initial upload to server."""
+    uid = get_user_id()
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Missing request body'}), 400
+    
+    client_id = data.get('client_id', 'unknown')
+    entities = data.get('entities', {})
+    
+    import_results = {}
+    
+    # Process in dependency order
+    ordered_types = [
+        'tag', 'app_settings', 'notification', 'hot_nav',
+        'component_type', 'app', 'component_instance',
+        'link', 'app_step', 'app_trigger', 'step_connection',
+        'app_version', 'app_execution_log', 'instance_version', 'app_setting'
+    ]
+    
+    for entity_type in ordered_types:
+        if entity_type not in entities:
+            continue
+        
+        model_class = ENTITY_MAP.get(entity_type)
+        if not model_class:
+            continue
+        
+        created = 0
+        for entity_data in entities[entity_type]:
+            local_id = entity_data.get('id') or entity_data.get('local_id')
+            
+            # Create entity
+            obj = model_class()
+            if hasattr(obj, 'user_id'):
+                obj.user_id = uid
+            if hasattr(obj, 'local_id'):
+                obj.local_id = local_id
+            
+            _apply_data(obj, entity_data, exclude=['id', 'user_id'])
+            
+            db.session.add(obj)
+            db.session.flush()
+            
+            # Record sync metadata
+            sync_meta = SyncMetadata(
+                user_id=uid,
+                entity_type=entity_type,
+                entity_id=obj.id,
+                local_id=local_id,
+                client_id=client_id,
+                action='create',
+                sync_version=1,
+            )
+            db.session.add(sync_meta)
+            created += 1
+        
+        import_results[entity_type] = {'created': created}
+    
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': f'Import failed: {str(e)}'}), 500
+    
+    return jsonify({'results': import_results}), 200
+
+
+# ─── Internal helpers ──────────────────────────────────────────
+
+def _process_change(uid, client_id, model_class, entity_type, action, local_id, entity_data, client_sync_version):
+    """Process a single sync change from the client."""
+    
+    # Look up if we already have a server record for this local_id
+    existing_meta = SyncMetadata.query.filter_by(
+        user_id=uid,
+        entity_type=entity_type,
+        local_id=local_id,
+    ).first()
+    
+    if action == 'create':
+        return _handle_create(uid, client_id, model_class, entity_type, local_id, entity_data)
+    elif action == 'update':
+        return _handle_update(uid, client_id, model_class, entity_type, local_id, entity_data, client_sync_version, existing_meta)
+    elif action == 'delete':
+        return _handle_delete(uid, client_id, model_class, entity_type, local_id, existing_meta)
+    else:
+        return {'entity_type': entity_type, 'local_id': local_id, 'status': 'error', 'error': f'Unknown action: {action}'}
+
+
+def _handle_create(uid, client_id, model_class, entity_type, local_id, entity_data):
+    """Handle a create change."""
+    obj = model_class()
+    if hasattr(obj, 'user_id'):
+        obj.user_id = uid
+    if hasattr(obj, 'local_id'):
+        obj.local_id = local_id
+    
+    _apply_data(obj, entity_data, exclude=['id', 'user_id'])
+    
+    db.session.add(obj)
+    db.session.flush()
+    
+    # Get next sync version for this entity type
+    max_version = db.session.query(
+        db.func.max(SyncMetadata.sync_version)
+    ).filter_by(user_id=uid, entity_type=entity_type).scalar() or 0
+    
+    new_version = max_version + 1
+    
+    sync_meta = SyncMetadata(
+        user_id=uid,
+        entity_type=entity_type,
+        entity_id=obj.id,
+        local_id=local_id,
+        client_id=client_id,
+        action='create',
+        sync_version=new_version,
+    )
+    db.session.add(sync_meta)
+    
+    return {
+        'entity_type': entity_type,
+        'local_id': local_id,
+        'server_id': obj.id,
+        'status': 'applied',
+        'server_sync_version': new_version,
+    }
+
+
+def _handle_update(uid, client_id, model_class, entity_type, local_id, entity_data, client_sync_version, existing_meta):
+    """Handle an update change (with conflict detection)."""
+    if not existing_meta:
+        return {'entity_type': entity_type, 'local_id': local_id, 'status': 'error', 'error': 'Entity not found on server'}
+    
+    server_id = existing_meta.entity_id
+    
+    # Check for conflicts: if server version is higher than what client knew about
+    if existing_meta.sync_version > client_sync_version:
+        # Conflict detected
+        import json
+        
+        existing_meta.has_conflict = True
+        existing_meta.conflict_data = json.dumps(entity_data)
+        
+        # Fetch current server data
+        if hasattr(model_class, 'user_id'):
+            entity = model_class.query.filter_by(id=server_id, user_id=uid).first()
+        else:
+            entity = model_class.query.get(server_id)
+        
+        server_data = None
+        if entity and hasattr(entity, 'to_dict'):
+            server_data = entity.to_dict()
+        
+        return {
+            'entity_type': entity_type,
+            'local_id': local_id,
+            'server_id': server_id,
+            'status': 'conflict',
+            'server_sync_version': existing_meta.sync_version,
+            'conflict_data': {
+                'server': server_data,
+                'client': entity_data,
+            }
+        }
+    
+    # No conflict — apply the update
+    if hasattr(model_class, 'user_id'):
+        entity = model_class.query.filter_by(id=server_id, user_id=uid).first()
+    else:
+        entity = model_class.query.get(server_id)
+    
+    if not entity:
+        return {'entity_type': entity_type, 'local_id': local_id, 'status': 'error', 'error': 'Server entity missing'}
+    
+    _apply_data(entity, entity_data, exclude=['id', 'user_id'])
+    
+    max_version = db.session.query(
+        db.func.max(SyncMetadata.sync_version)
+    ).filter_by(user_id=uid, entity_type=entity_type).scalar() or 0
+    
+    new_version = max_version + 1
+    
+    existing_meta.sync_version = new_version
+    existing_meta.client_id = client_id
+    existing_meta.action = 'update'
+    existing_meta.synced_at = datetime.now(timezone.utc)
+    
+    return {
+        'entity_type': entity_type,
+        'local_id': local_id,
+        'server_id': server_id,
+        'status': 'applied',
+        'server_sync_version': new_version,
+    }
+
+
+def _handle_delete(uid, client_id, model_class, entity_type, local_id, existing_meta):
+    """Handle a delete change."""
+    if not existing_meta:
+        return {'entity_type': entity_type, 'local_id': local_id, 'status': 'applied'}
+    
+    server_id = existing_meta.entity_id
+    
+    if hasattr(model_class, 'user_id'):
+        entity = model_class.query.filter_by(id=server_id, user_id=uid).first()
+    else:
+        entity = model_class.query.get(server_id)
+    
+    if entity:
+        db.session.delete(entity)
+    
+    max_version = db.session.query(
+        db.func.max(SyncMetadata.sync_version)
+    ).filter_by(user_id=uid, entity_type=entity_type).scalar() or 0
+    
+    new_version = max_version + 1
+    
+    existing_meta.sync_version = new_version
+    existing_meta.client_id = client_id
+    existing_meta.action = 'delete'
+    existing_meta.synced_at = datetime.now(timezone.utc)
+    
+    return {
+        'entity_type': entity_type,
+        'local_id': local_id,
+        'server_id': server_id,
+        'status': 'applied',
+        'server_sync_version': new_version,
+    }
+
+
+def _apply_data(entity, data, exclude=None):
+    """Apply dictionary data to a model instance, skipping unknown columns."""
+    exclude = set(exclude or [])
+    columns = {c.name for c in entity.__table__.columns}
+    
+    for key, value in data.items():
+        if key in exclude:
+            continue
+        if key in columns:
+            setattr(entity, key, value)
+
+
+# ---------------------------------------------------------------------------
+# Sync Locking — prevents two clients from pushing simultaneously
+# ---------------------------------------------------------------------------
+
+def _cleanup_expired_locks(uid):
+    """Remove all expired locks for a user."""
+    now = datetime.now(timezone.utc)
+    SyncLock.query.filter(
+        SyncLock.user_id == uid,
+        SyncLock.expires_at < now
+    ).delete(synchronize_session=False)
+    db.session.flush()
+
+
+def _get_active_lock(uid, entity_type=None):
+    """Return the active (non-expired) lock for user + optional entity type."""
+    now = datetime.now(timezone.utc)
+    q = SyncLock.query.filter(
+        SyncLock.user_id == uid,
+        SyncLock.expires_at >= now,
+    )
+    if entity_type:
+        # Check for global lock OR entity-specific lock
+        q = q.filter(
+            db.or_(SyncLock.entity_type.is_(None), SyncLock.entity_type == entity_type)
+        )
+    else:
+        q = q.filter(SyncLock.entity_type.is_(None))
+    return q.first()
+
+
+@sync_bp.route('/lock', methods=['POST'])
+@jwt_required()
+def acquire_lock():
+    """
+    Acquire a sync lock before pushing.
+    
+    Request body:
+    {
+        "client_id": "desktop-abc123",
+        "entity_type": null,          // null = global lock, string = per-entity-type lock
+        "ttl_seconds": 60             // optional, default 60
+    }
+    
+    Response (200): { "lock": { ... }, "acquired": true }
+    Response (409): { "lock": { ... }, "acquired": false, "held_by": "other-client" }
+    """
+    uid = get_user_id()
+    data = request.get_json() or {}
+    client_id = data.get('client_id', 'unknown')
+    entity_type = data.get('entity_type')  # None = global
+    ttl = data.get('ttl_seconds', SyncLock.DEFAULT_TTL_SECONDS)
+    
+    # Clean up expired locks first
+    _cleanup_expired_locks(uid)
+    
+    # Check for existing active lock
+    existing = _get_active_lock(uid, entity_type)
+    if existing:
+        if existing.client_id == client_id:
+            # Same client re-acquiring — just refresh
+            existing.refresh(ttl)
+            db.session.commit()
+            return jsonify({'lock': existing.to_dict(), 'acquired': True}), 200
+        else:
+            # Different client holds the lock
+            return jsonify({
+                'lock': existing.to_dict(),
+                'acquired': False,
+                'held_by': existing.client_id,
+                'retry_after_seconds': max(1, int((existing.expires_at - datetime.now(timezone.utc)).total_seconds())),
+            }), 409
+    
+    # Create new lock
+    now = datetime.now(timezone.utc)
+    lock = SyncLock(
+        user_id=uid,
+        client_id=client_id,
+        entity_type=entity_type,
+        acquired_at=now,
+        expires_at=now + timedelta(seconds=ttl),
+        heartbeat_at=now,
+    )
+    db.session.add(lock)
+    db.session.commit()
+    
+    return jsonify({'lock': lock.to_dict(), 'acquired': True}), 200
+
+
+@sync_bp.route('/lock/heartbeat', methods=['POST'])
+@jwt_required()
+def lock_heartbeat():
+    """
+    Extend an active lock's expiry (keep-alive).
+    
+    Request body:
+    {
+        "client_id": "desktop-abc123",
+        "entity_type": null,
+        "ttl_seconds": 60
+    }
+    """
+    uid = get_user_id()
+    data = request.get_json() or {}
+    client_id = data.get('client_id', 'unknown')
+    entity_type = data.get('entity_type')
+    ttl = data.get('ttl_seconds', SyncLock.DEFAULT_TTL_SECONDS)
+    
+    _cleanup_expired_locks(uid)
+    
+    existing = _get_active_lock(uid, entity_type)
+    if not existing or existing.client_id != client_id:
+        return jsonify({'error': 'No active lock found for this client'}), 404
+    
+    existing.refresh(ttl)
+    db.session.commit()
+    
+    return jsonify({'lock': existing.to_dict()}), 200
+
+
+@sync_bp.route('/lock', methods=['DELETE'])
+@jwt_required()
+def release_lock():
+    """
+    Release a sync lock after push completes.
+    
+    Request body:
+    {
+        "client_id": "desktop-abc123",
+        "entity_type": null
+    }
+    Also accepts query params: ?client_id=xxx&entity_type=yyy
+    """
+    uid = get_user_id()
+    # Accept client_id from JSON body or query params (DELETE body not always supported)
+    data = request.get_json(silent=True) or {}
+    client_id = data.get('client_id') or request.args.get('client_id', 'unknown')
+    entity_type = data.get('entity_type') or request.args.get('entity_type')
+    
+    q = SyncLock.query.filter(
+        SyncLock.user_id == uid,
+        SyncLock.client_id == client_id,
+    )
+    if entity_type:
+        q = q.filter(SyncLock.entity_type == entity_type)
+    else:
+        q = q.filter(SyncLock.entity_type.is_(None))
+    
+    deleted = q.delete(synchronize_session=False)
+    db.session.commit()
+    
+    return jsonify({'released': deleted > 0}), 200
+
+
+@sync_bp.route('/lock/status', methods=['GET'])
+@jwt_required()
+def lock_status():
+    """Get all active locks for the current user."""
+    uid = get_user_id()
+    _cleanup_expired_locks(uid)
+    db.session.commit()
+    
+    locks = SyncLock.query.filter_by(user_id=uid).all()
+    return jsonify({
+        'locks': [l.to_dict() for l in locks],
+    }), 200
