@@ -117,6 +117,23 @@ Welcome to the WinWork documentation! This index will help you find the informat
 - **[HTTPS Setup](HTTPS_SETUP.md)** - HTTPS configuration (if applicable)
 
 - **[Test Checklist](TEST_CHECKLIST.md)** - Pre-release testing
+
+### Web Application
+
+- **[Web App](WEB_APP.md)** - React frontend documentation
+  - Architecture and tech stack
+  - Authentication (JWT flow)
+  - Routing and page features
+  - API client and proxy config
+  - Admin pages (users, logs, monitoring)
+  - Development and build instructions
+
+- **[Sync Technical](SYNC_TECHNICAL.md)** - Sync system deep dive
+  - Storage modes and DI wiring
+  - Sync tracking and SyncService
+  - Server-side locking
+  - Conflict resolution
+  - Backend sync endpoints
   - Feature testing
   - Regression testing
   - Performance testing
@@ -144,6 +161,8 @@ Welcome to the WinWork documentation! This index will help you find the informat
 - [Running Tests](DEVELOPMENT.md#testing)
 - [Understanding MVVM Pattern](ARCHITECTURE.md#mvvm-pattern)
 - [Working with Database](database.md)
+- [Web App Development](WEB_APP.md#development)
+- [Sync Architecture](SYNC_TECHNICAL.md#architecture-overview)
 
 ---
 

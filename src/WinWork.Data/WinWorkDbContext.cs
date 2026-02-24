@@ -33,6 +33,9 @@ public class WinWorkDbContext : DbContext
     public DbSet<AppExecutionLog> AppExecutionLogs { get; set; }
     public DbSet<AppSetting> AppSpecificSettings { get; set; }
 
+    // Sync Tracking
+    public DbSet<SyncTrackingEntry> SyncTrackingEntries { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -359,6 +362,23 @@ public class WinWorkDbContext : DbContext
                   .OnDelete(DeleteBehavior.Restrict);
                   
             entity.HasIndex(e => new { e.AppId, e.StartedAt });
+        });
+
+        // Configure SyncTrackingEntry
+        modelBuilder.Entity<SyncTrackingEntry>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.EntityType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.PendingAction).HasMaxLength(20).HasDefaultValue("create");
+            entity.Property(e => e.ConflictAction).HasMaxLength(20);
+            entity.Property(e => e.Status).HasConversion<int>();
+            
+            // Unique: one tracking entry per entity type + local ID
+            entity.HasIndex(e => new { e.EntityType, e.LocalId }).IsUnique();
+            // Fast lookup by status
+            entity.HasIndex(e => e.Status);
+            // Fast lookup by entity type + status (for summary queries)
+            entity.HasIndex(e => new { e.EntityType, e.Status });
         });
 
         // Seed some default data

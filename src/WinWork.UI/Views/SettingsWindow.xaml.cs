@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WinWork.UI.Utils;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Remote;
 using WinWork.Core.Utils;
 
 namespace WinWork.UI.Views
@@ -445,6 +446,12 @@ public partial class SettingsWindow : Window
                 break;
             case "ImportExport":
                 LoadImportExportSettings();
+                break;
+            case "RemoteApi":
+                _ = LoadRemoteApiSettingsAsync();
+                break;
+            case "SyncConflicts":
+                _ = LoadSyncConflictsSettingsAsync();
                 break;
             case "Advanced":
                 LoadAdvancedSettings();
@@ -1280,6 +1287,710 @@ public partial class SettingsWindow : Window
         AddCheckBox("Compress export files", false);
         AddCheckBox("Create backup before import", true);
     }
+
+    #region Remote API Settings
+
+    private async Task LoadRemoteApiSettingsAsync()
+    {
+        AddSectionHeader("Remote API Settings");
+        AddDescription("Connect to a remote WinWork API server to sync your data across multiple devices. " +
+            "When remote mode is active, data is stored on the server and accessible from any connected client.");
+
+        // Get current config
+        var storageConfig = TryGetService<IStorageConfiguration>();
+        var apiClient = TryGetService<IRemoteApiClient>();
+
+        var currentMode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
+        var currentUrl = storageConfig?.ApiBaseUrl ?? "";
+        var currentUsername = storageConfig?.ApiUsername ?? "";
+        var currentPassword = storageConfig?.ApiPassword ?? "";
+
+        // ─── Storage Mode ─────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Storage Mode");
+        AddDescription("Choose where your data is stored. Switching modes requires an app restart.");
+
+        var modeOptions = new[] { "Local Only (Offline)", "Remote Only (API Server)", "Local + Sync (Hybrid)" };
+        var selectedMode = currentMode switch
+        {
+            StorageMode.RemoteOnly => modeOptions[1],
+            StorageMode.LocalWithSync => modeOptions[2],
+            _ => modeOptions[0],
+        };
+
+        AddComboBoxSetting("Active storage mode:", modeOptions, selectedMode, async (newValue) =>
+        {
+            if (storageConfig == null) return;
+            var newMode = newValue switch
+            {
+                var v when v == modeOptions[1] => StorageMode.RemoteOnly,
+                var v when v == modeOptions[2] => StorageMode.LocalWithSync,
+                _ => StorageMode.LocalOnly,
+            };
+            await storageConfig.SetModeAsync(newMode);
+            AddStatusMessage("⚠️ Storage mode changed. Restart the application for changes to take effect.", isWarning: true);
+        });
+
+        // ─── Server Connection ────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Server Connection");
+        AddDescription("Configure the remote API server URL and credentials.");
+
+        // API URL
+        var urlPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+        var urlLabel = new TextBlock
+        {
+            Text = "API Server URL:",
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        var urlTextBox = new TextBox
+        {
+            Text = currentUrl,
+            Background = new SolidColorBrush(Color.FromArgb(51, 255, 255, 255)),
+            Foreground = GetForegroundBrush(),
+            BorderBrush = GetControlBorderBrush(),
+            Padding = new Thickness(8),
+            FontSize = 14,
+            Width = 400,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        urlPanel.Children.Add(urlLabel);
+        urlPanel.Children.Add(urlTextBox);
+        SettingsContentPanel.Children.Add(urlPanel);
+
+        // Username
+        var userPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+        var userLabel = new TextBlock
+        {
+            Text = "Username:",
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        var userTextBox = new TextBox
+        {
+            Text = currentUsername,
+            Background = new SolidColorBrush(Color.FromArgb(51, 255, 255, 255)),
+            Foreground = GetForegroundBrush(),
+            BorderBrush = GetControlBorderBrush(),
+            Padding = new Thickness(8),
+            FontSize = 14,
+            Width = 300,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        userPanel.Children.Add(userLabel);
+        userPanel.Children.Add(userTextBox);
+        SettingsContentPanel.Children.Add(userPanel);
+
+        // Password
+        var pwdPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+        var pwdLabel = new TextBlock
+        {
+            Text = "Password:",
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        var pwdBox = new PasswordBox
+        {
+            Password = currentPassword,
+            Background = new SolidColorBrush(Color.FromArgb(51, 255, 255, 255)),
+            Foreground = GetForegroundBrush(),
+            BorderBrush = GetControlBorderBrush(),
+            Padding = new Thickness(8),
+            FontSize = 14,
+            Width = 300,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        pwdPanel.Children.Add(pwdLabel);
+        pwdPanel.Children.Add(pwdBox);
+        SettingsContentPanel.Children.Add(pwdPanel);
+
+        // Status display panel for connection test results
+        var statusPanel = new StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            Margin = new Thickness(0, 0, 0, 12),
+            Name = "RemoteApiStatusPanel"
+        };
+        SettingsContentPanel.Children.Add(statusPanel);
+
+        // Action buttons in a horizontal panel
+        var buttonPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
+
+        var testButton = new Button
+        {
+            Content = "🔗 Test Connection",
+            Style = (Style)FindResource("ModernButtonStyle"),
+            Padding = new Thickness(16, 8, 16, 8),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        testButton.Click += async (s, e) =>
+        {
+            testButton.IsEnabled = false;
+            testButton.Content = "⏳ Testing...";
+            statusPanel.Children.Clear();
+
+            try
+            {
+                var url = urlTextBox.Text.Trim();
+                var user = userTextBox.Text.Trim();
+                var pwd = pwdBox.Password;
+
+                if (string.IsNullOrEmpty(url))
+                {
+                    AddStatusToPanel(statusPanel, "❌ Please enter a server URL.", isError: true);
+                    return;
+                }
+
+                if (apiClient != null)
+                {
+                    var result = await apiClient.TestConnectionAsync(url, user, pwd);
+
+                    if (result.Connected)
+                    {
+                        var msg = $"✅ Connected to server" +
+                            (result.ServerVersion != null ? $" (v{result.ServerVersion})" : "") +
+                            (result.Authenticated ? " — Authentication successful!" : " — ⚠️ Auth failed, check credentials.");
+                        AddStatusToPanel(statusPanel, msg, isError: !result.Authenticated);
+                    }
+                    else
+                    {
+                        AddStatusToPanel(statusPanel, $"❌ Connection failed: {result.Error}", isError: true);
+                    }
+                }
+                else
+                {
+                    AddStatusToPanel(statusPanel, "❌ API client not available in local mode. Switch to Remote mode and restart.", isError: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                AddStatusToPanel(statusPanel, $"❌ Error: {ex.Message}", isError: true);
+            }
+            finally
+            {
+                testButton.Content = "🔗 Test Connection";
+                testButton.IsEnabled = true;
+            }
+        };
+
+        var saveButton = new Button
+        {
+            Content = "💾 Save Connection",
+            Style = (Style)FindResource("SuccessButtonStyle"),
+            Padding = new Thickness(16, 8, 16, 8),
+            FontSize = 14
+        };
+        saveButton.Click += async (s, e) =>
+        {
+            if (storageConfig == null)
+            {
+                AddStatusToPanel(statusPanel, "❌ Storage configuration not available.", isError: true);
+                return;
+            }
+
+            var url = urlTextBox.Text.Trim();
+            var user = userTextBox.Text.Trim();
+            var pwd = pwdBox.Password;
+
+            if (string.IsNullOrEmpty(url))
+            {
+                AddStatusToPanel(statusPanel, "❌ Please enter a server URL.", isError: true);
+                return;
+            }
+
+            await storageConfig.SetApiConfigAsync(url, user, pwd);
+            statusPanel.Children.Clear();
+            AddStatusToPanel(statusPanel, "✅ Connection settings saved successfully.");
+        };
+
+        buttonPanel.Children.Add(testButton);
+        buttonPanel.Children.Add(saveButton);
+        SettingsContentPanel.Children.Add(buttonPanel);
+
+        // ─── Sync Settings ────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Data Synchronization");
+        AddDescription("Configure automatic sync between local and remote data stores.");
+
+        var autoSyncEnabled = storageConfig?.AutoSyncEnabled ?? false;
+        var syncInterval = storageConfig?.AutoSyncIntervalSeconds ?? 300;
+
+        AddCheckBox("Enable automatic sync", autoSyncEnabled, async (enabled) =>
+        {
+            if (storageConfig != null)
+            {
+                await storageConfig.SetAutoSyncAsync(enabled, syncInterval);
+            }
+        });
+        AddNumericSetting("Sync interval (seconds):", syncInterval);
+
+        // Manual sync buttons
+        var syncService = TryGetService<ISyncService>();
+        var syncStatusPanel = new StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        SettingsContentPanel.Children.Add(syncStatusPanel);
+
+        var syncButtonPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+
+        var syncNowButton = new Button
+        {
+            Content = "🔄 Sync Now",
+            Style = (Style)FindResource("SuccessButtonStyle"),
+            Padding = new Thickness(16, 8, 16, 8),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        syncNowButton.Click += async (s, e) =>
+        {
+            if (syncService == null)
+            {
+                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available. Enable Remote mode and restart.", isError: true);
+                return;
+            }
+
+            syncNowButton.IsEnabled = false;
+            syncNowButton.Content = "⏳ Syncing...";
+            syncStatusPanel.Children.Clear();
+
+            try
+            {
+                var result = await syncService.SyncAsync();
+                if (result.Success)
+                {
+                    AddStatusToPanel(syncStatusPanel,
+                        $"✅ Sync complete — {result.PushedCount} pushed, {result.PulledCount} pulled" +
+                        (result.ConflictCount > 0 ? $", {result.ConflictCount} conflicts" : ""));
+                }
+                else
+                {
+                    AddStatusToPanel(syncStatusPanel, $"❌ Sync failed: {result.Error}", isError: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                AddStatusToPanel(syncStatusPanel, $"❌ Sync error: {ex.Message}", isError: true);
+            }
+            finally
+            {
+                syncNowButton.Content = "🔄 Sync Now";
+                syncNowButton.IsEnabled = true;
+            }
+        };
+
+        var uploadButton = new Button
+        {
+            Content = "📤 Upload All Local Data",
+            Style = (Style)FindResource("ModernButtonStyle"),
+            Padding = new Thickness(16, 8, 16, 8),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        uploadButton.Click += async (s, e) =>
+        {
+            if (syncService == null)
+            {
+                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                "This will upload all your local data to the remote server, overwriting any conflicts. Continue?",
+                "Confirm Full Upload", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            uploadButton.IsEnabled = false;
+            uploadButton.Content = "⏳ Uploading...";
+            syncStatusPanel.Children.Clear();
+
+            try
+            {
+                var result = await syncService.FullUploadAsync();
+                AddStatusToPanel(syncStatusPanel,
+                    result.Success
+                        ? $"✅ Full upload complete — {result.PushedCount} items uploaded."
+                        : $"❌ Upload failed: {result.Error}",
+                    isError: !result.Success);
+            }
+            catch (Exception ex)
+            {
+                AddStatusToPanel(syncStatusPanel, $"❌ Upload error: {ex.Message}", isError: true);
+            }
+            finally
+            {
+                uploadButton.Content = "📤 Upload All Local Data";
+                uploadButton.IsEnabled = true;
+            }
+        };
+
+        var downloadButton = new Button
+        {
+            Content = "📥 Download All Remote Data",
+            Style = (Style)FindResource("ModernButtonStyle"),
+            Padding = new Thickness(16, 8, 16, 8),
+            FontSize = 14
+        };
+        downloadButton.Click += async (s, e) =>
+        {
+            if (syncService == null)
+            {
+                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                "This will download all remote data and overwrite your local data. Continue?",
+                "Confirm Full Download", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            downloadButton.IsEnabled = false;
+            downloadButton.Content = "⏳ Downloading...";
+            syncStatusPanel.Children.Clear();
+
+            try
+            {
+                var result = await syncService.FullDownloadAsync();
+                AddStatusToPanel(syncStatusPanel,
+                    result.Success
+                        ? $"✅ Full download complete — {result.PulledCount} items downloaded."
+                        : $"❌ Download failed: {result.Error}",
+                    isError: !result.Success);
+            }
+            catch (Exception ex)
+            {
+                AddStatusToPanel(syncStatusPanel, $"❌ Download error: {ex.Message}", isError: true);
+            }
+            finally
+            {
+                downloadButton.Content = "📥 Download All Remote Data";
+                downloadButton.IsEnabled = true;
+            }
+        };
+
+        syncButtonPanel.Children.Add(syncNowButton);
+        syncButtonPanel.Children.Add(uploadButton);
+        syncButtonPanel.Children.Add(downloadButton);
+        SettingsContentPanel.Children.Add(syncButtonPanel);
+
+        // ─── Connection Info ──────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Connection Status");
+
+        var modeText = currentMode switch
+        {
+            StorageMode.RemoteOnly => "Remote Only (API Server)",
+            StorageMode.LocalWithSync => "Local + Sync (Hybrid)",
+            _ => "Local Only (Offline)",
+        };
+        AddInfoSection("Current Mode:", modeText);
+        AddInfoSection("Server URL:", string.IsNullOrEmpty(currentUrl) ? "Not configured" : currentUrl);
+        AddInfoSection("Client ID:", storageConfig?.ClientId ?? "Not assigned");
+
+        if (apiClient != null)
+        {
+            AddInfoSection("Authenticated:", apiClient.IsAuthenticated ? "Yes" : "No");
+        }
+
+        AddDescription("💡 Tip: After changing the storage mode, restart the application for changes to take effect. " +
+            "Use 'Upload All Local Data' to migrate your existing SQLite data to the remote server.");
+    }
+
+    // ─── Sync & Conflicts Settings ──────────────────────────────
+    private async Task LoadSyncConflictsSettingsAsync()
+    {
+        AddSectionHeader("Sync & Conflicts");
+
+        var syncService = TryGetService<ISyncService>();
+        var storageConfig = TryGetService<IStorageConfiguration>();
+        var currentMode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
+
+        if (currentMode != StorageMode.LocalWithSync)
+        {
+            AddDescription("⚠️ Sync & Conflicts is only available in 'Local + Sync' storage mode. " +
+                "Change the storage mode in Remote API settings to enable sync.");
+            return;
+        }
+
+        if (syncService == null)
+        {
+            AddDescription("❌ Sync service is not available. Restart the application after configuring Remote API settings.");
+            return;
+        }
+
+        // ─── Sync Status Summary ──────────────────────────────
+        AddSectionSubHeader("Sync Status");
+        var syncStatusPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        SettingsContentPanel.Children.Add(syncStatusPanel);
+
+        try
+        {
+            var status = await syncService.GetSyncStatusAsync();
+            var statusGrid = new Grid { Margin = new Thickness(0, 4, 0, 8) };
+            statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            AddStatusCard(statusGrid, 0, "📊 Total Tracked", status.TotalTracked.ToString(), "#33FFFFFF");
+            AddStatusCard(statusGrid, 1, "✅ Synced", status.Synced.ToString(), "#1A28A745");
+            AddStatusCard(statusGrid, 2, "📤 Pending Push", status.PendingPush.ToString(), "#1A007ACC");
+            AddStatusCard(statusGrid, 3, "⚠️ Conflicts", status.Conflicted.ToString(),
+                status.Conflicted > 0 ? "#33DC3545" : "#1AFFC107");
+
+            syncStatusPanel.Children.Add(statusGrid);
+
+            if (syncService.LastSyncTime.HasValue)
+            {
+                syncStatusPanel.Children.Add(new TextBlock
+                {
+                    Text = $"Last sync: {syncService.LastSyncTime.Value.ToLocalTime():g}",
+                    Foreground = new SolidColorBrush(Color.FromRgb(170, 170, 170)),
+                    FontSize = 12,
+                    Margin = new Thickness(0, 4, 0, 0)
+                });
+            }
+
+            // Per entity-type breakdown
+            if (status.ByEntityType.Count > 0)
+            {
+                var expander = new Expander
+                {
+                    Header = "Entity Breakdown",
+                    Foreground = Brushes.White,
+                    FontSize = 13,
+                    IsExpanded = false,
+                    Margin = new Thickness(0, 8, 0, 0)
+                };
+
+                var breakdownStack = new StackPanel();
+                foreach (var (entityType, entityStatus) in status.ByEntityType.OrderByDescending(x => x.Value.Total))
+                {
+                    if (entityStatus.Total == 0) continue;
+                    var line = new TextBlock
+                    {
+                        Foreground = new SolidColorBrush(Color.FromRgb(200, 200, 200)),
+                        FontSize = 12,
+                        Margin = new Thickness(8, 2, 0, 2)
+                    };
+                    line.Inlines.Add(new System.Windows.Documents.Run($"{entityType}: ") { FontWeight = FontWeights.SemiBold });
+                    line.Inlines.Add(new System.Windows.Documents.Run($"{entityStatus.Synced} synced") { Foreground = new SolidColorBrush(Color.FromRgb(100, 200, 100)) });
+                    if (entityStatus.PendingPush > 0)
+                        line.Inlines.Add(new System.Windows.Documents.Run($", {entityStatus.PendingPush} pending") { Foreground = new SolidColorBrush(Color.FromRgb(100, 180, 255)) });
+                    if (entityStatus.Conflicted > 0)
+                        line.Inlines.Add(new System.Windows.Documents.Run($", {entityStatus.Conflicted} conflicts") { Foreground = new SolidColorBrush(Color.FromRgb(255, 100, 100)) });
+                    breakdownStack.Children.Add(line);
+                }
+                expander.Content = breakdownStack;
+                syncStatusPanel.Children.Add(expander);
+            }
+        }
+        catch (Exception ex)
+        {
+            AddStatusToPanel(syncStatusPanel, $"❌ Error loading sync status: {ex.Message}", isError: true);
+        }
+
+        AddSeparator();
+
+        // ─── Conflict Resolution ──────────────────────────────
+        AddSectionSubHeader("Conflict Resolution");
+        AddDescription("When the same item is modified on both this device and the server, a conflict occurs. " +
+            "You can resolve each conflict by choosing to accept the server version, keep your local version, " +
+            "or save the server data as a separate copy while keeping your local changes.");
+
+        var conflictStatusPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        SettingsContentPanel.Children.Add(conflictStatusPanel);
+
+        var viewConflictsButton = new Button
+        {
+            Content = "⚠️ View & Resolve Conflicts",
+            Style = (Style)FindResource("PrimaryButtonStyle"),
+            Padding = new Thickness(16, 8, 16, 8),
+            FontSize = 14,
+            Margin = new Thickness(0, 8, 0, 8)
+        };
+
+        viewConflictsButton.Click += async (s, e) =>
+        {
+            viewConflictsButton.IsEnabled = false;
+            viewConflictsButton.Content = "⏳ Loading conflicts...";
+
+            try
+            {
+                var conflicts = await syncService.GetPendingConflictsAsync();
+                var conflictWindow = new SyncConflictWindow(syncService, conflicts)
+                {
+                    Owner = this
+                };
+                conflictWindow.ShowDialog();
+
+                // Refresh the page after resolving conflicts
+                LoadSettingsContent("SyncConflicts");
+            }
+            catch (Exception ex)
+            {
+                AddStatusToPanel(conflictStatusPanel, $"❌ Error: {ex.Message}", isError: true);
+            }
+            finally
+            {
+                viewConflictsButton.Content = "⚠️ View & Resolve Conflicts";
+                viewConflictsButton.IsEnabled = true;
+            }
+        };
+
+        SettingsContentPanel.Children.Add(viewConflictsButton);
+
+        AddSeparator();
+
+        // ─── Quick Sync ──────────────────────────────────────
+        AddSectionSubHeader("Quick Sync");
+        var quickSyncStatusPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        SettingsContentPanel.Children.Add(quickSyncStatusPanel);
+
+        var syncButtonPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 8) };
+
+        var syncNowButton = new Button
+        {
+            Content = "🔄 Sync Now",
+            Style = (Style)FindResource("SuccessButtonStyle"),
+            Padding = new Thickness(16, 8, 16, 8),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        syncNowButton.Click += async (s, e) =>
+        {
+            syncNowButton.IsEnabled = false;
+            syncNowButton.Content = "⏳ Syncing...";
+            quickSyncStatusPanel.Children.Clear();
+
+            try
+            {
+                var result = await syncService.SyncAsync();
+                if (result.Success)
+                {
+                    var msg = $"✅ Sync complete — {result.PushedCount} pushed, {result.PulledCount} pulled";
+                    if (result.ConflictCount > 0)
+                        msg += $", ⚠️ {result.ConflictCount} new conflicts";
+                    AddStatusToPanel(quickSyncStatusPanel, msg);
+
+                    if (result.ConflictCount > 0)
+                    {
+                        AddStatusToPanel(quickSyncStatusPanel, "💡 Click 'View & Resolve Conflicts' above to resolve them.");
+                    }
+                }
+                else if (result.LockedByOtherClient)
+                {
+                    AddStatusToPanel(quickSyncStatusPanel,
+                        $"🔒 Sync locked by another device ({result.LockHeldBy}). Retry in {result.RetryAfterSeconds}s.",
+                        isError: true);
+                }
+                else
+                {
+                    AddStatusToPanel(quickSyncStatusPanel, $"❌ Sync failed: {result.Error}", isError: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                AddStatusToPanel(quickSyncStatusPanel, $"❌ Sync error: {ex.Message}", isError: true);
+            }
+            finally
+            {
+                syncNowButton.Content = "🔄 Sync Now";
+                syncNowButton.IsEnabled = true;
+            }
+        };
+        syncButtonPanel.Children.Add(syncNowButton);
+        SettingsContentPanel.Children.Add(syncButtonPanel);
+
+        AddDescription("💡 Tip: After resolving conflicts, run 'Sync Now' to push your choices to the server.");
+    }
+
+    private void AddStatusCard(Grid grid, int column, string label, string value, string bgHex)
+    {
+        var color = (Color)ColorConverter.ConvertFromString(bgHex);
+        var card = new Border
+        {
+            Background = new SolidColorBrush(color),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(column == 0 ? 0 : 4, 0, 4, 0)
+        };
+
+        var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        stack.Children.Add(new TextBlock
+        {
+            Text = value,
+            Foreground = Brushes.White,
+            FontSize = 22,
+            FontWeight = FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = label,
+            Foreground = new SolidColorBrush(Color.FromRgb(180, 180, 180)),
+            FontSize = 11,
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+
+        card.Child = stack;
+        Grid.SetColumn(card, column);
+        grid.Children.Add(card);
+    }
+
+    private T? TryGetService<T>() where T : class
+    {
+        try
+        {
+            var app = Application.Current as App;
+            return app?.Services?.GetService(typeof(T)) as T;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void AddStatusToPanel(StackPanel panel, string message, bool isError = false)
+    {
+        var statusBlock = new TextBlock
+        {
+            Text = message,
+            Foreground = isError
+                ? new SolidColorBrush(Color.FromRgb(255, 100, 100))
+                : new SolidColorBrush(Color.FromRgb(100, 255, 100)),
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 4)
+        };
+        panel.Children.Add(statusBlock);
+    }
+
+    private void AddStatusMessage(string message, bool isWarning = false)
+    {
+        var statusBlock = new TextBlock
+        {
+            Text = message,
+            Foreground = isWarning
+                ? new SolidColorBrush(Color.FromRgb(255, 200, 50))
+                : new SolidColorBrush(Color.FromRgb(100, 255, 100)),
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 8)
+        };
+        SettingsContentPanel.Children.Add(statusBlock);
+    }
+
+    #endregion
 
     private void LoadAdvancedSettings()
     {

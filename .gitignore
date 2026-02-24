@@ -391,6 +391,11 @@ FodyWeavers.xsd
 *.db-shm
 *.db-wal
 
+# Python virtual environments
+.venv/
+venv/
+*.egg-info/
+
 # Application specific
 appsettings.Local.json
 appsettings.Development.json

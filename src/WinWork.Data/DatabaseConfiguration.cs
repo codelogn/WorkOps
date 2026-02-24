@@ -298,6 +298,40 @@ public static class DatabaseConfiguration
                 await LogAsync($"Warning: failed to ensure Notifications table: {ensureEx}");
             }
 
+            // Ensure SyncTrackingEntries table exists for sync mode
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS SyncTrackingEntries (
+                        Id INTEGER NOT NULL CONSTRAINT PK_SyncTrackingEntries PRIMARY KEY AUTOINCREMENT,
+                        EntityType TEXT NOT NULL,
+                        LocalId INTEGER NOT NULL,
+                        ServerId INTEGER NULL,
+                        Status INTEGER NOT NULL DEFAULT 1,
+                        ServerSyncVersion INTEGER NOT NULL DEFAULT 0,
+                        LastPushedAt TEXT NULL,
+                        LastPulledAt TEXT NULL,
+                        LocalModifiedAt TEXT NULL,
+                        ConflictServerData TEXT NULL,
+                        ConflictLocalData TEXT NULL,
+                        ConflictAction TEXT NULL,
+                        PendingAction TEXT NOT NULL DEFAULT 'create',
+                        IsDeleted INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE UNIQUE INDEX IF NOT EXISTS IX_SyncTrackingEntries_EntityType_LocalId 
+                        ON SyncTrackingEntries (EntityType, LocalId);
+                    CREATE INDEX IF NOT EXISTS IX_SyncTrackingEntries_Status 
+                        ON SyncTrackingEntries (Status);
+                    CREATE INDEX IF NOT EXISTS IX_SyncTrackingEntries_EntityType_Status 
+                        ON SyncTrackingEntries (EntityType, Status);
+                ");
+                await LogAsync("SyncTrackingEntries table ensured.");
+            }
+            catch (Exception ensureEx)
+            {
+                await LogAsync($"Warning: failed to ensure SyncTrackingEntries table: {ensureEx}");
+            }
+
             // Verify schema — if migrations did not create the tables, we need to generate
             // and execute the create script for missing tables.
             try

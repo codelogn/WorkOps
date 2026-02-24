@@ -235,6 +235,8 @@
                                           IsExpanded="False"
                                           Tag="Data">
                                 <TreeViewItem Header="Database" Tag="Database"/>
+                                <TreeViewItem Header="Remote API" Tag="RemoteApi"/>
+                                <TreeViewItem Header="Sync &amp; Conflicts" Tag="SyncConflicts"/>
                                 <TreeViewItem Header="Backup" Tag="Backup"/>
                                 <TreeViewItem Header="Import/Export" Tag="ImportExport"/>
                             </TreeViewItem>
