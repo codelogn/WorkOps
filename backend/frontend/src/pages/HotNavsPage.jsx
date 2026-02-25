@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
 import { hotnavsAPI } from '../api/client';
-import { Plus, Pencil, Trash2, X, Navigation } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Navigation, FolderOpen, FileText } from 'lucide-react';
 import AppDataBanner from '../components/AppDataBanner';
 
 function HotNavModal({ hotnav, onClose, onSave }) {
   const isEdit = !!hotnav?.id;
   const [form, setForm] = useState({
-    name: hotnav?.name || '', url: hotnav?.url || '',
-    icon: hotnav?.icon || '', sort_order: hotnav?.sort_order || 0,
+    name: hotnav?.name || '',
+    include_files: hotnav?.include_files ?? false,
+    max_depth: hotnav?.max_depth ?? 3,
+    sort_order: hotnav?.sort_order || 0,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -35,12 +37,12 @@ function HotNavModal({ hotnav, onClose, onSave }) {
             <input className="form-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
           </div>
           <div className="form-group">
-            <label className="form-label">URL</label>
-            <input className="form-input" value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder="https://..." />
+            <label className="form-label">Max Depth</label>
+            <input className="form-input" type="number" min="1" max="10" value={form.max_depth} onChange={e => setForm({ ...form, max_depth: parseInt(e.target.value) || 3 })} />
           </div>
-          <div className="form-group">
-            <label className="form-label">Icon</label>
-            <input className="form-input" value={form.icon} onChange={e => setForm({ ...form, icon: e.target.value })} placeholder="Icon name or emoji" />
+          <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input type="checkbox" id="include-files" checked={form.include_files} onChange={e => setForm({ ...form, include_files: e.target.checked })} />
+            <label htmlFor="include-files" className="form-label" style={{ margin: 0 }}>Include Files</label>
           </div>
           <div className="form-group">
             <label className="form-label">Sort Order</label>
@@ -89,13 +91,28 @@ export default function HotNavsPage() {
         {loading ? <div className="loading-page"><div className="spinner" /></div> : (
           <div className="data-list">
             {hotnavs.map(hn => (
-              <div key={hn.id} className="data-item">
-                <div className="data-item-icon">{hn.icon || <Navigation size={18} />}</div>
+              <div key={hn.id} className="data-item" style={{ alignItems: 'flex-start' }}>
+                <div className="data-item-icon" style={{ marginTop: 2 }}><Navigation size={18} /></div>
                 <div className="data-item-content">
                   <div className="data-item-title">{hn.name}</div>
-                  <div className="data-item-meta">{hn.url || 'No URL set'}</div>
+                  {hn.roots && hn.roots.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 }}>
+                      {hn.roots.map((r, i) => (
+                        <div key={r.id || i} className="data-item-meta" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <FolderOpen size={12} style={{ flexShrink: 0, color: '#a1a1aa' }} />
+                          <span style={{ wordBreak: 'break-all' }}>{r.path}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="data-item-meta">No root paths</div>
+                  )}
                 </div>
-                <span className="badge gray">Order: {hn.sort_order || 0}</span>
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  {hn.include_files && <span className="badge blue" title="Include files"><FileText size={11} style={{ marginRight: 3 }} />Files</span>}
+                  <span className="badge gray">Depth: {hn.max_depth ?? '∞'}</span>
+                  <span className="badge gray">#{hn.sort_order || 0}</span>
+                </div>
                 <div className="data-item-actions">
                   <button className="btn btn-ghost btn-sm" onClick={() => setModal(hn)}><Pencil size={14} /></button>
                   <button className="btn btn-ghost btn-sm" style={{ color: '#ef4444' }} onClick={() => handleDelete(hn.id)}><Trash2 size={14} /></button>
