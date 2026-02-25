@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { tagsAPI } from '../api/client';
 import { Plus, Pencil, Trash2, X } from 'lucide-react';
+import AppDataBanner from '../components/AppDataBanner';
 
 function TagModal({ tag, onClose, onSave }) {
   const isEdit = !!tag?.id;
@@ -73,6 +74,8 @@ export default function TagsPage() {
         <div><h1>Tags</h1><p>{tags.length} tags</p></div>
         <button className="btn btn-primary" onClick={() => setModal('new')}><Plus size={16} /> Add Tag</button>
       </div>
+
+      <AppDataBanner />
 
       <div className="card">
         {loading ? <div className="loading-page"><div className="spinner" /></div> : (

@@ -11,6 +11,7 @@ from .app_trigger import AppTrigger
 from .component import ComponentType, ComponentInstance, InstanceVersion
 from .sync_metadata import SyncMetadata
 from .sync_lock import SyncLock
+from .sync_error_log import SyncErrorLog
 from .access_log import AccessLog
 
 __all__ = [

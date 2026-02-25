@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using WinWork.Core.Interfaces;
+#pragma warning disable CS8618 // Non-nullable field - by design (fields initialized via Initialize method)
 
 namespace WinWork.Core.Services;
 
@@ -10,15 +11,13 @@ namespace WinWork.Core.Services;
 public class SystemTrayService : ISystemTrayService, IDisposable
 {
     private NotifyIcon? _notifyIcon;
-    private readonly ISettingsService _settingsService;
     private bool _disposed = false;
 
     public event EventHandler? ShowMainWindow;
     public event EventHandler? ExitApplication;
 
-    public SystemTrayService(ISettingsService settingsService)
+    public SystemTrayService()
     {
-        _settingsService = settingsService;
     }
 
     public void Initialize(string applicationName, Icon? icon = null)

@@ -13,6 +13,16 @@ def get_user_id():
     return int(get_jwt_identity())
 
 
+@links_bp.route('/tree', methods=['GET'])
+@jwt_required()
+def get_links_tree():
+    """Get links as a hierarchical tree (root items with nested children)."""
+    uid = get_user_id()
+    root_links = Link.query.filter_by(user_id=uid, parent_id=None)\
+        .order_by(Link.sort_order).all()
+    return jsonify({'links': [l.to_dict(include_children=True, include_tags=True) for l in root_links]}), 200
+
+
 @links_bp.route('', methods=['GET'])
 @jwt_required()
 def get_links():

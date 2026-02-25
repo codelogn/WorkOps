@@ -53,11 +53,12 @@ export const authAPI = {
 // ── Links ──
 export const linksAPI = {
   list: (params) => api.get('/links', { params }),
+  tree: () => api.get('/links/tree'),
   get: (id) => api.get(`/links/${id}`),
   create: (data) => api.post('/links', data),
   update: (id, data) => api.put(`/links/${id}`, data),
   delete: (id) => api.delete(`/links/${id}`),
-  search: (q) => api.get('/links/search', { params: { q } }),
+  search: (q) => api.get('/links', { params: { search: q } }),
 };
 
 // ── Tags ──
@@ -121,4 +122,17 @@ export const monitoringAPI = {
   serverInfo: () => api.get('/monitoring/server-info'),
   dashboard: () => api.get('/monitoring/dashboard'),
   userActivity: (userId, params) => api.get(`/monitoring/user-activity/${userId}`, { params }),
+  myActivity: (params) => api.get('/monitoring/my-activity', { params }),
+};
+
+// ── Sync ──
+export const syncAPI = {
+  status: () => api.get('/sync/status'),
+  lockStatus: () => api.get('/sync/lock/status'),
+  activity: (params) => api.get('/sync/activity', { params }),
+  errorLogs: (params) => api.get('/sync/error-logs', { params }),
+  clearErrorLogs: () => api.delete('/sync/error-logs'),
+  wipeAllData: () => api.delete('/sync/wipe-all-data'),
+  exportData: () => api.get('/sync/full-export'),
+  importData: (data) => api.post('/sync/web-import', data),
 };

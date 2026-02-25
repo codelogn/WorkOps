@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { appsAPI } from '../api/client';
 import { Plus, Pencil, Trash2, Play, X } from 'lucide-react';
+import AppDataBanner from '../components/AppDataBanner';
 
 function AppModal({ app, onClose, onSave }) {
   const isEdit = !!app?.id;
@@ -86,6 +87,8 @@ export default function AppsPage() {
         <div><h1>Apps</h1><p>{apps.length} apps</p></div>
         <button className="btn btn-primary" onClick={() => setModal('new')}><Plus size={16} /> Add App</button>
       </div>
+
+      <AppDataBanner />
 
       <div className="card">
         {loading ? <div className="loading-page"><div className="spinner" /></div> : (

@@ -4,7 +4,9 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.sync_metadata import SyncMetadata
-from app.models.sync_lock import SyncLock
+from app.models.sync_lock import SyncLock, _ensure_utc
+from app.models.sync_error_log import SyncErrorLog
+import traceback
 from app.models.link import Link
 from app.models.tag import Tag, LinkTag
 from app.models.settings import AppSettings, AppSetting
@@ -41,6 +43,23 @@ ENTITY_MAP = {
 
 def get_user_id():
     return int(get_jwt_identity())
+
+
+def _log_sync_error(user_id, operation, error_message, entity_type=None, client_id=None, details=None):
+    """Persist a sync/import error for the dashboard error log."""
+    try:
+        entry = SyncErrorLog(
+            user_id=user_id,
+            operation=operation,
+            entity_type=entity_type,
+            client_id=client_id,
+            error_message=str(error_message)[:2000],
+            details=details[:4000] if details else None,
+        )
+        db.session.add(entry)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
 
 
 @sync_bp.route('/push', methods=['POST'])
@@ -93,7 +112,7 @@ def push_changes():
         return jsonify({
             'error': 'Sync locked by another client',
             'held_by': active_lock.client_id,
-            'retry_after_seconds': max(1, int((active_lock.expires_at - datetime.now(timezone.utc)).total_seconds())),
+            'retry_after_seconds': max(1, int((_ensure_utc(active_lock.expires_at) - datetime.now(timezone.utc)).total_seconds())),
         }), 409
     
     for change in changes:
@@ -121,6 +140,7 @@ def push_changes():
             results.append(result)
         except Exception as e:
             db.session.rollback()
+            _log_sync_error(uid, 'push', str(e), entity_type=entity_type, client_id=client_id, details=traceback.format_exc())
             results.append({
                 'entity_type': entity_type,
                 'local_id': local_id,
@@ -132,6 +152,7 @@ def push_changes():
         db.session.commit()
     except Exception as e:
         db.session.rollback()
+        _log_sync_error(uid, 'push', f'Commit failed: {str(e)}', client_id=client_id, details=traceback.format_exc())
         return jsonify({'error': f'Commit failed: {str(e)}'}), 500
     
     return jsonify({'results': results}), 200
@@ -268,6 +289,159 @@ def sync_status():
         }
     
     return jsonify({'sync_status': status}), 200
+
+
+@sync_bp.route('/activity', methods=['GET'])
+@jwt_required()
+def sync_activity():
+    """Get recent sync activity — last N sync metadata entries with summary."""
+    uid = get_user_id()
+    limit = request.args.get('limit', 50, type=int)
+
+    # Recent sync entries (most recent first)
+    recent = SyncMetadata.query.filter_by(user_id=uid)\
+        .order_by(SyncMetadata.changed_at.desc())\
+        .limit(limit).all()
+
+    # Summary: count by action
+    action_counts = {}
+    for row in db.session.query(
+        SyncMetadata.action,
+        db.func.count(SyncMetadata.id)
+    ).filter_by(user_id=uid).group_by(SyncMetadata.action).all():
+        action_counts[row[0]] = row[1]
+
+    # Summary: count by entity_type
+    type_counts = {}
+    for row in db.session.query(
+        SyncMetadata.entity_type,
+        db.func.count(SyncMetadata.id)
+    ).filter_by(user_id=uid).group_by(SyncMetadata.entity_type).all():
+        type_counts[row[0]] = row[1]
+
+    # Count distinct clients
+    distinct_clients = db.session.query(
+        db.func.count(db.func.distinct(SyncMetadata.client_id))
+    ).filter_by(user_id=uid).scalar() or 0
+
+    # Conflicts
+    conflicts = SyncMetadata.query.filter_by(
+        user_id=uid, conflict_resolved=False
+    ).filter(SyncMetadata.conflict_data.isnot(None)).count()
+
+    # Last sync time
+    last_sync = db.session.query(
+        db.func.max(SyncMetadata.changed_at)
+    ).filter_by(user_id=uid).scalar()
+
+    # Active locks
+    now = datetime.now(timezone.utc)
+    active_lock = SyncLock.query.filter(
+        SyncLock.user_id == uid,
+        SyncLock.expires_at >= now
+    ).first()
+
+    return jsonify({
+        'entries': [e.to_dict() for e in recent],
+        'summary': {
+            'total_entries': sum(type_counts.values()) if type_counts else 0,
+            'by_action': action_counts,
+            'by_entity_type': type_counts,
+            'distinct_clients': distinct_clients,
+            'unresolved_conflicts': conflicts,
+            'last_sync_at': last_sync.isoformat() if last_sync else None,
+        },
+        'active_lock': active_lock.to_dict() if active_lock else None,
+    }), 200
+
+
+@sync_bp.route('/error-logs', methods=['GET'])
+@jwt_required()
+def get_error_logs():
+    """Return recent sync/import error logs."""
+    uid = get_user_id()
+    limit = request.args.get('limit', 50, type=int)
+    logs = SyncErrorLog.query.filter_by(user_id=uid)\
+        .order_by(SyncErrorLog.created_at.desc())\
+        .limit(limit).all()
+    return jsonify({'logs': [l.to_dict() for l in logs], 'total': len(logs)}), 200
+
+
+@sync_bp.route('/error-logs', methods=['DELETE'])
+@jwt_required()
+def clear_error_logs():
+    """Delete all sync error logs for the current user."""
+    uid = get_user_id()
+    deleted = SyncErrorLog.query.filter_by(user_id=uid).delete()
+    db.session.commit()
+    return jsonify({'deleted': deleted}), 200
+
+
+@sync_bp.route('/wipe-all-data', methods=['DELETE'])
+@jwt_required()
+def wipe_all_data():
+    """Delete ALL data for the current user — full reset.
+
+    Removes all links, tags, apps, notifications, hotnavs, settings,
+    component types/instances, sync metadata, and error logs.
+    """
+    uid = get_user_id()
+
+    # Delete in reverse dependency order (children first)
+    delete_order = [
+        'step_connection', 'app_step', 'instance_version',
+        'app_setting', 'component_instance', 'app_execution_log',
+        'app_version', 'app_trigger', 'link_tag', 'hot_nav_root',
+        'app', 'link', 'component_type',
+        'hot_nav', 'notification', 'app_settings', 'tag',
+    ]
+
+    deleted_counts = {}
+    try:
+        # Clear sync metadata & error logs
+        SyncMetadata.query.filter_by(user_id=uid).delete()
+        SyncErrorLog.query.filter_by(user_id=uid).delete()
+
+        # Nullify self-referential FKs before deleting
+        Link.query.filter_by(user_id=uid).filter(Link.parent_id.isnot(None))\
+            .update({'parent_id': None}, synchronize_session=False)
+        AppExecutionLog.query.filter_by(user_id=uid)\
+            .filter(AppExecutionLog.parent_execution_id.isnot(None))\
+            .update({'parent_execution_id': None}, synchronize_session=False)
+        db.session.flush()
+
+        for entity_type in delete_order:
+            model_class = ENTITY_MAP.get(entity_type)
+            if not model_class:
+                continue
+            if hasattr(model_class, 'user_id'):
+                count = model_class.query.filter_by(user_id=uid).delete()
+                if count:
+                    deleted_counts[entity_type] = count
+            elif entity_type == 'link_tag':
+                link_ids = [l.id for l in Link.query.filter_by(user_id=uid).with_entities(Link.id).all()]
+                if link_ids:
+                    count = LinkTag.query.filter(LinkTag.link_id.in_(link_ids)).delete(synchronize_session=False)
+                    if count:
+                        deleted_counts['link_tag'] = count
+            elif entity_type == 'hot_nav_root':
+                hnav_ids = [h.id for h in HotNav.query.filter_by(user_id=uid).with_entities(HotNav.id).all()]
+                if hnav_ids:
+                    count = HotNavRoot.query.filter(HotNavRoot.hot_nav_id.in_(hnav_ids)).delete(synchronize_session=False)
+                    if count:
+                        deleted_counts['hot_nav_root'] = count
+            elif entity_type == 'instance_version':
+                ci_ids = [c.id for c in ComponentInstance.query.filter_by(user_id=uid).with_entities(ComponentInstance.id).all()]
+                if ci_ids:
+                    count = InstanceVersion.query.filter(InstanceVersion.component_instance_id.in_(ci_ids)).delete(synchronize_session=False)
+                    if count:
+                        deleted_counts['instance_version'] = count
+
+        db.session.commit()
+        return jsonify({'message': 'All data wiped successfully', 'deleted': deleted_counts}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': f'Wipe failed: {str(e)}'}), 500
 
 
 @sync_bp.route('/resolve-conflict', methods=['POST'])
@@ -437,20 +611,28 @@ def resolve_conflict():
 @sync_bp.route('/full-export', methods=['GET'])
 @jwt_required()
 def full_export():
-    """Export all user data — used for initial sync from server to client."""
+    """Export all user data — used for initial sync from server to client and web export."""
     uid = get_user_id()
     
     export = {}
     for entity_type, model_class in ENTITY_MAP.items():
-        if entity_type == 'link_tag':
-            continue
-        
         if hasattr(model_class, 'user_id'):
             entities = model_class.query.filter_by(user_id=uid).all()
+        elif entity_type == 'link_tag':
+            link_ids = [l.id for l in Link.query.filter_by(user_id=uid).with_entities(Link.id).all()]
+            entities = LinkTag.query.filter(LinkTag.link_id.in_(link_ids)).all() if link_ids else []
+        elif entity_type == 'hot_nav_root':
+            hnav_ids = [h.id for h in HotNav.query.filter_by(user_id=uid).with_entities(HotNav.id).all()]
+            entities = HotNavRoot.query.filter(HotNavRoot.hot_nav_id.in_(hnav_ids)).all() if hnav_ids else []
+        elif entity_type == 'instance_version':
+            ci_ids = [c.id for c in ComponentInstance.query.filter_by(user_id=uid).with_entities(ComponentInstance.id).all()]
+            entities = InstanceVersion.query.filter(InstanceVersion.component_instance_id.in_(ci_ids)).all() if ci_ids else []
         else:
             continue
         
-        if hasattr(entities[0], 'to_dict') if entities else False:
+        if not entities:
+            export[entity_type] = []
+        elif hasattr(entities[0], 'to_dict'):
             export[entity_type] = [e.to_dict() for e in entities]
         else:
             export[entity_type] = [
@@ -458,13 +640,209 @@ def full_export():
                 for e in entities
             ]
     
-    return jsonify({'export': export}), 200
+    # Serialize datetimes for JSON
+    import json
+    from datetime import datetime as dt_type
+    def _serialize(obj):
+        if isinstance(obj, dt_type):
+            return obj.isoformat()
+        raise TypeError(f'Not serializable: {type(obj)}')
+    
+    return json.loads(json.dumps({'export': export}, default=_serialize)), 200
+
+
+@sync_bp.route('/web-import', methods=['POST'])
+@jwt_required()
+def web_import():
+    """Import data from a JSON file (web UI).
+    
+    Accepts the same format as full-export: { export: { entity_type: [...] } }
+    Wraps the data into the full-import format and delegates to that logic.
+    """
+    data = request.get_json()
+    if not data or 'export' not in data:
+        return jsonify({'error': 'Invalid format. Expected { "export": { ... } }'}), 400
+    
+    # Reformat to match full-import's expected input
+    import_data = {
+        'client_id': 'web-import',
+        'entities': data['export'],
+    }
+    
+    # Delegate to full_import by injecting the reformatted data
+    uid = get_user_id()
+    entities = import_data['entities']
+    client_id = import_data['client_id']
+    
+    import_results = {}
+    id_map = {}
+    
+    FK_REMAP = {
+        'hot_nav_root': {'hot_nav_id': 'hot_nav'},
+        'link': {'parent_id': 'link'},
+        'link_tag': {'link_id': 'link', 'tag_id': 'tag'},
+        'app_setting': {'app_id': 'app'},
+        'app_version': {'app_id': 'app'},
+        'app_execution_log': {'app_id': 'app', 'parent_execution_id': 'app_execution_log'},
+        'app_step': {'app_id': 'app', 'component_type_id': 'component_type',
+                     'component_instance_id': 'component_instance', 'invoked_app_id': 'app'},
+        'step_connection': {'app_id': 'app', 'from_step_id': 'app_step', 'to_step_id': 'app_step'},
+        'app_trigger': {'app_id': 'app'},
+        'component_instance': {'component_type_id': 'component_type'},
+        'instance_version': {'component_instance_id': 'component_instance'},
+    }
+    
+    delete_order = [
+        'step_connection', 'app_step', 'instance_version',
+        'app_setting', 'component_instance', 'app_execution_log',
+        'app_version', 'app_trigger', 'link_tag', 'hot_nav_root',
+        'app', 'link', 'component_type',
+        'hot_nav', 'notification', 'app_settings', 'tag',
+    ]
+    
+    try:
+        SyncMetadata.query.filter_by(user_id=uid).delete()
+        
+        for entity_type in delete_order:
+            model_class = ENTITY_MAP.get(entity_type)
+            if not model_class:
+                continue
+            if hasattr(model_class, 'user_id'):
+                model_class.query.filter_by(user_id=uid).delete()
+            elif entity_type == 'link_tag':
+                link_ids = [l.id for l in Link.query.filter_by(user_id=uid).with_entities(Link.id).all()]
+                if link_ids:
+                    LinkTag.query.filter(LinkTag.link_id.in_(link_ids)).delete(synchronize_session=False)
+            elif entity_type == 'hot_nav_root':
+                hnav_ids = [h.id for h in HotNav.query.filter_by(user_id=uid).with_entities(HotNav.id).all()]
+                if hnav_ids:
+                    HotNavRoot.query.filter(HotNavRoot.hot_nav_id.in_(hnav_ids)).delete(synchronize_session=False)
+            elif entity_type == 'instance_version':
+                ci_ids = [c.id for c in ComponentInstance.query.filter_by(user_id=uid).with_entities(ComponentInstance.id).all()]
+                if ci_ids:
+                    InstanceVersion.query.filter(InstanceVersion.component_instance_id.in_(ci_ids)).delete(synchronize_session=False)
+        
+        db.session.flush()
+    except Exception as e:
+        db.session.rollback()
+        _log_sync_error(uid, 'web_import', f'Cleanup failed: {str(e)}', client_id=client_id, details=traceback.format_exc())
+        return jsonify({'error': f'Pre-import cleanup failed: {str(e)}'}), 500
+    
+    ordered_types = [
+        'tag', 'app_settings', 'notification', 'hot_nav',
+        'component_type', 'link', 'app',
+        'hot_nav_root', 'link_tag', 'app_trigger', 'app_version',
+        'app_execution_log', 'component_instance', 'app_setting',
+        'instance_version', 'app_step',
+        'step_connection',
+    ]
+    
+    SELF_REF_FK = {
+        'link': 'parent_id',
+        'app_execution_log': 'parent_execution_id',
+    }
+    
+    for entity_type in ordered_types:
+        if entity_type not in entities:
+            continue
+        
+        model_class = ENTITY_MAP.get(entity_type)
+        if not model_class:
+            continue
+        
+        id_map.setdefault(entity_type, {})
+        remap_rules = FK_REMAP.get(entity_type, {})
+        
+        entity_list = entities[entity_type]
+        
+        self_ref_col = SELF_REF_FK.get(entity_type)
+        if self_ref_col and len(entity_list) > 1:
+            entity_list = _topological_sort(entity_list, self_ref_col)
+        
+        created = 0
+        skipped = 0
+        errors = 0
+        for entity_data in entity_list:
+            local_id = entity_data.get('id') or entity_data.get('local_id')
+            
+            skip_entity = False
+            for fk_col, parent_type in remap_rules.items():
+                old_fk_value = entity_data.get(fk_col)
+                if old_fk_value is not None:
+                    parent_map = id_map.get(parent_type, {})
+                    new_fk_value = parent_map.get(int(old_fk_value))
+                    if new_fk_value is not None:
+                        entity_data[fk_col] = new_fk_value
+                    else:
+                        if parent_type == entity_type:
+                            entity_data[fk_col] = None
+                        else:
+                            skip_entity = True
+                            break
+            
+            if skip_entity:
+                skipped += 1
+                continue
+            
+            try:
+                obj = model_class()
+                if hasattr(obj, 'user_id'):
+                    obj.user_id = uid
+                if hasattr(obj, 'local_id'):
+                    obj.local_id = local_id
+                
+                _apply_data(obj, entity_data, exclude=['id', 'user_id', 'local_id'])
+                
+                db.session.add(obj)
+                db.session.flush()
+                
+                entity_id = getattr(obj, 'id', None)
+                if local_id is not None and entity_id is not None:
+                    id_map[entity_type][int(local_id)] = entity_id
+                
+                if entity_id is not None:
+                    sync_meta = SyncMetadata(
+                        user_id=uid,
+                        entity_type=entity_type,
+                        entity_id=entity_id,
+                        local_id=local_id,
+                        client_id=client_id,
+                        action='create',
+                        sync_version=1,
+                    )
+                    db.session.add(sync_meta)
+                created += 1
+            except Exception as e:
+                db.session.rollback()
+                errors += 1
+                _log_sync_error(uid, 'web_import', str(e), entity_type=entity_type, client_id=client_id,
+                                details=f"local_id={local_id}\n{traceback.format_exc()}")
+        
+        result = {'created': created}
+        if skipped:
+            result['skipped'] = skipped
+        if errors:
+            result['errors'] = errors
+        import_results[entity_type] = result
+    
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        _log_sync_error(uid, 'web_import', f'Import failed: {str(e)}', client_id=client_id, details=traceback.format_exc())
+        return jsonify({'error': f'Import failed: {str(e)}'}), 500
+    
+    return jsonify({'results': import_results}), 200
 
 
 @sync_bp.route('/full-import', methods=['POST'])
 @jwt_required()
 def full_import():
-    """Import all data from client — used for initial upload to server."""
+    """Import all data from client — used for initial upload to server.
+    
+    Deletes existing user data first (to avoid UNIQUE constraint violations),
+    then inserts fresh data with proper FK remapping.
+    """
     uid = get_user_id()
     data = request.get_json()
     if not data:
@@ -475,13 +853,83 @@ def full_import():
     
     import_results = {}
     
-    # Process in dependency order
+    # Maps: entity_type → { old_local_id (int) → new_server_id (int) }
+    id_map = {}
+    
+    # FK remapping: entity_type → { fk_column_name: parent_entity_type }
+    FK_REMAP = {
+        'hot_nav_root': {'hot_nav_id': 'hot_nav'},
+        'link': {'parent_id': 'link'},
+        'link_tag': {'link_id': 'link', 'tag_id': 'tag'},
+        'app_setting': {'app_id': 'app'},
+        'app_version': {'app_id': 'app'},
+        'app_execution_log': {'app_id': 'app', 'parent_execution_id': 'app_execution_log'},
+        'app_step': {'app_id': 'app', 'component_type_id': 'component_type',
+                     'component_instance_id': 'component_instance', 'invoked_app_id': 'app'},
+        'step_connection': {'app_id': 'app', 'from_step_id': 'app_step', 'to_step_id': 'app_step'},
+        'app_trigger': {'app_id': 'app'},
+        'component_instance': {'component_type_id': 'component_type'},
+        'instance_version': {'component_instance_id': 'component_instance'},
+    }
+    
+    # ── Step 1: Delete existing user data in REVERSE dependency order ──
+    # Children first, then parents — respects FK constraints
+    delete_order = [
+        'step_connection', 'app_step', 'instance_version',
+        'app_setting', 'component_instance', 'app_execution_log',
+        'app_version', 'app_trigger', 'link_tag', 'hot_nav_root',
+        'app', 'link', 'component_type',
+        'hot_nav', 'notification', 'app_settings', 'tag',
+    ]
+    
+    try:
+        # Clear sync metadata for this user first
+        SyncMetadata.query.filter_by(user_id=uid).delete()
+        
+        for entity_type in delete_order:
+            model_class = ENTITY_MAP.get(entity_type)
+            if not model_class:
+                continue
+            if hasattr(model_class, 'user_id'):
+                model_class.query.filter_by(user_id=uid).delete()
+            elif entity_type == 'link_tag':
+                # LinkTag has no user_id — delete via join through links
+                link_ids = [l.id for l in Link.query.filter_by(user_id=uid).with_entities(Link.id).all()]
+                if link_ids:
+                    LinkTag.query.filter(LinkTag.link_id.in_(link_ids)).delete(synchronize_session=False)
+            elif entity_type == 'hot_nav_root':
+                # HotNavRoot has no user_id — delete via join through hot_navs
+                hnav_ids = [h.id for h in HotNav.query.filter_by(user_id=uid).with_entities(HotNav.id).all()]
+                if hnav_ids:
+                    HotNavRoot.query.filter(HotNavRoot.hot_nav_id.in_(hnav_ids)).delete(synchronize_session=False)
+            elif entity_type == 'instance_version':
+                # InstanceVersion has no user_id — delete via component_instances
+                ci_ids = [c.id for c in ComponentInstance.query.filter_by(user_id=uid).with_entities(ComponentInstance.id).all()]
+                if ci_ids:
+                    InstanceVersion.query.filter(InstanceVersion.component_instance_id.in_(ci_ids)).delete(synchronize_session=False)
+        
+        db.session.flush()
+    except Exception as e:
+        db.session.rollback()
+        _log_sync_error(uid, 'full_import', f'Cleanup failed: {str(e)}', client_id=client_id, details=traceback.format_exc())
+        return jsonify({'error': f'Pre-import cleanup failed: {str(e)}'}), 500
+    
+    # ── Step 2: Insert fresh data in dependency order ──
     ordered_types = [
         'tag', 'app_settings', 'notification', 'hot_nav',
-        'component_type', 'app', 'component_instance',
-        'link', 'app_step', 'app_trigger', 'step_connection',
-        'app_version', 'app_execution_log', 'instance_version', 'app_setting'
+        'component_type', 'link', 'app',
+        'hot_nav_root', 'link_tag', 'app_trigger', 'app_version',
+        'app_execution_log', 'component_instance', 'app_setting',
+        'instance_version', 'app_step',
+        'step_connection',
     ]
+    
+    # Self-referential FK columns: entity types whose FK points back to themselves.
+    # These need topological sorting so parents are inserted before children.
+    SELF_REF_FK = {
+        'link': 'parent_id',
+        'app_execution_log': 'parent_execution_id',
+    }
     
     for entity_type in ordered_types:
         if entity_type not in entities:
@@ -491,41 +939,93 @@ def full_import():
         if not model_class:
             continue
         
+        id_map.setdefault(entity_type, {})
+        remap_rules = FK_REMAP.get(entity_type, {})
+        
+        entity_list = entities[entity_type]
+        
+        # For self-referential types, topologically sort: roots first, then children
+        self_ref_col = SELF_REF_FK.get(entity_type)
+        if self_ref_col and len(entity_list) > 1:
+            entity_list = _topological_sort(entity_list, self_ref_col)
+        
         created = 0
-        for entity_data in entities[entity_type]:
+        skipped = 0
+        errors = 0
+        for entity_data in entity_list:
             local_id = entity_data.get('id') or entity_data.get('local_id')
             
-            # Create entity
-            obj = model_class()
-            if hasattr(obj, 'user_id'):
-                obj.user_id = uid
-            if hasattr(obj, 'local_id'):
-                obj.local_id = local_id
+            # Remap foreign key columns from old local IDs to new server IDs
+            skip_entity = False
+            for fk_col, parent_type in remap_rules.items():
+                old_fk_value = entity_data.get(fk_col)
+                if old_fk_value is not None:
+                    parent_map = id_map.get(parent_type, {})
+                    new_fk_value = parent_map.get(int(old_fk_value))
+                    if new_fk_value is not None:
+                        entity_data[fk_col] = new_fk_value
+                    else:
+                        # For self-ref FK, set to NULL instead of skipping
+                        # (the parent may not exist — orphaned child)
+                        if parent_type == entity_type:
+                            entity_data[fk_col] = None
+                        else:
+                            skip_entity = True
+                            break
             
-            _apply_data(obj, entity_data, exclude=['id', 'user_id'])
+            if skip_entity:
+                skipped += 1
+                continue
             
-            db.session.add(obj)
-            db.session.flush()
-            
-            # Record sync metadata
-            sync_meta = SyncMetadata(
-                user_id=uid,
-                entity_type=entity_type,
-                entity_id=obj.id,
-                local_id=local_id,
-                client_id=client_id,
-                action='create',
-                sync_version=1,
-            )
-            db.session.add(sync_meta)
-            created += 1
+            try:
+                # Create entity
+                obj = model_class()
+                if hasattr(obj, 'user_id'):
+                    obj.user_id = uid
+                if hasattr(obj, 'local_id'):
+                    obj.local_id = local_id
+                
+                _apply_data(obj, entity_data, exclude=['id', 'user_id', 'local_id'])
+                
+                db.session.add(obj)
+                db.session.flush()
+                
+                # Record old→new ID mapping (skip for join tables without id)
+                entity_id = getattr(obj, 'id', None)
+                if local_id is not None and entity_id is not None:
+                    id_map[entity_type][int(local_id)] = entity_id
+                
+                # Record sync metadata (skip for join tables without id)
+                if entity_id is not None:
+                    sync_meta = SyncMetadata(
+                        user_id=uid,
+                        entity_type=entity_type,
+                        entity_id=entity_id,
+                        local_id=local_id,
+                        client_id=client_id,
+                        action='create',
+                        sync_version=1,
+                    )
+                    db.session.add(sync_meta)
+                created += 1
+            except Exception as e:
+                db.session.rollback()
+                errors += 1
+                _log_sync_error(uid, 'full_import', str(e), entity_type=entity_type, client_id=client_id,
+                                details=f"local_id={local_id}\n{traceback.format_exc()}")
         
-        import_results[entity_type] = {'created': created}
+        result = {'created': created}
+        if skipped:
+            result['skipped'] = skipped
+        if errors:
+            result['errors'] = errors
+        import_results[entity_type] = result
     
     try:
         db.session.commit()
     except Exception as e:
         db.session.rollback()
+        _log_sync_error(uid, 'full_import', f'Import failed: {str(e)}', client_id=client_id, details=traceback.format_exc())
         return jsonify({'error': f'Import failed: {str(e)}'}), 500
     
     return jsonify({'results': import_results}), 200
@@ -696,16 +1196,95 @@ def _handle_delete(uid, client_id, model_class, entity_type, local_id, existing_
     }
 
 
+def _topological_sort(entities, parent_col):
+    """Sort entities so that parents appear before children.
+    
+    For self-referential FK columns (e.g., link.parent_id → link.id),
+    ensures parents are inserted first so their new server IDs are
+    available for remapping child FK values.
+    """
+    by_id = {}
+    for e in entities:
+        eid = e.get('id') or e.get('local_id')
+        if eid is not None:
+            by_id[int(eid)] = e
+    
+    visited = set()
+    result = []
+    
+    def visit(entity):
+        eid = entity.get('id') or entity.get('local_id')
+        if eid is not None:
+            eid = int(eid)
+        if eid in visited:
+            return
+        visited.add(eid)
+        
+        # Visit parent first (if it exists in the batch)
+        parent_val = entity.get(parent_col)
+        if parent_val is not None:
+            parent_entity = by_id.get(int(parent_val))
+            if parent_entity is not None:
+                visit(parent_entity)
+        
+        result.append(entity)
+    
+    for e in entities:
+        visit(e)
+    
+    return result
+
+
 def _apply_data(entity, data, exclude=None):
-    """Apply dictionary data to a model instance, skipping unknown columns."""
+    """Apply dictionary data to a model instance, skipping unknown columns.
+    
+    Handles C# JSON serialization quirks:
+    - ISO 8601 datetime strings → Python datetime objects
+    - String values for Integer columns → coerce to int
+    """
     exclude = set(exclude or [])
-    columns = {c.name for c in entity.__table__.columns}
+    table = entity.__table__
+    columns = {c.name: c for c in table.columns}
     
     for key, value in data.items():
         if key in exclude:
             continue
-        if key in columns:
-            setattr(entity, key, value)
+        col = columns.get(key)
+        if col is None:
+            continue
+        
+        # Coerce value to match column type
+        if value is not None:
+            col_type = type(col.type)
+            
+            # DateTime columns: parse ISO 8601 strings from C#
+            if col_type in (db.DateTime,) or 'DateTime' in str(col.type):
+                if isinstance(value, str):
+                    try:
+                        # Handle Z suffix, fractional seconds, etc.
+                        v = value.replace('Z', '+00:00')
+                        value = datetime.fromisoformat(v)
+                    except (ValueError, TypeError):
+                        value = None
+            
+            # Integer columns: coerce string/float to int
+            elif col_type in (db.Integer,) or 'INTEGER' in str(col.type).upper():
+                if isinstance(value, str):
+                    try:
+                        value = int(value)
+                    except (ValueError, TypeError):
+                        value = None
+                elif isinstance(value, float):
+                    value = int(value)
+            
+            # Boolean columns: coerce various truthy values
+            elif col_type in (db.Boolean,) or 'BOOLEAN' in str(col.type).upper():
+                if isinstance(value, str):
+                    value = value.lower() in ('true', '1', 'yes')
+                elif isinstance(value, (int, float)):
+                    value = bool(value)
+        
+        setattr(entity, key, value)
 
 
 # ---------------------------------------------------------------------------
@@ -778,7 +1357,7 @@ def acquire_lock():
                 'lock': existing.to_dict(),
                 'acquired': False,
                 'held_by': existing.client_id,
-                'retry_after_seconds': max(1, int((existing.expires_at - datetime.now(timezone.utc)).total_seconds())),
+                'retry_after_seconds': max(1, int((_ensure_utc(existing.expires_at) - datetime.now(timezone.utc)).total_seconds())),
             }), 409
     
     # Create new lock

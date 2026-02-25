@@ -1,19 +1,18 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 
 namespace WinWork.Core.Services;
 
 public class AppCronSchedulerService : ICronSchedulerService
 {
-    private readonly IAppTriggerService _triggerService;
-    private readonly IAppService _appService;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly ConcurrentDictionary<int, System.Threading.Timer> _scheduledTimers = new();
     private bool _isRunning;
 
-    public AppCronSchedulerService(IAppTriggerService triggerService, IAppService appService)
+    public AppCronSchedulerService(IServiceScopeFactory scopeFactory)
     {
-        _triggerService = triggerService;
-        _appService = appService;
+        _scopeFactory = scopeFactory;
     }
 
     public bool IsValidCronExpression(string cronExpression)
@@ -93,8 +92,10 @@ public class AppCronSchedulerService : ICronSchedulerService
         {
             try
             {
-                // Execute the app
-                await _appService.ExecuteAppAsync(appId);
+                // Execute the app using a fresh scope
+                using var scope = _scopeFactory.CreateScope();
+                var appService = scope.ServiceProvider.GetRequiredService<IAppService>();
+                await appService.ExecuteAppAsync(appId);
                 
                 // Reschedule for next occurrence
                 ScheduleApp(triggerId, appId, cronExpression);
@@ -122,7 +123,10 @@ public class AppCronSchedulerService : ICronSchedulerService
         if (_isRunning) return;
         
         _isRunning = true;
-        var triggers = await _triggerService.GetActiveCronTriggersAsync();
+
+        using var scope = _scopeFactory.CreateScope();
+        var triggerService = scope.ServiceProvider.GetRequiredService<IAppTriggerService>();
+        var triggers = await triggerService.GetActiveCronTriggersAsync();
         
         foreach (var trigger in triggers)
         {

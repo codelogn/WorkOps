@@ -15,6 +15,14 @@ public class StorageConfiguration : IStorageConfiguration
     private StorageConfigData _config;
     private readonly string _configFilePath;
 
+    /// <summary>Shared JSON options so serialization and deserialization use the same camelCase policy.</summary>
+    private static readonly JsonSerializerOptions s_jsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+    };
+
     public StorageConfiguration(ILogger<StorageConfiguration> logger)
     {
         _logger = logger;
@@ -68,7 +76,7 @@ public class StorageConfiguration : IStorageConfiguration
             var path = GetConfigFilePath();
             if (!File.Exists(path)) return StorageMode.LocalOnly;
             var json = File.ReadAllText(path);
-            var data = JsonSerializer.Deserialize<StorageConfigData>(json);
+            var data = JsonSerializer.Deserialize<StorageConfigData>(json, s_jsonOptions);
             return data?.Mode ?? StorageMode.LocalOnly;
         }
         catch
@@ -87,7 +95,7 @@ public class StorageConfiguration : IStorageConfiguration
             var path = GetConfigFilePath();
             if (!File.Exists(path)) return new StorageConfigData();
             var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<StorageConfigData>(json) ?? new StorageConfigData();
+            return JsonSerializer.Deserialize<StorageConfigData>(json, s_jsonOptions) ?? new StorageConfigData();
         }
         catch
         {
@@ -108,7 +116,7 @@ public class StorageConfiguration : IStorageConfiguration
             }
 
             var json = File.ReadAllText(_configFilePath);
-            return JsonSerializer.Deserialize<StorageConfigData>(json) ?? new StorageConfigData();
+            return JsonSerializer.Deserialize<StorageConfigData>(json, s_jsonOptions) ?? new StorageConfigData();
         }
         catch (Exception ex)
         {
@@ -125,11 +133,7 @@ public class StorageConfiguration : IStorageConfiguration
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                 Directory.CreateDirectory(dir);
 
-            var json = JsonSerializer.Serialize(_config, new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            });
+            var json = JsonSerializer.Serialize(_config, s_jsonOptions);
             await File.WriteAllTextAsync(_configFilePath, json);
         }
         catch (Exception ex)
@@ -142,6 +146,39 @@ public class StorageConfiguration : IStorageConfiguration
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(appData, "WinWork", "storage-config.json");
+    }
+
+    /// <summary>
+    /// Static helper to reset storage mode (usable before DI is available).
+    /// </summary>
+    public static void ResetToLocalOnly()
+    {
+        try
+        {
+            var path = GetConfigFilePath();
+            StorageConfigData data;
+            if (File.Exists(path))
+            {
+                var json = File.ReadAllText(path);
+                data = JsonSerializer.Deserialize<StorageConfigData>(json, s_jsonOptions) ?? new StorageConfigData();
+            }
+            else
+            {
+                data = new StorageConfigData();
+            }
+
+            data.Mode = StorageMode.LocalOnly;
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                Directory.CreateDirectory(dir);
+
+            File.WriteAllText(path, JsonSerializer.Serialize(data, s_jsonOptions));
+        }
+        catch
+        {
+            // Best-effort — the next startup will default to LocalOnly anyway if file is missing
+        }
     }
 }
 

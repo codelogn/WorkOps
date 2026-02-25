@@ -1446,25 +1446,23 @@ public partial class SettingsWindow : Window
                     return;
                 }
 
-                if (apiClient != null)
-                {
-                    var result = await apiClient.TestConnectionAsync(url, user, pwd);
+                // Use existing apiClient or create a temporary one for testing in LocalOnly mode
+                var testClient = apiClient ?? new WinWorkApiClient(
+                    new System.Net.Http.HttpClient(),
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<WinWorkApiClient>.Instance);
 
-                    if (result.Connected)
-                    {
-                        var msg = $"✅ Connected to server" +
-                            (result.ServerVersion != null ? $" (v{result.ServerVersion})" : "") +
-                            (result.Authenticated ? " — Authentication successful!" : " — ⚠️ Auth failed, check credentials.");
-                        AddStatusToPanel(statusPanel, msg, isError: !result.Authenticated);
-                    }
-                    else
-                    {
-                        AddStatusToPanel(statusPanel, $"❌ Connection failed: {result.Error}", isError: true);
-                    }
+                var result = await testClient.TestConnectionAsync(url, user, pwd);
+
+                if (result.Connected)
+                {
+                    var msg = $"✅ Connected to server" +
+                        (result.ServerVersion != null ? $" (v{result.ServerVersion})" : "") +
+                        (result.Authenticated ? " — Authentication successful!" : " — ⚠️ Auth failed, check credentials.");
+                    AddStatusToPanel(statusPanel, msg, isError: !result.Authenticated);
                 }
                 else
                 {
-                    AddStatusToPanel(statusPanel, "❌ API client not available in local mode. Switch to Remote mode and restart.", isError: true);
+                    AddStatusToPanel(statusPanel, $"❌ Connection failed: {result.Error}", isError: true);
                 }
             }
             catch (Exception ex)
@@ -1961,17 +1959,59 @@ public partial class SettingsWindow : Window
 
     private void AddStatusToPanel(StackPanel panel, string message, bool isError = false)
     {
+        var color = isError
+            ? new SolidColorBrush(Color.FromRgb(255, 100, 100))
+            : new SolidColorBrush(Color.FromRgb(100, 255, 100));
+
         var statusBlock = new TextBlock
         {
             Text = message,
-            Foreground = isError
-                ? new SolidColorBrush(Color.FromRgb(255, 100, 100))
-                : new SolidColorBrush(Color.FromRgb(100, 255, 100)),
+            Foreground = color,
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 4, 0, 4)
+            Margin = new Thickness(0, 4, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
         };
-        panel.Children.Add(statusBlock);
+
+        if (isError)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4) };
+            row.Children.Add(statusBlock);
+
+            var copyBtn = new Button
+            {
+                Content = "📋",
+                ToolTip = "Copy error to clipboard",
+                FontSize = 13,
+                Padding = new Thickness(4, 2, 4, 2),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = System.Windows.Media.Brushes.Transparent,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(120, 120, 120)),
+                Foreground = System.Windows.Media.Brushes.White,
+                Cursor = Cursors.Hand
+            };
+            var capturedMessage = message;
+            copyBtn.Click += (s, e) =>
+            {
+                try
+                {
+                    Clipboard.SetText(capturedMessage);
+                    copyBtn.Content = "✅";
+                    var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                    timer.Tick += (_, _) => { copyBtn.Content = "📋"; timer.Stop(); };
+                    timer.Start();
+                }
+                catch { }
+            };
+            row.Children.Add(copyBtn);
+            panel.Children.Add(row);
+        }
+        else
+        {
+            statusBlock.Margin = new Thickness(0, 4, 0, 4);
+            panel.Children.Add(statusBlock);
+        }
     }
 
     private void AddStatusMessage(string message, bool isWarning = false)

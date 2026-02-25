@@ -19,6 +19,7 @@ export default function Layout() {
     { to: '/notifications', icon: Bell, label: 'Notifications' },
     { to: '/hotnavs', icon: Navigation, label: 'HotNavs' },
     { to: '/settings', icon: Settings, label: 'Settings' },
+    { to: '/activity', icon: Activity, label: 'Activity Logs' },
   ];
 
   const adminLinks = [

@@ -15,7 +15,7 @@ class Notification(db.Model):
     link_id = db.Column(db.Integer, nullable=True)  # Reference only, no FK since cross-user refs
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     read_at = db.Column(db.DateTime, nullable=True)
-    status = db.Column(db.Integer, nullable=True)
+    status = db.Column(db.String(100), nullable=True)
     
     # Sync tracking
     local_id = db.Column(db.Integer, nullable=True)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Models;
 
@@ -9,17 +10,15 @@ namespace WinWork.Core.Services;
 
 public class ReminderService
 {
-    private readonly ILinkService _linkService;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly IToastService _toastService;
-    private readonly INotificationService _notificationService;
     private System.Threading.Timer? _timer;
     private readonly ConcurrentDictionary<int, DateTime> _lastShown = new();
 
-    public ReminderService(ILinkService linkService, IToastService toastService, INotificationService notificationService)
+    public ReminderService(IServiceScopeFactory scopeFactory, IToastService toastService)
     {
-        _linkService = linkService;
+        _scopeFactory = scopeFactory;
         _toastService = toastService;
-        _notificationService = notificationService;
     }
 
     public void Start()
@@ -39,7 +38,11 @@ public class ReminderService
     {
         try
         {
-            var all = await _linkService.GetAllLinksAsync();
+            using var scope = _scopeFactory.CreateScope();
+            var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
+            var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
+
+            var all = await linkService.GetAllLinksAsync();
             var enabled = all.Where(l => l.EnableReminder && l.MinutesInterval > 0).ToList();
             var now = DateTime.UtcNow;
             
@@ -67,7 +70,7 @@ public class ReminderService
                 _toastService.ShowReminder(link.Name, link.Description ?? link.Url ?? "Reminder", link.NotificationType);
                 try
                 {
-                    await _notificationService.LogAsync(link.Name, link.Description ?? link.Url ?? "Reminder", link.NotificationType, link.Id, "Due");
+                    await notificationService.LogAsync(link.Name, link.Description ?? link.Url ?? "Reminder", link.NotificationType, link.Id, "Due");
                 }
                 catch (Exception logEx)
                 {
