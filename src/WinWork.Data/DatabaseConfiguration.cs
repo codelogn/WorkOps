@@ -690,6 +690,70 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (InstanceVersion): {ex.Message}");
             }
 
+            // Create AppVersions table if it doesn't exist
+            try
+            {
+                Console.WriteLine("Checking for AppVersions table...");
+                await context.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS AppVersions (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        AppId INTEGER NOT NULL,
+                        VersionNumber INTEGER NOT NULL DEFAULT 0,
+                        WorkflowJson TEXT NOT NULL DEFAULT '{}',
+                        ReleaseNotes TEXT,
+                        IsActive INTEGER NOT NULL DEFAULT 0,
+                        PublishedBy TEXT,
+                        PublishedAt TEXT NOT NULL DEFAULT (datetime('now')),
+                        FOREIGN KEY (AppId) REFERENCES Apps(Id) ON DELETE CASCADE
+                    )");
+                Console.WriteLine("AppVersions table ready.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (AppVersions table): {ex.Message}");
+            }
+
+            // Create InstanceVersions table if it doesn't exist
+            try
+            {
+                Console.WriteLine("Checking for InstanceVersions table...");
+                await context.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS InstanceVersions (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ComponentInstanceId INTEGER NOT NULL,
+                        VersionNumber INTEGER NOT NULL DEFAULT 0,
+                        Configuration TEXT NOT NULL DEFAULT '{}',
+                        ChangeNotes TEXT,
+                        CreatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+                        FOREIGN KEY (ComponentInstanceId) REFERENCES ComponentInstances(Id) ON DELETE CASCADE
+                    )");
+                Console.WriteLine("InstanceVersions table ready.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (InstanceVersions table): {ex.Message}");
+            }
+
+            // Create AppSpecificSettings table if it doesn't exist
+            try
+            {
+                Console.WriteLine("Checking for AppSpecificSettings table...");
+                await context.Database.ExecuteSqlRawAsync(@"
+                    CREATE TABLE IF NOT EXISTS AppSpecificSettings (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        AppId INTEGER NOT NULL,
+                        Key TEXT NOT NULL,
+                        Value TEXT,
+                        UpdatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+                        FOREIGN KEY (AppId) REFERENCES Apps(Id) ON DELETE CASCADE
+                    )");
+                Console.WriteLine("AppSpecificSettings table ready.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (AppSpecificSettings table): {ex.Message}");
+            }
+
             // Update existing component types with proper ConfigSchema for dynamic UI
             await UpdateComponentTypesConfigSchemaAsync(context);
         }
@@ -908,7 +972,10 @@ public static class DatabaseConfiguration
             ["StepConnections"] = async () => await TableExistsAsync(context, "StepConnections"),
             ["AppTriggers"] = async () => await TableExistsAsync(context, "AppTriggers"),
             ["AppExecutionLogs"] = async () => await TableExistsAsync(context, "AppExecutionLogs"),
-            ["ComponentInstances"] = async () => await TableExistsAsync(context, "ComponentInstances")
+            ["ComponentInstances"] = async () => await TableExistsAsync(context, "ComponentInstances"),
+            ["AppVersions"] = async () => await TableExistsAsync(context, "AppVersions"),
+            ["InstanceVersions"] = async () => await TableExistsAsync(context, "InstanceVersions"),
+            ["AppSpecificSettings"] = async () => await TableExistsAsync(context, "AppSpecificSettings")
         };
         
         foreach (var table in expectedTables)

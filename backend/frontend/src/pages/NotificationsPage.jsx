@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { notificationsAPI } from '../api/client';
 import { Bell, CheckCheck, Trash2 } from 'lucide-react';
+import AppDataBanner from '../components/AppDataBanner';
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
@@ -41,6 +42,8 @@ export default function NotificationsPage() {
           <button className="btn btn-ghost" onClick={handleMarkAllRead}><CheckCheck size={16} /> Mark all read</button>
         )}
       </div>
+
+      <AppDataBanner />
 
       <div className="card">
         {loading ? <div className="loading-page"><div className="spinner" /></div> : (

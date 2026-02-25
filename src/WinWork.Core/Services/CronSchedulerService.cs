@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
 using Cronos;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Models;
 
@@ -13,17 +14,15 @@ namespace WinWork.Core.Services;
 /// </summary>
 public class CronSchedulerService
 {
-    private readonly ILinkService _linkService;
-    private readonly ILinkOpenerService _linkOpenerService;
+    private readonly IServiceScopeFactory _scopeFactory;
     private System.Threading.Timer? _timer;
     private readonly ConcurrentDictionary<int, DateTime> _lastExecuted = new();
     private readonly ConcurrentDictionary<int, CronExpression?> _compiledExpressions = new();
     private Action<string>? _logger;
 
-    public CronSchedulerService(ILinkService linkService, ILinkOpenerService linkOpenerService)
+    public CronSchedulerService(IServiceScopeFactory scopeFactory)
     {
-        _linkService = linkService;
-        _linkOpenerService = linkOpenerService;
+        _scopeFactory = scopeFactory;
     }
 
     /// <summary>
@@ -64,7 +63,11 @@ public class CronSchedulerService
     {
         try
         {
-            var all = await _linkService.GetAllLinksAsync();
+            using var scope = _scopeFactory.CreateScope();
+            var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
+            var linkOpenerService = scope.ServiceProvider.GetRequiredService<ILinkOpenerService>();
+
+            var all = await linkService.GetAllLinksAsync();
             var cronEnabled = all.Where(l => 
                 l.Type == LinkType.Terminal && 
                 l.EnableCronSchedule && 
@@ -112,7 +115,7 @@ public class CronSchedulerService
                         Log($"[CronScheduler] EXECUTING '{link.Name}' (Last: {lastExec}, Next: {nextOccurrence.Value}, Now: {now})");
                         
                         // Execute the terminal command
-                        var success = await _linkOpenerService.OpenAsync(link);
+                        var success = await linkOpenerService.OpenAsync(link);
                         
                         if (success)
                         {

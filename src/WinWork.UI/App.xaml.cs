@@ -336,11 +336,91 @@ public partial class App : Application
             // Check if launched at Windows startup
             bool isStartupLaunch = e.Args != null && e.Args.Contains("--startup");
 
-            // Create and configure host
-            _host = CreateHost();
-            
-            // Start the host
-            await _host.StartAsync();
+            // Track soft-fail fallback state
+            bool fellBackToLocal = false;
+            string fallbackReason = "";
+            var originalStorageMode = StorageConfiguration.GetStartupStorageMode();
+
+            // Create and configure host — with automatic fallback to LocalOnly on failure
+            try
+            {
+                _host = CreateHost();
+            }
+            catch (Exception hostEx)
+            {
+                // Log to file for diagnostics
+                try
+                {
+                    var errorPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WinWork_Startup_Error.txt");
+                    File.WriteAllText(errorPath, $"WinWork Startup Error - {DateTime.Now}\n{hostEx}");
+                }
+                catch { }
+
+                if (originalStorageMode != StorageMode.LocalOnly)
+                {
+                    // Soft-fail: automatically fall back to LocalOnly SQLite
+                    try
+                    {
+                        StorageConfiguration.ResetToLocalOnly();
+                        _host = CreateHost(); // Now builds in LocalOnly mode
+                        fellBackToLocal = true;
+                        fallbackReason = $"Could not start in {originalStorageMode} mode: {hostEx.GetBaseException().Message}";
+                    }
+                    catch (Exception fallbackEx)
+                    {
+                        ShowErrorDialog("Application Startup Error",
+                            "Failed to start even in Local-Only fallback mode.",
+                            $"Original error:\n{hostEx}\n\nFallback error:\n{fallbackEx}");
+                        Shutdown(1);
+                        return;
+                    }
+                }
+                else
+                {
+                    ShowErrorDialog("Application Startup Error",
+                        $"Failed to initialize application services: {hostEx.GetBaseException().Message}",
+                        hostEx.ToString());
+                    Shutdown(1);
+                    return;
+                }
+            }
+
+            // Start the host — with fallback
+            try
+            {
+                await _host.StartAsync();
+            }
+            catch (Exception startEx)
+            {
+                if (!fellBackToLocal && originalStorageMode != StorageMode.LocalOnly)
+                {
+                    try
+                    {
+                        _host.Dispose();
+                        StorageConfiguration.ResetToLocalOnly();
+                        _host = CreateHost();
+                        await _host.StartAsync();
+                        fellBackToLocal = true;
+                        fallbackReason = $"Host startup failed in {originalStorageMode} mode: {startEx.GetBaseException().Message}";
+                    }
+                    catch (Exception fallbackEx)
+                    {
+                        ShowErrorDialog("Application Startup Error",
+                            "Failed to start even in Local-Only fallback mode.",
+                            $"Original error:\n{startEx}\n\nFallback error:\n{fallbackEx}");
+                        Shutdown(1);
+                        return;
+                    }
+                }
+                else
+                {
+                    ShowErrorDialog("Application Startup Error",
+                        $"Application host failed to start: {startEx.GetBaseException().Message}",
+                        startEx.ToString());
+                    Shutdown(1);
+                    return;
+                }
+            }
 
             // Initialize FileLogger with user settings (if available) and write a diagnostic startup entry
             try
@@ -360,7 +440,7 @@ public partial class App : Application
             }
 
             // Initialize database / remote API before showing UI
-            var currentStorageMode = StorageConfiguration.GetStartupStorageMode();
+            var currentStorageMode = fellBackToLocal ? StorageMode.LocalOnly : StorageConfiguration.GetStartupStorageMode();
             using (var scope = _host.Services.CreateScope())
             {
                 try
@@ -433,20 +513,53 @@ public partial class App : Application
                             var config = StorageConfiguration.GetStartupConfig();
                             if (!string.IsNullOrEmpty(config.ApiUsername) && !string.IsNullOrEmpty(config.ApiPassword))
                             {
-                                var loginResult = await apiClient.LoginAsync(config.ApiUsername, config.ApiPassword);
-                                if (!loginResult)
+                                try
                                 {
-                                    FileLogger.Log("STARTUP: Remote API login failed. Falling back to cached local data.");
-                                    // Non-fatal: app can still work with cached local data
+                                    var loginResult = await apiClient.LoginAsync(config.ApiUsername, config.ApiPassword);
+                                    if (!loginResult)
+                                    {
+                                        if (currentStorageMode == StorageMode.RemoteOnly)
+                                        {
+                                            FileLogger.Log("STARTUP: Remote API login failed in RemoteOnly mode. Will fall back to Local-Only.");
+                                            fellBackToLocal = true;
+                                            fallbackReason = "Remote API authentication failed — server rejected credentials or is unreachable.";
+                                        }
+                                        else
+                                        {
+                                            FileLogger.Log("STARTUP: Remote API login failed. Falling back to cached local data.");
+                                        }
+                                    }
+                                    else
+                                    {
+                                        FileLogger.Log("STARTUP: Remote API login successful.");
+                                    }
                                 }
-                                else
+                                catch (Exception loginEx)
                                 {
-                                    FileLogger.Log("STARTUP: Remote API login successful.");
+                                    if (currentStorageMode == StorageMode.RemoteOnly)
+                                    {
+                                        FileLogger.Log($"STARTUP: Remote API connection failed: {loginEx.Message}. Will fall back to Local-Only.");
+                                        fellBackToLocal = true;
+                                        fallbackReason = $"Remote API is unreachable: {loginEx.GetBaseException().Message}";
+                                    }
+                                    else
+                                    {
+                                        FileLogger.Log($"STARTUP: Remote API login error (non-fatal in sync mode): {loginEx.Message}");
+                                    }
                                 }
                             }
                             else
                             {
-                                FileLogger.Log("STARTUP: Remote mode configured but no credentials stored. User will need to log in via Settings.");
+                                if (currentStorageMode == StorageMode.RemoteOnly)
+                                {
+                                    FileLogger.Log("STARTUP: No credentials stored for RemoteOnly mode. Will fall back to Local-Only.");
+                                    fellBackToLocal = true;
+                                    fallbackReason = "No API credentials configured for Remote mode.";
+                                }
+                                else
+                                {
+                                    FileLogger.Log("STARTUP: Remote mode configured but no credentials stored. User will need to log in via Settings.");
+                                }
                             }
                         }
 
@@ -465,8 +578,11 @@ public partial class App : Application
                     {
                         if (currentStorageMode == StorageMode.RemoteOnly)
                         {
-                            // In pure remote mode, local DB failure is non-fatal — log and continue
-                            FileLogger.Log($"STARTUP WARNING: Local cache DB init failed (non-fatal in remote mode): {dbEx.Message}");
+                            // In pure remote mode, DB init failure triggers fallback to local
+                            FileLogger.Log($"STARTUP WARNING: Initialization failed in RemoteOnly mode: {dbEx.Message}. Will fall back to Local-Only.");
+                            fellBackToLocal = true;
+                            if (string.IsNullOrEmpty(fallbackReason))
+                                fallbackReason = $"Database/API initialization failed: {dbEx.GetBaseException().Message}";
                         }
                         else
                         {
@@ -487,10 +603,61 @@ public partial class App : Application
                 }
                 catch (Exception scopeEx)
                 {
-                    ShowErrorDialog(
-                        "Service Configuration Error",
-                        "Failed to configure application services. The application will now exit.",
-                        $"Error details:\n{scopeEx.Message}\n\nStack trace:\n{scopeEx.StackTrace}");
+                    if (originalStorageMode != StorageMode.LocalOnly && !fellBackToLocal)
+                    {
+                        FileLogger.Log($"STARTUP: Service configuration failed: {scopeEx.Message}. Will fall back to Local-Only.");
+                        fellBackToLocal = true;
+                        fallbackReason = $"Service configuration failed: {scopeEx.GetBaseException().Message}";
+                    }
+                    else
+                    {
+                        ShowErrorDialog(
+                            "Service Configuration Error",
+                            "Failed to configure application services. The application will now exit.",
+                            $"Error details:\n{scopeEx.Message}\n\nStack trace:\n{scopeEx.StackTrace}");
+                        Shutdown(1);
+                        return;
+                    }
+                }
+            }
+
+            // If remote mode failed during initialization, rebuild host in LocalOnly mode
+            if (fellBackToLocal && originalStorageMode != StorageMode.LocalOnly)
+            {
+                try
+                {
+                    FileLogger.Log("STARTUP: Rebuilding host in Local-Only mode after remote failure...");
+                    await _host.StopAsync();
+                    _host.Dispose();
+                    StorageConfiguration.ResetToLocalOnly();
+                    _host = CreateHost();
+                    await _host.StartAsync();
+
+                    // Re-initialize FileLogger with new host
+                    try
+                    {
+                        var newSettings = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                        if (newSettings != null)
+                            await WinWork.UI.Utils.FileLogger.InitializeAsync(newSettings);
+                    }
+                    catch { }
+
+                    // Initialize local database with new host
+                    using (var localScope = _host.Services.CreateScope())
+                    {
+                        var autoMigration = localScope.ServiceProvider.GetRequiredService<WinWork.Core.Services.AutoMigrationService>();
+                        await autoMigration.EnsureDatabaseAsync();
+                        var dbCtx = localScope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+                        await DatabaseConfiguration.InitializeDatabaseAsync(dbCtx);
+                    }
+
+                    FileLogger.Log("STARTUP: Successfully rebuilt in Local-Only mode.");
+                }
+                catch (Exception rebuildEx)
+                {
+                    ShowErrorDialog("Application Startup Error",
+                        "Failed to fall back to Local-Only mode.",
+                        $"Fallback reason: {fallbackReason}\n\nRebuild error:\n{rebuildEx}");
                     Shutdown(1);
                     return;
                 }
@@ -530,6 +697,21 @@ public partial class App : Application
                 // Show and immediately hide to create the window handle
                 mainWindow.Show();
                 mainWindow.Hide();
+            }
+
+            // Show fallback notification if we had to switch to local mode
+            if (fellBackToLocal)
+            {
+                mainWindow.Dispatcher.InvokeAsync(() =>
+                {
+                    MessageBox.Show(mainWindow,
+                        $"WinWork could not connect in {originalStorageMode} mode and has started in Local-Only mode using SQLite.\n\n" +
+                        $"Reason: {fallbackReason}\n\n" +
+                        "You can switch back to Remote mode in Settings once the server is available.",
+                        "WinWork — Started in Local-Only Mode",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                });
             }
 
             // Set up custom notification handler for ToastService to use NotificationOverlayWindow

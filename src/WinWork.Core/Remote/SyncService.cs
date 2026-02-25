@@ -1,6 +1,11 @@
+using System.Reflection;
+using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WinWork.Core.Interfaces;
+using WinWork.Data;
 using WinWork.Data.Repositories;
 using WinWork.Models;
 
@@ -30,6 +35,7 @@ public class SyncService : ISyncService
     private readonly IStorageConfiguration _config;
     private readonly ISyncTrackingRepository _tracking;
     private readonly ILogger<SyncService> _logger;
+    private readonly IServiceScopeFactory? _scopeFactory;
     private System.Timers.Timer? _autoSyncTimer;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
 
@@ -43,12 +49,14 @@ public class SyncService : ISyncService
         IRemoteApiClient api,
         IStorageConfiguration config,
         ISyncTrackingRepository tracking,
-        ILogger<SyncService> logger)
+        ILogger<SyncService> logger,
+        IServiceScopeFactory? scopeFactory = null)
     {
         _api = api;
         _config = config;
         _tracking = tracking;
         _logger = logger;
+        _scopeFactory = scopeFactory;
     }
 
     // ─── Push ───────────────────────────────────────────────────────
@@ -340,6 +348,20 @@ public class SyncService : ISyncService
             IsSyncing = true;
             _logger.LogInformation("Starting full upload (local → server)...");
 
+            // Gather all local data first
+            var entities = await GatherLocalEntitiesAsync();
+            if (entities.Count == 0)
+            {
+                _logger.LogInformation("No local data to upload.");
+                var emptyResult = new SyncResult { Success = true, PushedCount = 0 };
+                OnSyncCompleted(emptyResult);
+                return emptyResult;
+            }
+
+            int totalEntities = entities.Values.Sum(list => list.Count);
+            _logger.LogInformation("Gathered {Count} entities across {Types} types for full upload.",
+                totalEntities, entities.Count);
+
             // Acquire lock with longer TTL for full upload
             var lockResp = await _api.PostJsonAsync("api/sync/lock", new
             {
@@ -362,11 +384,27 @@ public class SyncService : ISyncService
                 var resp = await _api.PostJsonAsync("api/sync/full-import", new
                 {
                     client_id = _config.ClientId,
+                    entities,
                 });
+
+                // Parse response to count items uploaded
+                int totalUploaded = 0;
+                if (resp.Success && resp.Data is JsonElement data)
+                {
+                    if (data.TryGetProperty("results", out var results))
+                    {
+                        foreach (var entityResult in results.EnumerateObject())
+                        {
+                            if (entityResult.Value.TryGetProperty("created", out var created))
+                                totalUploaded += created.GetInt32();
+                        }
+                    }
+                }
 
                 var result = new SyncResult
                 {
                     Success = resp.Success,
+                    PushedCount = totalUploaded,
                     Error = resp.Success ? null : resp.Error,
                 };
                 LastSyncTime = DateTime.UtcNow;
@@ -389,6 +427,124 @@ public class SyncService : ISyncService
             IsSyncing = false;
             _syncLock.Release();
         }
+    }
+
+    /// <summary>
+    /// Gathers all local SQLite entities into a dictionary keyed by entity type name (snake_case).
+    /// Each value is a list of dictionaries representing entity data with snake_case keys.
+    /// </summary>
+    private async Task<Dictionary<string, List<Dictionary<string, object?>>>> GatherLocalEntitiesAsync()
+    {
+        if (_scopeFactory == null)
+        {
+            _logger.LogWarning("No IServiceScopeFactory available — cannot gather local data for full upload.");
+            return new();
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+
+        var entities = new Dictionary<string, List<Dictionary<string, object?>>>();
+
+        // Query each entity type (order doesn't matter here — server processes in dependency order)
+        // Wrap each in try/catch so a missing table doesn't crash the entire upload
+        async Task<List<Dictionary<string, object?>>> SafeQuery<T>(string key, Func<Task<List<T>>> query) where T : class
+        {
+            try
+            {
+                return (await query()).Select(EntityToDict).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Skipping entity type '{Key}' — table may not exist yet", key);
+                return new();
+            }
+        }
+
+        entities["tag"] = await SafeQuery("tag", () => db.Tags.AsNoTracking().ToListAsync());
+        entities["link"] = await SafeQuery("link", () => db.Links.AsNoTracking().ToListAsync());
+        entities["link_tag"] = await SafeQuery("link_tag", () => db.LinkTags.AsNoTracking().ToListAsync());
+        entities["app_settings"] = await SafeQuery("app_settings", () => db.AppSettings.AsNoTracking().ToListAsync());
+        entities["notification"] = await SafeQuery("notification", () => db.Notifications.AsNoTracking().ToListAsync());
+        entities["hot_nav"] = await SafeQuery("hot_nav", () => db.HotNavs.AsNoTracking().ToListAsync());
+        entities["hot_nav_root"] = await SafeQuery("hot_nav_root", () => db.HotNavRoots.AsNoTracking().ToListAsync());
+        entities["app"] = await SafeQuery("app", () => db.Apps.AsNoTracking().ToListAsync());
+        entities["app_version"] = await SafeQuery("app_version", () => db.AppVersions.AsNoTracking().ToListAsync());
+        entities["app_execution_log"] = await SafeQuery("app_execution_log", () => db.AppExecutionLogs.AsNoTracking().ToListAsync());
+        entities["app_step"] = await SafeQuery("app_step", () => db.AppSteps.AsNoTracking().ToListAsync());
+        entities["step_connection"] = await SafeQuery("step_connection", () => db.StepConnections.AsNoTracking().ToListAsync());
+        entities["app_trigger"] = await SafeQuery("app_trigger", () => db.AppTriggers.AsNoTracking().ToListAsync());
+        entities["component_type"] = await SafeQuery("component_type", () => db.ComponentTypes.AsNoTracking().ToListAsync());
+        entities["component_instance"] = await SafeQuery("component_instance", () => db.ComponentInstances.AsNoTracking().ToListAsync());
+        entities["instance_version"] = await SafeQuery("instance_version", () => db.InstanceVersions.AsNoTracking().ToListAsync());
+        entities["app_setting"] = await SafeQuery("app_setting", () => db.AppSpecificSettings.AsNoTracking().ToListAsync());
+
+        // Remove empty collections to keep payload lean
+        foreach (var key in entities.Keys.Where(k => entities[k].Count == 0).ToList())
+            entities.Remove(key);
+
+        return entities;
+    }
+
+    /// <summary>
+    /// Converts an entity object to a flat dictionary with snake_case keys,
+    /// excluding navigation properties and converting enums to integers.
+    /// </summary>
+    private static Dictionary<string, object?> EntityToDict(object entity)
+    {
+        var dict = new Dictionary<string, object?>();
+        var properties = entity.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+        foreach (var prop in properties)
+        {
+            var type = prop.PropertyType;
+            var underlyingType = Nullable.GetUnderlyingType(type) ?? type;
+
+            // Skip navigation properties: collections (except string)
+            if (type != typeof(string) && typeof(System.Collections.IEnumerable).IsAssignableFrom(type))
+                continue;
+
+            // Skip navigation properties: entity references from WinWork.Models
+            // but NOT enums (e.g. LinkType) which should be serialized as integers
+            if (underlyingType.Namespace == "WinWork.Models" && !underlyingType.IsEnum)
+                continue;
+
+            // Skip computed/[NotMapped] properties that have no setter
+            if (prop.GetSetMethod() == null)
+                continue;
+
+            var value = prop.GetValue(entity);
+
+            // Convert enums to their integer value (Flask DB stores ints)
+            if (underlyingType.IsEnum && value != null)
+                value = Convert.ToInt32(value);
+
+            dict[ToSnakeCase(prop.Name)] = value;
+        }
+
+        return dict;
+    }
+
+    /// <summary>Converts PascalCase to snake_case.</summary>
+    private static string ToSnakeCase(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return input;
+
+        var sb = new StringBuilder();
+        for (int i = 0; i < input.Length; i++)
+        {
+            var c = input[i];
+            if (char.IsUpper(c))
+            {
+                if (i > 0) sb.Append('_');
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
     }
 
     // ─── Full Download (initial server → local import) ──────────────

@@ -9,6 +9,7 @@ import AppsPage from './pages/AppsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import HotNavsPage from './pages/HotNavsPage';
 import SettingsPage from './pages/SettingsPage';
+import ActivityPage from './pages/ActivityPage';
 import ProfilePage from './pages/ProfilePage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="hotnavs" element={<HotNavsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="activity" element={<ActivityPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="admin/dashboard" element={<ProtectedRoute requireAdmin><AdminDashboardPage /></ProtectedRoute>} />
         <Route path="admin/users" element={<ProtectedRoute requireAdmin><AdminUsersPage /></ProtectedRoute>} />

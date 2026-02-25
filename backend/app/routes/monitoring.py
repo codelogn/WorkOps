@@ -3,7 +3,7 @@ import os
 import platform
 from datetime import datetime, timezone, timedelta
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt
+from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 from sqlalchemy import func, text, desc
 from app.database import db
 from app.models.user import User
@@ -13,7 +13,7 @@ from app.models.tag import Tag
 from app.models.notification import Notification
 from app.models.app import App, AppExecutionLog
 from app.models.sync_metadata import SyncMetadata
-from app.models.sync_lock import SyncLock
+from app.models.sync_lock import SyncLock, _ensure_utc
 
 monitoring_bp = Blueprint('monitoring', __name__)
 
@@ -350,4 +350,75 @@ def user_activity(user_id):
         'page': page,
         'per_page': per_page,
         'pages': logs.pages,
+    }), 200
+
+
+# ── My Activity (user's own access logs, non-admin) ─────────────
+
+@monitoring_bp.route('/my-activity', methods=['GET'])
+@jwt_required()
+def my_activity():
+    """Get the current user's own access logs (no admin required)."""
+    uid = int(get_jwt_identity())
+    
+    page = request.args.get('page', 1, type=int)
+    per_page = min(request.args.get('per_page', 50, type=int), 200)
+    method = request.args.get('method')
+    path_filter = request.args.get('path')
+    status = request.args.get('status', type=int)
+    since = request.args.get('since')
+
+    query = AccessLog.query.filter_by(user_id=uid).order_by(desc(AccessLog.created_at))
+
+    if method:
+        query = query.filter(AccessLog.method == method.upper())
+    if path_filter:
+        query = query.filter(AccessLog.path.like(f'%{path_filter}%'))
+    if status:
+        query = query.filter(AccessLog.status_code == status)
+    if since:
+        try:
+            since_dt = datetime.fromisoformat(since.replace('Z', '+00:00'))
+            query = query.filter(AccessLog.created_at >= since_dt)
+        except ValueError:
+            pass
+
+    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+
+    # Summary stats
+    now = datetime.now(timezone.utc)
+    last_24h = now - timedelta(hours=24)
+    
+    total_24h = AccessLog.query.filter(
+        AccessLog.user_id == uid,
+        AccessLog.created_at >= last_24h
+    ).count()
+    
+    errors_24h = AccessLog.query.filter(
+        AccessLog.user_id == uid,
+        AccessLog.created_at >= last_24h,
+        AccessLog.status_code >= 400
+    ).count()
+
+    # Breakdown by source (desktop client vs web)
+    desktop_24h = AccessLog.query.filter(
+        AccessLog.user_id == uid,
+        AccessLog.created_at >= last_24h,
+        AccessLog.user_agent.like('%WinWork%')
+    ).count()
+    
+    web_24h = total_24h - desktop_24h
+
+    return jsonify({
+        'logs': [log.to_dict() for log in pagination.items],
+        'total': pagination.total,
+        'page': page,
+        'per_page': per_page,
+        'pages': pagination.pages,
+        'summary': {
+            'requests_24h': total_24h,
+            'errors_24h': errors_24h,
+            'desktop_requests_24h': desktop_24h,
+            'web_requests_24h': web_24h,
+        },
     }), 200

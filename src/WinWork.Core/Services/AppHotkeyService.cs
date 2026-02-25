@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 
 namespace WinWork.Core.Services;
@@ -6,18 +7,15 @@ namespace WinWork.Core.Services;
 public class AppHotkeyService
 {
     private readonly IGlobalHotkeysService _hotkeyService;
-    private readonly IAppTriggerService _triggerService;
-    private readonly IAppService _appService;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly Dictionary<string, int> _hotkeyToAppId = new();
 
     public AppHotkeyService(
         IGlobalHotkeysService hotkeyService,
-        IAppTriggerService triggerService,
-        IAppService appService)
+        IServiceScopeFactory scopeFactory)
     {
         _hotkeyService = hotkeyService;
-        _triggerService = triggerService;
-        _appService = appService;
+        _scopeFactory = scopeFactory;
         
         _hotkeyService.HotKeyPressed += OnHotkeyPressed;
     }
@@ -34,7 +32,9 @@ public class AppHotkeyService
             _hotkeyToAppId.Clear();
 
             // Load all active hotkey triggers
-            var triggers = await _triggerService.GetActiveCronTriggersAsync(); // This gets all triggers
+            using var scope = _scopeFactory.CreateScope();
+            var triggerService = scope.ServiceProvider.GetRequiredService<IAppTriggerService>();
+            var triggers = await triggerService.GetActiveCronTriggersAsync(); // This gets all triggers
             var hotkeyTriggers = triggers.Where(t => 
                 t.TriggerType == "Hotkey" && 
                 t.IsEnabled && 
@@ -67,7 +67,9 @@ public class AppHotkeyService
             {
                 try
                 {
-                    await _appService.ExecuteAppAsync(appId);
+                    using var scope = _scopeFactory.CreateScope();
+                    var appService = scope.ServiceProvider.GetRequiredService<IAppService>();
+                    await appService.ExecuteAppAsync(appId);
                 }
                 catch
                 {

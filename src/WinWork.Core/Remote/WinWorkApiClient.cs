@@ -22,6 +22,10 @@ public class WinWorkApiClient : IRemoteApiClient
     private string? _refreshToken;
     private DateTime _tokenExpiry = DateTime.MinValue;
     
+    // Stored credentials for automatic re-authentication
+    private string? _storedUsername;
+    private string? _storedPassword;
+    
     public bool IsAuthenticated => _accessToken != null && _tokenExpiry > DateTime.UtcNow;
     
     public WinWorkApiClient(HttpClient httpClient, ILogger<WinWorkApiClient> logger)
@@ -44,6 +48,11 @@ public class WinWorkApiClient : IRemoteApiClient
     
     public async Task<bool> LoginAsync(string username, string password)
     {
+        // Always store credentials so EnsureAuthenticatedAsync can retry later
+        // even if this attempt fails (e.g. server was down at startup)
+        _storedUsername = username;
+        _storedPassword = password;
+        
         try
         {
             var response = await _httpClient.PostAsJsonAsync("api/auth/login",
@@ -99,7 +108,11 @@ public class WinWorkApiClient : IRemoteApiClient
             {
                 var authResponse = await client.PostAsJsonAsync("api/auth/test-connection",
                     new { username, password }, _jsonOptions);
-                authenticated = authResponse.IsSuccessStatusCode;
+                if (authResponse.IsSuccessStatusCode)
+                {
+                    var authData = await authResponse.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions);
+                    authenticated = authData.TryGetProperty("authenticated", out var authProp) && authProp.GetBoolean();
+                }
             }
             
             return new ApiConnectionResult
@@ -170,10 +183,10 @@ public class WinWorkApiClient : IRemoteApiClient
             
             var response = await _httpClient.SendAsync(request);
             
-            // Handle 401 - try token refresh once
+            // Handle 401 - try token refresh, then re-login
             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {
-                if (await RefreshTokenAsync())
+                if (await RefreshTokenAsync() || (_storedUsername != null && await LoginAsync(_storedUsername!, _storedPassword!)))
                 {
                     request = new HttpRequestMessage(method, endpoint);
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
@@ -222,9 +235,28 @@ public class WinWorkApiClient : IRemoteApiClient
     
     private async Task EnsureAuthenticatedAsync()
     {
+        // If we have a token that's about to expire, try refreshing it first
         if (_accessToken != null && _tokenExpiry <= DateTime.UtcNow.AddMinutes(5))
         {
-            await RefreshTokenAsync();
+            if (!await RefreshTokenAsync())
+            {
+                // Refresh failed — try a fresh login with stored credentials
+                await ReLoginAsync();
+            }
+        }
+        // If we have no token at all, attempt login with stored credentials
+        else if (_accessToken == null && _storedUsername != null)
+        {
+            await ReLoginAsync();
+        }
+    }
+    
+    private async Task ReLoginAsync()
+    {
+        if (_storedUsername != null && _storedPassword != null)
+        {
+            _logger.LogInformation("Attempting automatic re-authentication...");
+            await LoginAsync(_storedUsername, _storedPassword);
         }
     }
     

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { hotnavsAPI } from '../api/client';
 import { Plus, Pencil, Trash2, X, Navigation } from 'lucide-react';
+import AppDataBanner from '../components/AppDataBanner';
 
 function HotNavModal({ hotnav, onClose, onSave }) {
   const isEdit = !!hotnav?.id;
@@ -81,6 +82,8 @@ export default function HotNavsPage() {
         <div><h1>HotNavs</h1><p>Quick navigation shortcuts</p></div>
         <button className="btn btn-primary" onClick={() => setModal('new')}><Plus size={16} /> Add HotNav</button>
       </div>
+
+      <AppDataBanner />
 
       <div className="card">
         {loading ? <div className="loading-page"><div className="spinner" /></div> : (

@@ -3,6 +3,15 @@ from datetime import datetime, timezone, timedelta
 from app.database import db
 
 
+def _ensure_utc(dt):
+    """Ensure a datetime is timezone-aware (UTC). MySQL returns naive datetimes."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
 class SyncLock(db.Model):
     """Server-side sync lock to prevent two clients from pushing simultaneously."""
     __tablename__ = 'sync_locks'
@@ -25,7 +34,7 @@ class SyncLock(db.Model):
     
     @property
     def is_expired(self):
-        return datetime.now(timezone.utc) > self.expires_at
+        return datetime.now(timezone.utc) > _ensure_utc(self.expires_at)
     
     def refresh(self, ttl_seconds=None):
         """Extend the lock expiry (heartbeat)."""

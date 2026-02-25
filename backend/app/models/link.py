@@ -49,7 +49,7 @@ class Link(db.Model):
     notification_type = db.Column(db.Integer, default=0)
     
     # Status & Tray
-    status = db.Column(db.Integer, nullable=True)
+    status = db.Column(db.String(100), nullable=True)
     tray_menu_placement = db.Column(db.String(50), default='')
     
     # Sync tracking
