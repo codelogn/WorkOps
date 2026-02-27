@@ -4,6 +4,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.notification import Notification
+from app.sync_utils import track_sync_change
 
 notifications_bp = Blueprint('notifications', __name__)
 
@@ -55,6 +56,8 @@ def create_notification():
     )
     
     db.session.add(notification)
+    db.session.flush()
+    track_sync_change(uid, 'notification', notification.id, 'create')
     db.session.commit()
     return jsonify({'notification': notification.to_dict()}), 201
 
@@ -69,6 +72,7 @@ def mark_read(notification_id):
         return jsonify({'error': 'Notification not found'}), 404
     
     notification.read_at = datetime.now(timezone.utc)
+    track_sync_change(uid, 'notification', notification.id, 'update')
     db.session.commit()
     return jsonify({'notification': notification.to_dict()}), 200
 
@@ -95,7 +99,9 @@ def delete_notification(notification_id):
     if not notification:
         return jsonify({'error': 'Notification not found'}), 404
     
+    deleted_id = notification.id
     db.session.delete(notification)
+    track_sync_change(uid, 'notification', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Notification deleted'}), 200
 

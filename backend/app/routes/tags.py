@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.tag import Tag, LinkTag
+from app.sync_utils import track_sync_change
 
 tags_bp = Blueprint('tags', __name__)
 
@@ -64,6 +65,8 @@ def create_tag():
     )
     
     db.session.add(tag)
+    db.session.flush()
+    track_sync_change(uid, 'tag', tag.id, 'create')
     db.session.commit()
     return jsonify({'tag': tag.to_dict()}), 201
 
@@ -92,6 +95,7 @@ def update_tag(tag_id):
         tag.description = data['description']
     
     tag.sync_version = (tag.sync_version or 0) + 1
+    track_sync_change(uid, 'tag', tag.id, 'update')
     db.session.commit()
     return jsonify({'tag': tag.to_dict()}), 200
 
@@ -105,7 +109,9 @@ def delete_tag(tag_id):
     if not tag:
         return jsonify({'error': 'Tag not found'}), 404
     
+    deleted_id = tag.id
     db.session.delete(tag)
+    track_sync_change(uid, 'tag', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Tag deleted'}), 200
 

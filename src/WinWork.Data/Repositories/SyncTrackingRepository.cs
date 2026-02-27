@@ -182,4 +182,11 @@ public class SyncTrackingRepository : ISyncTrackingRepository
     {
         await _db.SaveChangesAsync();
     }
+
+    public async Task<long> GetMaxServerVersionAsync(string entityType)
+    {
+        return await _db.SyncTrackingEntries
+            .Where(e => e.EntityType == entityType)
+            .MaxAsync(e => (long?)e.ServerSyncVersion) ?? 0;
+    }
 }

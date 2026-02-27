@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.component import ComponentType
+from app.sync_utils import track_sync_change
 
 component_types_bp = Blueprint('component_types', __name__)
 
@@ -72,6 +73,8 @@ def create():
     )
     
     db.session.add(ct)
+    db.session.flush()
+    track_sync_change(uid, 'component_type', ct.id, 'create')
     db.session.commit()
     return jsonify({'component_type': ct.to_dict()}), 201
 
@@ -96,6 +99,7 @@ def update(type_id):
             setattr(ct, field, data[field])
     
     ct.sync_version = (ct.sync_version or 0) + 1
+    track_sync_change(uid, 'component_type', ct.id, 'update')
     db.session.commit()
     return jsonify({'component_type': ct.to_dict()}), 200
 
@@ -109,6 +113,8 @@ def delete(type_id):
     if not ct:
         return jsonify({'error': 'Component type not found'}), 404
     
+    deleted_id = ct.id
     db.session.delete(ct)
+    track_sync_change(uid, 'component_type', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Component type deleted'}), 200

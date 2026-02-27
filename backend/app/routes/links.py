@@ -5,6 +5,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.link import Link
 from app.models.tag import Tag, LinkTag
+from app.sync_utils import track_sync_change
 
 links_bp = Blueprint('links', __name__)
 
@@ -115,6 +116,7 @@ def create_link():
             link_tag = LinkTag(link_id=link.id, tag_id=tag.id)
             db.session.add(link_tag)
     
+    track_sync_change(uid, 'link', link.id, 'create')
     db.session.commit()
     return jsonify({'link': link.to_dict()}), 201
 
@@ -159,6 +161,7 @@ def update_link(link_id):
             if tag:
                 db.session.add(LinkTag(link_id=link.id, tag_id=tag.id))
     
+    track_sync_change(uid, 'link', link.id, 'update')
     db.session.commit()
     return jsonify({'link': link.to_dict()}), 200
 
@@ -172,7 +175,9 @@ def delete_link(link_id):
     if not link:
         return jsonify({'error': 'Link not found'}), 404
     
+    deleted_id = link.id
     db.session.delete(link)
+    track_sync_change(uid, 'link', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Link deleted'}), 200
 
@@ -205,6 +210,7 @@ def move_link(link_id):
     link.parent_id = data.get('parent_id')
     link.sort_order = data.get('sort_order', 0)
     link.sync_version = (link.sync_version or 0) + 1
+    track_sync_change(uid, 'link', link.id, 'update')
     db.session.commit()
     return jsonify({'link': link.to_dict()}), 200
 

@@ -43,4 +43,7 @@ public interface ISyncTrackingRepository
     
     /// <summary>Save all pending changes.</summary>
     Task SaveChangesAsync();
+    
+    /// <summary>Get the max ServerSyncVersion for a given entity type.</summary>
+    Task<long> GetMaxServerVersionAsync(string entityType);
 }

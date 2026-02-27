@@ -19,6 +19,7 @@ class SyncMetadata(db.Model):
     sync_version = db.Column(db.Integer, default=1)
     changed_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     synced_at = db.Column(db.DateTime, nullable=True)
+    has_conflict = db.Column(db.Boolean, default=False)
     conflict_resolved = db.Column(db.Boolean, default=False)
     conflict_data = db.Column(db.Text, nullable=True)  # JSON of conflicting changes
     
@@ -39,6 +40,7 @@ class SyncMetadata(db.Model):
             'sync_version': self.sync_version,
             'changed_at': self.changed_at.isoformat() if self.changed_at else None,
             'synced_at': self.synced_at.isoformat() if self.synced_at else None,
+            'has_conflict': self.has_conflict,
             'conflict_resolved': self.conflict_resolved,
             'conflict_data': self.conflict_data,
         }

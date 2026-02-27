@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.settings import AppSettings, AppSetting
+from app.sync_utils import track_sync_change
 
 settings_bp = Blueprint('settings', __name__)
 
@@ -58,6 +59,7 @@ def set_setting():
         return jsonify({'error': 'Key is required'}), 400
     
     setting = AppSettings.query.filter_by(user_id=uid, key=key).first()
+    is_new = setting is None
     if setting:
         setting.value = str(value) if value is not None else None
         setting.description = data.get('description', setting.description)
@@ -72,6 +74,8 @@ def set_setting():
         )
         db.session.add(setting)
     
+    db.session.flush()
+    track_sync_change(uid, 'setting', setting.id, 'create' if is_new else 'update')
     db.session.commit()
     return jsonify({'setting': setting.to_dict()}), 200
 
@@ -85,7 +89,9 @@ def delete_setting(key):
     if not setting:
         return jsonify({'error': 'Setting not found'}), 404
     
+    deleted_id = setting.id
     db.session.delete(setting)
+    track_sync_change(uid, 'setting', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Setting deleted'}), 200
 
@@ -127,6 +133,7 @@ def set_app_setting(app_id):
         return jsonify({'error': 'Key is required'}), 400
     
     setting = AppSetting.query.filter_by(user_id=uid, app_id=app_id, key=key).first()
+    is_new = setting is None
     if setting:
         setting.value = str(value) if value is not None else None
         setting.sync_version = (setting.sync_version or 0) + 1
@@ -140,5 +147,7 @@ def set_app_setting(app_id):
         )
         db.session.add(setting)
     
+    db.session.flush()
+    track_sync_change(uid, 'app_setting', setting.id, 'create' if is_new else 'update')
     db.session.commit()
     return jsonify({'setting': setting.to_dict()}), 200

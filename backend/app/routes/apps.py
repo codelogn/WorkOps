@@ -6,6 +6,7 @@ from app.database import db
 from app.models.app import App, AppVersion, AppExecutionLog
 from app.models.app_step import AppStep, StepConnection
 from app.models.component import ComponentType, ComponentInstance
+from app.sync_utils import track_sync_change
 
 apps_bp = Blueprint('apps', __name__)
 
@@ -64,6 +65,8 @@ def create_app():
     )
     
     db.session.add(app)
+    db.session.flush()
+    track_sync_change(uid, 'app', app.id, 'create')
     db.session.commit()
     return jsonify({'app': app.to_dict()}), 201
 
@@ -88,6 +91,7 @@ def update_app(app_id):
             setattr(app, field, data[field])
     
     app.sync_version = (app.sync_version or 0) + 1
+    track_sync_change(uid, 'app', app.id, 'update')
     db.session.commit()
     return jsonify({'app': app.to_dict()}), 200
 
@@ -101,7 +105,9 @@ def delete_app(app_id):
     if not app:
         return jsonify({'error': 'App not found'}), 404
     
+    deleted_id = app.id
     db.session.delete(app)
+    track_sync_change(uid, 'app', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'App deleted'}), 200
 
@@ -147,6 +153,7 @@ def publish_app(app_id):
     app.published_version = next_version
     
     db.session.add(version)
+    track_sync_change(uid, 'app', app.id, 'update')
     db.session.commit()
     return jsonify({'version': version.to_dict()}), 201
 
@@ -167,6 +174,7 @@ def restore_version(app_id, version_number):
         return jsonify({'error': 'Version not found'}), 404
     
     app.draft_version = version_number
+    track_sync_change(uid, 'app', app.id, 'update')
     db.session.commit()
     return jsonify({'app': app.to_dict(), 'version': version.to_dict()}), 200
 
@@ -208,6 +216,8 @@ def create_execution_log(app_id):
     )
     
     db.session.add(log)
+    db.session.flush()
+    track_sync_change(uid, 'app_execution_log', log.id, 'create')
     db.session.commit()
     return jsonify({'execution': log.to_dict()}), 201
 
