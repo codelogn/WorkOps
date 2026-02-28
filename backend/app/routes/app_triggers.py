@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.app_trigger import AppTrigger
+from app.sync_utils import track_sync_change
 
 app_triggers_bp = Blueprint('app_triggers', __name__)
 
@@ -74,6 +75,8 @@ def create_trigger():
     )
     
     db.session.add(trigger)
+    db.session.flush()
+    track_sync_change(uid, 'app_trigger', trigger.id, 'create')
     db.session.commit()
     return jsonify({'trigger': trigger.to_dict()}), 201
 
@@ -98,6 +101,7 @@ def update_trigger(trigger_id):
             setattr(trigger, field, data[field])
     
     trigger.sync_version = (trigger.sync_version or 0) + 1
+    track_sync_change(uid, 'app_trigger', trigger.id, 'update')
     db.session.commit()
     return jsonify({'trigger': trigger.to_dict()}), 200
 
@@ -111,7 +115,9 @@ def delete_trigger(trigger_id):
     if not trigger:
         return jsonify({'error': 'Trigger not found'}), 404
     
+    deleted_id = trigger.id
     db.session.delete(trigger)
+    track_sync_change(uid, 'app_trigger', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Trigger deleted'}), 200
 
@@ -128,5 +134,6 @@ def enable_trigger(trigger_id):
     data = request.get_json() or {}
     trigger.is_enabled = data.get('enabled', True)
     trigger.sync_version = (trigger.sync_version or 0) + 1
+    track_sync_change(uid, 'app_trigger', trigger.id, 'update')
     db.session.commit()
     return jsonify({'trigger': trigger.to_dict()}), 200

@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.component import ComponentInstance, InstanceVersion
+from app.sync_utils import track_sync_change
 
 component_instances_bp = Blueprint('component_instances', __name__)
 
@@ -54,6 +55,8 @@ def create():
     )
     
     db.session.add(instance)
+    db.session.flush()
+    track_sync_change(uid, 'component_instance', instance.id, 'create')
     db.session.commit()
     return jsonify({'instance': instance.to_dict()}), 201
 
@@ -75,6 +78,7 @@ def update(instance_id):
             setattr(instance, field, data[field])
     
     instance.sync_version = (instance.sync_version or 0) + 1
+    track_sync_change(uid, 'component_instance', instance.id, 'update')
     db.session.commit()
     return jsonify({'instance': instance.to_dict()}), 200
 
@@ -100,7 +104,9 @@ def delete(instance_id):
             step.component_instance_id = None
             step.instance_version = None
     
+    deleted_id = instance.id
     db.session.delete(instance)
+    track_sync_change(uid, 'component_instance', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Instance deleted'}), 200
 
@@ -151,6 +157,7 @@ def rollback(instance_id, version_id):
     instance.version = new_version.version_number
     instance.sync_version = (instance.sync_version or 0) + 1
     
+    track_sync_change(uid, 'component_instance', instance.id, 'update')
     db.session.commit()
     return jsonify({'instance': instance.to_dict()}), 200
 

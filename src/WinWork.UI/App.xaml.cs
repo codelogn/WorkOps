@@ -805,6 +805,33 @@ public partial class App : Application
                     };
 
                     FileLogger.Log("Sync conflict event handlers registered successfully");
+
+                    // Auto-trigger an initial sync on startup if in LocalWithSync mode
+                    if (currentStorageMode == StorageMode.LocalWithSync)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                await Task.Delay(3000); // Wait 3 seconds for app to fully initialize
+                                FileLogger.Log("STARTUP: Triggering initial sync...");
+                                var result = await syncService.SyncAsync();
+                                FileLogger.Log($"STARTUP: Initial sync result — Success={result.Success}, Pushed={result.PushedCount}, Pulled={result.PulledCount}, Errors={result.ErrorCount}, Error={result.Error ?? "null"}");
+                            }
+                            catch (Exception syncEx)
+                            {
+                                FileLogger.LogException(syncEx, "STARTUP: Initial sync failed");
+                            }
+                        });
+
+                        // Start auto-sync timer if enabled
+                        var storageConfig3 = _host.Services.GetService<IStorageConfiguration>();
+                        if (storageConfig3?.AutoSyncEnabled == true)
+                        {
+                            syncService.StartAutoSync(storageConfig3.AutoSyncIntervalSeconds);
+                            FileLogger.Log($"STARTUP: Auto-sync started with interval {storageConfig3.AutoSyncIntervalSeconds}s");
+                        }
+                    }
                 }
             }
             catch (Exception ex)

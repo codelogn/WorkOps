@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.hotnav import HotNav, HotNavRoot
+from app.sync_utils import track_sync_change
 
 hotnav_bp = Blueprint('hotnav', __name__)
 
@@ -62,6 +63,7 @@ def create_hotnav():
         )
         db.session.add(root)
     
+    track_sync_change(uid, 'hot_nav', hotnav.id, 'create')
     db.session.commit()
     return jsonify({'hotnav': hotnav.to_dict()}), 201
 
@@ -100,6 +102,7 @@ def update_hotnav(hotnav_id):
             )
             db.session.add(root)
     
+    track_sync_change(uid, 'hot_nav', hotnav.id, 'update')
     db.session.commit()
     return jsonify({'hotnav': hotnav.to_dict()}), 200
 
@@ -113,6 +116,8 @@ def delete_hotnav(hotnav_id):
     if not hotnav:
         return jsonify({'error': 'HotNav not found'}), 404
     
+    deleted_id = hotnav.id
     db.session.delete(hotnav)
+    track_sync_change(uid, 'hot_nav', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'HotNav deleted'}), 200

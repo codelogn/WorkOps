@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.app_step import AppStep, StepConnection
+from app.sync_utils import track_sync_change
 
 app_steps_bp = Blueprint('app_steps', __name__)
 
@@ -57,6 +58,8 @@ def create_step():
     )
     
     db.session.add(step)
+    db.session.flush()
+    track_sync_change(uid, 'app_step', step.id, 'create')
     db.session.commit()
     return jsonify({'step': step.to_dict()}), 201
 
@@ -82,6 +85,7 @@ def update_step(step_id):
             setattr(step, field, data[field])
     
     step.sync_version = (step.sync_version or 0) + 1
+    track_sync_change(uid, 'app_step', step.id, 'update')
     db.session.commit()
     return jsonify({'step': step.to_dict()}), 200
 
@@ -95,7 +99,9 @@ def delete_step(step_id):
     if not step:
         return jsonify({'error': 'Step not found'}), 404
     
+    deleted_id = step.id
     db.session.delete(step)
+    track_sync_change(uid, 'app_step', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Step deleted'}), 200
 
@@ -131,6 +137,8 @@ def create_connection():
     )
     
     db.session.add(connection)
+    db.session.flush()
+    track_sync_change(uid, 'step_connection', connection.id, 'create')
     db.session.commit()
     return jsonify({'connection': connection.to_dict()}), 201
 
@@ -144,6 +152,8 @@ def delete_connection(connection_id):
     if not connection:
         return jsonify({'error': 'Connection not found'}), 404
     
+    deleted_id = connection.id
     db.session.delete(connection)
+    track_sync_change(uid, 'step_connection', deleted_id, 'delete')
     db.session.commit()
     return jsonify({'message': 'Connection deleted'}), 200

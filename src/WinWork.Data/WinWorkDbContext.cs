@@ -8,9 +8,181 @@ namespace WinWork.Data;
 /// </summary>
 public class WinWorkDbContext : DbContext
 {
+    private bool _isSavingTrackingEntries;
+
+    /// <summary>
+    /// When true, SaveChangesAsync skips creating SyncTrackingEntry records.
+    /// Set this before saving pulled data to avoid marking pulled entities as dirty.
+    /// </summary>
+    public bool SkipSyncTracking { get; set; }
+
+    /// <summary>
+    /// Maps CLR entity types to their snake_case sync entity type names.
+    /// Used for automatic change tracking in SaveChangesAsync.
+    /// </summary>
+    private static readonly Dictionary<Type, string> SyncEntityTypeMap = new()
+    {
+        [typeof(Link)] = "link",
+        [typeof(Tag)] = "tag",
+        [typeof(AppSettings)] = "app_settings",
+        [typeof(Notification)] = "notification",
+        [typeof(HotNav)] = "hot_nav",
+        [typeof(HotNavRoot)] = "hot_nav_root",
+        [typeof(App)] = "app",
+        [typeof(AppVersion)] = "app_version",
+        [typeof(AppExecutionLog)] = "app_execution_log",
+        [typeof(AppStep)] = "app_step",
+        [typeof(StepConnection)] = "step_connection",
+        [typeof(AppTrigger)] = "app_trigger",
+        [typeof(ComponentType)] = "component_type",
+        [typeof(ComponentInstance)] = "component_instance",
+        [typeof(InstanceVersion)] = "instance_version",
+        [typeof(AppSetting)] = "app_setting",
+    };
+
     public WinWorkDbContext(DbContextOptions<WinWorkDbContext> options)
         : base(options)
     {
+    }
+
+    /// <summary>
+    /// Override SaveChangesAsync to automatically create SyncTrackingEntry records
+    /// for any entity that is Added, Modified, or Deleted.
+    /// This enables incremental sync via "Sync Now" to detect local changes.
+    /// </summary>
+    private static readonly string _syncLogPath = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinWork", "sync_tracking_debug.log");
+
+    private static void SyncLog(string msg)
+    {
+        try { System.IO.File.AppendAllText(_syncLogPath, $"[{DateTime.UtcNow:O}] {msg}\n"); } catch { }
+    }
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        // Prevent infinite recursion when saving tracking entries
+        if (_isSavingTrackingEntries)
+            return await base.SaveChangesAsync(cancellationToken);
+
+        // Skip sync tracking when applying pulled data from server
+        if (SkipSyncTracking)
+            return await base.SaveChangesAsync(cancellationToken);
+
+        // Capture changes before save (Added entities don't have IDs yet)
+        var addedEntities = new List<(object entity, string entityType)>();
+        var modifiedChanges = new List<(string entityType, int localId)>();
+        var deletedChanges = new List<(string entityType, int localId)>();
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.Entity is SyncTrackingEntry) continue;
+
+            var clrType = entry.Entity.GetType();
+            if (!SyncEntityTypeMap.TryGetValue(clrType, out var entityType))
+            {
+                if (entry.State != EntityState.Unchanged && entry.State != EntityState.Detached)
+                    SyncLog($"SKIP: {clrType.Name} state={entry.State} — not in SyncEntityTypeMap");
+                continue;
+            }
+
+            // Only track entities that have a single int Id property (skip composite keys like LinkTag)
+            var idProp = clrType.GetProperty("Id");
+            if (idProp == null || idProp.PropertyType != typeof(int))
+            {
+                SyncLog($"SKIP: {clrType.Name} — no int Id property");
+                continue;
+            }
+
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    SyncLog($"DETECTED Added: {entityType}");
+                    addedEntities.Add((entry.Entity, entityType));
+                    break;
+                case EntityState.Modified:
+                    var modId = (int)idProp.GetValue(entry.Entity)!;
+                    SyncLog($"DETECTED Modified: {entityType}#{modId}");
+                    modifiedChanges.Add((entityType, modId));
+                    break;
+                case EntityState.Deleted:
+                    var delId = (int)idProp.GetValue(entry.Entity)!;
+                    SyncLog($"DETECTED Deleted: {entityType}#{delId}");
+                    deletedChanges.Add((entityType, delId));
+                    break;
+            }
+        }
+
+        // Save the actual entity changes first (generates IDs for Added entities)
+        var result = await base.SaveChangesAsync(cancellationToken);
+
+        // Now collect all changes with their IDs
+        var allChanges = new List<(string entityType, int localId, string action)>();
+
+        foreach (var (entity, entityType) in addedEntities)
+        {
+            var idProp = entity.GetType().GetProperty("Id");
+            if (idProp != null)
+            {
+                var newId = (int)idProp.GetValue(entity)!;
+                SyncLog($"Added entity got ID: {entityType}#{newId}");
+                allChanges.Add((entityType, newId, "create"));
+            }
+        }
+        foreach (var (entityType, localId) in modifiedChanges)
+            allChanges.Add((entityType, localId, "update"));
+        foreach (var (entityType, localId) in deletedChanges)
+            allChanges.Add((entityType, localId, "delete"));
+
+        SyncLog($"Total changes to track: {allChanges.Count} (added={addedEntities.Count}, mod={modifiedChanges.Count}, del={deletedChanges.Count})");
+
+        // Create/update SyncTrackingEntry records
+        if (allChanges.Count > 0)
+        {
+            _isSavingTrackingEntries = true;
+            try
+            {
+                foreach (var (entityType, localId, action) in allChanges)
+                {
+                    var existing = await SyncTrackingEntries
+                        .FirstOrDefaultAsync(e => e.EntityType == entityType && e.LocalId == localId, cancellationToken);
+
+                    if (existing != null)
+                    {
+                        existing.Status = SyncStatus.PendingPush;
+                        existing.PendingAction = action;
+                        existing.LocalModifiedAt = DateTime.UtcNow;
+                        if (action == "delete")
+                            existing.IsDeleted = true;
+                        SyncLog($"Updated tracking: {entityType}#{localId} action={action}");
+                    }
+                    else
+                    {
+                        SyncTrackingEntries.Add(new SyncTrackingEntry
+                        {
+                            EntityType = entityType,
+                            LocalId = localId,
+                            Status = SyncStatus.NewLocal,
+                            PendingAction = action,
+                            LocalModifiedAt = DateTime.UtcNow,
+                            IsDeleted = action == "delete",
+                        });
+                        SyncLog($"Created tracking: {entityType}#{localId} action={action}");
+                    }
+                }
+                await base.SaveChangesAsync(cancellationToken);
+                SyncLog($"Tracking entries saved successfully!");
+            }
+            catch (Exception ex)
+            {
+                SyncLog($"ERROR saving tracking entries: {ex}");
+            }
+            finally
+            {
+                _isSavingTrackingEntries = false;
+            }
+        }
+
+        return result;
     }
 
     public DbSet<Link> Links { get; set; }
