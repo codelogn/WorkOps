@@ -915,6 +915,49 @@ public partial class SettingsWindow : Window
         });
         
         AddTrayMenuTransparencySlider(currentTrayOpacity, settingsService);
+
+        // WebView Window Transparency
+        AddSeparator();
+        AddSectionSubHeader("Web View Window");
+        int currentWebViewOpacity = settingsService != null ? (await settingsService.GetWebViewOpacityAsync()) : 100;
+        AddWebViewTransparencySlider(currentWebViewOpacity, settingsService);
+    }
+
+    private void AddWebViewTransparencySlider(int currentTransparency, WinWork.Core.Services.ISettingsService? settingsService)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+        
+        var labelBlock = new TextBlock
+        {
+            Text = $"Web view transparency (%): {currentTransparency}%",
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        
+        var slider = new Slider
+        {
+            Minimum = 20,
+            Maximum = 100,
+            Value = currentTransparency,
+            Width = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        
+        slider.ValueChanged += async (s, e) => 
+        {
+            labelBlock.Text = $"Web view transparency (%): {slider.Value:F0}%";
+            
+            if (settingsService != null)
+            {
+                await settingsService.SetWebViewOpacityAsync((int)Math.Round(slider.Value));
+            }
+        };
+        
+        panel.Children.Add(labelBlock);
+        panel.Children.Add(slider);
+        SettingsContentPanel.Children.Add(panel);
     }
 
     private void AddTrayMenuTransparencySlider(int currentTransparency, WinWork.Core.Services.ISettingsService? settingsService)
@@ -1795,6 +1838,87 @@ public partial class SettingsWindow : Window
         {
             AddStatusToPanel(syncStatusPanel, $"❌ Error loading sync status: {ex.Message}", isError: true);
         }
+
+        AddSeparator();
+
+        // ─── Sync Activity Log ──────────────────────────────
+        AddSectionSubHeader("Sync Activity Log");
+        AddDescription("Recent sync operations are recorded here for troubleshooting.");
+
+        var syncLogPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        SettingsContentPanel.Children.Add(syncLogPanel);
+
+        var syncLogPath = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "WinWork", "sync_pull_debug.log");
+
+        try
+        {
+            if (System.IO.File.Exists(syncLogPath))
+            {
+                var allLines = System.IO.File.ReadAllLines(syncLogPath);
+                var recentLines = allLines.Length > 30 ? allLines[^30..] : allLines;
+
+                var logBox = new System.Windows.Controls.TextBox
+                {
+                    Text = string.Join(Environment.NewLine, recentLines),
+                    IsReadOnly = true,
+                    FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                    FontSize = 11,
+                    Background = new SolidColorBrush(Color.FromRgb(30, 30, 30)),
+                    Foreground = new SolidColorBrush(Color.FromRgb(200, 200, 200)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(60, 60, 60)),
+                    Padding = new Thickness(8),
+                    MaxHeight = 200,
+                    VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                    TextWrapping = TextWrapping.NoWrap,
+                };
+                syncLogPanel.Children.Add(logBox);
+            }
+            else
+            {
+                syncLogPanel.Children.Add(new TextBlock
+                {
+                    Text = "No sync log file found.",
+                    Foreground = new SolidColorBrush(Color.FromRgb(150, 150, 150)),
+                    FontSize = 12,
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            AddStatusToPanel(syncLogPanel, $"❌ Error reading sync log: {ex.Message}", isError: true);
+        }
+
+        var clearLogButton = new Button
+        {
+            Content = "🗑️ Clear Sync Log",
+            Style = (Style)FindResource("ModernButtonStyle"),
+            Padding = new Thickness(12, 6, 12, 6),
+            FontSize = 12,
+            Margin = new Thickness(0, 6, 0, 0),
+        };
+        clearLogButton.Click += (s, e) =>
+        {
+            try
+            {
+                if (System.IO.File.Exists(syncLogPath))
+                {
+                    System.IO.File.WriteAllText(syncLogPath, "");
+                    syncLogPanel.Children.Clear();
+                    syncLogPanel.Children.Add(new TextBlock
+                    {
+                        Text = "Sync log cleared.",
+                        Foreground = new SolidColorBrush(Color.FromRgb(150, 150, 150)),
+                        FontSize = 12,
+                    });
+                    syncLogPanel.Children.Add(clearLogButton);
+                }
+            }
+            catch { }
+        };
+        syncLogPanel.Children.Add(clearLogButton);
 
         AddSeparator();
 

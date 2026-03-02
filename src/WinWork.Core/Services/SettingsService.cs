@@ -308,6 +308,20 @@ public class SettingsService : ISettingsService
         return await SetSettingAsync("TrayMenuOpacity", opacity);
     }
 
+    public async Task<int> GetWebViewOpacityAsync()
+    {
+        var value = await GetSettingAsync<int>("WebViewOpacity");
+        return value ?? 85;
+    }
+
+    public async Task<bool> SetWebViewOpacityAsync(int opacity)
+    {
+        if (opacity < 20 || opacity > 100)
+            return false;
+
+        return await SetSettingAsync("WebViewOpacity", opacity);
+    }
+
     private bool IsValidHexColor(string color)
     {
         if (string.IsNullOrWhiteSpace(color))

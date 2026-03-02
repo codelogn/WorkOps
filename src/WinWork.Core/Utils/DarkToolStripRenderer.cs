@@ -30,13 +30,13 @@ namespace WinWork.Core.Utils
         // Instance background color (can be customized)
         private readonly Color _backgroundColor;
 
-        public DarkToolStripRenderer() : base(new DarkColorTable())
+        public DarkToolStripRenderer() : base(new DarkColorTable(DefaultBackgroundColor))
         {
             RoundedEdges = true; // Enable modern rounded style
             _backgroundColor = DefaultBackgroundColor;
         }
         
-        public DarkToolStripRenderer(Color backgroundColor) : base(new DarkColorTable())
+        public DarkToolStripRenderer(Color backgroundColor) : base(new DarkColorTable(backgroundColor))
         {
             RoundedEdges = true;
             _backgroundColor = backgroundColor;
@@ -261,33 +261,48 @@ namespace WinWork.Core.Utils
         /// </summary>
         private class DarkColorTable : ProfessionalColorTable
         {
-            private static readonly Color DarkBackground = Color.FromArgb(30, 30, 30);
-            private static readonly Color DarkHighlight = Color.FromArgb(50, 50, 50);
-            private static readonly Color DarkBorder = Color.FromArgb(60, 60, 60);
+            private readonly Color _bg;
+            private readonly Color _highlight;
+            private readonly Color _border;
             
-            public override Color MenuItemSelected => DarkHighlight;
-            public override Color MenuItemSelectedGradientBegin => DarkHighlight;
-            public override Color MenuItemSelectedGradientEnd => DarkHighlight;
-            public override Color MenuItemPressedGradientBegin => DarkHighlight;
-            public override Color MenuItemPressedGradientEnd => DarkHighlight;
-            public override Color MenuItemBorder => DarkBorder;
-            public override Color MenuBorder => DarkBorder;
-            public override Color ToolStripDropDownBackground => DarkBackground;
-            public override Color ImageMarginGradientBegin => DarkBackground;
-            public override Color ImageMarginGradientMiddle => DarkBackground;
-            public override Color ImageMarginGradientEnd => DarkBackground;
-            public override Color SeparatorDark => DarkBorder;
-            public override Color SeparatorLight => DarkBorder;
-            public override Color MenuStripGradientBegin => DarkBackground;
-            public override Color MenuStripGradientEnd => DarkBackground;
-            public override Color ToolStripGradientBegin => DarkBackground;
-            public override Color ToolStripGradientMiddle => DarkBackground;
-            public override Color ToolStripGradientEnd => DarkBackground;
-            public override Color ToolStripBorder => DarkBorder;
-            public override Color ToolStripContentPanelGradientBegin => DarkBackground;
-            public override Color ToolStripContentPanelGradientEnd => DarkBackground;
-            public override Color ToolStripPanelGradientBegin => DarkBackground;
-            public override Color ToolStripPanelGradientEnd => DarkBackground;
+            public DarkColorTable(Color backgroundColor)
+            {
+                _bg = backgroundColor;
+                _highlight = Color.FromArgb(
+                    backgroundColor.A,
+                    Math.Min(255, backgroundColor.R + 20),
+                    Math.Min(255, backgroundColor.G + 20),
+                    Math.Min(255, backgroundColor.B + 20));
+                _border = Color.FromArgb(
+                    backgroundColor.A,
+                    Math.Min(255, backgroundColor.R + 30),
+                    Math.Min(255, backgroundColor.G + 30),
+                    Math.Min(255, backgroundColor.B + 30));
+            }
+            
+            public override Color MenuItemSelected => _highlight;
+            public override Color MenuItemSelectedGradientBegin => _highlight;
+            public override Color MenuItemSelectedGradientEnd => _highlight;
+            public override Color MenuItemPressedGradientBegin => _highlight;
+            public override Color MenuItemPressedGradientEnd => _highlight;
+            public override Color MenuItemBorder => _border;
+            public override Color MenuBorder => _border;
+            public override Color ToolStripDropDownBackground => _bg;
+            public override Color ImageMarginGradientBegin => _bg;
+            public override Color ImageMarginGradientMiddle => _bg;
+            public override Color ImageMarginGradientEnd => _bg;
+            public override Color SeparatorDark => _border;
+            public override Color SeparatorLight => _border;
+            public override Color MenuStripGradientBegin => _bg;
+            public override Color MenuStripGradientEnd => _bg;
+            public override Color ToolStripGradientBegin => _bg;
+            public override Color ToolStripGradientMiddle => _bg;
+            public override Color ToolStripGradientEnd => _bg;
+            public override Color ToolStripBorder => _border;
+            public override Color ToolStripContentPanelGradientBegin => _bg;
+            public override Color ToolStripContentPanelGradientEnd => _bg;
+            public override Color ToolStripPanelGradientBegin => _bg;
+            public override Color ToolStripPanelGradientEnd => _bg;
         }
     }
 }

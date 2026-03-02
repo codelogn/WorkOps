@@ -1760,7 +1760,92 @@
                                               BorderBrush="#66FFFFFF"
                                               BorderThickness="1"
                                               Padding="8,6"
-                                              FontSize="14"/>
+                                              FontSize="14">
+                                        <ComboBox.Resources>
+                                            <Style TargetType="Popup">
+                                                <Setter Property="AllowsTransparency" Value="True"/>
+                                            </Style>
+                                            <Style TargetType="ComboBoxItem">
+                                                <Setter Property="Background" Value="#E6000000"/>
+                                                <Setter Property="Foreground" Value="White"/>
+                                                <Setter Property="Padding" Value="12,8"/>
+                                                <Setter Property="FontSize" Value="14"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ComboBoxItem">
+                                                            <Border Background="{TemplateBinding Background}"
+                                                                    Padding="{TemplateBinding Padding}"
+                                                                    BorderThickness="0">
+                                                                <ContentPresenter TextBlock.Foreground="White"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsHighlighted" Value="True">
+                                                                    <Setter Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter Property="Background" Value="#4D000000"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ComboBox.Resources>
+                                        <ComboBox.Style>
+                                            <Style TargetType="ComboBox">
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ComboBox">
+                                                            <Grid>
+                                                                <ToggleButton x:Name="ToggleButton"
+                                                                              Grid.Column="2"
+                                                                              Focusable="false"
+                                                                              IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                              ClickMode="Press"
+                                                                              Background="{TemplateBinding Background}"
+                                                                              BorderBrush="{TemplateBinding BorderBrush}"
+                                                                              BorderThickness="{TemplateBinding BorderThickness}"/>
+                                                                <ContentPresenter x:Name="ContentSite"
+                                                                                  IsHitTestVisible="False"
+                                                                                  Content="{TemplateBinding SelectionBoxItem}"
+                                                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                                                                  Margin="{TemplateBinding Padding}"
+                                                                                  VerticalAlignment="Center"
+                                                                                  HorizontalAlignment="Left"
+                                                                                  TextBlock.Foreground="White"/>
+                                                                <Popup x:Name="Popup"
+                                                                       Placement="Bottom"
+                                                                       IsOpen="{TemplateBinding IsDropDownOpen}"
+                                                                       AllowsTransparency="True"
+                                                                       Focusable="False"
+                                                                       PopupAnimation="Slide">
+                                                                    <Grid x:Name="DropDown"
+                                                                          SnapsToDevicePixels="True"
+                                                                          MinWidth="{TemplateBinding ActualWidth}"
+                                                                          MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                                                        <Border x:Name="DropDownBorder"
+                                                                                Background="#E6000000"
+                                                                                BorderThickness="1"
+                                                                                BorderBrush="#66FFFFFF"
+                                                                                CornerRadius="4"/>
+                                                                        <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
+                                                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                                                        </ScrollViewer>
+                                                                    </Grid>
+                                                                </Popup>
+                                                            </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ComboBox.Style>
+                                    </ComboBox>
                                     <TextBlock Text="Choose where this item appears in the system tray menu" 
                                                Foreground="#99FFFFFF" 
                                                FontSize="11"
