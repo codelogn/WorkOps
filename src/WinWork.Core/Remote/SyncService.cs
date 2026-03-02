@@ -200,6 +200,9 @@ public class SyncService : ISyncService
 
                 await _tracking.SaveChangesAsync();
                 LastSyncTime = DateTime.UtcNow;
+                _logger.LogInformation("Push sync complete: {Pushed} pushed, {Errors} errors, {Conflicts} conflicts",
+                    result.PushedCount, result.ErrorCount, result.ConflictCount);
+                SyncLog($"PUSH OK: pushed={result.PushedCount}, errors={result.ErrorCount}, conflicts={result.ConflictCount}");
                 OnSyncCompleted(result);
                 return result;
             }
@@ -250,18 +253,14 @@ public class SyncService : ISyncService
 
     public async Task<SyncResult> PullChangesAsync()
     {
-        SyncLog("=== PullChangesAsync START ===");
+        SyncLog("PULL START");
         if (!await _syncLock.WaitAsync(TimeSpan.FromSeconds(5)))
-        {
-            SyncLog("ABORT: Could not acquire _syncLock within 5s");
             return new SyncResult { Success = false, Error = "Sync already in progress locally" };
-        }
 
         try
         {
             IsSyncing = true;
             _logger.LogInformation("Starting pull sync...");
-            SyncLog($"ClientId={_config.ClientId}, ScopeFactory={((_scopeFactory == null) ? "NULL" : "OK")}");
 
             // Build last_sync_versions from tracking data — track the max server version per entity type
             var lastVersions = new Dictionary<string, long>();
@@ -273,11 +272,10 @@ public class SyncService : ISyncService
                 }
                 catch (Exception ex)
                 {
-                    SyncLog($"ERROR GetMaxServerVersionAsync({entityType}): {ex.Message}");
+                    _logger.LogWarning(ex, "GetMaxServerVersionAsync({EntityType}) failed", entityType);
                     lastVersions[entityType] = 0;
                 }
             }
-            SyncLog($"lastVersions: {string.Join(", ", lastVersions.Select(kv => $"{kv.Key}={kv.Value}"))}");
 
             var pullResp = await _api.PostJsonAsync("api/sync/pull", new
             {
@@ -285,12 +283,10 @@ public class SyncService : ISyncService
                 last_sync_versions = lastVersions,
             });
 
-            SyncLog($"pullResp: Success={pullResp.Success}, StatusCode={pullResp.StatusCode}, Error={pullResp.Error ?? "null"}");
-            SyncLog($"pullResp.Data ValueKind: {pullResp.Data.ValueKind}");
-
             if (!pullResp.Success)
             {
-                SyncLog($"ABORT: Pull request failed — {pullResp.Error}");
+                SyncLog($"PULL FAILED: {pullResp.Error}");
+                _logger.LogWarning("Pull request failed: {Error}", pullResp.Error);
                 var result = new SyncResult { Success = false, Error = pullResp.Error };
                 OnSyncCompleted(result);
                 return result;
@@ -301,16 +297,11 @@ public class SyncService : ISyncService
 
             JsonElement changes = default;
             var hasChanges = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("changes", out changes);
-            SyncLog($"data.ValueKind={data.ValueKind}, hasChanges={hasChanges}");
 
             if (hasChanges)
             {
-                var changesKind = changes.ValueKind;
-                SyncLog($"changes.ValueKind={changesKind}");
-
                 if (_scopeFactory == null)
                 {
-                    SyncLog("ABORT: _scopeFactory is NULL — cannot apply pulled data");
                     _logger.LogWarning("No IServiceScopeFactory — cannot apply pulled data to local DB");
                 }
                 else
@@ -318,27 +309,27 @@ public class SyncService : ISyncService
                     using var scope = _scopeFactory.CreateScope();
                     var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
                     db.SkipSyncTracking = true; // Don't mark pulled entities as dirty
-                    SyncLog("Created scoped DbContext with SkipSyncTracking=true");
 
-                    int totalChangeCount = 0;
-                    foreach (var prop in changes.EnumerateObject())
+                    // Disable FK enforcement during sync — handles parent-child ordering and cross-type ID mapping
+                    await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF");
+
+                    // ID mapping: when a UNIQUE field match has a different local ID,
+                    // record the mapping so child entities can remap their FK references.
+                    // Key: entityType → {mysqlId → actualLocalId}
+                    var idMap = new Dictionary<string, Dictionary<int, int>>();
+
+                    // Process entity types in SyncEntityTypes order (parents before children for FK deps)
+                    foreach (var entityType in SyncEntityTypes)
                     {
-                        var entityType = prop.Name;
-                        var entityChanges = prop.Value;
+                        if (!changes.TryGetProperty(entityType, out var entityChanges))
+                            continue;
+
                         var changeCount = 0;
                         if (entityChanges.ValueKind == JsonValueKind.Array)
-                        {
-                            foreach (var _ in entityChanges.EnumerateArray())
-                                changeCount++;
-                        }
-                        SyncLog($"  EntityType={entityType}: {changeCount} changes (ValueKind={entityChanges.ValueKind})");
-                        totalChangeCount += changeCount;
+                            foreach (var _ in entityChanges.EnumerateArray()) changeCount++;
 
                         if (entityChanges.ValueKind != JsonValueKind.Array)
-                        {
-                            SyncLog($"  SKIP {entityType}: not an array");
                             continue;
-                        }
 
                         foreach (var change in entityChanges.EnumerateArray())
                         {
@@ -347,19 +338,21 @@ public class SyncService : ISyncService
                             var action = change.TryGetProperty("action", out var act) && act.ValueKind == JsonValueKind.String ? act.GetString() : "update";
                             var syncVersion = change.TryGetProperty("sync_version", out var sv) && sv.ValueKind == JsonValueKind.Number ? sv.GetInt64() : 0;
 
+                            // Use MySQL entity ID (localId) for entity creation — ensures FK consistency
+                            var entityId = localId > 0 ? localId : serverId;
+
                             // Check if this entity has local modifications too → conflict
-                            var existingTracking = localId > 0 ? await _tracking.GetAsync(entityType, localId) : null;
+                            var existingTracking = entityId > 0 ? await _tracking.GetAsync(entityType, entityId) : null;
                             if (existingTracking != null &&
                                 existingTracking.Status is SyncStatus.PendingPush or SyncStatus.NewLocal)
                             {
-                                SyncLog($"    CONFLICT: {entityType}#{serverId} (localId={localId})");
                                 var serverDataStr = change.TryGetProperty("data", out var sd) ? sd.GetRawText() : null;
-                                await _tracking.MarkConflictedAsync(entityType, localId, serverDataStr, existingTracking.ConflictLocalData, action);
+                                await _tracking.MarkConflictedAsync(entityType, entityId, serverDataStr, existingTracking.ConflictLocalData, action);
 
                                 var conflict = new SyncConflict
                                 {
                                     EntityType = entityType,
-                                    LocalId = localId,
+                                    LocalId = entityId,
                                     ServerId = serverId,
                                     ServerData = serverDataStr,
                                     ServerSyncVersion = (int)syncVersion,
@@ -375,63 +368,60 @@ public class SyncService : ISyncService
                                 try
                                 {
                                     var entityData = change.TryGetProperty("data", out var ed) ? ed : (JsonElement?)null;
-                                    SyncLog($"    APPLY: {action} {entityType}#{serverId} (localId={localId}, syncVer={syncVersion}, hasData={entityData != null})");
-                                    var appliedLocalId = await ApplyServerChangeAsync(db, entityType, serverId, action!, entityData);
-                                    var effectiveLocalId = appliedLocalId > 0 ? appliedLocalId : (localId > 0 ? localId : serverId);
+                                    var appliedLocalId = await ApplyServerChangeAsync(db, entityType, entityId, action!, entityData, idMap);
+                                    var effectiveLocalId = appliedLocalId > 0 ? appliedLocalId : entityId;
+
+                                    // Record ID mapping if the actual local ID differs from requested
+                                    if (effectiveLocalId != entityId)
+                                    {
+                                        if (!idMap.ContainsKey(entityType))
+                                            idMap[entityType] = new Dictionary<int, int>();
+                                        idMap[entityType][entityId] = effectiveLocalId;
+                                    }
+
+                                    // Save each entity immediately to isolate constraint failures
+                                    await db.SaveChangesAsync();
+
                                     await _tracking.MarkSyncedAsync(entityType, effectiveLocalId, serverId, syncVersion);
                                     syncResult.PulledCount++;
-                                    _logger.LogInformation("Applied {Action} for {EntityType}#{ServerId} → local#{LocalId}", action, entityType, serverId, effectiveLocalId);
                                 }
                                 catch (Exception ex)
                                 {
-                                    SyncLog($"    ERROR: {action} {entityType}#{serverId}: {ex.GetType().Name}: {ex.Message}");
-                                    _logger.LogError(ex, "Failed to apply {Action} for {EntityType}#{ServerId}", action, entityType, serverId);
-                                    syncResult.Errors.Add($"Failed to apply {action} for {entityType}#{serverId}: {ex.Message}");
+                                    var innerMsg = ex.InnerException?.Message ?? ex.Message;
+                                    _logger.LogError(ex, "Failed to apply {Action} for {EntityType}#{ServerId}: {Error}", action, entityType, serverId, innerMsg);
+                                    syncResult.Errors.Add($"Failed to apply {action} for {entityType}#{serverId}: {innerMsg}");
                                     syncResult.ErrorCount++;
+
+                                    // Detach any unsaved entities to allow subsequent saves
+                                    foreach (var entry in db.ChangeTracker.Entries())
+                                    {
+                                        if (entry.State == Microsoft.EntityFrameworkCore.EntityState.Added)
+                                            entry.State = Microsoft.EntityFrameworkCore.EntityState.Detached;
+                                        else if (entry.State == Microsoft.EntityFrameworkCore.EntityState.Modified)
+                                            await entry.ReloadAsync();
+                                    }
                                 }
                             }
                         }
                     }
 
-                    SyncLog($"All changes processed. PulledCount={syncResult.PulledCount}, ErrorCount={syncResult.ErrorCount}, Conflicts={syncResult.ConflictCount}");
-                    SyncLog("Calling db.SaveChangesAsync()...");
-                    try
-                    {
-                        await db.SaveChangesAsync();
-                        SyncLog("db.SaveChangesAsync() succeeded");
-                    }
-                    catch (Exception ex)
-                    {
-                        SyncLog($"db.SaveChangesAsync() FAILED: {ex.GetType().Name}: {ex.Message}");
-                        throw;
-                    }
+                    // Re-enable FK constraints
+                    await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON");
                 }
             }
-            else
-            {
-                SyncLog("No 'changes' property found in pull response data");
-            }
 
-            SyncLog("Calling _tracking.SaveChangesAsync()...");
-            try
-            {
-                await _tracking.SaveChangesAsync();
-                SyncLog("_tracking.SaveChangesAsync() succeeded");
-            }
-            catch (Exception ex)
-            {
-                SyncLog($"_tracking.SaveChangesAsync() FAILED: {ex.GetType().Name}: {ex.Message}");
-                throw;
-            }
+            await _tracking.SaveChangesAsync();
 
             LastSyncTime = DateTime.UtcNow;
-            SyncLog($"=== PullChangesAsync END: Success=true, PulledCount={syncResult.PulledCount}, ErrorCount={syncResult.ErrorCount} ===");
+            _logger.LogInformation("Pull sync complete: {Pulled} pulled, {Errors} errors, {Conflicts} conflicts",
+                syncResult.PulledCount, syncResult.ErrorCount, syncResult.ConflictCount);
+            SyncLog($"PULL OK: pulled={syncResult.PulledCount}, errors={syncResult.ErrorCount}, conflicts={syncResult.ConflictCount}");
             OnSyncCompleted(syncResult);
             return syncResult;
         }
         catch (Exception ex)
         {
-            SyncLog($"=== PullChangesAsync EXCEPTION: {ex.GetType().Name}: {ex.Message} ===\n{ex.StackTrace}");
+            SyncLog($"PULL EXCEPTION: {ex.GetType().Name}: {ex.Message}");
             _logger.LogError(ex, "Pull sync failed");
             var result = new SyncResult { Success = false, Error = ex.Message };
             OnSyncCompleted(result);
@@ -683,18 +673,20 @@ public class SyncService : ISyncService
 
     /// <summary>
     /// Applies a server change (create/update/delete) to the local SQLite database.
+    /// The entityId parameter should be the MySQL entity ID (localId) for FK consistency.
+    /// The idMap provides MySQL→local ID mappings for remapping FK references.
     /// Returns the local ID of the affected entity (for tracking purposes).
     /// </summary>
-    private async Task<int> ApplyServerChangeAsync(WinWorkDbContext db, string entityType, int serverId, string action, JsonElement? entityData)
+    private async Task<int> ApplyServerChangeAsync(WinWorkDbContext db, string entityType, int entityId, string action, JsonElement? entityData, Dictionary<string, Dictionary<int, int>> idMap)
     {
         if (action == "delete")
         {
-            return await DeleteLocalEntityAsync(db, entityType, serverId);
+            return await DeleteLocalEntityAsync(db, entityType, entityId);
         }
 
         if (entityData == null || entityData.Value.ValueKind != JsonValueKind.Object)
         {
-            _logger.LogWarning("No entity data for {Action} {EntityType}#{ServerId}", action, entityType, serverId);
+            _logger.LogWarning("No entity data for {Action} {EntityType}#{EntityId}", action, entityType, entityId);
             return 0;
         }
 
@@ -706,50 +698,120 @@ public class SyncService : ISyncService
             return 0;
         }
 
-        if (action == "create")
+        if (action == "create" || action == "update")
         {
-            // Check if entity already exists locally (by server ID mapping) — use tracked query for updates
-            var existing = await QueryEntityByTypeAndIdTracked(db, entityType, serverId);
+            // 1. Check if entity already exists locally by same ID
+            var existing = await QueryEntityByTypeAndIdTracked(db, entityType, entityId);
+
+            // 2. If not found by ID, check by UNIQUE fields (handles pre-existing/seeded data)
+            if (existing == null)
+            {
+                existing = await FindEntityByUniqueFields(db, entityType, entityData.Value);
+                if (existing != null)
+                {
+                    // UNIQUE field match found — will update existing entity instead of creating new
+                }
+            }
+
             if (existing != null)
             {
-                // Already exists — treat as update
+                // Entity exists — update its data from server
                 ApplyJsonToEntity(existing, entityData.Value, modelType);
-                return serverId;
+                RemapForeignKeys(existing, entityType, modelType, idMap);
+                var actualId = (int)(existing.GetType().GetProperty("Id")?.GetValue(existing) ?? entityId);
+                return actualId;
             }
 
             // Create new entity
             var newEntity = Activator.CreateInstance(modelType)!;
             ApplyJsonToEntity(newEntity, entityData.Value, modelType);
+            RemapForeignKeys(newEntity, entityType, modelType, idMap);
 
-            // Force the local ID to match server ID for simple cross-reference
+            // Set the ID to match MySQL entity ID for FK cross-reference consistency
             var idProp = modelType.GetProperty("Id");
             if (idProp != null)
-                idProp.SetValue(newEntity, serverId);
+                idProp.SetValue(newEntity, entityId);
 
             db.Add(newEntity);
-            return serverId;
-        }
-
-        if (action == "update")
-        {
-            var existing = await QueryEntityByTypeAndIdTracked(db, entityType, serverId);
-            if (existing == null)
-            {
-                // Entity doesn't exist locally — create it
-                var newEntity = Activator.CreateInstance(modelType)!;
-                ApplyJsonToEntity(newEntity, entityData.Value, modelType);
-                var idProp = modelType.GetProperty("Id");
-                if (idProp != null)
-                    idProp.SetValue(newEntity, serverId);
-                db.Add(newEntity);
-                return serverId;
-            }
-
-            ApplyJsonToEntity(existing, entityData.Value, modelType);
-            return serverId;
+            return entityId;
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// FK field → referenced entity type mapping for ID remapping during sync.
+    /// </summary>
+    private static readonly Dictionary<(string entityType, string propertyName), string> FkFieldMapping = new()
+    {
+        { ("link", "ParentId"), "link" },
+        { ("app_step", "AppId"), "app" },
+        { ("app_step", "ComponentInstanceId"), "component_instance" },
+        { ("app_trigger", "AppId"), "app" },
+        { ("app_version", "AppId"), "app" },
+        { ("app_setting", "AppId"), "app" },
+        { ("app_execution_log", "AppId"), "app" },
+        { ("component_instance", "ComponentTypeId"), "component_type" },
+        { ("instance_version", "ComponentInstanceId"), "component_instance" },
+        { ("step_connection", "FromStepId"), "app_step" },
+        { ("step_connection", "ToStepId"), "app_step" },
+    };
+
+    /// <summary>
+    /// Remaps FK fields on an entity using the ID mapping built during sync.
+    /// For example, if ComponentType MySQL#143 mapped to local#3,
+    /// ComponentInstance.ComponentTypeId=143 is remapped to 3.
+    /// </summary>
+    private void RemapForeignKeys(object entity, string entityType, Type modelType, Dictionary<string, Dictionary<int, int>> idMap)
+    {
+        foreach (var ((fkEntityType, propName), referencedType) in FkFieldMapping)
+        {
+            if (fkEntityType != entityType) continue;
+            if (!idMap.TryGetValue(referencedType, out var typeMap) || typeMap.Count == 0) continue;
+
+            var prop = modelType.GetProperty(propName);
+            if (prop == null) continue;
+
+            var currentValue = prop.GetValue(entity);
+            if (currentValue == null) continue;
+
+            int currentId;
+            if (prop.PropertyType == typeof(int))
+                currentId = (int)currentValue;
+            else if (prop.PropertyType == typeof(int?))
+                currentId = ((int?)currentValue).GetValueOrDefault();
+            else
+                continue;
+
+            if (currentId > 0 && typeMap.TryGetValue(currentId, out var mappedId))
+            {
+                prop.SetValue(entity, prop.PropertyType == typeof(int?) ? (int?)mappedId : mappedId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds an entity by its UNIQUE constraint fields (Name, Key, etc.)
+    /// Used as a fallback when entity doesn't exist by ID but may exist with same unique values.
+    /// </summary>
+    private static async Task<object?> FindEntityByUniqueFields(WinWorkDbContext db, string entityType, JsonElement entityData)
+    {
+        return entityType switch
+        {
+            "tag" => entityData.TryGetProperty("name", out var tagName) && tagName.ValueKind == JsonValueKind.String
+                ? await db.Tags.FirstOrDefaultAsync(t => t.Name == tagName.GetString())
+                : null,
+            "app_settings" => entityData.TryGetProperty("key", out var settingsKey) && settingsKey.ValueKind == JsonValueKind.String
+                ? await db.AppSettings.FirstOrDefaultAsync(s => s.Key == settingsKey.GetString())
+                : null,
+            "component_type" => entityData.TryGetProperty("name", out var ctName) && ctName.ValueKind == JsonValueKind.String
+                ? await db.ComponentTypes.FirstOrDefaultAsync(ct => ct.Name == ctName.GetString())
+                : null,
+            "component_instance" => entityData.TryGetProperty("name", out var ciName) && ciName.ValueKind == JsonValueKind.String
+                ? await db.ComponentInstances.FirstOrDefaultAsync(ci => ci.Name == ciName.GetString())
+                : null,
+            _ => null,
+        };
     }
 
     /// <summary>

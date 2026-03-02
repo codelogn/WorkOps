@@ -36,6 +36,10 @@ public interface ISettingsService
     Task<int> GetTrayMenuOpacityAsync();
     Task<bool> SetTrayMenuOpacityAsync(int opacity);
 
+    // WebView window settings
+    Task<int> GetWebViewOpacityAsync();
+    Task<bool> SetWebViewOpacityAsync(int opacity);
+
     // Terminal specific settings
     Task<string> GetTerminalPowerShellPathAsync();
     Task<bool> SetTerminalPowerShellPathAsync(string path);

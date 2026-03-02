@@ -78,6 +78,31 @@ public class HotNavsTrayService : IDisposable
         };
     }
 
+    /// <summary>
+    /// Recursively styles a ToolStripMenuItem and all its children so every nested dropdown uses the dark theme.
+    /// </summary>
+    private static void StyleDropdownRecursive(ToolStripMenuItem item, Color menuColor, double opacity)
+    {
+        item.DropDownOpening += (s, e) =>
+        {
+            if (s is ToolStripMenuItem mi && mi.DropDown is ToolStripDropDownMenu dropdown)
+            {
+                dropdown.RenderMode = ToolStripRenderMode.Professional;
+                dropdown.Renderer = new DarkToolStripRenderer(menuColor);
+                dropdown.BackColor = menuColor;
+                dropdown.ForeColor = Color.White;
+                dropdown.ShowImageMargin = false;
+                dropdown.Opacity = opacity;
+
+                // Style any newly-added children that haven't been styled yet
+                foreach (var child in dropdown.Items.OfType<ToolStripMenuItem>())
+                {
+                    StyleDropdownRecursive(child, menuColor, opacity);
+                }
+            }
+        };
+    }
+
     private async Task ShowMenuAsync()
     {
         if (_notifyIcon == null)
@@ -120,19 +145,8 @@ public class HotNavsTrayService : IDisposable
             Padding = new Padding(8, 6, 8, 6)
         };
         
-        // Style dropdown when it opens
-        hotNavsHeader.DropDownOpening += (s, e) =>
-        {
-            if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
-            {
-                dropdown.RenderMode = ToolStripRenderMode.Professional;
-                dropdown.Renderer = new DarkToolStripRenderer(menuColor);
-                dropdown.BackColor = menuColor;
-                dropdown.ForeColor = Color.White;
-                dropdown.ShowImageMargin = false;
-                dropdown.Opacity = trayMenuOpacity / 100.0;
-            }
-        };
+        // Style dropdown recursively (covers all nested children)
+        StyleDropdownRecursive(hotNavsHeader, menuColor, trayMenuOpacity / 100.0);
         
         // Store reference and track close time
         _currentMenu = menu;
@@ -198,19 +212,8 @@ public class HotNavsTrayService : IDisposable
                     Padding = new Padding(8, 6, 8, 6)
                 };
                 
-                // Style dropdown when it opens
-                winWorkHeader.DropDownOpening += (s, e) =>
-                {
-                    if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
-                    {
-                        dropdown.RenderMode = ToolStripRenderMode.Professional;
-                        dropdown.Renderer = new DarkToolStripRenderer(menuColor);
-                        dropdown.BackColor = menuColor;
-                        dropdown.ForeColor = Color.White;
-                        dropdown.ShowImageMargin = false;
-                        dropdown.Opacity = trayMenuOpacity / 100.0;
-                    }
-                };
+                // Style dropdown recursively (covers all nested children)
+                StyleDropdownRecursive(winWorkHeader, menuColor, trayMenuOpacity / 100.0);
                 
                 try
                 {
@@ -236,19 +239,8 @@ public class HotNavsTrayService : IDisposable
                     Padding = new Padding(8, 6, 8, 6)
                 };
                 
-                // Style dropdown when it opens
-                hotclicksHeader.DropDownOpening += (s, e) =>
-                {
-                    if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
-                    {
-                        dropdown.RenderMode = ToolStripRenderMode.Professional;
-                        dropdown.Renderer = new DarkToolStripRenderer(menuColor);
-                        dropdown.BackColor = menuColor;
-                        dropdown.ForeColor = Color.White;
-                        dropdown.ShowImageMargin = false;
-                        dropdown.Opacity = trayMenuOpacity / 100.0;
-                    }
-                };
+                // Style dropdown recursively (covers all nested children)
+                StyleDropdownRecursive(hotclicksHeader, menuColor, trayMenuOpacity / 100.0);
                 
                 try
                 {
@@ -329,19 +321,8 @@ public class HotNavsTrayService : IDisposable
                             Padding = new Padding(8, 6, 8, 6)
                         };
                         
-                        // Style dropdown when it opens
-                        quickLaunchHeader.DropDownOpening += (s, e) =>
-                        {
-                            if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
-                            {
-                                dropdown.RenderMode = ToolStripRenderMode.Professional;
-                                dropdown.Renderer = new DarkToolStripRenderer(menuColor);
-                                dropdown.BackColor = menuColor;
-                                dropdown.ForeColor = Color.White;
-                                dropdown.ShowImageMargin = false;
-                                dropdown.Opacity = trayMenuOpacity / 100.0;
-                            }
-                        };
+                        // Style dropdown recursively (covers all nested children)
+                        StyleDropdownRecursive(quickLaunchHeader, menuColor, trayMenuOpacity / 100.0);
                         
                         foreach (var link in quickLaunchLinks)
                         {
@@ -397,6 +378,7 @@ public class HotNavsTrayService : IDisposable
 
         // Add Debug menu with "Open Today's Log" submenu
         var debugMenu = new ToolStripMenuItem("🐛 Debug");
+        StyleDropdownRecursive(debugMenu, menuColor, trayMenuOpacity / 100.0);
         
         if (_openTodaysLog != null)
         {

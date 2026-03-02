@@ -1,6 +1,6 @@
 """Sync routes — bidirectional sync between desktop SQLite and remote API."""
 from datetime import datetime, timezone, timedelta
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.models.sync_metadata import SyncMetadata
@@ -103,6 +103,7 @@ def push_changes():
     
     client_id = data.get('client_id', 'unknown')
     changes = data.get('changes', [])
+    current_app.logger.info('[SYNC PUSH] client=%s, user=%s, changes=%d', client_id, uid, len(changes))
     results = []
     
     # Check for lock — another client might be pushing
@@ -153,8 +154,13 @@ def push_changes():
     except Exception as e:
         db.session.rollback()
         _log_sync_error(uid, 'push', f'Commit failed: {str(e)}', client_id=client_id, details=traceback.format_exc())
+        current_app.logger.error('[SYNC PUSH] Commit failed: %s', str(e))
         return jsonify({'error': f'Commit failed: {str(e)}'}), 500
     
+    applied = sum(1 for r in results if r.get('status') == 'applied')
+    errors = sum(1 for r in results if r.get('status') == 'error')
+    conflicts = sum(1 for r in results if r.get('status') == 'conflict')
+    current_app.logger.info('[SYNC PUSH] Done: applied=%d, errors=%d, conflicts=%d', applied, errors, conflicts)
     return jsonify({'results': results}), 200
 
 
@@ -201,6 +207,7 @@ def pull_changes():
     
     client_id = data.get('client_id', 'unknown')
     last_sync_versions = data.get('last_sync_versions', {})
+    current_app.logger.info('[SYNC PULL] client=%s, user=%s', client_id, uid)
     
     changes = {}
     current_versions = {}
@@ -260,6 +267,8 @@ def pull_changes():
         ).scalar()
         current_versions[entity_type] = max_version or 0
     
+    total_changes = sum(len(v) for v in changes.values())
+    current_app.logger.info('[SYNC PULL] Done: %d total changes across %d entity types', total_changes, len(changes))
     return jsonify({
         'changes': changes,
         'current_versions': current_versions
