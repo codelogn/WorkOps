@@ -63,5 +63,10 @@ public enum LinkType
     /// <summary>
     /// WebView - embedded mini browser window
     /// </summary>
-    WebView = 11
+    WebView = 11,
+    
+    /// <summary>
+    /// Slideshow - cycles through URLs in WebView panels with configurable layout
+    /// </summary>
+    Slideshow = 12
 }

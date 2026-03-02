@@ -130,6 +130,12 @@ public class Link
     /// Placement in system tray menu: "" (None), "MainMenu" (Main system tray menu), "QuickLaunch" (Quick Launch submenu)
     /// </summary>
     public string TrayMenuPlacement { get; set; } = "";
+
+    /// <summary>
+    /// JSON-serialized slideshow configuration (layout, panels with URLs and refresh intervals).
+    /// Only used when Type == LinkType.Slideshow.
+    /// </summary>
+    public string? SlideshowConfigJson { get; set; }
     
     // Navigation properties
     public virtual Link? Parent { get; set; }

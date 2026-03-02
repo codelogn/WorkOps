@@ -52,6 +52,9 @@ class Link(db.Model):
     status = db.Column(db.String(100), nullable=True)
     tray_menu_placement = db.Column(db.String(50), default='')
     
+    # Slideshow configuration (JSON)
+    slideshow_config_json = db.Column(db.Text, nullable=True)
+    
     # Sync tracking
     local_id = db.Column(db.Integer, nullable=True)  # Original SQLite ID for sync mapping
     sync_version = db.Column(db.Integer, default=1)
@@ -100,6 +103,7 @@ class Link(db.Model):
             'notification_type': self.notification_type,
             'status': self.status,
             'tray_menu_placement': self.tray_menu_placement,
+            'slideshow_config_json': self.slideshow_config_json,
             'local_id': self.local_id,
             'sync_version': self.sync_version,
         }

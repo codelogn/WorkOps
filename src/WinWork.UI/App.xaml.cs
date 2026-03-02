@@ -1089,7 +1089,8 @@ public partial class App : Application
                         {
                             linkOpenerService.NotesOpenRequested += OnNotesOpenRequested;
                             linkOpenerService.WebViewOpenRequested += OnWebViewOpenRequested;
-                            FileLogger.Log("Notes and WebView window handlers setup successfully");
+                            linkOpenerService.SlideshowOpenRequested += OnSlideshowOpenRequested;
+                            FileLogger.Log("Notes, WebView, and Slideshow window handlers setup successfully");
                         }
                         else
                         {
@@ -1841,6 +1842,35 @@ public partial class App : Application
         {
             System.Diagnostics.Debug.WriteLine(
                 $"Failed to handle WebView open request: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Handle Slideshow open request by creating and showing Slideshow window
+    /// </summary>
+    private void OnSlideshowOpenRequested(object? sender, WinWork.Core.Services.SlideshowOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    var slideshowWindow = new WinWork.UI.Views.SlideshowWindow(e.Config, e.Link.Name ?? "Slideshow");
+                    slideshowWindow.Show();
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("Slideshow Window Error", 
+                                  "Failed to open slideshow window.", 
+                                  ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"Failed to handle Slideshow open request: {ex.Message}");
         }
     }
 }
