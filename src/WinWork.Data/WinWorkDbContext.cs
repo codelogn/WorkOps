@@ -235,6 +235,7 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.MinutesInterval);
             entity.Property(e => e.NotificationType).HasDefaultValue(0);
             entity.Property(e => e.TrayMenuPlacement).HasMaxLength(50).HasDefaultValue("");
+            entity.Property(e => e.SlideshowConfigJson).HasMaxLength(10000);
 
             // Self-referencing relationship for hierarchical structure
             entity.HasOne(e => e.Parent)

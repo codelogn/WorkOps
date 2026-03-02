@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows;
@@ -7,6 +8,7 @@ using WinWork.Models;
 using WinWork.UI.Utils;
 using System;
 using System.IO;
+using System.Text.Json;
 
 namespace WinWork.UI.ViewModels;
 
@@ -44,6 +46,10 @@ public class LinkDialogViewModel : ViewModelBase
     private string _timeStartString = string.Empty;
     private int _recurrenceKind = 0;
     private int _notifyBeforeSeconds = 15 * 60;
+
+    // Slideshow fields
+    private SlideshowLayout _slideshowLayout = SlideshowLayout.FullScreen;
+    private ObservableCollection<SlideshowPanelViewModel> _slideshowPanels = new();
 
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParents { get; }
@@ -88,6 +94,7 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.Time => "Time Reminder",
                 LinkType.ToDo => "To Do Task",
                 LinkType.WebView => "Web View",
+                LinkType.Slideshow => "Slideshow",
                 _ => "Item"
             };
             
@@ -308,7 +315,14 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(BrowseApplicationVisibility));
                         OnPropertyChanged(nameof(ShowBrowseControls));
                         OnPropertyChanged(nameof(DialogTitle));
+                        OnPropertyChanged(nameof(IsSlideshowType));
                         System.Diagnostics.Debug.WriteLine($"IsNotesType is now {IsNotesType}");
+
+                        // Initialize slideshow panels when switching to Slideshow type
+                        if (value == LinkType.Slideshow && _slideshowPanels.Count == 0)
+                        {
+                            RebuildSlideshowPanels();
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -398,7 +412,8 @@ public class LinkDialogViewModel : ViewModelBase
     public bool IsTimeType => SelectedLinkType == LinkType.Time;
     public bool ShowNotificationFields => IsTimeType || IsToDoType;
     
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo;
+    public bool IsSlideshowType => SelectedLinkType == LinkType.Slideshow;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow;
 
     public bool IsEditMode
     {
@@ -485,6 +500,70 @@ public class LinkDialogViewModel : ViewModelBase
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             }
         }
+    }
+
+    // Slideshow properties
+    public ObservableCollection<KeyValuePair<int, string>> SlideshowLayoutOptions { get; } = new(new[]
+    {
+        new KeyValuePair<int, string>(0, "Full Screen (1 panel)"),
+        new KeyValuePair<int, string>(1, "Two Columns (side by side)"),
+        new KeyValuePair<int, string>(2, "Two Rows (stacked)"),
+        new KeyValuePair<int, string>(3, "Four Squares (2×2 grid)"),
+    });
+
+    public SlideshowLayout SlideshowLayoutSelection
+    {
+        get => _slideshowLayout;
+        set
+        {
+            if (SetProperty(ref _slideshowLayout, value))
+            {
+                RebuildSlideshowPanels();
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    public int SlideshowLayoutInt
+    {
+        get => (int)_slideshowLayout;
+        set
+        {
+            SlideshowLayoutSelection = (SlideshowLayout)value;
+            OnPropertyChanged(nameof(SlideshowLayoutInt));
+        }
+    }
+
+    public ObservableCollection<SlideshowPanelViewModel> SlideshowPanels
+    {
+        get => _slideshowPanels;
+        set => SetProperty(ref _slideshowPanels, value);
+    }
+
+    private void RebuildSlideshowPanels()
+    {
+        int required = _slideshowLayout switch
+        {
+            SlideshowLayout.FullScreen => 1,
+            SlideshowLayout.TwoColumns => 2,
+            SlideshowLayout.TwoRows => 2,
+            SlideshowLayout.FourSquares => 4,
+            _ => 1
+        };
+
+        // Preserve existing panel data where possible
+        var existing = _slideshowPanels.ToList();
+        _slideshowPanels.Clear();
+
+        for (int i = 0; i < required; i++)
+        {
+            if (i < existing.Count)
+                _slideshowPanels.Add(existing[i]);
+            else
+                _slideshowPanels.Add(new SlideshowPanelViewModel(i + 1));
+        }
+
+        OnPropertyChanged(nameof(SlideshowPanels));
     }
 
     public string ValidationMessage
@@ -678,6 +757,32 @@ public class LinkDialogViewModel : ViewModelBase
         NotificationType = link.NotificationType;
         Status = link.Status;
 
+        // Load Slideshow configuration
+        if (link.Type == LinkType.Slideshow)
+        {
+            var config = SlideshowConfig.FromJson(link.SlideshowConfigJson) ?? SlideshowConfig.CreateDefault();
+            _slideshowLayout = config.Layout;
+            OnPropertyChanged(nameof(SlideshowLayoutSelection));
+            OnPropertyChanged(nameof(SlideshowLayoutInt));
+            
+            _slideshowPanels.Clear();
+            for (int i = 0; i < config.Panels.Count; i++)
+            {
+                var panel = config.Panels[i];
+                var vm = new SlideshowPanelViewModel(i + 1);
+                vm.RefreshIntervalSeconds = panel.RefreshIntervalSeconds;
+                vm.TransitionEffect = panel.TransitionEffect;
+                vm.Urls.Clear();
+                foreach (var url in panel.Urls)
+                {
+                    vm.Urls.Add(new UrlItem(url));
+                }
+                if (vm.Urls.Count == 0) vm.Urls.Add(new UrlItem());
+                _slideshowPanels.Add(vm);
+            }
+            OnPropertyChanged(nameof(SlideshowPanels));
+        }
+
         // Ensure visibility properties and terminal selection bind correctly
         OnPropertyChanged(nameof(IsTerminalType));
         OnPropertyChanged(nameof(TerminalPanelVisibility));
@@ -685,6 +790,7 @@ public class LinkDialogViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsToDoType));
         OnPropertyChanged(nameof(IsTimeType));
         OnPropertyChanged(nameof(ShowNotificationFields));
+        OnPropertyChanged(nameof(IsSlideshowType));
         
         // Force command re-evaluation after all properties are loaded
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
@@ -931,6 +1037,9 @@ public class LinkDialogViewModel : ViewModelBase
             case LinkType.ToDo:
                 // Time and ToDo items don't need URL; just need a name
                 return true;
+            case LinkType.Slideshow:
+                // Every panel must have at least 1 URL
+                return _slideshowPanels.Count > 0 && _slideshowPanels.All(p => p.Urls.Count > 0 && p.Urls.Any(u => !string.IsNullOrWhiteSpace(u.Value)));
             default:
                 // Other types require URL
                 bool hasUrl = !string.IsNullOrWhiteSpace(_url);
@@ -1016,6 +1125,30 @@ public class LinkDialogViewModel : ViewModelBase
         link.MinutesInterval = Math.Max(1, _minutesInterval);
         link.NotificationType = _notificationType;
         link.Status = _status;
+
+        // Save Slideshow configuration
+        if (_selectedLinkType == LinkType.Slideshow)
+        {
+            var config = new SlideshowConfig
+            {
+                Layout = _slideshowLayout,
+                Panels = _slideshowPanels.Select(p => new SlideshowPanelConfig
+                {
+                    Urls = p.GetUrlStrings().Where(u => !string.IsNullOrWhiteSpace(u)).ToList(),
+                    RefreshIntervalSeconds = p.RefreshIntervalSeconds,
+                    TransitionEffect = p.TransitionEffect
+                }).ToList()
+            };
+            link.SlideshowConfigJson = config.ToJson();
+        }
+        else
+        {
+            // Clear slideshow config for non-slideshow types
+            if (_originalLink == null || _originalLink.Type != LinkType.Slideshow)
+            {
+                link.SlideshowConfigJson = null;
+            }
+        }
 
         if (!IsEditMode)
         {

@@ -102,6 +102,7 @@ def create_link():
         notification_type=data.get('notification_type', 0),
         status=data.get('status'),
         tray_menu_placement=data.get('tray_menu_placement', ''),
+        slideshow_config_json=data.get('slideshow_config_json'),
         local_id=data.get('local_id'),
     )
     
@@ -139,7 +140,7 @@ def update_link(link_id):
         'parent_id', 'sort_order', 'is_expanded', 'is_selected', 'is_hotclick',
         'is_win_start_enabled', 'recurrence_kind', 'notify_before_minutes',
         'enable_reminder', 'minutes_interval', 'notification_type', 'status',
-        'tray_menu_placement', 'local_id'
+        'tray_menu_placement', 'local_id', 'slideshow_config_json'
     ]
     datetime_fields = ['start_at', 'previous_start_at', 'snoozed_until']
     

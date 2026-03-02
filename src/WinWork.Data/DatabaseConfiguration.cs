@@ -633,6 +633,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (TrayMenuPlacement): {ex.Message}");
             }
 
+            // Add SlideshowConfigJson column for slideshow link type configuration
+            try
+            {
+                Console.WriteLine("Attempting to add SlideshowConfigJson column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN SlideshowConfigJson TEXT NULL");
+                Console.WriteLine("SlideshowConfigJson column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("SlideshowConfigJson column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (SlideshowConfigJson): {ex.Message}");
+            }
+
             // Create ComponentInstances table if it doesn't exist
             try
             {

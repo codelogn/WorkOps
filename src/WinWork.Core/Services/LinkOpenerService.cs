@@ -25,6 +25,11 @@ public class LinkOpenerService : ILinkOpenerService
     /// Event fired when a WebView link needs to be opened (requires UI interaction)
     /// </summary>
     public event EventHandler<WebViewOpenRequestEventArgs>? WebViewOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a Slideshow link needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<SlideshowOpenRequestEventArgs>? SlideshowOpenRequested;
 
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
@@ -70,6 +75,16 @@ public class LinkOpenerService : ILinkOpenerService
             // For WebView type, fire event to let UI layer handle window opening
             WebViewOpenRequested?.Invoke(this, new WebViewOpenRequestEventArgs(link));
             return true; // Assume success since we fired the event
+        }
+        
+        if (link.Type == LinkType.Slideshow)
+        {
+            // For Slideshow type, parse config and fire event to let UI layer handle
+            var config = !string.IsNullOrWhiteSpace(link.SlideshowConfigJson)
+                ? SlideshowConfig.FromJson(link.SlideshowConfigJson)
+                : SlideshowConfig.CreateDefault();
+            SlideshowOpenRequested?.Invoke(this, new SlideshowOpenRequestEventArgs(link, config));
+            return true;
         }
 
         if (string.IsNullOrWhiteSpace(link.Url))
@@ -119,6 +134,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.Notes => true,
             LinkType.Terminal => true,
             LinkType.WebView => true,
+            LinkType.Slideshow => true,
             _ => false
         };
     }
@@ -141,6 +157,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.SystemLocation => ValidateSystemLocation(url),
             LinkType.Notes => true, // Notes can contain any text content
             LinkType.WebView => ValidateWebUrl(url),
+            LinkType.Slideshow => true, // Slideshow validation is handled by config JSON
             _ => false
         };
     }

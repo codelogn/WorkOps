@@ -111,6 +111,10 @@ public class MainWindowViewModel : ViewModelBase
     private bool _editEnableCronSchedule = false;
     private string _editCronSchedule = string.Empty;
 
+    // Slideshow edit fields
+    private SlideshowLayout _editSlideshowLayout = SlideshowLayout.FullScreen;
+    private ObservableCollection<SlideshowPanelViewModel> _editSlideshowPanels = new();
+
     // Reminder polling
     private System.Timers.Timer? _reminderTimer;
     private bool _isCheckingReminders;
@@ -349,6 +353,59 @@ public class MainWindowViewModel : ViewModelBase
     public bool ShowBrowseControlsEdit =>
         (EditType == LinkType.FilePath || EditType == LinkType.FolderPath || EditType == LinkType.Application)
         && (EditType != LinkType.Folder && EditType != LinkType.Notes && EditType != LinkType.Terminal);
+
+    // Slideshow edit properties
+    public bool IsEditSlideshowType => EditType == LinkType.Slideshow;
+
+    public ObservableCollection<KeyValuePair<int, string>> EditSlideshowLayoutOptions { get; } = new(new[]
+    {
+        new KeyValuePair<int, string>(0, "Full Screen (1 panel)"),
+        new KeyValuePair<int, string>(1, "Two Columns (side by side)"),
+        new KeyValuePair<int, string>(2, "Two Rows (stacked)"),
+        new KeyValuePair<int, string>(3, "Four Squares (2×2 grid)"),
+    });
+
+    public int EditSlideshowLayoutInt
+    {
+        get => (int)_editSlideshowLayout;
+        set
+        {
+            _editSlideshowLayout = (SlideshowLayout)value;
+            OnPropertyChanged(nameof(EditSlideshowLayoutInt));
+            RebuildEditSlideshowPanels();
+        }
+    }
+
+    public ObservableCollection<SlideshowPanelViewModel> EditSlideshowPanels
+    {
+        get => _editSlideshowPanels;
+        set => SetProperty(ref _editSlideshowPanels, value);
+    }
+
+    private void RebuildEditSlideshowPanels()
+    {
+        int required = _editSlideshowLayout switch
+        {
+            SlideshowLayout.FullScreen => 1,
+            SlideshowLayout.TwoColumns => 2,
+            SlideshowLayout.TwoRows => 2,
+            SlideshowLayout.FourSquares => 4,
+            _ => 1
+        };
+
+        var existing = _editSlideshowPanels.ToList();
+        _editSlideshowPanels.Clear();
+
+        for (int i = 0; i < required; i++)
+        {
+            if (i < existing.Count)
+                _editSlideshowPanels.Add(existing[i]);
+            else
+                _editSlideshowPanels.Add(new SlideshowPanelViewModel(i + 1));
+        }
+
+        OnPropertyChanged(nameof(EditSlideshowPanels));
+    }
 
     public LinkTreeItemViewModel? SelectedLink
     {
@@ -710,6 +767,13 @@ public class MainWindowViewModel : ViewModelBase
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
                 // Notify dependent computed properties so the UI updates (e.g., ShowBrowseControlsEdit)
                 OnPropertyChanged(nameof(ShowBrowseControlsEdit));
+                OnPropertyChanged(nameof(IsEditSlideshowType));
+
+                // Initialize slideshow panels when switching to Slideshow type
+                if (value == LinkType.Slideshow && _editSlideshowPanels.Count == 0)
+                {
+                    RebuildEditSlideshowPanels();
+                }
             }
         }
     }
@@ -1330,6 +1394,38 @@ public class MainWindowViewModel : ViewModelBase
                 EditRecurrenceKind = _selectedLink.Link.RecurrenceKind;
                 EditNotifyBeforeMinutes = Math.Max(0, _selectedLink.Link.NotifyBeforeMinutes);
             }
+
+            // Load Slideshow configuration
+            if (_selectedLink.Link.Type == LinkType.Slideshow)
+            {
+                var config = SlideshowConfig.FromJson(_selectedLink.Link.SlideshowConfigJson) ?? SlideshowConfig.CreateDefault();
+                _editSlideshowLayout = config.Layout;
+                OnPropertyChanged(nameof(EditSlideshowLayoutInt));
+
+                _editSlideshowPanels.Clear();
+                for (int i = 0; i < config.Panels.Count; i++)
+                {
+                    var panel = config.Panels[i];
+                    var vm = new SlideshowPanelViewModel(i + 1);
+                    vm.RefreshIntervalSeconds = panel.RefreshIntervalSeconds;
+                    vm.TransitionEffect = panel.TransitionEffect;
+                    vm.Urls.Clear();
+                    foreach (var url in panel.Urls)
+                    {
+                        vm.Urls.Add(new UrlItem(url));
+                    }
+                    if (vm.Urls.Count == 0) vm.Urls.Add(new UrlItem());
+                    _editSlideshowPanels.Add(vm);
+                }
+                OnPropertyChanged(nameof(EditSlideshowPanels));
+            }
+            else
+            {
+                _editSlideshowPanels.Clear();
+                _editSlideshowLayout = SlideshowLayout.FullScreen;
+                OnPropertyChanged(nameof(EditSlideshowLayoutInt));
+                OnPropertyChanged(nameof(EditSlideshowPanels));
+            }
         }
         else
         {
@@ -1364,6 +1460,12 @@ public class MainWindowViewModel : ViewModelBase
         EditStartTimeText = string.Empty;
         EditRecurrenceKind = 0;
         EditNotifyBeforeMinutes = 15;
+
+        // Clear Slideshow fields
+        _editSlideshowPanels.Clear();
+        _editSlideshowLayout = SlideshowLayout.FullScreen;
+        OnPropertyChanged(nameof(EditSlideshowLayoutInt));
+        OnPropertyChanged(nameof(EditSlideshowPanels));
     }
 
     private void PopulateAvailableParents()
@@ -1551,6 +1653,39 @@ public class MainWindowViewModel : ViewModelBase
             EditRecurrenceKind = link.RecurrenceKind;
             EditNotifyBeforeMinutes = link.NotifyBeforeMinutes;
         }
+
+        // Load Slideshow configuration
+        if (link.Type == LinkType.Slideshow)
+        {
+            var config = SlideshowConfig.FromJson(link.SlideshowConfigJson) ?? SlideshowConfig.CreateDefault();
+            _editSlideshowLayout = config.Layout;
+            OnPropertyChanged(nameof(EditSlideshowLayoutInt));
+
+            _editSlideshowPanels.Clear();
+            for (int i = 0; i < config.Panels.Count; i++)
+            {
+                var panel = config.Panels[i];
+                var vm = new SlideshowPanelViewModel(i + 1);
+                vm.RefreshIntervalSeconds = panel.RefreshIntervalSeconds;
+                vm.TransitionEffect = panel.TransitionEffect;
+                vm.Urls.Clear();
+                foreach (var url in panel.Urls)
+                {
+                    vm.Urls.Add(new UrlItem(url));
+                }
+                if (vm.Urls.Count == 0) vm.Urls.Add(new UrlItem());
+                _editSlideshowPanels.Add(vm);
+            }
+            OnPropertyChanged(nameof(EditSlideshowPanels));
+        }
+        else
+        {
+            _editSlideshowPanels.Clear();
+            _editSlideshowLayout = SlideshowLayout.FullScreen;
+            OnPropertyChanged(nameof(EditSlideshowLayoutInt));
+            OnPropertyChanged(nameof(EditSlideshowPanels));
+        }
+
         _originalLinkForEdit = link;
         _isEditingItem = true;
     }
@@ -1563,7 +1698,7 @@ public class MainWindowViewModel : ViewModelBase
         {
             // Update the existing entity's properties directly to avoid tracking issues
             _originalLinkForEdit.Name = EditName.Trim();
-            _originalLinkForEdit.Url = EditType == LinkType.Folder || EditType == LinkType.Notes ? null : EditUrl.Trim();
+            _originalLinkForEdit.Url = EditType == LinkType.Folder || EditType == LinkType.Notes || EditType == LinkType.Slideshow ? null : EditUrl.Trim();
             _originalLinkForEdit.Description = string.IsNullOrWhiteSpace(EditDescription) ? null : EditDescription.Trim();
             _originalLinkForEdit.Notes = EditType == LinkType.Notes ? (string.IsNullOrWhiteSpace(EditNotes) ? null : EditNotes.Trim()) : null;
             _originalLinkForEdit.Type = EditType;
@@ -1591,6 +1726,27 @@ public class MainWindowViewModel : ViewModelBase
                 _originalLinkForEdit.Command = null;
                 _originalLinkForEdit.TerminalType = null;
             }
+            // Save Slideshow configuration
+            if (EditType == LinkType.Slideshow)
+            {
+                var config = new SlideshowConfig
+                {
+                    Layout = _editSlideshowLayout,
+                    Panels = _editSlideshowPanels.Select(p => new SlideshowPanelConfig
+                    {
+                        Urls = p.GetUrlStrings().Where(u => !string.IsNullOrWhiteSpace(u)).ToList(),
+                        RefreshIntervalSeconds = p.RefreshIntervalSeconds,
+                        TransitionEffect = p.TransitionEffect
+                    }).ToList()
+                };
+                _originalLinkForEdit.SlideshowConfigJson = config.ToJson();
+                _originalLinkForEdit.Url = null; // Slideshow doesn't use URL
+            }
+            else
+            {
+                _originalLinkForEdit.SlideshowConfigJson = null;
+            }
+
             _originalLinkForEdit.ParentId = EditParentItem?.Link.Id == 0 ? null : EditParentItem?.Link.Id;
             _originalLinkForEdit.UpdatedAt = DateTime.UtcNow;
 
@@ -1666,6 +1822,10 @@ public class MainWindowViewModel : ViewModelBase
             case LinkType.ToDo:
                 // Time and ToDo items require name; other fields optional
                 return true;
+
+            case LinkType.Slideshow:
+                // Slideshow requires at least one panel with at least one URL
+                return _editSlideshowPanels.Count > 0 && _editSlideshowPanels.All(p => p.Urls.Count > 0 && p.Urls.Any(u => !string.IsNullOrWhiteSpace(u.Value)));
 
             default:
                 // All other link types require a URL

@@ -29,6 +29,21 @@ public class WebViewOpenRequestEventArgs : EventArgs
 }
 
 /// <summary>
+/// Event args for Slideshow opening request
+/// </summary>
+public class SlideshowOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+    public SlideshowConfig Config { get; }
+
+    public SlideshowOpenRequestEventArgs(Link link, SlideshowConfig config)
+    {
+        Link = link;
+        Config = config;
+    }
+}
+
+/// <summary>
 /// Service interface for opening various types of links
 /// </summary>
 public interface ILinkOpenerService
@@ -42,6 +57,11 @@ public interface ILinkOpenerService
     /// Event fired when a WebView link needs to be opened (requires UI interaction)
     /// </summary>
     event EventHandler<WebViewOpenRequestEventArgs>? WebViewOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a Slideshow link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<SlideshowOpenRequestEventArgs>? SlideshowOpenRequested;
     
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);
