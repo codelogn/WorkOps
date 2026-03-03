@@ -94,6 +94,17 @@ public class RemoteLinkRepository : ILinkRepository
         await _api.PostAsync<JsonElement>($"api/links/{id}/access");
     }
 
+    public async Task<IEnumerable<Link>> GetFavoritesAsync()
+    {
+        var resp = await _api.GetJsonAsync("api/links?favorites=true");
+        return resp.Success ? DeserializeLinks(resp.Data!.GetProperty("links")) : Enumerable.Empty<Link>();
+    }
+
+    public async Task ToggleFavoriteAsync(int id)
+    {
+        await _api.PostAsync<JsonElement>($"api/links/{id}/toggle-favorite");
+    }
+
     public async Task<bool> MoveAsync(int linkId, int? newParentId, int newSortOrder)
     {
         var resp = await _api.PostAsync<JsonElement>($"api/links/{linkId}/move",

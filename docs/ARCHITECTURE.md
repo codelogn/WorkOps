@@ -2,7 +2,7 @@
 
 ## Overview
 
-WinWork is built using the MVVM (Model-View-ViewModel) architectural pattern with .NET 9, WPF, Entity Framework Core, and SQLite. The application follows clean architecture principles with clear separation of concerns across multiple projects.
+WinWork is built using the MVVM (Model-View-ViewModel) pattern with .NET 9, WPF, Entity Framework Core, and SQLite. The application follows clean architecture with clear separation of concerns.
 
 ---
 
@@ -14,30 +14,40 @@ WinWork.sln
 ├── src/
 │   ├── WinWork.UI/              # Presentation Layer (WPF)
 │   │   ├── Views/               # XAML windows and user controls
-│   │   ├── ViewModels/          # View logic and data binding
-│   │   ├── Controls/            # Custom WPF controls
+│   │   │   └── Apps/            # Workflow editor views
+│   │   ├── ViewModels/          # View logic and data binding (13 files)
+│   │   ├── Controls/            # Custom WPF controls (TaskbarSearchBar)
 │   │   ├── Converters/          # XAML value converters
-│   │   ├── Styles/              # XAML styles and templates
+│   │   ├── Notifications/       # Toast/reminder notification infrastructure
 │   │   ├── Services/            # UI-specific services
-│   │   └── Utils/               # UI helper utilities
+│   │   ├── Styles/              # XAML styles and themes
+│   │   ├── Utils/               # UI helper utilities
+│   │   └── wwwroot/             # Static web assets (WebView2)
 │   │
 │   ├── WinWork.Core/            # Business Logic Layer
-│   │   ├── Services/            # Business logic services
-│   │   ├── Interfaces/          # Service contracts
+│   │   ├── Interfaces/          # 19 service contracts
+│   │   ├── Services/            # 31 service implementations
+│   │   ├── Components/          # 48 workflow component executors
 │   │   └── Utils/               # Core utilities
 │   │
 │   ├── WinWork.Data/            # Data Access Layer
-│   │   ├── Context/             # EF DbContext
+│   │   ├── Context/             # EF DbContext (18 DbSets)
 │   │   ├── Repositories/        # Repository pattern implementations
-│   │   └── Migrations/          # EF Core migrations
+│   │   └── Migrations/          # EF Core auto-migrations
 │   │
 │   └── WinWork.Models/          # Domain Models
-│       ├── Link.cs              # Core entity models
-│       ├── Tag.cs
+│       ├── Link.cs              # Core entity (40+ properties)
+│       ├── LinkType.cs          # 13-value enum
+│       ├── Tag.cs, LinkTag.cs
+│       ├── HotNav.cs, HotNavRoot.cs
 │       ├── Notification.cs
-│       └── AppSettings.cs
+│       ├── AppSettings.cs, AppSetting.cs
+│       ├── App.cs, AppVersion.cs
+│       ├── AppStep.cs, StepConnection.cs, OutputMapping.cs
+│       ├── AppTrigger.cs, AppExecutionLog.cs
+│       ├── ComponentType.cs, ComponentInstance.cs, InstanceVersion.cs
+│       └── SlideshowConfig.cs   # SlideshowLayout, SlideTransition enums
 │
-├── tests/                        # Unit and integration tests
 ├── docs/                         # Documentation
 └── tools/                        # Database utilities and scripts
 ```
@@ -48,252 +58,196 @@ WinWork.sln
 
 ### 1. Presentation Layer (WinWork.UI)
 
-**Responsibility:** User interface and user interaction
+**Responsibility:** User interface and user interaction via WPF + WebView2.
 
-**Key Components:**
+**Views (16 top-level + 9 Apps):**
+- `MainWindow.xaml` — Primary application window with link tree, search, sidebar panels
+- `LinkDialog.xaml` — Add/Edit dialog with per-type field visibility
+- `NotificationsWindow.xaml` — Notification history viewer
+- `TagManagementDialog.xaml` — Tag CRUD
+- `SettingsWindow.xaml` — App settings with storage mode, sync, MCP
+- `NotesWindow.xaml` — Rich-text notes editor
+- `SlideshowWindow.xaml` — Multi-panel URL slideshow with full-screen mode
+- `WebViewWindow.xaml` — Embedded browser (WebView2)
+- `TimesWindow.xaml` — Time/reminder management
+- `ToDoWindow.xaml` — Task list management
+- `HotclicksWindow.xaml` — Quick-access favorites panel
+- `SyncConflictWindow.xaml` — Sync conflict resolution UI
+- `ImportExportWindow.xaml` — Browser import and data export
+- `GlobalSearchWindow.xaml` — Cross-type search overlay
+- `Views/Apps/` — Workflow canvas, step editor, trigger editor, execution viewer
 
-- **Views (XAML):** Window and control definitions
-  - `MainWindow.xaml` - Primary application window
-  - `LinkDialog.xaml` - Add/Edit link dialog
-  - `NotificationsWindow.xaml` - Notification history viewer
-  - `TagManagementDialog.xaml` - Tag CRUD operations
-  - `SettingsWindow.xaml` - Application settings
+**ViewModels (13 files):**
+- `MainWindowViewModel` — Link tree, search, import/export, all main commands
+- `LinkDialogViewModel` — Add/edit with type-specific validation
+- `LinkTreeItemViewModel` — Tree node wrapper with expand/collapse
+- `NotificationsViewModel`, `TagManagementViewModel`
+- `NotesViewModel`, `TimesViewModel`, `ToDoViewModel`
+- `HotclicksViewModel`, `GlobalSearchViewModel`
+- `SlideshowPanelViewModel`, `WebViewWindowViewModel`
+- `LinkTypeProvider` — Display metadata for all 13 link types
 
-- **ViewModels:** UI logic and data binding
-  - Inherit from `ViewModelBase` (INotifyPropertyChanged)
-  - Implement `ICommand` for button actions
-  - Use async/await for non-blocking operations
-  - Example: `MainWindowViewModel`, `LinkDialogViewModel`
+**Custom Controls:**
+- `TaskbarSearchBar` — Global search overlay triggered by hotkey
 
-- **Custom Controls:** Reusable UI components
-  - `TaskbarSearchBar` - Global search overlay
-  - Custom converters for XAML binding
-
-- **Value Converters:** XAML data transformation
-  - `BoolToVisibilityConverter` - Boolean to Visibility conversion
-  - `ZeroToCollapsedConverter` - Integer count to Visibility
-  - `NullToVisibilityConverter` - Null check to Visibility
-  - `NotNullToVisibilityConverter` - Inverse null check
-
-**Technologies:**
-- WPF (Windows Presentation Foundation)
-- XAML with data binding
-- Microsoft.Extensions.DependencyInjection
-- System.Windows.Interactivity (behaviors)
+**Value Converters:**
+- `BoolToVisibilityConverter`, `ZeroToCollapsedConverter`
+- `NullToVisibilityConverter`, `NotNullToVisibilityConverter`
+- `LinkTypeToVisibilityConverter`, `LinkTypeToIconConverter`
 
 ---
 
 ### 2. Business Logic Layer (WinWork.Core)
 
-**Responsibility:** Application logic and business rules
+**Responsibility:** Application logic, validation, and orchestration.
 
-**Key Services:**
+**19 Service Interfaces (in Interfaces/):**
 
-#### ILinkService / LinkService
-- CRUD operations for links
-- Hierarchical relationship management
-- Search and filtering logic
-- Validation rules
+| Interface | Purpose |
+|-----------|---------|
+| `ILinkService` | Link CRUD, tree operations, search, startup items |
+| `ITagService` | Tag CRUD, link-tag associations |
+| `ILinkOpenerService` | Opens links by type (fires UI events for Notes/WebView/Slideshow) |
+| `INotificationService` | Activity logging, unread count, mark-read |
+| `IHotNavService` | Hot Navigation panel CRUD |
+| `IImportExportService` | Browser import (Chrome/Firefox/Edge), multi-format export |
+| `IModalService` | Modal dialogs (MessageBox, InputBox) |
+| `IToastService` | Windows toast/balloon notifications for reminders |
+| `IGlobalHotkeysService` | Win32 global hotkey registration |
+| `ISystemTrayService` | System tray icon, menu, balloon tips |
+| `IMcpServerService` | MCP (Model Context Protocol) server for AI integration |
+| `IStorageConfiguration` | Storage mode management (Local/Remote/Sync) |
+| `ISyncService` | Bidirectional sync with conflict resolution |
+| `IRemoteApiClient` | HTTP/JWT client for remote API |
+| `IAppService` | Workflow app CRUD, execution, versioning |
+| `IAppStepService` | Workflow step and connection management |
+| `IAppTriggerService` | Trigger management (manual, cron, startup, webhook) |
+| `ICronSchedulerService` | Cron expression parsing and scheduled execution |
+| `IComponentTypeService` | Component type registry (48 types) |
+| `IComponentInstanceService` | Reusable component instances with versioning |
+| `IAppComponent` | Interface for component executor implementations |
 
-#### ITagService / TagService
-- Tag creation and management
-- Color assignment and persistence
-- Tag-to-link assignment
+**48 Workflow Components (in Components/):**
 
-#### INotificationService / NotificationService
-- Activity logging
-- Notification retrieval and management
-- Unread count tracking
-- Mark read/clear operations
-
-#### IImportExportService / ImportExportService
-- Browser bookmark import (Chrome, Firefox, Edge)
-- Data export (JSON, HTML, CSV)
-- Format conversion and validation
-
-#### ILinkOpenerService / LinkOpenerService
-- Universal link opening logic
-- Type detection (URL, file, folder, app)
-- Application path parsing with arguments
-- Shell integration for system locations
-
-#### ISettingsService / SettingsService
-- Application configuration management
-- User preferences persistence
-- Theme and UI settings
-
-#### ISystemTrayService / UnifiedTrayService
-- System tray icon management
-- Hotnavs (hierarchical) menu
-- Hotclicks (favorites) menu
-- Startup integration
-
-#### IGlobalHotkeysService / GlobalHotkeysService
-- Keyboard shortcut registration
-- Win32 hotkey API integration
-- Hotkey conflict detection
-
-**Design Patterns:**
-- Service layer pattern
-- Dependency injection
-- Async/await for I/O operations
-- Repository pattern for data access
+| Category | Components |
+|----------|-----------|
+| Logic | If/Else, Switch, Loop, ForEach, Delay, TryCatch, Parallel, Sequence, Break, GoTo, Counter |
+| DataSource | HttpRequest, ReadFile, WriteFile, Database, JsonParse, CsvParse, ApiCall, ScrapeWeb, ReadClipboard |
+| Action | RunProcess, OpenUrl, SendEmail, SendNotification, ShowDialog, CopyFile, MoveFile, DeleteFile, ZipFiles, PlaySound, TextToSpeech, RunPowerShell, SetClipboard, RunApp |
+| Input | TextInput, NumberInput, DropdownInput, FilePickerInput, DatePickerInput, ConfirmInput |
+| String | StringReplace, StringSplit, StringJoin, RegexMatch, StringFormat, StringTrim |
+| Array | ArrayFilter, ArraySort, ArrayMap, ArrayReduce |
+| Variable | SetVariable, GetVariable, MathOperation |
 
 ---
 
 ### 3. Data Access Layer (WinWork.Data)
 
-**Responsibility:** Database operations and persistence
+**Responsibility:** Database operations and persistence via EF Core + SQLite.
 
-**Key Components:**
+**AppDbContext — 18 DbSets:**
 
-#### AppDbContext (Entity Framework Core)
-- DbContext for SQLite database
-- Entity configurations and relationships
-- Migration management
-- Connection string configuration
+| DbSet | Table |
+|-------|-------|
+| `Links` | Hierarchical link tree (all 13 types) |
+| `Tags` | Color-coded tags |
+| `LinkTags` | Many-to-many link-tag join table |
+| `AppSettings` | Key-value application settings |
+| `HotNavs` | Hot Navigation panels |
+| `HotNavRoots` | Root items within HotNav panels |
+| `Notifications` | Activity log entries |
+| `ComponentTypes` | Registered workflow component types |
+| `ComponentInstances` | Reusable shared component instances |
+| `InstanceVersions` | Component instance version history |
+| `Apps` | Workflow definitions |
+| `AppVersions` | Workflow version snapshots |
+| `AppSteps` | Steps within a workflow |
+| `StepConnections` | Edges connecting workflow steps |
+| `AppTriggers` | Workflow trigger configurations |
+| `AppExecutionLogs` | Workflow execution history |
+| `AppSpecificSettings` | Per-app configuration |
+| `SyncTrackingEntries` | Per-entity sync dirty tracking |
 
-#### Repositories
-- `ILinkRepository` / `LinkRepository`
-  - Link CRUD operations
-  - Hierarchical queries (parent-child)
-  - Search with filtering
-  
-- `ITagRepository` / `TagRepository`
-  - Tag persistence
-  - Link-tag relationship management
-  
-- `INotificationRepository` / `NotificationRepository`
-  - Notification logging
-  - Recent notifications retrieval
-  - Unread count queries
-  
-- `IAppSettingsRepository` / `AppSettingsRepository`
-  - Key-value settings storage
-  - Setting retrieval and updates
+**Repositories:**
+- `ILinkRepository` / `LinkRepository` — Link CRUD with hierarchical queries
+- `ITagRepository` / `TagRepository` — Tag persistence and link-tag mapping
+- `INotificationRepository` / `NotificationRepository` — Notification logging and queries
+- `IAppSettingsRepository` / `AppSettingsRepository` — Key-value settings
+- Additional repositories for App, HotNav, Component entities
 
-**Technologies:**
-- Entity Framework Core 9.0
-- SQLite database provider
-- LINQ for queries
-- Code-first migrations
-
-**Database File:**
-- Location: Application data folder
-- File: `linker.db`
-- Auto-created on first run
-- Migrations applied automatically
+**Database:** SQLite file (`linker.db`) in the application data folder. Auto-created with migrations on first run.
 
 ---
 
 ### 4. Domain Models (WinWork.Models)
 
-**Responsibility:** Data structures and business entities
+**Link** — The core entity with 40+ properties supporting all 13 link types:
+- Common: Id, Name, Url, Type, Description, Notes, ParentId, SortOrder, IconPath
+- Tracking: CreatedAt, UpdatedAt, LastAccessedAt, AccessCount
+- UI State: IsExpanded, IsSelected
+- Features: IsHotclick, IsWinStartEnabled, TrayMenuPlacement
+- Terminal: Command, TerminalType, CronSchedule, EnableCronSchedule
+- Time: StartAt, PreviousStartAt, RecurrenceKind, NotifyBeforeMinutes, SnoozedUntil
+- Reminder: EnableReminder, MinutesInterval, NotificationType
+- ToDo: Status
+- Slideshow: SlideshowConfigJson
 
-**Core Entities:**
+**LinkType Enum (13 values):**
 
-#### Link
-```csharp
-public class Link
-{
-    public int Id { get; set; }
-    public string Name { get; set; }
-    public string Url { get; set; }
-    public LinkType Type { get; set; }
-    public int? ParentId { get; set; }
-    public string Description { get; set; }
-    public string Notes { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
-    
-    // Navigation properties
-    public ICollection<LinkTag> LinkTags { get; set; }
-}
-```
-
-#### Tag
-```csharp
-public class Tag
-{
-    public int Id { get; set; }
-    public string Name { get; set; }
-    public string Color { get; set; }
-    
-    // Navigation properties
-    public ICollection<LinkTag> LinkTags { get; set; }
-}
-```
-
-#### Notification
-```csharp
-public class Notification
-{
-    public int Id { get; set; }
-    public string Title { get; set; }
-    public string Message { get; set; }
-    public int NotificationType { get; set; }
-    public int? LinkId { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime? ReadAt { get; set; }
-    public string? Status { get; set; }
-}
-```
-
-#### Enumerations
-- `LinkType`: WebUrl, File, Folder, Application, Notes, System, AppStore
-- `NotificationType`: Info, Success, Warning, Error
+| Value | Type | Description |
+|-------|------|-------------|
+| 0 | Folder | Container for nested links |
+| 1 | WebUrl | HTTP/HTTPS URL → browser |
+| 2 | FilePath | Local file → default app |
+| 3 | Application | Executable → launch with args |
+| 4 | FolderPath | Directory → Windows Explorer |
+| 5 | WindowsStoreApp | UWP app URI |
+| 6 | SystemLocation | Control Panel / Settings URI |
+| 7 | Notes | Rich-text notes (no URL) |
+| 8 | Terminal | Shell commands (PowerShell/Bash/CMD) |
+| 9 | Time | Scheduled reminder with recurrence |
+| 10 | ToDo | Task with status tracking |
+| 11 | WebView | Embedded browser (WebView2) |
+| 12 | Slideshow | Multi-panel URL slideshow |
 
 ---
 
-## Design Patterns and Principles
+## Design Patterns
 
 ### MVVM Pattern
 
-**Model:** Domain entities (Link, Tag, Notification)
-
-**View:** XAML files defining UI structure
-- Data binding to ViewModel properties
-- Commands bound to ViewModel methods
-- Converters for data transformation
-
-**ViewModel:** UI logic and state management
-- Implements INotifyPropertyChanged
-- Exposes properties for data binding
-- Implements ICommand for actions
-- No direct View references
+**Model:** Domain entities in WinWork.Models
+**View:** XAML in WinWork.UI/Views — data-bound to ViewModel properties and commands
+**ViewModel:** UI logic in WinWork.UI/ViewModels — inherits `ViewModelBase` (INotifyPropertyChanged), uses `RelayCommand`/`AsyncRelayCommand`, no direct View references
 
 ### Dependency Injection
 
-**Service Registration (App.xaml.cs):**
-```csharp
-// Core services (Singleton)
-services.AddSingleton<ISettingsService, SettingsService>();
-services.AddSingleton<ILinkOpenerService, LinkOpenerService>();
+Services are registered in `ServiceCollectionExtensions`:
 
-// Data services (Scoped - per operation)
+```csharp
+// Singleton — shared across entire app lifetime
+services.AddSingleton<ILinkOpenerService, LinkOpenerService>();
+services.AddSingleton<ISystemTrayService, UnifiedTrayService>();
+services.AddSingleton<IGlobalHotkeysService, GlobalHotkeysService>();
+services.AddSingleton<IMcpServerService, McpServerService>();
+
+// Scoped — per logical operation
 services.AddScoped<ILinkService, LinkService>();
 services.AddScoped<ITagService, TagService>();
 services.AddScoped<INotificationService, NotificationService>();
 
-// DbContext (Scoped)
-services.AddDbContext<AppDbContext>(options => 
-    options.UseSqlite(connectionString), 
-    ServiceLifetime.Scoped);
-
-// ViewModels (Transient - new instance each time)
+// Transient — new instance each time
 services.AddTransient<MainWindowViewModel>();
-services.AddTransient<NotificationsViewModel>();
-```
 
-**Service Lifetimes:**
-- **Singleton:** Created once, shared across app (settings, configuration)
-- **Scoped:** Created per logical operation/scope (database services)
-- **Transient:** Created each time requested (ViewModels, dialogs)
+// DbContext — Scoped
+services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlite(connectionString),
+    ServiceLifetime.Scoped);
+```
 
 ### Repository Pattern
 
-Abstracts data access logic from business logic:
-
+Abstracts EF Core from business logic:
 ```csharp
 public interface ILinkRepository
 {
@@ -305,31 +259,19 @@ public interface ILinkRepository
 }
 ```
 
-Benefits:
-- Testable business logic (mock repositories)
-- Centralized data access
-- Easy to switch database providers
-- Consistent error handling
+### Async/Await
 
-### Async/Await Pattern
-
-All I/O operations use async methods:
-
+All I/O operations are async. ViewModels use async commands to keep the UI responsive:
 ```csharp
-// Service layer
-public async Task<IEnumerable<Link>> GetAllLinksAsync()
-{
-    return await _linkRepository.GetAllAsync();
-}
-
-// ViewModel
 private async Task LoadLinksAsync()
 {
     IsLoading = true;
     try
     {
         var links = await _linkService.GetAllLinksAsync();
-        // Update UI-bound properties
+        RootLinks.Clear();
+        foreach (var link in links)
+            RootLinks.Add(new LinkTreeItemViewModel(link));
     }
     finally
     {
@@ -338,225 +280,109 @@ private async Task LoadLinksAsync()
 }
 ```
 
-Benefits:
-- Non-blocking UI
-- Better responsiveness
-- Scalable for large datasets
-
----
-
-## Data Flow
-
-### Example: Opening Notifications Window
-
-1. **User clicks bell icon in MainWindow**
-   - Bound to `OpenNotificationsCommand` in MainWindowViewModel
-
-2. **MainWindowViewModel.OpenNotificationsAsync()**
-   ```csharp
-   var scope = services.CreateScope();
-   var viewModel = scope.ServiceProvider.GetService<NotificationsViewModel>();
-   var window = new NotificationsWindow(viewModel);
-   window.Closed += (_, __) => scope.Dispose();
-   window.Show();
-   ```
-
-3. **NotificationsWindow constructor**
-   - Adds custom converters to Resources (before InitializeComponent)
-   - Sets DataContext to NotificationsViewModel
-   - Applies styling
-
-4. **NotificationsViewModel.LoadAsync()**
-   - Calls `INotificationService.GetRecentAsync()`
-   - Service calls `INotificationRepository.GetRecentAsync()`
-   - Repository queries SQLite via EF Core
-   - Results flow back to ViewModel
-   - UI updates via data binding
-
-5. **User clicks "Mark All Read"**
-   - Bound to `MarkAllReadCommand`
-   - Calls `INotificationService.MarkAllReadAsync()`
-   - Repository updates database
-   - ViewModel refreshes data
-   - UI updates automatically
-
 ---
 
 ## WPF-Specific Patterns
 
-### StaticResource Loading
+### StaticResource Loading Order
 
-**Critical Rule:** Resources must be added BEFORE InitializeComponent()
+Resources must be added **before** `InitializeComponent()`:
 
 ```csharp
 public NotificationsWindow(NotificationsViewModel viewModel)
 {
-    // 1. Add resources FIRST
-    Resources.Add("MyConverter", new MyConverter());
-    
-    // 2. THEN parse XAML (StaticResource lookups happen here)
-    InitializeComponent();
-    
-    // 3. Set DataContext and other initialization
-    DataContext = viewModel;
+    Resources.Add("MyConverter", new MyConverter());  // 1. Resources FIRST
+    InitializeComponent();                            // 2. XAML parse (StaticResource lookups here)
+    DataContext = viewModel;                           // 3. DataContext last
 }
 ```
 
 ### Window Construction with DI
 
-Windows with constructor parameters can't be auto-resolved:
+Windows with constructor parameters need manual construction:
 
 ```csharp
-// ❌ WRONG - DI can't resolve window with parameters
-var window = services.GetService<NotificationsWindow>();
-
-// ✅ CORRECT - Manual construction with DI dependencies
 var scope = services.CreateScope();
 var viewModel = scope.ServiceProvider.GetService<NotificationsViewModel>();
 var window = new NotificationsWindow(viewModel);
 window.Closed += (_, __) => scope.Dispose();
-```
-
-### Value Converter Pattern
-
-```csharp
-public class ZeroToCollapsedConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, 
-        object parameter, CultureInfo culture)
-    {
-        if (value is int count)
-            return count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        return Visibility.Collapsed;
-    }
-    
-    public object ConvertBack(object value, Type targetType, 
-        object parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
-}
-```
-
-Usage in XAML:
-```xaml
-<Border Visibility="{Binding UnreadCount, Converter={StaticResource ZeroToCollapsedConverter}}">
-    <TextBlock Text="{Binding UnreadCount}"/>
-</Border>
+window.Show();
 ```
 
 ---
 
-## Error Handling Strategy
+## Data Flow Example
 
-### Try-Catch Blocks
-```csharp
-try
-{
-    await _notificationService.LoadAsync();
-}
-catch (Exception ex)
-{
-    FileLogger.LogException(ex, "NotificationsViewModel.LoadAsync");
-    MessageBox.Show($"Failed to load notifications: {ex.Message}", 
-        "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-}
-```
+**Opening a link:**
 
-### FileLogger Utility
+1. User double-clicks a tree item in `MainWindow`
+2. `MainWindowViewModel.OpenLinkAsync()` calls `ILinkService.OpenLinkAsync(id)`
+3. `LinkService` retrieves the `Link` entity and calls `ILinkOpenerService.OpenAsync(link)`
+4. `LinkOpenerService` inspects `link.Type`:
+   - WebUrl/FilePath/Application/FolderPath/WindowsStoreApp/SystemLocation → `Process.Start()`
+   - Notes → raises `NotesOpenRequested` event → MainWindow opens `NotesWindow`
+   - WebView → raises `WebViewOpenRequested` event → MainWindow opens `WebViewWindow`
+   - Slideshow → deserializes `SlideshowConfigJson`, raises `SlideshowOpenRequested` → opens `SlideshowWindow`
+   - Terminal → launches terminal process with `Command` and `TerminalType`
+5. `LinkService` updates `LastAccessedAt` and `AccessCount`
+6. `NotificationService.LogAsync()` records the activity
+
+---
+
+## Storage Architecture
+
+### Three Storage Modes
+
+| Mode | Data Location | API | Sync |
+|------|--------------|-----|------|
+| **LocalOnly** | SQLite (`linker.db`) | No | No |
+| **RemoteOnly** | Flask/MySQL API | Yes | No |
+| **LocalWithSync** | SQLite + API | Yes | Bidirectional |
+
+### Sync Flow (LocalWithSync)
+
+1. Local changes are marked dirty via `ISyncService.MarkDirtyAsync()`
+2. `SyncAsync()` acquires server lock → pushes dirty entities → pulls server changes
+3. Conflicts detected when both sides modified the same entity
+4. `SyncConflictWindow` lets user choose: KeepServer, KeepClient, Merge, or SaveAsCopy
+5. Auto-sync timer polls at configurable intervals (default 300s)
+
+---
+
+## Error Handling
+
+### FileLogger
 - Writes to `logs/debug/WinWork_YYYYMMDD.log`
 - Auto-cleanup of logs older than 3 days
-- Exception stack traces
-- Diagnostic information
+- Captures exception stack traces and diagnostic info
 
 ### User Feedback
-- MessageBox for critical errors
-- Toast notifications for success/info
-- Inline validation messages in dialogs
-- Status bar updates
+- `IModalService` for critical errors and confirmations
+- `IToastService` for success/info balloon tips
+- `INotificationService` for persistent activity logging
+- Inline validation in `LinkDialogViewModel`
 
 ---
 
-## Performance Considerations
+## Performance
 
-### Database Optimization
-- Indexes on frequently queried columns (ParentId, Type)
-- Eager loading for navigation properties when needed
-- Lazy loading for large hierarchies
-- Connection pooling via EF Core
-
-### UI Responsiveness
-- Async operations for all I/O
-- Background thread for long-running tasks
-- Virtual scrolling for large lists
-- Debouncing for search input
-
-### Memory Management
-- Dispose IDisposable resources (scopes, contexts)
-- Unsubscribe event handlers
-- Clear large collections when not needed
-- Weak references for event subscriptions
+- **Async I/O** — all database and network operations are non-blocking
+- **Virtual scrolling** — large link trees use virtualized panels
+- **Search debouncing** — real-time search waits for typing pause
+- **Lazy child loading** — tree nodes load children on expand
+- **EF Core indexes** on ParentId, Type for fast hierarchical queries
+- **Connection pooling** via EF Core SQLite provider
 
 ---
 
-## Security Considerations
+## Technology Stack
 
-### Input Validation
-- URL validation for web links
-- Path validation for file/folder links
-- Executable validation for applications
-- SQL injection prevention (parameterized queries via EF)
-
-### Data Protection
-- Local SQLite database (no network exposure)
-- File system permissions for database file
-- No sensitive data storage (passwords, keys)
-- User-controlled data only
-
----
-
-## Testing Strategy
-
-### Unit Tests
-- Service layer logic
-- Repository operations
-- ViewModel commands and properties
-- Converter logic
-
-### Integration Tests
-- Database migrations
-- Service integration
-- Import/export workflows
-
-### Manual Testing
-- UI workflows
-- Link opening for all types
-- System tray functionality
-- Startup behavior
-
----
-
-## Future Architecture Considerations
-
-### Potential Enhancements
-- Plugin system for custom link types
-- Cloud sync capability (optional)
-- Multi-user support
-- Portable mode (self-contained database)
-- API for external integrations
-
-### Scalability
-- Support for 10,000+ links
-- Efficient search with full-text indexing
-- Pagination for large result sets
-- Caching layer for frequently accessed data
-
----
-
-## References
-
-- [MVVM Pattern](https://docs.microsoft.com/en-us/archive/msdn-magazine/2009/february/patterns-wpf-apps-with-the-model-view-viewmodel-design-pattern)
-- [Entity Framework Core](https://docs.microsoft.com/en-us/ef/core/)
-- [WPF Architecture](https://docs.microsoft.com/en-us/dotnet/desktop/wpf/advanced/wpf-architecture)
-- [Dependency Injection in .NET](https://docs.microsoft.com/en-us/dotnet/core/extensions/dependency-injection)
-- [Repository Pattern](https://docs.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/infrastructure-persistence-layer-design)
+| Layer | Technology |
+|-------|-----------|
+| Framework | .NET 9 (net9.0-windows10.0.19041.0) |
+| UI | WPF + WebView2 |
+| Database | SQLite via EF Core 9 |
+| DI | Microsoft.Extensions.DependencyInjection |
+| Remote API | Flask + MySQL (optional) |
+| Web Frontend | React 19 + Vite 7 (optional) |
+| Packaging | Self-contained single-file exe (~220 MB) |

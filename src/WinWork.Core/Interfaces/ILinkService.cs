@@ -20,5 +20,9 @@ namespace WinWork.Core.Interfaces
     Task<IEnumerable<Link>> SearchLinksAsync(string searchTerm);
     Task<bool> DeleteLinkAsync(int id);
     Task<IEnumerable<Link>> GetStartupEnabledLinksAsync();
+    Task<IEnumerable<Link>> GetFavoritesAsync();
+    Task<IEnumerable<Link>> GetRecentLinksAsync(int count = 20);
+    Task ToggleFavoriteAsync(int id);
+    Task UpdateAccessInfoAsync(int linkId);
     }
 }

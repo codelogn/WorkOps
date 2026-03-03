@@ -15,6 +15,8 @@ public interface ILinkRepository
     Task<IEnumerable<Link>> GetByTagAsync(int tagId);
     Task<IEnumerable<Link>> GetMostAccessedAsync(int count = 10);
     Task<IEnumerable<Link>> GetRecentlyAccessedAsync(int count = 10);
+    Task<IEnumerable<Link>> GetFavoritesAsync();
+    Task ToggleFavoriteAsync(int id);
     Task<Link> CreateAsync(Link link);
     Task<Link> UpdateAsync(Link link);
     Task<bool> DeleteAsync(int id);

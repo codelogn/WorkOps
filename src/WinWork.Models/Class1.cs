@@ -99,6 +99,11 @@ public class Link
     public bool IsSelected { get; set; }
     
     /// <summary>
+    /// Whether this item is marked as a favorite (appears in Favorites bar)
+    /// </summary>
+    public bool IsFavorite { get; set; }
+
+    /// <summary>
     /// Whether this item should appear in Hotclicks (quick access)
     /// </summary>
     public bool IsHotclick { get; set; }

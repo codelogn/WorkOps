@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Web.WebView2.Core;
@@ -26,6 +28,26 @@ public partial class SlideshowWindow : Window
     private readonly List<int> _currentUrlIndices = new(); // track which URL each panel is showing
     private bool _isPaused = false;
     private bool _isFullScreen = false;
+    private double _webViewOpacityFraction = 1.0;
+
+    // Win32 interop for applying OS-level transparency to WebView2 child HWNDs
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumChildWindowsProc lpEnumFunc, IntPtr lParam);
+
+    private delegate bool EnumChildWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_LAYERED = 0x80000;
+    private const uint LWA_ALPHA = 0x2;
     private WindowState _previousWindowState;
     private Thickness _previousBorderMargin;
     private CornerRadius _previousBorderCornerRadius;
@@ -43,12 +65,21 @@ public partial class SlideshowWindow : Window
         ApplyConsistentStyling();
         BuildLayout();
 
-        Loaded += async (s, e) => await InitializeWebViews();
+        Loaded += async (s, e) =>
+        {
+            await InitializeWebViews();
+
+            // Apply OS-level transparency to WebView2 HWNDs after they're initialized
+            if (_webViewOpacityFraction < 1.0)
+            {
+                ApplyTransparencyToWebViewHwnds();
+            }
+        };
         Closed += (s, e) => Cleanup();
         KeyDown += SlideshowWindow_KeyDown;
     }
 
-    private void ApplyConsistentStyling()
+    private async void ApplyConsistentStyling()
     {
         try
         {
@@ -57,6 +88,31 @@ public partial class SlideshowWindow : Window
             
             try { WindowStylingHelper.ApplyModernChrome(this); } catch { }
             WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+
+            // Apply WebView-specific opacity (same setting as regular WebView windows)
+            if (settingsService != null)
+            {
+                try
+                {
+                    var webViewOpacity = await settingsService.GetWebViewOpacityAsync();
+                    if (webViewOpacity >= 20 && webViewOpacity <= 100)
+                    {
+                        _webViewOpacityFraction = webViewOpacity / 100.0;
+                        Opacity = _webViewOpacityFraction;
+
+                        // Reapply after a short delay to ensure we override WindowStylingHelper's delayed apply
+                        var timer = new DispatcherTimer();
+                        timer.Interval = TimeSpan.FromMilliseconds(300);
+                        timer.Tick += (s, e) =>
+                        {
+                            timer.Stop();
+                            Opacity = _webViewOpacityFraction;
+                        };
+                        timer.Start();
+                    }
+                }
+                catch { }
+            }
         }
         catch { }
     }
@@ -114,7 +170,9 @@ public partial class SlideshowWindow : Window
             var webView = new WebView2
             {
                 Margin = new Thickness(2),
-                DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 30, 30, 30)
+                DefaultBackgroundColor = _webViewOpacityFraction < 1.0
+                    ? System.Drawing.Color.FromArgb(0, 0, 0, 0)
+                    : System.Drawing.Color.FromArgb(255, 30, 30, 30)
             };
 
             // Set grid position
@@ -158,6 +216,18 @@ public partial class SlideshowWindow : Window
             {
                 var webView = _webViews[i];
                 await webView.EnsureCoreWebView2Async(null);
+
+                // Make WebView2 background transparent if transparency is enabled
+                if (_webViewOpacityFraction < 1.0)
+                {
+                    webView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0, 0, 0, 0);
+
+                    // Inject transparency CSS after each page loads
+                    webView.CoreWebView2.NavigationCompleted += async (navSender, navArgs) =>
+                    {
+                        await InjectTransparencyCss(webView);
+                    };
+                }
 
                 // Navigate to first URL
                 var panel = _config.Panels[i];
@@ -388,6 +458,63 @@ public partial class SlideshowWindow : Window
 
             _ => "(function(){})()"
         };
+    }
+
+    /// <summary>
+    /// Apply OS-level transparency to all WebView2 child HWNDs.
+    /// WPF's Window.Opacity doesn't affect WebView2 which renders in its own HWND.
+    /// </summary>
+    private void ApplyTransparencyToWebViewHwnds()
+    {
+        try
+        {
+            var hwndSource = PresentationSource.FromVisual(this) as HwndSource;
+            if (hwndSource == null) return;
+
+            byte alpha = (byte)(_webViewOpacityFraction * 255);
+
+            EnumChildWindows(hwndSource.Handle, (hWnd, lParam) =>
+            {
+                int exStyle = GetWindowLong(hWnd, GWL_EXSTYLE);
+                SetWindowLong(hWnd, GWL_EXSTYLE, exStyle | WS_EX_LAYERED);
+                SetLayeredWindowAttributes(hWnd, 0, alpha, LWA_ALPHA);
+                return true; // continue enumeration
+            }, IntPtr.Zero);
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Inject CSS into a webpage to make its background semi-transparent.
+    /// </summary>
+    private async Task InjectTransparencyCss(WebView2 webView)
+    {
+        try
+        {
+            if (webView.CoreWebView2 == null) return;
+
+            var opacity = _webViewOpacityFraction;
+            var script = $@"
+                (function() {{
+                    var styleId = 'winwork-transparency-css';
+                    var existing = document.getElementById(styleId);
+                    if (existing) existing.remove();
+                    var style = document.createElement('style');
+                    style.id = styleId;
+                    style.textContent = `
+                        html {{
+                            background-color: rgba(255, 255, 255, {opacity:F2}) !important;
+                        }}
+                        body {{
+                            background-color: rgba(255, 255, 255, {opacity:F2}) !important;
+                        }}
+                    `;
+                    document.head.appendChild(style);
+                }})();
+            ";
+            await webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch { }
     }
 
     private static string EnsureHttps(string url)

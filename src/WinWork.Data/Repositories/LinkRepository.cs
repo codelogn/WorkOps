@@ -202,6 +202,27 @@ public class LinkRepository : ILinkRepository
         await _context.SaveChangesAsync();
     }
 
+    public async Task<IEnumerable<Link>> GetFavoritesAsync()
+    {
+        return await _context.Links
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
+            .Where(l => l.IsFavorite && l.Type != LinkType.Folder)
+            .OrderBy(l => l.Name)
+            .ToListAsync();
+    }
+
+    public async Task ToggleFavoriteAsync(int id)
+    {
+        var link = await _context.Links.FindAsync(id);
+        if (link == null)
+            return;
+
+        link.IsFavorite = !link.IsFavorite;
+        link.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+    }
+
     public async Task<bool> MoveAsync(int linkId, int? newParentId, int newSortOrder)
     {
         var link = await _context.Links.FindAsync(linkId);

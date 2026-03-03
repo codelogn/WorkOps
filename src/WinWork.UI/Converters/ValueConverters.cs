@@ -128,6 +128,26 @@ public class IntToVisibilityConverter : IValueConverter
 }
 
 /// <summary>
+/// Converter for integer == 0 to Visible, otherwise Collapsed (inverse of IntToVisibility)
+/// </summary>
+public class IntToInverseVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is int i && i > 0)
+        {
+            return Visibility.Collapsed;
+        }
+        return Visibility.Visible;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotImplementedException();
+    }
+}
+
+/// <summary>
 /// Converter for null to Visible, otherwise Collapsed
 /// </summary>
 public class NullToVisibilityConverter : IValueConverter

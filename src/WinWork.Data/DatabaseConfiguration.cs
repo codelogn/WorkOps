@@ -650,6 +650,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (SlideshowConfigJson): {ex.Message}");
             }
 
+            // Add IsFavorite column for favorites bar
+            try
+            {
+                Console.WriteLine("Attempting to add IsFavorite column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN IsFavorite INTEGER NOT NULL DEFAULT 0");
+                Console.WriteLine("IsFavorite column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("IsFavorite column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (IsFavorite): {ex.Message}");
+            }
+
             // Create ComponentInstances table if it doesn't exist
             try
             {

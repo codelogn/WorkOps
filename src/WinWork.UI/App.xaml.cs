@@ -25,6 +25,7 @@ public partial class App : Application
     private IHost? _host;
     private System.Threading.Mutex? _singleInstanceMutex;
     private static bool _toastRegistrationAttempted;
+    private WinWork.UI.Views.EdgeDockWindow? _edgeDockWindow;
 
     // Windows API declarations for single instance functionality
     [DllImport("user32.dll")]
@@ -715,6 +716,24 @@ public partial class App : Application
             }
 
             // Set up custom notification handler for ToastService to use NotificationOverlayWindow
+            try
+            {
+                // Check if edge dock should be shown
+                var edgeDockSettingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                if (edgeDockSettingsService != null)
+                {
+                    bool edgeDockEnabled = await edgeDockSettingsService.GetSettingAsync<bool>("EdgeDockEnabled") ?? false;
+                    if (edgeDockEnabled)
+                    {
+                        ShowEdgeDock();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"Failed to check edge dock setting: {ex.Message}");
+            }
+
             try
             {
                 var toastService = _host.Services.GetService<WinWork.Core.Interfaces.IToastService>();
@@ -1873,5 +1892,36 @@ public partial class App : Application
                 $"Failed to handle Slideshow open request: {ex.Message}");
         }
     }
+
+    #region Edge Dock
+
+    /// <summary>
+    /// Show the system-wide edge dock window.
+    /// </summary>
+    public void ShowEdgeDock()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (_edgeDockWindow == null)
+            {
+                _edgeDockWindow = new WinWork.UI.Views.EdgeDockWindow();
+            }
+            _edgeDockWindow.Show();
+            _edgeDockWindow.RefreshData();
+        });
+    }
+
+    /// <summary>
+    /// Hide the system-wide edge dock window.
+    /// </summary>
+    public void HideEdgeDock()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _edgeDockWindow?.Hide();
+        });
+    }
+
+    #endregion
 }
 

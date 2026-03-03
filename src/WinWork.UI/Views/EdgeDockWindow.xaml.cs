@@ -1,0 +1,579 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Animation;
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
+using WinWork.Models;
+using WinWork.UI.ViewModels;
+
+namespace WinWork.UI.Views;
+
+/// <summary>
+/// System-wide edge dock window — always-on-top, anchored to left screen edge.
+/// Collapses to a thin 4px strip, expands to 240px on mouse hover.
+/// </summary>
+public partial class EdgeDockWindow : Window
+{
+    private bool _isExpanded;
+    private readonly double _collapsedWidth = 10;
+    private readonly double _expandedWidth = 240;
+    private readonly TimeSpan _animationDuration = TimeSpan.FromMilliseconds(200);
+    private CancellationTokenSource? _searchCts;
+    private bool _isSearching;
+    private DockSearchResultsWindow? _searchResultsWindow;
+    private CancellationTokenSource? _collapseCts;
+
+    public EdgeDockWindow()
+    {
+        InitializeComponent();
+        PositionOnScreenEdge();
+        Loaded += EdgeDockWindow_Loaded;
+    }
+
+    private void PositionOnScreenEdge()
+    {
+        // Position dock on the left edge of the primary screen
+        var workArea = SystemParameters.WorkArea;
+        Left = 0;
+        Top = workArea.Top;
+        Width = _expandedWidth + _collapsedWidth; // Max width (panel will animate inside)
+        Height = workArea.Height;
+    }
+
+    private async void EdgeDockWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        // Start collapsed
+        DockPanel.Width = 0;
+        await LoadFavoritesAndRecent();
+    }
+
+    #region Expand / Collapse Animation
+
+    private void Dock_MouseEnter(object sender, MouseEventArgs e)
+    {
+        // Cancel any pending collapse
+        _collapseCts?.Cancel();
+
+        if (_isExpanded) return;
+        _isExpanded = true;
+
+        var expandAnim = new DoubleAnimation(_expandedWidth, _animationDuration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        DockPanel.BeginAnimation(WidthProperty, expandAnim);
+
+        // Show labels and extra content
+        SetDockLabelsVisibility(Visibility.Visible);
+    }
+
+    private async void Dock_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (!_isExpanded) return;
+
+        // If search results window is visible, delay collapse to allow mouse travel
+        if (_searchResultsWindow != null && _searchResultsWindow.IsVisible)
+        {
+            _collapseCts?.Cancel();
+            _collapseCts = new CancellationTokenSource();
+            var token = _collapseCts.Token;
+
+            try
+            {
+                await Task.Delay(300, token);
+            }
+            catch (TaskCanceledException)
+            {
+                return; // Collapse was cancelled (mouse entered search window or dock)
+            }
+
+            // Re-check: if mouse is now over the search results window, don't collapse
+            if (_searchResultsWindow != null && _searchResultsWindow.IsVisible && _searchResultsWindow.IsMouseOver)
+                return;
+        }
+
+        CollapseDock();
+    }
+
+    private void CollapseDock()
+    {
+        if (!_isExpanded) return;
+        _isExpanded = false;
+
+        var collapseAnim = new DoubleAnimation(0, _animationDuration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        DockPanel.BeginAnimation(WidthProperty, collapseAnim);
+
+        // Hide labels and extra content
+        SetDockLabelsVisibility(Visibility.Collapsed);
+
+        // Clear search when collapsing
+        DockSearchBox.Text = string.Empty;
+        HideSearchResultsWindow();
+    }
+
+    private void SetDockLabelsVisibility(Visibility visibility)
+    {
+        DockTitle.Visibility = visibility;
+        DockSearchBorder.Visibility = visibility;
+        DockHomeLbl.Visibility = visibility;
+        DockHotclicksLbl.Visibility = visibility;
+        DockHotNavsLbl.Visibility = visibility;
+        DockTimesLbl.Visibility = visibility;
+        DockToDoLbl.Visibility = visibility;
+        DockAppsLbl.Visibility = visibility;
+        DockSettingsLbl.Visibility = visibility;
+        DockCloseLbl.Visibility = visibility;
+
+        // Favorites & recent sections
+        DockFavsHeader.Visibility = visibility;
+        DockRecentHeader.Visibility = visibility;
+        DockFavoritesList.Visibility = visibility;
+        DockRecentList.Visibility = visibility;
+    }
+
+    #endregion
+
+    #region Data Loading
+
+    private async System.Threading.Tasks.Task LoadFavoritesAndRecent()
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services == null) return;
+
+            using var scope = services.CreateScope();
+            var linkService = scope.ServiceProvider.GetService<ILinkService>();
+            if (linkService == null) return;
+
+            var favorites = (await linkService.GetFavoritesAsync()).Take(8).ToList();
+            var recent = (await linkService.GetRecentLinksAsync(8)).ToList();
+
+            Dispatcher.Invoke(() =>
+            {
+                DockFavoritesList.ItemsSource = favorites;
+                DockRecentList.ItemsSource = recent;
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to load data: {ex.Message}");
+        }
+    }
+
+    #endregion
+
+    #region Navigation Click Handlers
+
+    private void DockShowMain_Click(object sender, RoutedEventArgs e)
+    {
+        var mainWindow = Application.Current.MainWindow;
+        if (mainWindow != null)
+        {
+            if (mainWindow.WindowState == WindowState.Minimized)
+                mainWindow.WindowState = WindowState.Normal;
+            mainWindow.Show();
+            mainWindow.Activate();
+        }
+    }
+
+    private void DockHotclicks_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            if (mainWindow?.ViewModel is MainWindowViewModel mainVm)
+            {
+                var vm = new HotclicksViewModel(mainVm.LinkService, mainVm.LinkOpenerService);
+                var win = new HotclicksWindow(vm);
+                win.Topmost = true;
+                win.Show();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open Hotclicks: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DockHotNavs_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services != null)
+            {
+                var scope = services.CreateScope();
+                var win = scope.ServiceProvider.GetService<HotNavsWindow>();
+                if (win != null)
+                {
+                    win.Topmost = true;
+                    win.Closed += (s, args) => scope.Dispose();
+                    win.Show();
+                }
+                else
+                {
+                    scope.Dispose();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open HotNavs: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DockTimes_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services != null)
+            {
+                var scope = services.CreateScope();
+                var win = scope.ServiceProvider.GetService<TimesWindow>();
+                if (win != null)
+                {
+                    win.Topmost = true;
+                    win.Closed += (s, args) => scope.Dispose();
+                    win.Show();
+                }
+                else
+                {
+                    scope.Dispose();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open Times: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DockToDo_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services != null)
+            {
+                var scope = services.CreateScope();
+                var win = scope.ServiceProvider.GetService<ToDoWindow>();
+                if (win != null)
+                {
+                    win.Topmost = true;
+                    win.Closed += (s, args) => scope.Dispose();
+                    win.Show();
+                }
+                else
+                {
+                    scope.Dispose();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open ToDo: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DockApps_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services != null)
+            {
+                var scope = services.CreateScope();
+                var win = scope.ServiceProvider.GetRequiredService<Apps.AppsManagementWindow>();
+                win.Topmost = true;
+                win.Closed += (s, args) => scope.Dispose();
+                win.Show();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open Apps: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DockSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var win = new SettingsWindow();
+            win.Topmost = true;
+            win.Show();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open Settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DockClose_Click(object sender, RoutedEventArgs e)
+    {
+        // Hide the dock (don't close — allow re-opening from settings)
+        Hide();
+
+        // Persist the disabled state
+        try
+        {
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            var settingsService = mainWindow?.ViewModel?.SettingsService;
+            if (settingsService != null)
+            {
+                _ = settingsService.SetSettingAsync("EdgeDockEnabled", false);
+            }
+        }
+        catch { }
+    }
+
+    #endregion
+
+    #region Favorites & Recent Click Handlers
+
+    private async void DockFavoriteItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is int linkId)
+        {
+            await OpenLinkById(linkId);
+        }
+    }
+
+    private async void DockRecentItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is int linkId)
+        {
+            await OpenLinkById(linkId);
+        }
+    }
+
+    private async System.Threading.Tasks.Task OpenLinkById(int linkId)
+    {
+        try
+        {
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            if (mainWindow?.ViewModel is MainWindowViewModel vm)
+            {
+                await vm.OpenLinkByIdAsync(linkId);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to open link {linkId}: {ex.Message}");
+        }
+    }
+
+    #endregion
+
+    #region Search
+
+    private DockSearchResultsWindow EnsureSearchResultsWindow()
+    {
+        if (_searchResultsWindow == null)
+        {
+            _searchResultsWindow = new DockSearchResultsWindow();
+            _searchResultsWindow.Owner = this;
+            _searchResultsWindow.ResultOpened += OnSearchResultOpened;
+
+            // Keep dock expanded while mouse is over search results
+            _searchResultsWindow.MouseEnter += (s, e) => _collapseCts?.Cancel();
+            _searchResultsWindow.MouseLeave += SearchResultsWindow_MouseLeave;
+        }
+        return _searchResultsWindow;
+    }
+
+    private async void SearchResultsWindow_MouseLeave(object sender, MouseEventArgs e)
+    {
+        // If mouse went back to the dock, don't collapse
+        if (IsMouseOver) return;
+
+        // Small delay to allow moving back
+        _collapseCts?.Cancel();
+        _collapseCts = new CancellationTokenSource();
+        var token = _collapseCts.Token;
+
+        try
+        {
+            await Task.Delay(300, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        // Final check before collapsing
+        if (IsMouseOver || (_searchResultsWindow != null && _searchResultsWindow.IsMouseOver))
+            return;
+
+        CollapseDock();
+    }
+
+    private void PositionSearchResultsWindow()
+    {
+        var win = EnsureSearchResultsWindow();
+        // Position to the right of the expanded dock
+        var dockRight = Left + _collapsedWidth + _expandedWidth;
+        win.PositionNextToDock(dockRight, Top, Height);
+    }
+
+    private void HideSearchResultsWindow()
+    {
+        _searchCts?.Cancel();
+        _isSearching = false;
+        _searchResultsWindow?.Hide();
+    }
+
+    private async void OnSearchResultOpened(Link link)
+    {
+        try
+        {
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            if (mainWindow?.ViewModel is MainWindowViewModel vm)
+            {
+                await vm.LinkOpenerService.OpenAsync(link);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to open search result: {ex.Message}");
+        }
+    }
+
+    private async void DockSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var searchText = DockSearchBox.Text?.Trim();
+
+        // Cancel any pending search
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+        var token = _searchCts.Token;
+
+        if (string.IsNullOrEmpty(searchText))
+        {
+            HideSearchResultsWindow();
+            return;
+        }
+
+        // Debounce: wait 250ms before searching
+        try
+        {
+            await Task.Delay(250, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        await PerformSearchAsync(searchText, token);
+    }
+
+    private async Task PerformSearchAsync(string searchText, CancellationToken token)
+    {
+        _isSearching = true;
+        var win = EnsureSearchResultsWindow();
+        PositionSearchResultsWindow();
+        win.ShowLoading(searchText);
+        if (!win.IsVisible) win.Show();
+
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services == null) return;
+
+            using var scope = services.CreateScope();
+            var linkService = scope.ServiceProvider.GetService<ILinkService>();
+            if (linkService == null) return;
+
+            if (token.IsCancellationRequested) return;
+
+            var results = await linkService.SearchLinksAsync(searchText);
+
+            if (token.IsCancellationRequested) return;
+
+            var resultViewModels = results.Select(l => new SearchResultItemViewModel(l)).ToList();
+
+            Dispatcher.Invoke(() =>
+            {
+                win.ShowResults(resultViewModels, searchText);
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"EdgeDock search error: {ex.Message}");
+            Dispatcher.Invoke(() =>
+            {
+                win.ShowNoResults();
+            });
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+
+    private void DockSearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            DockSearchBox.Text = string.Empty;
+            HideSearchResultsWindow();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            _searchResultsWindow?.OpenSelected();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down)
+        {
+            _searchResultsWindow?.SelectNext();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up)
+        {
+            _searchResultsWindow?.SelectPrevious();
+            e.Handled = true;
+        }
+    }
+
+    #endregion
+
+    /// <summary>
+    /// Refresh favorites and recent data (call after changes).
+    /// </summary>
+    public async void RefreshData()
+    {
+        await LoadFavoritesAndRecent();
+    }
+
+    /// <summary>
+    /// Override to prevent actual closing — just hide instead.
+    /// </summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        // If the app is shutting down, allow close
+        if (Application.Current.ShutdownMode == ShutdownMode.OnExplicitShutdown ||
+            !Application.Current.Windows.OfType<MainWindow>().Any())
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        // Otherwise just hide
+        e.Cancel = true;
+        Hide();
+    }
+}

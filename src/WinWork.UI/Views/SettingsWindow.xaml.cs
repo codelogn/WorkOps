@@ -506,6 +506,7 @@ public partial class SettingsWindow : Window
         bool minimizeToTray = settingsService != null ? await settingsService.GetMinimizeToTrayAsync() : false;
         bool showNotifications = settingsService != null ? await settingsService.GetShowNotificationsAsync() : true;
         bool startWithWindows = settingsService != null ? await settingsService.GetStartWithWindowsAsync() : false;
+        bool edgeDockEnabled = settingsService != null ? (await settingsService.GetSettingAsync<bool>("EdgeDockEnabled") ?? false) : false;
         int defaultNotificationType = settingsService != null ? await settingsService.GetDefaultNotificationTypeAsync() : 0;
         string selectedNotificationLabel = GetNotificationTypeLabel(defaultNotificationType);
         var notificationOptions = NotificationTypeOptions.Select(o => o.Label).ToArray();
@@ -514,6 +515,7 @@ public partial class SettingsWindow : Window
         AddCheckBox("Start minimized to tray", minimizeToTray);
         AddCheckBox("Show notifications", showNotifications);
         AddCheckBox("Start with Windows", startWithWindows);
+        AddCheckBox("Enable edge dock", edgeDockEnabled);
         AddComboBoxSetting(
             "Default notification type",
             notificationOptions,
@@ -2834,6 +2836,26 @@ public partial class SettingsWindow : Window
             case "Enable automatic backups":
                 await settingsService.SetSettingAsync("AutoBackup", value);
                 break;
+            case "Enable edge dock":
+                await settingsService.SetSettingAsync("EdgeDockEnabled", value);
+                // Toggle the edge dock window
+                ToggleEdgeDock(value);
+                break;
+        }
+    }
+
+    private void ToggleEdgeDock(bool enabled)
+    {
+        var app = Application.Current as App;
+        if (app == null) return;
+
+        if (enabled)
+        {
+            app.ShowEdgeDock();
+        }
+        else
+        {
+            app.HideEdgeDock();
         }
     }
 

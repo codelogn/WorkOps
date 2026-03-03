@@ -84,6 +84,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="40"/> <!-- Title Bar -->
                 <RowDefinition Height="50"/> <!-- Top Navigation Bar -->
+                <RowDefinition Height="Auto"/> <!-- Favorites & Recent Bar -->
                 <RowDefinition Height="*"/>  <!-- Content -->
             </Grid.RowDefinitions>
             
@@ -241,8 +242,119 @@
                 </Grid>
             </Border>
             
+            <!-- Favorites & Recent Bar -->
+            <Border Grid.Row="2"
+                    Background="#19FFFFFF"
+                    BorderBrush="#1AFFFFFF"
+                    BorderThickness="0,0,0,1"
+                    Margin="1,0,1,0"
+                    Padding="8,4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <!-- Favorites -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="⭐" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Foreground="#FFD700" ToolTip="Favorite items"/>
+                        <ItemsControl ItemsSource="{Binding FavoriteLinks}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource ModernButtonStyle}"
+                                            Margin="2,0"
+                                            Padding="6,3"
+                                            ToolTip="{Binding Description}"
+                                            Tag="{Binding Id}"
+                                            Click="FavoriteItem_Click"
+                                            MouseRightButtonUp="FavoriteItem_RightClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="No favorites yet — right-click an item and select ⭐ Favorite" 
+                                   Foreground="#55FFFFFF" FontSize="11" FontStyle="Italic"
+                                   VerticalAlignment="Center" Margin="4,0,0,0"
+                                   Visibility="{Binding FavoriteLinks.Count, Converter={StaticResource IntToInverseVisibilityConverter}}"/>
+                    </StackPanel>
+                    
+                    <!-- Recent Items Dropdown -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="RecentDropdownButton"
+                                Style="{StaticResource ModernButtonStyle}"
+                                Padding="8,3"
+                                ToolTip="Recently opened items"
+                                Click="RecentDropdown_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🕐" FontSize="12" Margin="0,0,4,0"/>
+                                <TextBlock Text="Recent" FontSize="12"/>
+                            </StackPanel>
+                        </Button>
+                        <Popup x:Name="RecentPopup"
+                               PlacementTarget="{Binding ElementName=RecentDropdownButton}"
+                               Placement="Bottom"
+                               StaysOpen="False"
+                               AllowsTransparency="True"
+                               PopupAnimation="Fade">
+                            <Border Background="#E6101010"
+                                    BorderBrush="#33FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="4"
+                                    MinWidth="280"
+                                    MaxHeight="400">
+                                <Grid>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding RecentLinks}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Style="{StaticResource ModernButtonStyle}"
+                                                            HorizontalContentAlignment="Stretch"
+                                                            Margin="1"
+                                                            Padding="8,6"
+                                                            Tag="{Binding Id}"
+                                                            Click="RecentItem_Click">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding Name}" 
+                                                                       FontSize="12" VerticalAlignment="Center"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="1" 
+                                                                       Text="{Binding LastAccessedAt, StringFormat='{}{0:MMM d, h:mm tt}'}" 
+                                                                       FontSize="10" Foreground="#88FFFFFF"
+                                                                       VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock Text="No recently opened items"
+                                               Foreground="#55FFFFFF" FontSize="11" FontStyle="Italic"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="8"
+                                               Visibility="{Binding RecentLinks.Count, Converter={StaticResource IntToInverseVisibilityConverter}}"/>
+                                </Grid>
+                            </Border>
+                        </Popup>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            
             <!-- Main Content Area -->
-            <Grid Grid.Row="2" Margin="1">
+            <Grid Grid.Row="3" Margin="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="300" MinWidth="200"/>
                     <ColumnDefinition Width="5"/>
@@ -2484,6 +2596,216 @@
                 </StackPanel>
             </Border>
             
+            <!-- Collapsible Sidebar (Left edge, expands on hover) -->
+            <Border x:Name="SidebarPanel"
+                    Grid.Row="1" Grid.RowSpan="3"
+                    Width="40"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Stretch"
+                    Background="#F0111111"
+                    BorderBrush="#33FFFFFF"
+                    BorderThickness="0,0,1,0"
+                    CornerRadius="0,0,0,12"
+                    Panel.ZIndex="100"
+                    MouseEnter="Sidebar_MouseEnter"
+                    MouseLeave="Sidebar_MouseLeave"
+                    ClipToBounds="True">
+
+                <Grid Margin="0,6,0,6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/> <!-- Search -->
+                        <RowDefinition Height="*"/>    <!-- Menu Items -->
+                        <RowDefinition Height="Auto"/> <!-- Bottom Actions -->
+                    </Grid.RowDefinitions>
+
+                    <!-- Search -->
+                    <Border Grid.Row="0" Margin="4,4" CornerRadius="6"
+                            Background="#22FFFFFF" Padding="4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="🔍" FontSize="14"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="White" Cursor="Hand"/>
+                            <TextBox x:Name="SidebarSearchBox"
+                                     Grid.Column="1"
+                                     Visibility="Collapsed"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="White"
+                                     FontSize="13"
+                                     Padding="4,4"
+                                     VerticalAlignment="Center"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     GotFocus="SidebarSearchBox_GotFocus">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox">
+                                        <Setter Property="CaretBrush" Value="White"/>
+                                        <Style.Resources>
+                                            <VisualBrush x:Key="SidebarSearchCue"
+                                                         AlignmentX="Left" AlignmentY="Center" Stretch="None">
+                                                <VisualBrush.Visual>
+                                                    <Label Content="Search..." Foreground="#88FFFFFF" FontSize="13"/>
+                                                </VisualBrush.Visual>
+                                            </VisualBrush>
+                                        </Style.Resources>
+                                        <Style.Triggers>
+                                            <Trigger Property="Text" Value="{x:Static sys:String.Empty}">
+                                                <Setter Property="Background" Value="{StaticResource SidebarSearchCue}"/>
+                                            </Trigger>
+                                            <Trigger Property="Text" Value="{x:Null}">
+                                                <Setter Property="Background" Value="{StaticResource SidebarSearchCue}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                        </Grid>
+                    </Border>
+
+                    <!-- Separator -->
+                    <Rectangle Grid.Row="0" Height="1" Fill="#22FFFFFF"
+                               VerticalAlignment="Bottom" Margin="8,0"/>
+
+                    <!-- Menu Items -->
+                    <StackPanel Grid.Row="1" Margin="0,8,0,0">
+                        <Button x:Name="SidebarHomeBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Home" Click="SidebarHome_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🏠" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarHomeLbl" Text="Home" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarHotclicksBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Hotclicks" Click="Hotclicks_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🔥" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarHotclicksLbl" Text="Hotclicks" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarHotNavsBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="HotNavs" Click="HotNavs_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📁" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarHotNavsLbl" Text="HotNavs" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarTimesBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Times" Click="Times_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⏰" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarTimesLbl" Text="Times" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarToDoBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="To Do" Click="ToDo_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="✅" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarToDoLbl" Text="To Do" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarAppsBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Apps" Click="Apps_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🧩" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarAppsLbl" Text="Apps" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Separator -->
+                        <Rectangle Height="1" Fill="#22FFFFFF" Margin="8,6"/>
+
+                        <Button x:Name="SidebarFavsBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Favorites" Click="SidebarFavorites_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⭐" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarFavsLbl" Text="Favorites" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarRecentBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Recent" Click="SidebarRecent_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🕐" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarRecentLbl" Text="Recent" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Bottom Actions -->
+                    <StackPanel Grid.Row="2" Margin="0,4,0,0">
+                        <Rectangle Height="1" Fill="#22FFFFFF" Margin="8,0,8,4"/>
+
+                        <Button x:Name="SidebarExportBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Export" Click="Export_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📤" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarExportLbl" Text="Export" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarImportBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Import" Click="Import_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📥" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarImportLbl" Text="Import" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarSettingsBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Settings" Click="Settings_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⚙️" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarSettingsLbl" Text="Settings" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <!-- Loading Overlay -->
             <Border Grid.Row="0" Grid.RowSpan="2"
                     Background="#80000000"
