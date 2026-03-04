@@ -25,7 +25,7 @@ Apps Management is a Power Automate-like workflow automation system built into W
 - Save/load workflow designs with position persistence
 
 ### ✅ Component System
-- 11 built-in components covering logic, data sources, and actions
+- 48 built-in components across 8 categories
 - Extensible component architecture via `IAppComponent` interface
 - Dependency injection support for components
 - JSON-based configuration per component
@@ -278,6 +278,73 @@ Display form fields and collect user input.
 
 ---
 
+### Additional Components
+
+Beyond the original core components documented above, WinWork includes many more components organized by category:
+
+#### Data Processing
+| Component | Icon | Description |
+|-----------|------|-------------|
+| To Uppercase | 🔠 | Convert text to uppercase |
+| To Lowercase | 🔡 | Convert text to lowercase |
+| Trim | ✂️ | Trim whitespace from text |
+| Replace | 🔁 | Replace text occurrences |
+| Regex Match | 🔎 | Match text with regex pattern |
+| Regex Replace | 🧵 | Replace text using regex |
+| String Concat | 📎 | Concatenate strings |
+| String Split | ✂️ | Split string into array |
+| Array Map | 🗺️ | Map array items using a template |
+| Array Unique | 🧊 | Remove duplicate array items |
+| Array Reverse | 🔄 | Reverse array order |
+| Array Filter | 🔍 | Filter array items |
+| Array Join | 🔗 | Join array into string |
+| Append to Array | ➕ | Add item to array |
+| Append to String | ➕ | Append text to string |
+| Get Property | 🧭 | Get a property using dot notation |
+| Set Property | 🧱 | Set a property using dot notation |
+| Merge Objects | 🧬 | Merge two objects |
+| JSON Parse | 📋 | Parse JSON string into object |
+| Validate Schema | ✅ | Validate object against a schema |
+| Compose | 🧩 | Compose output from inputs |
+
+#### Logic & Flow
+| Component | Icon | Description |
+|-----------|------|-------------|
+| Switch | 🔀 | Multi-branch switching |
+| Loop | 🔁 | Loop N times |
+| Try/Catch | 🛟 | Handle errors and continue |
+| Delay | ⏱️ | Pause execution for duration |
+| Initialize Variable | 📝 | Initialize a variable |
+| Set Variable | 📝 | Set a variable value |
+| Increment Variable | ➕ | Increment a numeric variable |
+| Decrement Variable | ➖ | Decrement a numeric variable |
+| Variable Get | 📖 | Get a variable value |
+| Math Operation | 🔢 | Perform math operations |
+
+#### Utilities
+| Component | Icon | Description |
+|-----------|------|-------------|
+| Format Date | 🗓️ | Format a date/time string |
+| Parse Date | ⏰ | Parse date string into parts |
+| Add Duration | ➕🕒 | Add duration to a date/time |
+| Get Current DateTime | 🕐 | Get current date and time |
+| Number Input | 🔢 | Collect numeric input |
+| Text Input | 📝 | Collect text input from user |
+| Text Output | 📄 | Display text output |
+
+#### Files
+| Component | Icon | Description |
+|-----------|------|-------------|
+| Read File | 📖 | Read a text file from a sandboxed path |
+| Write File | ✍️ | Write text to a sandboxed path |
+
+#### Databases
+| Component | Icon | Description |
+|-----------|------|-------------|
+| SQL Query | 🗄️ | Execute SQL queries (SQLite/MySQL/PostgreSQL) |
+
+---
+
 ## User Interface
 
 ### Apps Management Window
@@ -302,7 +369,7 @@ Display form fields and collect user input.
 **Access:** Apps Management → Design button
 
 **Layout:**
-- **Left Panel:** Component palette (categorized: Logic, DataSource, Action, Input)
+- **Left Panel:** Component palette (categorized: Logic, Logic & Flow, DataSource, Action, Data Processing, Utilities, Files, Databases)
 - **Center Canvas:** Drag-drop area for designing workflows
 - **Components:** Visual blocks with icons and names
 
@@ -687,7 +754,7 @@ The database migration runs automatically on first app startup after updating to
 2. If not, migration is triggered
 3. Backup created: `winwork_bk_YYYYMMDD_HHmmss.db`
 4. All 6 tables created with indexes
-5. 11 component types seeded
+5. 48 component types seeded
 6. Setup window shows "Apps Management tables created successfully"
 
 **Backup Location:** Same directory as `winwork.db`

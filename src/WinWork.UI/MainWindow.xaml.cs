@@ -591,6 +591,138 @@ public partial class MainWindow : Window
         settingsWindow.ShowDialog();
     }
 
+    #region Sidebar Handlers
+
+    private bool _sidebarExpanded = false;
+
+    private void Sidebar_MouseEnter(object sender, MouseEventArgs e)
+    {
+        if (_sidebarExpanded) return;
+        _sidebarExpanded = true;
+
+        var expandAnim = new System.Windows.Media.Animation.DoubleAnimation(240, TimeSpan.FromMilliseconds(200))
+        {
+            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+        };
+        SidebarPanel.BeginAnimation(WidthProperty, expandAnim);
+
+        // Show labels and search box
+        SetSidebarLabelsVisibility(Visibility.Visible);
+    }
+
+    private void Sidebar_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (!_sidebarExpanded) return;
+        _sidebarExpanded = false;
+
+        var collapseAnim = new System.Windows.Media.Animation.DoubleAnimation(40, TimeSpan.FromMilliseconds(200))
+        {
+            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn }
+        };
+        SidebarPanel.BeginAnimation(WidthProperty, collapseAnim);
+
+        // Hide labels and search box
+        SetSidebarLabelsVisibility(Visibility.Collapsed);
+    }
+
+    private void SetSidebarLabelsVisibility(Visibility visibility)
+    {
+        SidebarSearchBox.Visibility = visibility;
+        SidebarHomeLbl.Visibility = visibility;
+        SidebarHotclicksLbl.Visibility = visibility;
+        SidebarHotNavsLbl.Visibility = visibility;
+        SidebarTimesLbl.Visibility = visibility;
+        SidebarToDoLbl.Visibility = visibility;
+        SidebarAppsLbl.Visibility = visibility;
+        SidebarFavsLbl.Visibility = visibility;
+        SidebarRecentLbl.Visibility = visibility;
+        SidebarExportLbl.Visibility = visibility;
+        SidebarImportLbl.Visibility = visibility;
+        SidebarSettingsLbl.Visibility = visibility;
+    }
+
+    private void SidebarHome_Click(object sender, RoutedEventArgs e)
+    {
+        // Clear search and focus tree view
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.SearchText = string.Empty;
+        }
+        var treeView = FindName("LinksTreeView") as TreeView;
+        treeView?.Focus();
+    }
+
+    private void SidebarFavorites_Click(object sender, RoutedEventArgs e)
+    {
+        // Scroll to or highlight the favorites bar — just focus on it
+        // For now, generate a simple message letting user know
+        var favBar = FindName("SidebarPanel") as Border;
+        if (DataContext is MainWindowViewModel vm && vm.FavoriteLinks?.Count > 0)
+        {
+            // Open the first favorite as a quick action
+            _ = vm.OpenLinkByIdAsync(vm.FavoriteLinks[0].Id);
+        }
+    }
+
+    private void SidebarRecent_Click(object sender, RoutedEventArgs e)
+    {
+        // Toggle the recent popup
+        RecentPopup.IsOpen = !RecentPopup.IsOpen;
+    }
+
+    private void SidebarSearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        // Ensure sidebar stays expanded while search box has focus
+    }
+
+    #endregion
+
+    #region Favorites & Recent Handlers
+
+    private async void FavoriteItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is int linkId && DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.OpenLinkByIdAsync(linkId);
+        }
+    }
+
+    private async void FavoriteItem_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is int linkId && DataContext is MainWindowViewModel viewModel)
+        {
+            var menu = new ContextMenu();
+            menu.Style = (Style)FindResource("DarkContextMenuStyle");
+
+            var editItem = new MenuItem { Header = "✏️ Edit", Style = (Style)FindResource("DarkMenuItemStyle") };
+            editItem.Click += async (s, args) => await viewModel.EditLinkById(linkId);
+            menu.Items.Add(editItem);
+
+            var unfavItem = new MenuItem { Header = "⭐ Remove from Favorites", Style = (Style)FindResource("DarkMenuItemStyle") };
+            unfavItem.Click += async (s, args) => await viewModel.ToggleFavoriteAsync(linkId);
+            menu.Items.Add(unfavItem);
+
+            menu.IsOpen = true;
+            e.Handled = true;
+        }
+    }
+
+    private void RecentDropdown_Click(object sender, RoutedEventArgs e)
+    {
+        RecentPopup.IsOpen = !RecentPopup.IsOpen;
+    }
+
+    private async void RecentItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is int linkId && DataContext is MainWindowViewModel viewModel)
+        {
+            RecentPopup.IsOpen = false;
+            await viewModel.OpenLinkByIdAsync(linkId);
+        }
+    }
+
+    #endregion
+
     private void Hotclicks_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -1250,6 +1382,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ToggleFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        var linkItem = GetLinkItemFromMenuItem(sender);
+        if (linkItem != null && DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.ToggleFavoriteAsync(linkItem.Link.Id);
+        }
+    }
+
     private void AddItemFolder_Click(object sender, RoutedEventArgs e)
     {
         var linkItem = GetLinkItemFromMenuItem(sender);
@@ -1637,6 +1778,21 @@ public partial class MainWindow : Window
             };
             copyMenuItem.Click += CopyUrl_Click;
             contextMenu.Items.Add(copyMenuItem);
+        }
+
+        // Toggle Favorite menu item (only for non-folder items)
+        if (dataContext.Link.Type != LinkType.Folder)
+        {
+            var favoriteMenuItem = new MenuItem
+            {
+                Header = dataContext.Link.IsFavorite ? "⭐ Remove from Favorites" : "⭐ Add to Favorites",
+                Foreground = System.Windows.Media.Brushes.White,
+                Padding = new Thickness(8, 4, 8, 4),
+                Margin = new Thickness(1),
+                DataContext = dataContext
+            };
+            favoriteMenuItem.Click += ToggleFavorite_Click;
+            contextMenu.Items.Add(favoriteMenuItem);
         }
 
         // Separator

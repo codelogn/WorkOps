@@ -361,4 +361,4 @@ If you encounter issues not covered in this guide:
 7. **Use FileLogger** for debugging production issues
 8. **Validate user input** before database operations
 9. **Handle exceptions gracefully** with try-catch blocks
-10. **Document breaking changes** in RECENT_IMPROVEMENTS.md
+10. **Document breaking changes** in relevant documentation

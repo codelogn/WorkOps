@@ -90,6 +90,7 @@ def create_link():
         sort_order=data.get('sort_order', 0),
         is_expanded=data.get('is_expanded', False),
         is_selected=data.get('is_selected', False),
+        is_favorite=data.get('is_favorite', False),
         is_hotclick=data.get('is_hotclick', False),
         is_win_start_enabled=data.get('is_win_start_enabled', False),
         start_at=_parse_datetime(data.get('start_at')),
@@ -137,7 +138,7 @@ def update_link(link_id):
     updatable = [
         'name', 'url', 'type', 'command', 'terminal_type', 'cron_schedule',
         'enable_cron_schedule', 'description', 'notes', 'icon_path',
-        'parent_id', 'sort_order', 'is_expanded', 'is_selected', 'is_hotclick',
+        'parent_id', 'sort_order', 'is_expanded', 'is_selected', 'is_favorite', 'is_hotclick',
         'is_win_start_enabled', 'recurrence_kind', 'notify_before_minutes',
         'enable_reminder', 'minutes_interval', 'notification_type', 'status',
         'tray_menu_placement', 'local_id', 'slideshow_config_json'
@@ -231,6 +232,16 @@ def max_sort_order():
     
     result = query.with_entities(db.func.max(Link.sort_order)).scalar()
     return jsonify({'max_sort_order': result or 0}), 200
+
+
+@links_bp.route('/favorites', methods=['GET'])
+@jwt_required()
+def get_favorites():
+    """Get all favorite links."""
+    uid = get_user_id()
+    links = Link.query.filter_by(user_id=uid, is_favorite=True)\
+        .order_by(Link.sort_order).all()
+    return jsonify({'links': [l.to_dict() for l in links]}), 200
 
 
 @links_bp.route('/most-accessed', methods=['GET'])

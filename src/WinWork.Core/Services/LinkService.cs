@@ -209,4 +209,19 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         var allLinks = await _linkRepository.GetAllAsync();
         return allLinks.Where(link => link.IsWinStartEnabled && link.Type != LinkType.Folder);
     }
+
+    public async Task<IEnumerable<Link>> GetFavoritesAsync()
+    {
+        return await _linkRepository.GetFavoritesAsync();
+    }
+
+    public async Task ToggleFavoriteAsync(int id)
+    {
+        await _linkRepository.ToggleFavoriteAsync(id);
+    }
+
+    public async Task UpdateAccessInfoAsync(int linkId)
+    {
+        await _linkRepository.UpdateAccessInfoAsync(linkId);
+    }
 }

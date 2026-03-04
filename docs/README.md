@@ -1,169 +1,95 @@
 # WinWork Documentation
 
 ## Overview
-WinWork is a WPF application for managing links, folders, and notes. It uses MVVM architecture and Entity Framework Core for data persistence.
 
-## Key Features (2025-10-24)
-- **Self-contained, single-file .exe**: Portable, no .NET install required
-- **Custom application icon**: Multi-size ICO, embedded and shown in Explorer, taskbar, and window
-- **No console window**: Pure GUI app, no terminal flashes
-- **PowerShell automation**: Build, publish, and icon generation scripts
-- **Unified add/edit dialog** for all item types (Links, Folders, Notes)
-- **Notes type** (freeform text, no URL required)
-- **Tagging system** with color-coded tags
-- **Hierarchical folders and subfolders** (unlimited nesting)
-- **File-based logging** (logs/debug, auto-cleanup >3 days)
-- **SQLite database** (see database.md)
-- **Entity Framework Core migrations**
-- **Browse buttons** for applications, files, folders
-- **Application links** with command-line arguments
-- **Context menu** with Open/Edit/Add/Delete
-- **Real-time search** includes Notes field
-- **Loading spinner** for async operations
-- **"Parent Folder" renamed to "Parent Item"** (can be any type)
-- **Export includes timestamp**
+WinWork is a modern Windows desktop application for organizing, searching, and launching any type of link — web URLs, files, folders, applications, system locations, notes, terminals, timers, to-dos, embedded web views, and slideshows. It also includes a visual workflow automation engine (Apps Management) and optional cloud sync.
 
-### What's New (2025-10-24)
-- Unified system tray menu: Hotnavs (tree) and Hotclicks (favorites) now available from a single tray icon. The tray mirrors the left-tree hierarchy so you can navigate folders and open links directly.
-- Start-with-Windows support: enable in Settings to create a Run registry entry. When Windows launches the app at login it starts silently in the tray (main window hidden) and shows a brief balloon notification.
-- Backup persistence fix: backup interval and related backup settings now persist correctly in the database.
-- Published as a single-file self-contained .exe (PowerShell publish automation included).
+Built with **.NET 9**, **WPF**, **Entity Framework Core**, and **SQLite**.
 
-## Architecture
+---
 
-# Implementation & Build Improvements (2025-10-24)
-- **Single-file, self-contained .exe**: All dependencies and .NET 9 runtime included (~180MB)
-- **Icon integration**: Multi-size ICO, embedded in .exe, visible in Explorer, taskbar, and window
-- **PowerShell build/publish automation**: `run_and_publish.ps1` script for clean, build, publish, and icon generation
-- **No console window**: OutputType=WinExe, no terminal flashes
-- **Troubleshooting**: Icon cache, deployment, and packaging notes
-# WinWork - Universal Link Management Application
+## Key Features
 
-A modern, feature-rich link management application built with .NET 9 and WPF, designed to organize, search, and open any type of link including web URLs, file paths, folders, applications, and system locations.
+### Link Management
+- **13 Link Types**: Folder, Web URL, File Path, Folder Path, Application, Windows Store App, System Location, Notes, Terminal, Time/Reminder, ToDo, WebView (embedded browser), Slideshow
+- **Hierarchical Organization**: Unlimited folder nesting with tree view
+- **Tagging System**: Color-coded tags with multi-assignment
+- **Real-time Search**: Instant filtering across names, URLs, descriptions, notes
+- **Global Search**: Taskbar search bar for system-wide quick access
+- **Import/Export**: Browser bookmarks (Chrome, Firefox, Edge), JSON, HTML, CSV
+- **Context Menus**: Right-click actions for Open, Edit, Add, Delete
 
-## 🚀 Features
+### Specialized Link Types
+- **Notes**: Freeform text notes (no URL required)
+- **Terminal**: Execute shell commands directly
+- **Time/Reminder**: Scheduled notifications with reminder service
+- **ToDo**: Task management with completion tracking
+- **WebView**: Embedded mini-browser windows with transparency support
+- **Slideshow**: Multi-panel URL cycling with configurable transitions (Fade, SlideLeft/Right/Up/Down), layouts (FullScreen, TwoColumns, TwoRows, FourSquares), and full-screen mode
 
-### Core Link Management
-- **Hierarchical Organization** - Tree view with folders and subfolders
-- **Universal Link Support** - Web URLs, file paths, folders, Windows applications, system locations
-- **Drag & Drop** - Intuitive organization with drag and drop support
-- **Context Menus** - Right-click actions for quick access
+### Apps Management (Workflow Automation)
+- **Visual Designer**: Drag-and-drop workflow canvas with connection lines
+- **48 Components**: Logic, data sources, actions, input, string/array/variable operations
+- **Trigger System**: Cron scheduling, startup triggers, hotkey triggers
+- **Execution Engine**: Full history, nested invocation, circular dependency detection
+- **GoToApp Menu**: Quick-launch dropdown for active workflow apps
 
-### Advanced Features
-- **Real-time Search** - Instant filtering as you type
-- **Tag Management** - Color-coded tags with custom colors
-- **Import/Export** - Browser bookmarks import, multiple export formats
-- **System Integration** - System tray and global hotkeys support
-- **Modern UI** - Glassmorphism effects and transparent windows
+### System Integration
+- **System Tray**: Unified tray with Hotnavs (tree hierarchy) and Hotclicks (favorites)
+- **Start with Windows**: Silent startup in tray via registry Run entry
+- **MCP Server**: Built-in Model Context Protocol server with optional HTTPS/TLS
+- **Notifications**: Bell icon with unread count badge, activity logging
 
-### Technical Highlights
-- **.NET 9** with Windows-specific optimizations
-- **Entity Framework Core** with SQLite database
-- **MVVM Architecture** with proper separation of concerns
-- **Dependency Injection** throughout the application
-- **Modern WPF** with custom styling and animations
-- **PowerShell automation** for build, publish, and icon generation
-- **Multi-size ICO icon** for full Windows integration
-- **Self-contained, portable deployment**
-  - Transparent buttons with hover effects
-  - Contemporary Windows design language
-  - Dark/Light theme support
-  
-- **Tree View Navigation**
-  - Hierarchical folder structure (unlimited nesting)
-  - Drag & drop support for reorganizing
-  - Context menus for quick actions
-  - Expand/collapse functionality
-  - Icons for different item types
+### Storage & Sync
+- **Local Only**: Pure offline SQLite (default)
+- **Remote Only**: Direct API calls to Flask backend
+- **Local + Sync**: Bidirectional sync with offline capability and conflict resolution
+- **Auto-sync**: Configurable interval (default 5 minutes)
 
-- **Link Management**
-  - Double-click to open links (external browser for URLs, default app for files)
-  - Quick preview of link details
-  - Search and filter functionality
-  - Bulk operations (move, delete, edit)
+### UI
+- Modern glassmorphism design with dark/light theme support
+- Custom background color picker
+- WebView transparency (Win32 HWND + CSS injection)
+- Resizable dialogs and panels
+- Toast notifications for user feedback
 
-### Backend (Data Management)
-- **SQLite Database**
-  - Local database storage
-  - Fast querying and indexing
-  - Portable database file
-  
-- **Data Model**
-  - **Links Table**: ID, Name, URL/URI, Type, ParentID, Tags, Description, CreatedDate, LastModified
-  - **Tags Table**: ID, TagName, Color
-  - **LinkTags Table**: LinkID, TagID (many-to-many relationship)
-
-- **Link Types**
-  - Folder (container for other items)
-  - Web Link (HTTP/HTTPS URLs)
-  - File Link (local file paths)
-  - Application Link (executable paths)
-
-### Additional Features
-- **System Integration**
-  - System tray integration with context menu
-  - Global hotkey for quick access (e.g., Ctrl+Alt+L)
-  - Overlay window that appears over any application
-  - Auto-hide and minimize to tray functionality
-
-- **Tag System**
-  - Color-coded tags for visual organization
-  - Filter by tags with multi-select
-  - Tag management interface with drag & drop
-  
-- **Quick Search & Access**
-  - Instant search with real-time filtering
-  - Search by name, URL, tags, or description
-  - Recent links history and favorites
-  - Fuzzy search for quick navigation
-  
-- **Universal Link Opening**
-  - Web URLs (HTTP/HTTPS) - opens in default browser
-  - File paths - opens with associated application
-  - Folder paths - opens in File Explorer
-  - Windows Store apps - launches UWP applications
-  - System locations (Control Panel, Settings, etc.)
-  
-- **Import/Export**
-  - Import from browser bookmarks (Chrome, Firefox, Edge)
-  - Export to various formats (HTML, JSON)
-  - Backup and restore functionality
+---
 
 ## Technical Stack
-- **Frontend**: WPF with modern transparent styling and glass effects
-- **Backend**: C# .NET 8 (latest LTS)
-- **Database**: SQLite with Entity Framework Core
-- **System Integration**: Global hotkeys, system tray, overlay windows
-- **UI Framework**: WPF with Fluent Design and custom animations
-- **Icons**: Segoe Fluent Icons and custom SVG icons
-- **Effects**: Acrylic backgrounds, blur effects, smooth transitions
+
+| Layer | Technology |
+|-------|-----------|
+| Framework | .NET 9 (net9.0-windows10.0.19041.0) |
+| UI | WPF with MVVM |
+| Database | SQLite via Entity Framework Core |
+| Backend (optional) | Flask + MySQL via Docker Compose |
+| Web Frontend (optional) | React 19 + Vite 7 |
+| Deployment | Self-contained single-file .exe (~220MB) |
 
 ## Architecture
-```
-┌─────────────────────┐
-│   Presentation      │
-│   (WPF Views)       │
-├─────────────────────┤
-│   Business Logic    │
-│   (ViewModels)      │
-├─────────────────────┤
-│   Data Access       │
-│   (Entity Framework)│
-├─────────────────────┤
-│   Database          │
-│   (SQLite)          │
-└─────────────────────┘
-```
 
-## Project Structure
 ```
 WinWork/
 ├── src/
-│   ├── WinWork.UI/          # WPF Application
-│   ├── WinWork.Core/        # Business Logic
-│   ├── WinWork.Data/        # Data Access Layer
-│   └── WinWork.Models/      # Data Models
-├── tests/
-├── docs/
-└── database/
+│   ├── WinWork.UI/          # WPF Application (Views, ViewModels, Controls)
+│   ├── WinWork.Core/        # Business Logic (Services, Components, Interfaces)
+│   ├── WinWork.Data/        # Data Access (EF Core DbContext, Repositories)
+│   └── WinWork.Models/      # Domain Models (Entities, Enums)
+├── docs/                    # Documentation
+└── tools/                   # Migration and setup utilities
 ```
+
+## Getting Started
+
+1. **Prerequisites**: .NET 9 SDK, Windows 10/11
+2. **Build**: `dotnet build`
+3. **Run**: `dotnet run --project src/WinWork.UI`
+4. **Publish**: `powershell -File run_and_publish.ps1` → output at `C:\bin\WinWork\`
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for full setup instructions.
+
+---
+
+## Documentation
+
+See [INDEX.md](INDEX.md) for the complete documentation index.

@@ -1,156 +1,336 @@
-# WinWork Database Documentation
+# WinWork Database Schema
 
 ## Overview
-WinWork uses a local SQLite database for persistent storage of all links, folders, notes, tags, and application settings. The database is managed via Entity Framework Core and is automatically created and migrated on first run.
 
-## Database File
-- **Location:** `linker.db` (in application data folder)
-- **Type:** SQLite (serverless, file-based)
-
-## Schema Summary
-
-### Tables
-- **Links**: Stores all links, folders, and notes
-- **Tags**: Stores tag definitions and colors
-- **LinkTags**: Many-to-many relationship between links and tags
-- **Notifications**: Stores application notifications and activity log
-- **AppSettings**: Stores application-level settings
+WinWork uses **SQLite** with **Entity Framework Core** for data persistence. The database file is located at `%LocalAppData%\WinWork\winwork.db` and is created automatically on first run with schema migrations applied.
 
 ---
 
-## Table: Links
-| Column         | Type      | Description                                 |
-|---------------|-----------|---------------------------------------------|
-| Id            | INTEGER   | Primary key, auto-increment                 |
-| Name          | TEXT      | Display name                                |
-| Url           | TEXT      | URL, file path, or application path         |
-| Type          | INTEGER   | Enum: WebUrl, File, Folder, Application, Notes, etc. |
-| ParentId      | INTEGER   | Foreign key to Links.Id (nullable)          |
-| Description   | TEXT      | Optional description                        |
-| Notes         | TEXT      | Notes content (for Notes type)              |
-| CreatedAt     | DATETIME  | Creation timestamp                          |
-| UpdatedAt     | DATETIME  | Last modified timestamp                     |
+## Tables
 
-### Link Types
-- **WebUrl**: Standard HTTP/HTTPS links
-- **File**: Local file paths
-- **Folder**: Folder containers (can have children)
-- **Application**: Executable paths (with arguments)
-- **Notes**: Freeform notes (no URL required)
-- **System/AppStore**: Windows shell or store URIs
+The database contains 18 tables:
 
----
-
-## Table: Tags
-| Column   | Type    | Description                |
-|----------|---------|----------------------------|
-| Id       | INTEGER | Primary key, auto-increment|
-| Name     | TEXT    | Tag name                   |
-| Color    | TEXT    | Hex color code             |
+| Table | Entity | Purpose |
+|-------|--------|---------|
+| Links | Link | All links, folders, notes, and other item types |
+| Tags | Tag | Tag definitions with colors |
+| LinkTags | LinkTag | Many-to-many link ↔ tag relationship |
+| AppSettings | AppSettings | Global key-value application settings |
+| HotNavs | HotNav | Hot navigation folder definitions |
+| HotNavRoots | HotNavRoot | Root paths for each HotNav |
+| Notifications | Notification | Activity log and system notifications |
+| ComponentTypes | ComponentType | Component catalog for workflow automation |
+| ComponentInstances | ComponentInstance | Reusable component instances with configuration |
+| InstanceVersions | InstanceVersion | Version history for component instances |
+| Apps | App | Workflow app definitions |
+| AppVersions | AppVersion | Published workflow snapshots |
+| AppSteps | AppStep | Individual steps (component instances) in a workflow |
+| StepConnections | StepConnection | Data flow connections between steps |
+| AppTriggers | AppTrigger | Cron/startup/hotkey trigger definitions |
+| AppExecutionLogs | AppExecutionLog | Execution history with nested execution support |
+| AppSpecificSettings | AppSetting | Per-app key-value settings |
+| SyncTrackingEntries | SyncTrackingEntry | Sync status tracking per entity |
 
 ---
 
-## Table: LinkTags
-| Column   | Type    | Description                |
-|----------|---------|----------------------------|
-| LinkId   | INTEGER | Foreign key to Links.Id    |
-| TagId    | INTEGER | Foreign key to Tags.Id     |
+## Link Types (LinkType Enum)
+
+| Value | Name | Description |
+|-------|------|-------------|
+| 0 | Folder | Container for other items |
+| 1 | WebUrl | Web URL (HTTP/HTTPS) |
+| 2 | FilePath | Local file path |
+| 3 | Application | Application executable |
+| 4 | FolderPath | Folder path (opens in Explorer) |
+| 5 | WindowsStoreApp | Windows Store app |
+| 6 | SystemLocation | System location (Control Panel, Settings, shell:) |
+| 7 | Notes | Freeform text notes |
+| 8 | Terminal | Execute shell commands |
+| 9 | Time | Time/Reminder with scheduled notifications |
+| 10 | ToDo | Task item with completion tracking |
+| 11 | WebView | Embedded mini-browser window |
+| 12 | Slideshow | Multi-panel URL cycling with transitions |
 
 ---
 
-## Table: Notifications
-| Column           | Type      | Description                                 |
-|------------------|-----------|---------------------------------------------|
-| Id               | INTEGER   | Primary key, auto-increment                 |
-| Title            | TEXT      | Notification title/summary                  |
-| Message          | TEXT      | Notification message/details                |
-| NotificationType | INTEGER   | Type of notification (0=Info, 1=Success, 2=Warning, 3=Error) |
-| LinkId           | INTEGER   | Optional foreign key to Links.Id (nullable) |
-| CreatedAt        | DATETIME  | When notification was created               |
-| ReadAt           | DATETIME  | When notification was marked read (nullable)|
-| Status           | TEXT      | Optional status information (nullable)      |
+## Entity Details
 
-### Notification Types
-- **0 (Info)**: Informational messages
-- **1 (Success)**: Success confirmations
-- **2 (Warning)**: Warning messages
-- **3 (Error)**: Error notifications
+### Links
+
+The main entity. Stores all item types (links, folders, notes, terminals, timers, etc.) distinguished by `Type`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| Name | string | Display name |
+| Url | string? | Destination URL/path |
+| Type | int | LinkType enum value |
+| Command | string? | Terminal command |
+| TerminalType | string? | Terminal type (cmd, powershell, etc.) |
+| CronSchedule | string? | Cron expression for scheduled execution |
+| EnableCronSchedule | bool | Whether cron schedule is active |
+| Description | string? | Item description |
+| Notes | string? | Freeform notes content |
+| ParentId | int? (FK) | Self-referencing parent for hierarchy |
+| SortOrder | int | Display order within parent |
+| IconPath | string? | Custom icon path |
+| CreatedAt | DateTime | Creation timestamp |
+| UpdatedAt | DateTime | Last modified timestamp |
+| LastAccessedAt | DateTime? | Last opened timestamp |
+| AccessCount | int | Open count |
+| IsExpanded | bool | Tree view expansion state |
+| IsSelected | bool | Tree view selection state |
+| IsHotclick | bool | Whether shown in Hotclicks tray menu |
+| IsWinStartEnabled | bool | Auto-start with Windows |
+| StartAt | DateTime? | Reminder/timer start time |
+| PreviousStartAt | DateTime? | Previous reminder time |
+| RecurrenceKind | int | Recurrence type for timers |
+| NotifyBeforeMinutes | int | Reminder lead time |
+| SnoozedUntil | DateTime? | Snooze timestamp |
+| EnableReminder | bool | Whether reminder is active |
+| MinutesInterval | int | Reminder interval |
+| NotificationType | int | Notification delivery type |
+| Status | string? | Item status (e.g., ToDo completion) |
+| TrayMenuPlacement | string | Tray menu position |
+| SlideshowConfigJson | string? | JSON-serialized SlideshowConfig |
+
+### Tags
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| Name | string | Tag name |
+| Color | string | Hex color code |
+| Description | string? | Tag description |
+| CreatedAt | DateTime | Creation timestamp |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### LinkTags (Composite Key: LinkId + TagId)
+
+| Column | Type | Description |
+|--------|------|-------------|
+| LinkId | int (FK) | References Links.Id |
+| TagId | int (FK) | References Tags.Id |
+| CreatedAt | DateTime | Assignment timestamp |
+
+### Notifications
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| Title | string | Notification title |
+| Message | string | Notification message |
+| NotificationType | int | Type code |
+| LinkId | int? (FK) | Related link (optional) |
+| CreatedAt | DateTime | Creation timestamp |
+| ReadAt | DateTime? | When marked as read |
+| Status | string? | Status flag |
+
+### HotNavs
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| Name | string | HotNav name |
+| IncludeFiles | bool | Include files in navigation |
+| MaxDepth | int? | Maximum folder depth |
+| SortOrder | int | Display order |
+| CreatedAt | DateTime | Creation timestamp |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### HotNavRoots
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| HotNavId | int (FK) | References HotNavs.Id |
+| Path | string | Root folder path |
+| SortOrder | int | Display order |
+| CreatedAt | DateTime | Creation timestamp |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### AppSettings (Global)
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| Key | string | Setting key |
+| Value | string | Setting value |
+| Description | string? | Setting description |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### Apps
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| Name | string | App/workflow name |
+| Description | string | App description |
+| ShowInMenu | bool | Show in GoToApp dropdown |
+| RunAsService | bool | Can be triggered by automation |
+| Icon | string | Display icon |
+| IsActive | bool | Whether app is active |
+| DraftVersion | int | Current draft version number |
+| PublishedVersion | int? | Last published version number |
+| CreatedAt | DateTime | Creation timestamp |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### AppSteps
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| AppId | int (FK) | References Apps.Id |
+| ComponentTypeId | int (FK) | References ComponentTypes.Id |
+| StepName | string | Step display name |
+| StepOrder | int | Execution order |
+| Configuration | string | JSON configuration |
+| PositionX | double | Canvas X position |
+| PositionY | double | Canvas Y position |
+| ComponentInstanceId | int? (FK) | Shared component instance |
+| InstanceVersion | int? | Pinned instance version |
+| InvokedAppId | int? (FK) | For InvokeApp steps |
+
+### StepConnections
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| AppId | int (FK) | References Apps.Id |
+| FromStepId | int (FK) | Source step |
+| ToStepId | int (FK) | Target step |
+| OutputMappingsJson | string | JSON array of output mappings |
+| ConnectionCondition | string? | Conditional expression |
+| Priority | int | Execution priority |
+
+### AppTriggers
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| AppId | int (FK) | References Apps.Id |
+| TriggerType | string | "cron", "startup", or "hotkey" |
+| TriggerConfig | string | Configuration JSON |
+| CronExpression | string? | Cron schedule expression |
+| HotkeyCombo | string? | Keyboard shortcut |
+| IsEnabled | bool | Whether trigger is active |
+| CreatedAt | DateTime | Creation timestamp |
+
+### AppExecutionLogs
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| AppId | int (FK) | References Apps.Id |
+| TriggeredBy | string | What initiated execution |
+| StartedAt | DateTime | Execution start time |
+| CompletedAt | DateTime? | Execution end time |
+| Status | string | Running, Success, Failed |
+| ErrorMessage | string? | Error details |
+| ExecutionData | string? | Runtime data JSON |
+| ParentExecutionId | int? (FK) | For nested app invocations |
+
+### ComponentTypes
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| Name | string | Internal name |
+| Category | string | Logic, DataSource, Action, Input, etc. |
+| DisplayName | string | UI display name |
+| Description | string | Component description |
+| Icon | string | Display icon |
+| ConfigSchema | string | JSON schema for configuration |
+| IsBuiltIn | bool | System-provided component |
+| IsEnabled | bool | Whether available for use |
+| ExecutorClass | string | C# class name for execution |
+| CreatedAt | DateTime | Creation timestamp |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### ComponentInstances
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| ComponentTypeId | int (FK) | References ComponentTypes.Id |
+| Name | string | Instance name |
+| Description | string? | Instance description |
+| Configuration | string | JSON configuration |
+| Icon | string? | Custom icon |
+| Color | string? | Custom color |
+| Version | int | Current version number |
+| CreatedAt | DateTime | Creation timestamp |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### InstanceVersions
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| ComponentInstanceId | int (FK) | References ComponentInstances.Id |
+| VersionNumber | int | Version number |
+| Configuration | string | Snapshot of configuration |
+| ChangeNotes | string? | Version notes |
+| CreatedAt | DateTime | Creation timestamp |
+
+### AppVersions
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| AppId | int (FK) | References Apps.Id |
+| VersionNumber | int | Version number |
+| WorkflowJson | string | Full workflow snapshot |
+| ReleaseNotes | string? | Version notes |
+| IsActive | bool | Whether this version is active |
+| PublishedBy | string? | Who published |
+| PublishedAt | DateTime | Publication timestamp |
+
+### AppSpecificSettings
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| AppId | int (FK) | References Apps.Id |
+| Key | string | Setting key |
+| Value | string | Setting value |
+| UpdatedAt | DateTime | Last modified timestamp |
+
+### SyncTrackingEntries
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Auto-increment primary key |
+| EntityType | string | Entity name (Link, Tag, etc.) |
+| LocalId | int | Local entity ID |
+| ServerId | int? | Server-side ID |
+| Status | int | SyncStatus enum (0=Synced, 1=PendingPush, 2=Conflicted, 3=PulledFromServer, 4=NewLocal) |
+| ServerSyncVersion | long | Server version counter |
+| LastPushedAt | DateTime? | Last push timestamp |
+| LastPulledAt | DateTime? | Last pull timestamp |
+| LocalModifiedAt | DateTime? | Local modification timestamp |
+| ConflictServerData | string? | Server data during conflict |
+| ConflictLocalData | string? | Local data during conflict |
+| ConflictAction | string? | Resolution action taken |
+| PendingAction | string | Pending sync action |
+| IsDeleted | bool | Soft-delete flag |
 
 ---
 
-## Table: AppSettings
-| Column   | Type    | Description                |
-|----------|---------|----------------------------|
-| Key      | TEXT    | Setting key                |
-| Value    | TEXT    | Setting value              |
+## Key Relationships
 
----
+- **Links** → self-referencing hierarchy via `ParentId`
+- **Links** ↔ **Tags** → many-to-many via **LinkTags**
+- **Apps** → has many **AppSteps**, **AppTriggers**, **AppVersions**, **AppSettings**
+- **AppSteps** → belongs to **ComponentType**, optionally to **ComponentInstance**
+- **AppSteps** ↔ **AppSteps** → connected via **StepConnections**
+- **AppExecutionLogs** → self-referencing via `ParentExecutionId` for nested executions
+- **ComponentInstances** → has many **InstanceVersions**
+- **HotNavs** → has many **HotNavRoots**
 
-## Relationships
-- **Links** can have a parent (for folders/subfolders)
-- **Links** can have multiple tags (via LinkTags)
-- **Tags** can be assigned to multiple links
-- **Notifications** can optionally reference a Link (for context)
-- **Notes** are stored as a special link type with content in the Notes column
+## Migrations
 
----
-
-## Migrations & Versioning
-- All schema changes are managed via EF Core migrations
-- On startup, the app applies any pending migrations automatically
-- Database upgrades are non-destructive and preserve user data
-
----
-
-## Example Entity Definitions (C#)
-```csharp
-public class Link {
-    public int Id { get; set; }
-    public string Name { get; set; }
-    public string Url { get; set; }
-    public LinkType Type { get; set; }
-    public int? ParentId { get; set; }
-    public string Description { get; set; }
-    public string Notes { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
-    public ICollection<LinkTag> LinkTags { get; set; }
-}
-
-public class Tag {
-    public int Id { get; set; }
-    public string Name { get; set; }
-    public string Color { get; set; }
-    public ICollection<LinkTag> LinkTags { get; set; }
-}
-
-public class LinkTag {
-    public int LinkId { get; set; }
-    public int TagId { get; set; }
-    public Link Link { get; set; }
-    public Tag Tag { get; set; }
-}
-```
-
----
-
-## Notes
-## Notes
-
-### November 4, 2025 - Database notes
-- **No schema changes required**: The recent system tray and startup behavior changes are UI and startup logic only and did not require any schema migrations. If you are only updating the UI/publish artifacts you do not need to run any migration steps.
-- **Seed logic refinement**: Database initialization logic was improved so that default seed data (sample folders and tags) is only created when the database is empty. The app no longer clears user data during startup. This reduces accidental overwrite during development or automated testing.
-## Latest Features & Changes (v1.2.0)
-- Notes type (freeform text, no URL required)
-- Tagging system with color-coded tags
-- Hierarchical folders and subfolders (unlimited nesting)
-- "Parent Folder" renamed to "Parent Item" (can be any type)
-- All item types can be parents
-- Export includes timestamp
-
----
-
-## Troubleshooting
-- If the database file is missing, it will be recreated automatically
-- If migrations fail, check for schema conflicts or file permissions
-- All data is stored locally; backup `linker.db` for safety
+- Managed via EF Core automatic migrations on startup
+- Database auto-created on first run with seed data (sample folders and component types)
+- Backup created before schema migrations: `winwork_bk_YYYYMMDD_HHmmss.db`
+- Database location: `%LocalAppData%\WinWork\winwork.db`

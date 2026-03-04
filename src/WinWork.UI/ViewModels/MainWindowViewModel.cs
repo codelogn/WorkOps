@@ -124,6 +124,8 @@ public class MainWindowViewModel : ViewModelBase
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParentItems { get; }
     public ObservableCollection<string> TerminalOptions { get; }
+    public ObservableCollection<Link> FavoriteLinks { get; } = new();
+    public ObservableCollection<Link> RecentLinks { get; } = new();
     public ObservableCollection<KeyValuePair<string, string>> TrayMenuPlacementOptions { get; } = new(new[]
     {
         new KeyValuePair<string, string>("", "None"),
@@ -189,6 +191,7 @@ public class MainWindowViewModel : ViewModelBase
     public ICommand ExportDataCommand { get; }
     public ICommand ImportDataCommand { get; }
     public ICommand OpenNotificationsCommand { get; }
+    public ICommand ToggleFavoriteCommand { get; }
 
     public MainWindowViewModel(
         WinWork.Core.Interfaces.ILinkService linkService,
@@ -235,6 +238,7 @@ public class MainWindowViewModel : ViewModelBase
     BrowseFolderForEditCommand = new RelayCommand(BrowseFolderForEdit);
     BrowseApplicationForEditCommand = new RelayCommand(BrowseApplicationForEdit);
         OpenNotificationsCommand = new AsyncRelayCommand(OpenNotificationsAsync);
+        ToggleFavoriteCommand = new AsyncRelayCommand<int>(ToggleFavoriteAsync);
         
         _ = LoadDataAsync();
 
@@ -839,6 +843,7 @@ public class MainWindowViewModel : ViewModelBase
         try
         {
             await LoadLinksAsync();
+            await LoadFavoritesAndRecentAsync();
         }
         catch (Exception ex)
         {
@@ -873,6 +878,66 @@ public class MainWindowViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+        }
+    }
+
+    /// <summary>
+    /// Load favorite links and recent links for the top bar
+    /// </summary>
+    public async Task LoadFavoritesAndRecentAsync()
+    {
+        try
+        {
+            var favorites = await _linkService.GetFavoritesAsync();
+            var recent = await _linkService.GetRecentLinksAsync(20);
+
+            await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                FavoriteLinks.Clear();
+                foreach (var fav in favorites)
+                    FavoriteLinks.Add(fav);
+
+                RecentLinks.Clear();
+                foreach (var r in recent)
+                    RecentLinks.Add(r);
+            });
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Error loading favorites/recent: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Toggle favorite status for a link
+    /// </summary>
+    public async Task ToggleFavoriteAsync(int linkId)
+    {
+        try
+        {
+            await _linkService.ToggleFavoriteAsync(linkId);
+            await LoadFavoritesAndRecentAsync();
+            await LoadLinksAsync();
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Error toggling favorite: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Open a link by ID (from favorites or recent items bar)
+    /// </summary>
+    public async Task OpenLinkByIdAsync(int linkId)
+    {
+        try
+        {
+            await _linkService.OpenLinkAsync(linkId);
+            await LoadFavoritesAndRecentAsync();
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Error opening link by ID {linkId}: {ex.Message}");
         }
     }
 
@@ -1037,6 +1102,20 @@ public class MainWindowViewModel : ViewModelBase
             }
             // Pass parent item for correct selection in edit dialog
             _ = ShowLinkDialog(linkTreeItem.Link, null, linkTreeItem.Parent);
+            
+            // Track access when editing/viewing an item
+            if (linkTreeItem.Link.Id > 0)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _linkService.UpdateAccessInfoAsync(linkTreeItem.Link.Id);
+                        await LoadFavoritesAndRecentAsync();
+                    }
+                    catch { }
+                });
+            }
         }
         else
         {
@@ -1165,10 +1244,19 @@ public class MainWindowViewModel : ViewModelBase
             if (item.Link.Type == LinkType.Time)
             {
                 ShowTimeNotification(item.Link);
+                // Still track access for time items
+                if (item.Link.Id > 0)
+                    await _linkService.UpdateAccessInfoAsync(item.Link.Id);
+                await LoadFavoritesAndRecentAsync();
                 return;
             }
             
             await _linkOpenerService.OpenAsync(item.Link);
+            
+            // Track access for recently opened items
+            if (item.Link.Id > 0)
+                await _linkService.UpdateAccessInfoAsync(item.Link.Id);
+            await LoadFavoritesAndRecentAsync();
         }
         catch (Exception ex)
         {
@@ -1239,6 +1327,7 @@ public class MainWindowViewModel : ViewModelBase
             await UpdateLinkTagsAsync(link.Id, tagsString);
 
             await LoadLinksAsync();
+            await LoadFavoritesAndRecentAsync();
             DisplaySuccessMessage($"{char.ToUpper(actionType[0])}{actionType.Substring(1)} '{link.Name}' {action} successfully!");
         }
         catch (ArgumentException argEx)

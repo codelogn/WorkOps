@@ -35,6 +35,7 @@ class Link(db.Model):
     # UI state
     is_expanded = db.Column(db.Boolean, default=False)
     is_selected = db.Column(db.Boolean, default=False)
+    is_favorite = db.Column(db.Boolean, default=False)
     is_hotclick = db.Column(db.Boolean, default=False)
     is_win_start_enabled = db.Column(db.Boolean, default=False)
     
@@ -91,6 +92,7 @@ class Link(db.Model):
             'access_count': self.access_count,
             'is_expanded': self.is_expanded,
             'is_selected': self.is_selected,
+            'is_favorite': self.is_favorite,
             'is_hotclick': self.is_hotclick,
             'is_win_start_enabled': self.is_win_start_enabled,
             'start_at': self.start_at.isoformat() if self.start_at else None,
