@@ -68,5 +68,10 @@ public enum LinkType
     /// <summary>
     /// Slideshow - cycles through URLs in WebView panels with configurable layout
     /// </summary>
-    Slideshow = 12
+    Slideshow = 12,
+    
+    /// <summary>
+    /// Sticky Note - quick notes with customizable background color and font
+    /// </summary>
+    StickyNote = 13
 }

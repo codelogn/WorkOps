@@ -7,7 +7,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views
 {
@@ -26,6 +29,13 @@ namespace WinWork.UI.Views
         public SyncConflictWindow(ISyncService syncService, List<SyncConflict>? initialConflicts = null)
         {
             InitializeComponent();
+            try
+            {
+                WindowStylingHelper.ApplyModernChrome(this);
+                var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+                WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+            }
+            catch { }
             _syncService = syncService;
             _conflicts = initialConflicts ?? new List<SyncConflict>();
             _resolvedCount = 0;

@@ -4,8 +4,11 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views.Apps;
 
@@ -21,6 +24,14 @@ public partial class ExecutionHistoryWindow : Window
         InitializeComponent();
         _appService = appService;
         _appId = appId;
+        
+        // Apply consistent styling
+        try
+        {
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
         
         AppNameText.Text = appName;
         ExecutionsListView.ItemsSource = DisplayedLogs;

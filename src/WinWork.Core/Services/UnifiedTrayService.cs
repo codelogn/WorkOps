@@ -19,6 +19,7 @@ public class UnifiedTrayService : IDisposable
     private Action? _openGlobalSearch;
     private Action? _openSettings;
     private ContextMenuStrip? _currentMenu;
+    private Color _menuColor = Color.FromArgb(30, 30, 30);
     private bool _isMenuOpen = false;
     private DateTime _menuClosedTime = DateTime.MinValue;
 
@@ -42,8 +43,8 @@ public class UnifiedTrayService : IDisposable
         if (settingsService == null)
             return;
             
-        string trayMenuColorHex = await settingsService.GetTrayMenuBackgroundColorAsync();
-        int trayMenuOpacity = await settingsService.GetTrayMenuOpacityAsync();
+        string trayMenuColorHex = await settingsService.GetBackgroundColorAsync();
+        int trayMenuOpacity = await settingsService.GetBackgroundOpacityAsync();
         
         Color baseColor = ColorTranslator.FromHtml(trayMenuColorHex);
         int alpha = (int)(trayMenuOpacity / 100.0 * 255);
@@ -141,15 +142,15 @@ public class UnifiedTrayService : IDisposable
 
         var menu = new ContextMenuStrip();
         
-        // Load tray menu customization settings
+        // Load main app background color/opacity settings (same as all windows)
         var settingsService = _serviceProvider.GetService<ISettingsService>();
-        string trayMenuColorHex = "#1E1E1E"; // Default dark gray
-        int trayMenuOpacity = 100; // Default fully opaque
+        string trayMenuColorHex = "#2B2D30"; // Default matches app windows
+        int trayMenuOpacity = 95; // Default matches app windows
         
         if (settingsService != null)
         {
-            trayMenuColorHex = await settingsService.GetTrayMenuBackgroundColorAsync();
-            trayMenuOpacity = await settingsService.GetTrayMenuOpacityAsync();
+            trayMenuColorHex = await settingsService.GetBackgroundColorAsync();
+            trayMenuOpacity = await settingsService.GetBackgroundOpacityAsync();
         }
         
         // Parse hex color and apply opacity
@@ -159,12 +160,13 @@ public class UnifiedTrayService : IDisposable
         
         // Apply modern dark theme styling with custom colors
         menu.RenderMode = ToolStripRenderMode.Professional;
-        menu.Renderer = new DarkToolStripRenderer();
-        menu.BackColor = menuColor; // Custom background color with opacity
+        menu.Renderer = new DarkToolStripRenderer(menuColor);
+        menu.BackColor = menuColor; // Matches app window background
         menu.ForeColor = Color.FromArgb(240, 240, 240); // Off-white text
         menu.ShowImageMargin = false; // Cleaner modern look
         menu.AutoSize = true;
         menu.Padding = new Padding(4); // Modern spacing
+        menu.Opacity = trayMenuOpacity / 100.0;
         
         // Modern drop shadow effect (Windows 11 style)
         menu.DropShadowEnabled = true;
@@ -185,7 +187,7 @@ public class UnifiedTrayService : IDisposable
                 if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
                 {
                     dropdown.RenderMode = ToolStripRenderMode.Professional;
-                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.Renderer = new DarkToolStripRenderer(menuColor);
                     dropdown.BackColor = menuColor;
                     dropdown.ForeColor = Color.White;
                     dropdown.ShowImageMargin = false;
@@ -210,7 +212,7 @@ public class UnifiedTrayService : IDisposable
             // Apply dark theme to the dropdown after items are added
             if (hotNavsHeader.DropDown is ToolStripDropDownMenu hotNavsDropdown)
             {
-                hotNavsDropdown.Renderer = new DarkToolStripRenderer();
+                hotNavsDropdown.Renderer = new DarkToolStripRenderer(menuColor);
                 hotNavsDropdown.BackColor = menuColor;
                 hotNavsDropdown.ForeColor = Color.White;
             }
@@ -232,7 +234,7 @@ public class UnifiedTrayService : IDisposable
                 if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
                 {
                     dropdown.RenderMode = ToolStripRenderMode.Professional;
-                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.Renderer = new DarkToolStripRenderer(menuColor);
                     dropdown.BackColor = menuColor;
                     dropdown.ForeColor = Color.White;
                     dropdown.ShowImageMargin = false;
@@ -262,7 +264,7 @@ public class UnifiedTrayService : IDisposable
             // Apply dark theme to the dropdown after items are added
             if (winWorkHeader.DropDown is ToolStripDropDownMenu winWorkDropdown)
             {
-                winWorkDropdown.Renderer = new DarkToolStripRenderer();
+                winWorkDropdown.Renderer = new DarkToolStripRenderer(menuColor);
                 winWorkDropdown.BackColor = menuColor;
                 winWorkDropdown.ForeColor = Color.White;
             }
@@ -284,7 +286,7 @@ public class UnifiedTrayService : IDisposable
                 if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
                 {
                     dropdown.RenderMode = ToolStripRenderMode.Professional;
-                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.Renderer = new DarkToolStripRenderer(menuColor);
                     dropdown.BackColor = menuColor;
                     dropdown.ForeColor = Color.White;
                     dropdown.ShowImageMargin = false;
@@ -314,7 +316,7 @@ public class UnifiedTrayService : IDisposable
             // Apply dark theme to the dropdown after items are added
             if (hotclicksHeader.DropDown is ToolStripDropDownMenu hotclicksDropdown)
             {
-                hotclicksDropdown.Renderer = new DarkToolStripRenderer();
+                hotclicksDropdown.Renderer = new DarkToolStripRenderer(menuColor);
                 hotclicksDropdown.BackColor = menuColor;
                 hotclicksDropdown.ForeColor = Color.White;
             }
@@ -371,7 +373,7 @@ public class UnifiedTrayService : IDisposable
                 if (s is ToolStripMenuItem item && item.DropDown is ToolStripDropDownMenu dropdown)
                 {
                     dropdown.RenderMode = ToolStripRenderMode.Professional;
-                    dropdown.Renderer = new DarkToolStripRenderer();
+                    dropdown.Renderer = new DarkToolStripRenderer(menuColor);
                     dropdown.BackColor = menuColor;
                     dropdown.ForeColor = Color.White;
                     dropdown.ShowImageMargin = false;
@@ -790,8 +792,8 @@ public class UnifiedTrayService : IDisposable
         // Apply dark theme to the dropdown menu
         if (item.DropDown is ToolStripDropDownMenu dropdown)
         {
-            dropdown.Renderer = new DarkToolStripRenderer();
-            dropdown.BackColor = Color.FromArgb(30, 30, 30);
+            dropdown.Renderer = new DarkToolStripRenderer(_menuColor);
+            dropdown.BackColor = _menuColor;
             dropdown.ForeColor = Color.White;
         }
         

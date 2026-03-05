@@ -715,17 +715,41 @@ public partial class App : Application
                 });
             }
 
-            // Set up custom notification handler for ToastService to use NotificationOverlayWindow
+            // Check if edge dock should be shown
             try
             {
-                // Check if edge dock should be shown
                 var edgeDockSettingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
                 if (edgeDockSettingsService != null)
                 {
                     bool edgeDockEnabled = await edgeDockSettingsService.GetSettingAsync<bool>("EdgeDockEnabled") ?? false;
+                    FileLogger.Log($"STARTUP: EdgeDockEnabled={edgeDockEnabled}, isStartupLaunch={isStartupLaunch}");
                     if (edgeDockEnabled)
                     {
-                        ShowEdgeDock();
+                        if (isStartupLaunch)
+                        {
+                            // During Windows startup, delay edge dock initialization to ensure
+                            // the desktop shell is fully loaded and the window can render properly
+                            _ = Task.Run(async () =>
+                            {
+                                await Task.Delay(3000);
+                                Dispatcher.Invoke(() =>
+                                {
+                                    try
+                                    {
+                                        ShowEdgeDock();
+                                        FileLogger.Log("STARTUP: Edge dock shown after startup delay");
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        FileLogger.Log($"STARTUP: Failed to show edge dock after delay: {ex.Message}");
+                                    }
+                                });
+                            });
+                        }
+                        else
+                        {
+                            ShowEdgeDock();
+                        }
                     }
                 }
             }
@@ -733,6 +757,8 @@ public partial class App : Application
             {
                 FileLogger.Log($"Failed to check edge dock setting: {ex.Message}");
             }
+
+            // Set up custom notification handler for ToastService to use NotificationOverlayWindow
 
             try
             {
@@ -1109,7 +1135,8 @@ public partial class App : Application
                             linkOpenerService.NotesOpenRequested += OnNotesOpenRequested;
                             linkOpenerService.WebViewOpenRequested += OnWebViewOpenRequested;
                             linkOpenerService.SlideshowOpenRequested += OnSlideshowOpenRequested;
-                            FileLogger.Log("Notes, WebView, and Slideshow window handlers setup successfully");
+                            linkOpenerService.StickyNoteOpenRequested += OnStickyNoteOpenRequested;
+                            FileLogger.Log("Notes, WebView, Slideshow, and StickyNote window handlers setup successfully");
                         }
                         else
                         {
@@ -1830,6 +1857,36 @@ public partial class App : Application
         {
             // Log error but don't crash
             System.Diagnostics.Debug.WriteLine($"Failed to handle Notes open request: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Handle StickyNote open request by creating and showing StickyNote window
+    /// </summary>
+    private void OnStickyNoteOpenRequested(object? sender, WinWork.Core.Services.StickyNoteOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    if (_host?.Services != null)
+                    {
+                        var linkService = _host.Services.GetRequiredService<WinWork.Core.Interfaces.ILinkService>();
+                        var stickyNoteWindow = new WinWork.UI.Views.StickyNoteWindow(linkService, e.Link);
+                        stickyNoteWindow.Show();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("Sticky Note Error", "Failed to open sticky note window.", ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to handle StickyNote open request: {ex.Message}");
         }
     }
     

@@ -3,9 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Edit Trigger" 
         Height="400" Width="500"
-        Background="#1e1e1e"
+        AllowsTransparency="True"
+        WindowStyle="None"
+        Background="Transparent"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome ResizeBorderThickness="6" CaptionHeight="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </WindowChrome.WindowChrome>
 
     <Window.Resources>
         <Style TargetType="TextBlock">
@@ -66,7 +72,30 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="20">
+    <Border x:Name="MainBorder"
+            Background="#E6000000"
+            CornerRadius="12"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="Black" Opacity="0.3"/>
+        </Border.Effect>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="36"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Title Bar -->
+        <Border Grid.Row="0" Background="#33FFFFFF" CornerRadius="12,12,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <Grid>
+                <TextBlock Text="⚡ Edit Trigger" Foreground="White" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <Button Content="✕" HorizontalAlignment="Right" Style="{StaticResource WindowControlButtonStyle}" Click="Cancel_Click"/>
+            </Grid>
+        </Border>
+
+    <Grid Grid.Row="1" Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -154,4 +183,6 @@
             <Button Content="Cancel" Click="Cancel_Click" IsCancel="True"/>
         </StackPanel>
     </Grid>
+    </Grid>
+    </Border>
 </Window>

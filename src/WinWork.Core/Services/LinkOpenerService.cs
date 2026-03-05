@@ -31,6 +31,11 @@ public class LinkOpenerService : ILinkOpenerService
     /// </summary>
     public event EventHandler<SlideshowOpenRequestEventArgs>? SlideshowOpenRequested;
 
+    /// <summary>
+    /// Event fired when a StickyNote link needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<StickyNoteOpenRequestEventArgs>? StickyNoteOpenRequested;
+
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
     {
@@ -87,6 +92,13 @@ public class LinkOpenerService : ILinkOpenerService
             return true;
         }
 
+        if (link.Type == LinkType.StickyNote)
+        {
+            // For StickyNote type, fire event to let UI layer handle window opening
+            StickyNoteOpenRequested?.Invoke(this, new StickyNoteOpenRequestEventArgs(link));
+            return true;
+        }
+
         if (string.IsNullOrWhiteSpace(link.Url))
             return false;
 
@@ -135,6 +147,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.Terminal => true,
             LinkType.WebView => true,
             LinkType.Slideshow => true,
+            LinkType.StickyNote => true,
             _ => false
         };
     }
@@ -143,8 +156,8 @@ public class LinkOpenerService : ILinkOpenerService
     {
         if (string.IsNullOrWhiteSpace(url))
         {
-            // Notes type can have empty content
-            return type == LinkType.Notes;
+            // Notes and StickyNote types can have empty content
+            return type == LinkType.Notes || type == LinkType.StickyNote;
         }
 
         return type switch
@@ -158,6 +171,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.Notes => true, // Notes can contain any text content
             LinkType.WebView => ValidateWebUrl(url),
             LinkType.Slideshow => true, // Slideshow validation is handled by config JSON
+            LinkType.StickyNote => true, // StickyNote can contain any text content
             _ => false
         };
     }

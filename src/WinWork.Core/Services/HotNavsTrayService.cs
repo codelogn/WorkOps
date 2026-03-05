@@ -110,15 +110,15 @@ public class HotNavsTrayService : IDisposable
 
         var menu = new ContextMenuStrip();
         
-        // Load tray menu customization settings
+        // Load main app background color/opacity settings (same as all windows)
         var settingsService = _serviceProvider.GetService<ISettingsService>();
-        string trayMenuColorHex = "#1E1E1E"; // Default dark gray
-        int trayMenuOpacity = 100; // Default fully opaque
+        string trayMenuColorHex = "#2B2D30"; // Default matches app windows
+        int trayMenuOpacity = 95; // Default matches app windows
         
         if (settingsService != null)
         {
-            trayMenuColorHex = await settingsService.GetTrayMenuBackgroundColorAsync();
-            trayMenuOpacity = await settingsService.GetTrayMenuOpacityAsync();
+            trayMenuColorHex = await settingsService.GetBackgroundColorAsync();
+            trayMenuOpacity = await settingsService.GetBackgroundOpacityAsync();
         }
         
         // Parse hex color and apply opacity

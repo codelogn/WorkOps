@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Utils;
 using WinWork.Models;
 
 namespace WinWork.Core.Services;
@@ -53,6 +54,31 @@ public class HotclicksTrayService : IDisposable
             return;
 
         var menu = new ContextMenuStrip();
+        
+        // Load main app background color/opacity settings (same as all windows)
+        var settingsService = _serviceProvider.GetService<ISettingsService>();
+        string menuColorHex = "#2B2D30";
+        int menuOpacity = 95;
+        
+        if (settingsService != null)
+        {
+            menuColorHex = await settingsService.GetBackgroundColorAsync();
+            menuOpacity = await settingsService.GetBackgroundOpacityAsync();
+        }
+        
+        Color baseColor = ColorTranslator.FromHtml(menuColorHex);
+        int alpha = (int)(menuOpacity / 100.0 * 255);
+        Color menuColor = Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B);
+        
+        menu.RenderMode = ToolStripRenderMode.Professional;
+        menu.Renderer = new DarkToolStripRenderer(menuColor);
+        menu.BackColor = menuColor;
+        menu.ForeColor = Color.FromArgb(240, 240, 240);
+        menu.ShowImageMargin = false;
+        menu.AutoSize = true;
+        menu.Padding = new Padding(4);
+        menu.DropShadowEnabled = true;
+        menu.Opacity = menuOpacity / 100.0;
         
         try
         {

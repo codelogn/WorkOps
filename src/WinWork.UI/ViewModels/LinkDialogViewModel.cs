@@ -51,6 +51,11 @@ public class LinkDialogViewModel : ViewModelBase
     private SlideshowLayout _slideshowLayout = SlideshowLayout.FullScreen;
     private ObservableCollection<SlideshowPanelViewModel> _slideshowPanels = new();
 
+    // Sticky Note fields
+    private string _stickyNoteColor = "#FFFACD";
+    private string _stickyNoteFontFamily = "Segoe UI";
+    private double _stickyNoteFontSize = 14;
+
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
     public ObservableCollection<LinkTreeItemViewModel> AvailableParents { get; }
     public ObservableCollection<KeyValuePair<int, string>> RecurrenceKindOptions { get; } = new(new[]
@@ -95,6 +100,7 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.ToDo => "To Do Task",
                 LinkType.WebView => "Web View",
                 LinkType.Slideshow => "Slideshow",
+                LinkType.StickyNote => "Sticky Note",
                 _ => "Item"
             };
             
@@ -316,6 +322,7 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(ShowBrowseControls));
                         OnPropertyChanged(nameof(DialogTitle));
                         OnPropertyChanged(nameof(IsSlideshowType));
+                        OnPropertyChanged(nameof(IsStickyNoteType));
                         System.Diagnostics.Debug.WriteLine($"IsNotesType is now {IsNotesType}");
 
                         // Initialize slideshow panels when switching to Slideshow type
@@ -413,7 +420,47 @@ public class LinkDialogViewModel : ViewModelBase
     public bool ShowNotificationFields => IsTimeType || IsToDoType;
     
     public bool IsSlideshowType => SelectedLinkType == LinkType.Slideshow;
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow;
+    public bool IsStickyNoteType => SelectedLinkType == LinkType.StickyNote;
+
+    public string StickyNoteColor
+    {
+        get => _stickyNoteColor;
+        set => SetProperty(ref _stickyNoteColor, value);
+    }
+
+    public string StickyNoteFontFamily
+    {
+        get => _stickyNoteFontFamily;
+        set => SetProperty(ref _stickyNoteFontFamily, value);
+    }
+
+    public double StickyNoteFontSize
+    {
+        get => _stickyNoteFontSize;
+        set => SetProperty(ref _stickyNoteFontSize, value);
+    }
+
+    public ObservableCollection<string> StickyNoteColorOptions { get; } = new()
+    {
+        "#FFFACD", "#FFB6C1", "#98FB98", "#ADD8E6", "#DDA0DD", "#FFE4B5", "#FFFFFF"
+    };
+
+    public ObservableCollection<string> StickyNoteColorNames { get; } = new()
+    {
+        "Yellow", "Pink", "Green", "Blue", "Purple", "Orange", "White"
+    };
+
+    public ObservableCollection<string> StickyNoteFontOptions { get; } = new()
+    {
+        "Segoe UI", "Consolas", "Arial", "Times New Roman", "Comic Sans MS", "Calibri", "Verdana"
+    };
+
+    public ObservableCollection<double> StickyNoteFontSizeOptions { get; } = new()
+    {
+        10, 12, 14, 16, 18, 20, 24
+    };
+
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote;
 
     public bool IsEditMode
     {
@@ -757,6 +804,14 @@ public class LinkDialogViewModel : ViewModelBase
         NotificationType = link.NotificationType;
         Status = link.Status;
 
+        // Load Sticky Note configuration
+        if (link.Type == LinkType.StickyNote)
+        {
+            StickyNoteColor = link.StickyNoteColor ?? "#FFFACD";
+            StickyNoteFontFamily = link.StickyNoteFontFamily ?? "Segoe UI";
+            StickyNoteFontSize = link.StickyNoteFontSize ?? 14;
+        }
+
         // Load Slideshow configuration
         if (link.Type == LinkType.Slideshow)
         {
@@ -1040,6 +1095,9 @@ public class LinkDialogViewModel : ViewModelBase
             case LinkType.Slideshow:
                 // Every panel must have at least 1 URL
                 return _slideshowPanels.Count > 0 && _slideshowPanels.All(p => p.Urls.Count > 0 && p.Urls.Any(u => !string.IsNullOrWhiteSpace(u.Value)));
+            case LinkType.StickyNote:
+                // Sticky notes only need a name
+                return true;
             default:
                 // Other types require URL
                 bool hasUrl = !string.IsNullOrWhiteSpace(_url);
@@ -1125,6 +1183,14 @@ public class LinkDialogViewModel : ViewModelBase
         link.MinutesInterval = Math.Max(1, _minutesInterval);
         link.NotificationType = _notificationType;
         link.Status = _status;
+
+        // Save Sticky Note configuration
+        if (_selectedLinkType == LinkType.StickyNote)
+        {
+            link.StickyNoteColor = _stickyNoteColor;
+            link.StickyNoteFontFamily = _stickyNoteFontFamily;
+            link.StickyNoteFontSize = _stickyNoteFontSize;
+        }
 
         // Save Slideshow configuration
         if (_selectedLinkType == LinkType.Slideshow)

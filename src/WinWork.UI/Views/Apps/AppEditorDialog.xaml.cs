@@ -1,5 +1,9 @@
 using System;
 using System.Windows;
+using System.Windows.Input;
+using WinWork.Core.Services;
+using WinWork.UI.Utils;
+using Microsoft.Extensions.DependencyInjection;
 using AppModel = WinWork.Models.App;
 
 namespace WinWork.UI.Views.Apps;
@@ -14,6 +18,7 @@ public partial class AppEditorDialog : Window
     {
         _existingApp = existingApp;
         InitializeComponent();
+        ApplyConsistentStyling();
         
         if (_existingApp != null)
         {
@@ -75,5 +80,22 @@ public partial class AppEditorDialog : Window
     {
         DialogResult = false;
         Close();
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2) return;
+        this.DragMove();
+    }
+
+    private void ApplyConsistentStyling()
+    {
+        try
+        {
+            WindowStylingHelper.ApplyModernChrome(this);
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
     }
 }

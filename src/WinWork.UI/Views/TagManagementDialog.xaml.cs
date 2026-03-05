@@ -1,5 +1,8 @@
 using System.Windows;
 using System.Windows.Input;
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.Services;
+using WinWork.UI.Utils;
 using WinWork.UI.ViewModels;
 
 namespace WinWork.UI.Views;
@@ -15,6 +18,14 @@ public partial class TagManagementDialog : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+
+        // Apply consistent styling
+        try
+        {
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
 
         // Subscribe to events
         viewModel.CloseRequested += OnCloseRequested;

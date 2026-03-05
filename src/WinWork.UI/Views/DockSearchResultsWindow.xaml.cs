@@ -6,7 +6,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
 using WinWork.UI.ViewModels;
 
 namespace WinWork.UI.Views;
@@ -24,6 +26,12 @@ public partial class DockSearchResultsWindow : Window
     public DockSearchResultsWindow()
     {
         InitializeComponent();
+        try
+        {
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
     }
 
     /// <summary>

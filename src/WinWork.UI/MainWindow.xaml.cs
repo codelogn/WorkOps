@@ -47,35 +47,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SetWindowIcon();
-        // Apply saved background color if available
+        // Apply saved background color via WindowStylingHelper for consistency with all windows
         try
         {
             var vm = this.DataContext as MainWindowViewModel;
             var settings = vm?.SettingsService;
-            if (settings != null)
-            {
-                var bgColor = settings.GetSettingAsync("BackgroundColor").GetAwaiter().GetResult();
-                if (!string.IsNullOrWhiteSpace(bgColor))
-                {
-                    var conv = new System.Windows.Media.BrushConverter();
-                    var brush = conv.ConvertFromString(bgColor ?? "") as System.Windows.Media.Brush;
-                    if (brush != null && MainBorder != null) 
-                    {
-                        MainBorder.Background = brush;
-                    }
-                }
-
-                // Apply saved background opacity (stored as BackgroundOpacity)
-                try
-                {
-                    var opacityVal = settings.GetBackgroundOpacityAsync().GetAwaiter().GetResult();
-                    if (opacityVal >= 10 && opacityVal <= 100)
-                    {
-                        this.Opacity = opacityVal / 100.0;
-                    }
-                }
-                catch { }
-            }
+            WindowStylingHelper.ApplyModernChrome(this);
+            WindowStylingHelper.ApplyConsistentStyling(this, settings);
         }
         catch { }
         // Defer appending version until content is rendered (ViewModel Title binding is applied)
@@ -290,6 +268,12 @@ public partial class MainWindow : Window
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    private void ExitButton_Click(object sender, RoutedEventArgs e)
+    {
+        // Fully exit the application including system tray
+        Application.Current.Shutdown();
     }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -595,34 +579,35 @@ public partial class MainWindow : Window
 
     private bool _sidebarExpanded = false;
 
-    private void Sidebar_MouseEnter(object sender, MouseEventArgs e)
+    private void QuickAccess_Click(object sender, RoutedEventArgs e)
     {
-        if (_sidebarExpanded) return;
-        _sidebarExpanded = true;
-
-        var expandAnim = new System.Windows.Media.Animation.DoubleAnimation(240, TimeSpan.FromMilliseconds(200))
+        if (_sidebarExpanded)
         {
-            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-        };
-        SidebarPanel.BeginAnimation(WidthProperty, expandAnim);
+            HideSidebar();
+        }
+        else
+        {
+            ShowSidebar();
+        }
+    }
 
-        // Show labels and search box
+    private void ShowSidebar()
+    {
+        _sidebarExpanded = true;
+        SidebarPanel.Visibility = Visibility.Visible;
         SetSidebarLabelsVisibility(Visibility.Visible);
+    }
+
+    private void HideSidebar()
+    {
+        _sidebarExpanded = false;
+        SidebarPanel.Visibility = Visibility.Collapsed;
+        SetSidebarLabelsVisibility(Visibility.Collapsed);
     }
 
     private void Sidebar_MouseLeave(object sender, MouseEventArgs e)
     {
-        if (!_sidebarExpanded) return;
-        _sidebarExpanded = false;
-
-        var collapseAnim = new System.Windows.Media.Animation.DoubleAnimation(40, TimeSpan.FromMilliseconds(200))
-        {
-            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn }
-        };
-        SidebarPanel.BeginAnimation(WidthProperty, collapseAnim);
-
-        // Hide labels and search box
-        SetSidebarLabelsVisibility(Visibility.Collapsed);
+        HideSidebar();
     }
 
     private void SetSidebarLabelsVisibility(Visibility visibility)

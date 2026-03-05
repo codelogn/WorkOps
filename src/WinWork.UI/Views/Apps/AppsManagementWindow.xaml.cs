@@ -10,6 +10,7 @@ using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
 using WinWork.Data;
 using WinWork.UI.Services;
+using WinWork.UI.Utils;
 using AppModel = WinWork.Models.App;
 
 namespace WinWork.UI.Views.Apps;
@@ -32,6 +33,15 @@ public partial class AppsManagementWindow : Window, INotifyPropertyChanged
         _serviceProvider = serviceProvider;
         InitializeComponent();
         DataContext = this;
+
+        // Apply consistent styling
+        try
+        {
+            var settingsService = serviceProvider.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
+
         LoadApps();
     }
 

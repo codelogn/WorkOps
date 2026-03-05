@@ -788,6 +788,57 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (AppSpecificSettings table): {ex.Message}");
             }
 
+            // Add StickyNoteColor column for sticky note background color
+            try
+            {
+                Console.WriteLine("Attempting to add StickyNoteColor column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN StickyNoteColor TEXT NULL");
+                Console.WriteLine("StickyNoteColor column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("StickyNoteColor column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (StickyNoteColor): {ex.Message}");
+            }
+
+            // Add StickyNoteFontFamily column for sticky note font
+            try
+            {
+                Console.WriteLine("Attempting to add StickyNoteFontFamily column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN StickyNoteFontFamily TEXT NULL");
+                Console.WriteLine("StickyNoteFontFamily column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("StickyNoteFontFamily column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (StickyNoteFontFamily): {ex.Message}");
+            }
+
+            // Add StickyNoteFontSize column for sticky note font size
+            try
+            {
+                Console.WriteLine("Attempting to add StickyNoteFontSize column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN StickyNoteFontSize REAL NULL");
+                Console.WriteLine("StickyNoteFontSize column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("StickyNoteFontSize column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (StickyNoteFontSize): {ex.Message}");
+            }
+
             // Update existing component types with proper ConfigSchema for dynamic UI
             await UpdateComponentTypesConfigSchemaAsync(context);
         }
