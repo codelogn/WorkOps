@@ -18,7 +18,7 @@ Comprehensive checklist covering all major features. Run through before releases
 - [ ] **Edit** — single-click item, modify fields, save → changes persist
 - [ ] **Delete** — right-click → Delete → item removed
 - [ ] **Parent preselection** — select folder, click Add → parent pre-filled
-- [ ] Verify each of the 13 link types can be created:
+- [ ] Verify each of the 14 link types can be created:
   - [ ] Folder
   - [ ] Web URL → opens in browser
   - [ ] File Path → opens file (browse button works)
@@ -32,6 +32,7 @@ Comprehensive checklist covering all major features. Run through before releases
   - [ ] ToDo → status tracking works
   - [ ] WebView → embedded browser renders URL
   - [ ] Slideshow → multi-panel slideshow opens
+  - [ ] Sticky Note → floating sticky note opens with custom color/font
 
 ## 3. Folders & Tree
 

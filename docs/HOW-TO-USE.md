@@ -38,6 +38,7 @@ Quick-start guide for everyday usage.
 | **ToDo** | Task with status tracking | Status: Not Started → In Progress → Completed |
 | **WebView** | Embedded browser window | Any URL rendered in WebView2 |
 | **Slideshow** | Multi-panel URL rotator | Configure layout, URLs, refresh intervals, transitions |
+| **Sticky Note** | Floating sticky note | Custom color, font, auto-save |
 
 ### Browse Buttons
 
@@ -79,6 +80,7 @@ For File Path, Folder Path, and Application types, use the **Browse** button to 
 - Web URLs → browser, files → default app, applications → launch, folders → Explorer
 - Notes → opens Notes editor, Terminal → executes commands, WebView → embedded browser
 - Slideshow → opens slideshow window with configured panels
+- Sticky Note → opens floating sticky note window
 - Time/ToDo items open their respective management views
 
 ---
@@ -150,6 +152,16 @@ For File Path, Folder Path, and Application types, use the **Browse** button to 
    - **Transitions**: None, Fade, Slide Left/Right/Up/Down
 3. Double-click to open the slideshow window
 4. Toggle **full-screen mode** with the button or `F11`
+
+---
+
+## Sticky Notes
+
+1. Create a **Sticky Note** type item
+2. Enter content in the **Notes** field
+3. Double-click to open a floating sticky note window
+4. Customize **background color**, **font family**, and **font size**
+5. Content and style changes are auto-saved
 
 ---
 

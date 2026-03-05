@@ -1450,6 +1450,15 @@ public partial class App : Application
                                     if (!string.IsNullOrWhiteSpace(backupResult))
                                     {
                                         try { await settingsService.SetSettingAsync("LastBackupUtc", DateTime.UtcNow.ToString("o")); } catch { }
+
+                                        // Clean up old backups based on retention setting
+                                        try
+                                        {
+                                            var retentionDays = await settingsService.GetSettingAsync<int>("BackupRetentionDays") ?? 30;
+                                            var backupFolder = await settingsService.GetSettingAsync("BackupFolder");
+                                            WinWork.UI.Utils.BackupHelper.CleanupOldBackups(retentionDays, backupFolder);
+                                        }
+                                        catch { }
                                     }
                                 }
                             }

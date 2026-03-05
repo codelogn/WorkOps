@@ -23,14 +23,15 @@ Complete reference for all WinWork features and functionality.
 13. [ToDo Items](#todo-items)
 14. [WebView](#webview)
 15. [Slideshow](#slideshow)
-16. [Import & Export](#import--export)
-17. [Notifications](#notifications)
-18. [Global Hotkeys](#global-hotkeys)
-19. [Settings](#settings)
-20. [Apps (Workflow Automation)](#apps-workflow-automation)
-21. [Keyboard Shortcuts](#keyboard-shortcuts)
-22. [Deployment & Publishing](#deployment--publishing)
-23. [Troubleshooting](#troubleshooting)
+16. [Sticky Notes](#sticky-notes)
+17. [Import & Export](#import--export)
+18. [Notifications](#notifications)
+19. [Global Hotkeys](#global-hotkeys)
+20. [Settings](#settings)
+21. [Apps (Workflow Automation)](#apps-workflow-automation)
+22. [Keyboard Shortcuts](#keyboard-shortcuts)
+23. [Deployment & Publishing](#deployment--publishing)
+24. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -99,7 +100,7 @@ No additional setup is needed — the app is ready to use immediately.
 
 ## Link Types
 
-WinWork supports 13 item types:
+WinWork supports 14 item types:
 
 | Value | Type | Description | Example Input |
 |-------|------|-------------|---------------|
@@ -116,6 +117,7 @@ WinWork supports 13 item types:
 | 10 | **ToDo** | Task with status tracking | Status + optional reminders |
 | 11 | **WebView** | Embedded browser panel (WebView2) | Any URL |
 | 12 | **Slideshow** | Multi-panel URL rotator | Layout + panels with URLs |
+| 13 | **Sticky Note** | Floating sticky note | Color, font, and content |
 
 ---
 
@@ -323,6 +325,24 @@ Each item has a **TrayMenuPlacement** property:
 3. Double-click to open the slideshow window
 4. Press **F11** to toggle full-screen mode
 5. Each panel auto-refreshes independently at its configured interval
+
+---
+
+## Sticky Notes
+
+1. Create an item with **Type = Sticky Note**
+2. Enter content in the **Notes** field
+3. Double-click to open a floating sticky note window
+4. Customize the appearance:
+   - **Background Color** — choose from preset colors or enter a custom hex value
+   - **Font Family** — select any installed system font
+   - **Font Size** — adjust text size
+5. Content and style changes are **auto-saved** automatically
+6. The sticky note window:
+   - Stays on top of other windows
+   - Shows/hides the toolbar on mouse hover
+   - Appears with its own taskbar icon
+   - Can be resized and repositioned
 
 ---
 
