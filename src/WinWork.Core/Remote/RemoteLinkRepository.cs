@@ -151,6 +151,9 @@ public class RemoteLinkRepository : ILinkRepository
         ["notification_type"] = link.NotificationType,
         ["status"] = link.Status,
         ["tray_menu_placement"] = link.TrayMenuPlacement,
+        ["sticky_note_color"] = link.StickyNoteColor,
+        ["sticky_note_font_family"] = link.StickyNoteFontFamily,
+        ["sticky_note_font_size"] = link.StickyNoteFontSize,
         ["local_id"] = link.Id,
         ["tag_ids"] = link.LinkTags?.Select(lt => lt.TagId).ToList(),
     };
@@ -181,6 +184,9 @@ public class RemoteLinkRepository : ILinkRepository
             Status = el.TryGetProperty("status", out var st) ? st.GetString() : null,
             TrayMenuPlacement = el.TryGetProperty("tray_menu_placement", out var tmp) ? tmp.GetString() ?? "" : "",
             AccessCount = el.TryGetProperty("access_count", out var ac) ? ac.GetInt32() : 0,
+            StickyNoteColor = el.TryGetProperty("sticky_note_color", out var snc) ? snc.GetString() : null,
+            StickyNoteFontFamily = el.TryGetProperty("sticky_note_font_family", out var snff) ? snff.GetString() : null,
+            StickyNoteFontSize = el.TryGetProperty("sticky_note_font_size", out var snfs) && snfs.ValueKind == JsonValueKind.Number ? snfs.GetDouble() : null,
         };
 
         if (el.TryGetProperty("start_at", out var sa) && sa.ValueKind == JsonValueKind.String)

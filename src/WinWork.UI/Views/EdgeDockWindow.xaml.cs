@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
 using WinWork.UI.ViewModels;
 
 namespace WinWork.UI.Views;
@@ -34,10 +35,20 @@ public partial class EdgeDockWindow : Window
     public EdgeDockWindow()
     {
         InitializeComponent();
+        ApplyConsistentStyling();
         PositionOnScreenEdge();
         Loaded += EdgeDockWindow_Loaded;
     }
 
+    private void ApplyConsistentStyling()
+    {
+        try
+        {
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
+    }
     private void PositionOnScreenEdge()
     {
         // Position dock on the left edge of the primary screen

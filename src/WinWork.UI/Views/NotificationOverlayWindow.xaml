@@ -13,7 +13,7 @@
             CornerRadius="10"
             BorderThickness="1"
             BorderBrush="#33FFFFFF"
-            Background="#CC000000"
+            Background="#E6000000"
             Padding="12">
         <StackPanel>
             <TextBlock x:Name="TitleText" FontSize="16" FontWeight="Bold" Foreground="White"/>

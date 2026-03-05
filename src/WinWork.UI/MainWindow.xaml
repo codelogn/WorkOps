@@ -128,6 +128,13 @@
                                 Content="✕"
                                 Style="{StaticResource WindowControlButtonStyle}"
                                 Click="CloseButton_Click"/>
+
+                        <Button Name="ExitButton"
+                                Content="⏻"
+                                ToolTip="Exit (close entirely)"
+                                Style="{StaticResource WindowControlButtonStyle}"
+                                Click="ExitButton_Click"
+                                Margin="0,0,4,0"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -287,8 +294,19 @@
                                    Visibility="{Binding FavoriteLinks.Count, Converter={StaticResource IntToInverseVisibilityConverter}}"/>
                     </StackPanel>
                     
-                    <!-- Recent Items Dropdown -->
+                    <!-- Recent Items Dropdown & Quick Access -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="QuickAccessButton"
+                                Style="{StaticResource ModernButtonStyle}"
+                                Padding="8,3"
+                                Margin="0,0,4,0"
+                                ToolTip="Toggle Quick Access sidebar"
+                                Click="QuickAccess_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="☰" FontSize="13" Margin="0,0,4,0"/>
+                                <TextBlock Text="Quick Access" FontSize="12"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="RecentDropdownButton"
                                 Style="{StaticResource ModernButtonStyle}"
                                 Padding="8,3"
@@ -2599,7 +2617,7 @@
             <!-- Collapsible Sidebar (Left edge, expands on hover) -->
             <Border x:Name="SidebarPanel"
                     Grid.Row="1" Grid.RowSpan="3"
-                    Width="40"
+                    Width="240"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Stretch"
                     Background="#F0111111"
@@ -2607,7 +2625,7 @@
                     BorderThickness="0,0,1,0"
                     CornerRadius="0,0,0,12"
                     Panel.ZIndex="100"
-                    MouseEnter="Sidebar_MouseEnter"
+                    Visibility="Collapsed"
                     MouseLeave="Sidebar_MouseLeave"
                     ClipToBounds="True">
 
@@ -2619,7 +2637,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Search -->
-                    <Border Grid.Row="0" Margin="4,4" CornerRadius="6"
+                    <Border x:Name="SidebarSearchPanel" Grid.Row="0" Margin="4,4" CornerRadius="6"
                             Background="#22FFFFFF" Padding="4">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -2669,11 +2687,11 @@
                     </Border>
 
                     <!-- Separator -->
-                    <Rectangle Grid.Row="0" Height="1" Fill="#22FFFFFF"
+                    <Rectangle x:Name="SidebarSearchSeparator" Grid.Row="0" Height="1" Fill="#22FFFFFF"
                                VerticalAlignment="Bottom" Margin="8,0"/>
 
                     <!-- Menu Items -->
-                    <StackPanel Grid.Row="1" Margin="0,8,0,0">
+                    <StackPanel x:Name="SidebarMenuPanel" Grid.Row="1" Margin="0,8,0,0">
                         <Button x:Name="SidebarHomeBtn" Style="{StaticResource ModernButtonStyle}"
                                 Height="36" Padding="0" Margin="2,1"
                                 HorizontalContentAlignment="Left"
@@ -2767,7 +2785,7 @@
                     </StackPanel>
 
                     <!-- Bottom Actions -->
-                    <StackPanel Grid.Row="2" Margin="0,4,0,0">
+                    <StackPanel x:Name="SidebarBottomPanel" Grid.Row="2" Margin="0,4,0,0">
                         <Rectangle Height="1" Fill="#22FFFFFF" Margin="8,0,8,4"/>
 
                         <Button x:Name="SidebarExportBtn" Style="{StaticResource ModernButtonStyle}"

@@ -2,7 +2,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace WinWork.UI.Views.Apps;
 
@@ -24,6 +27,7 @@ public partial class ConnectionEditorDialog : Window
         StepConnection? existingConnection = null)
     {
         InitializeComponent();
+        ApplyConsistentStyling();
         
         _componentTypeService = componentTypeService;
         _fromStep = fromStep;
@@ -115,5 +119,22 @@ Condition (Optional): Expression to evaluate before passing data
 If condition is specified, data only flows when condition is true.";
 
         MessageBox.Show(help, "Help", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2) return;
+        this.DragMove();
+    }
+
+    private void ApplyConsistentStyling()
+    {
+        try
+        {
+            WindowStylingHelper.ApplyModernChrome(this);
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
     }
 }

@@ -4,7 +4,10 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using Microsoft.VisualBasic;
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
 
@@ -74,6 +77,13 @@ public partial class HotNavEditWindow : Window
     public HotNavEditWindow(HotNav hotNav)
     {
         InitializeComponent();
+        try
+        {
+            WindowStylingHelper.ApplyModernChrome(this);
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
         HotNav = hotNav ?? throw new ArgumentNullException(nameof(hotNav));
         Loaded += HotNavEditWindow_Loaded;
     }

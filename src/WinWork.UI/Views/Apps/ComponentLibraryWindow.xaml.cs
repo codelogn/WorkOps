@@ -4,8 +4,11 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views.Apps;
 
@@ -19,6 +22,14 @@ public partial class ComponentLibraryWindow : Window
     {
         InitializeComponent();
         _componentTypeService = componentTypeService;
+        
+        // Apply consistent styling
+        try
+        {
+            var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+            WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+        }
+        catch { }
         
         ComponentsListView.ItemsSource = DisplayedComponents;
         Loaded += ComponentLibraryWindow_Loaded;

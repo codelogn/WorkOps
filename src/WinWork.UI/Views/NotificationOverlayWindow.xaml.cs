@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using WinWork.Core.Services;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views
 {
@@ -25,33 +26,12 @@ namespace WinWork.UI.Views
             DescriptionText.Text = description ?? string.Empty;
             _target = target;
 
-            // Safely apply background from settings with fallbacks
+            // Apply consistent styling from settings
             try
             {
-                var colorHex = settingsService.GetBackgroundColorAsync().GetAwaiter().GetResult();
-                var opacity = settingsService.GetBackgroundOpacityAsync().GetAwaiter().GetResult();
-                if (string.IsNullOrWhiteSpace(colorHex))
-                {
-                    colorHex = "#222222";
-                }
-                Color color;
-                try
-                {
-                    color = (Color)ColorConverter.ConvertFromString(colorHex);
-                }
-                catch
-                {
-                    color = (Color)ColorConverter.ConvertFromString("#222222");
-                }
-                var alpha = (byte)(Math.Clamp(opacity, 10, 100) * 2.55);
-                Root.Background = new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
+                WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
             }
-            catch
-            {
-                // Apply a safe default if settings retrieval fails
-                var fallback = (Color)ColorConverter.ConvertFromString("#222222");
-                Root.Background = new SolidColorBrush(Color.FromArgb(200, fallback.R, fallback.G, fallback.B));
-            }
+            catch { }
 
             SnoozeButton.Click += (s, e) => { SnoozeMinutes = 5; Close(); };
             DismissButton.Click += (s, e) => { Dismissed = true; Close(); };

@@ -3,6 +3,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.Services;
+using WinWork.UI.Utils;
 using WinWork.UI.ViewModels;
 
 namespace WinWork.UI.Views
@@ -60,6 +63,14 @@ namespace WinWork.UI.Views
             InitializeComponent();
             _viewModel = viewModel;
             DataContext = _viewModel;
+            
+            // Apply consistent styling
+            try
+            {
+                var settingsService = (App.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+                WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
+            }
+            catch { }
             
             // Subscribe to search results changes
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;

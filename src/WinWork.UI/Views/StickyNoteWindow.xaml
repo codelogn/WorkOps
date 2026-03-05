@@ -1,0 +1,203 @@
+<Window x:Class="WinWork.UI.Views.StickyNoteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding WindowTitle}"
+        Height="400"
+        Width="350"
+        MinHeight="250"
+        MinWidth="250"
+        Background="Transparent"
+        WindowStartupLocation="CenterScreen"
+        AllowsTransparency="True"
+        WindowStyle="None"
+        ShowInTaskbar="True"
+        ResizeMode="CanResizeWithGrip"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave">
+
+    <Window.Resources>
+        <!-- Window control button (minimize / close) -->
+        <Style x:Key="StickyControlButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#777755"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="2">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#33000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Action button (Save / Close) -->
+        <Style x:Key="StickyActionButton" TargetType="Button">
+            <Setter Property="Background" Value="#E8D84C"/>
+            <Setter Property="Foreground" Value="#444422"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#D4C438"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="#C0B030"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="MainBorder"
+            Background="{Binding BackgroundColor}"
+            CornerRadius="4"
+            BorderBrush="#CCCCAA"
+            BorderThickness="1"
+            Padding="0">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="15"
+                              ShadowDepth="3"
+                              Direction="315"
+                              Color="#333333"
+                              Opacity="0.4"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Title Bar (subtle, sticky-note style) -->
+            <Border Grid.Row="0"
+                    Background="#22000000"
+                    CornerRadius="4,4,0,0"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding WindowTitle}"
+                               Foreground="#555533"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="10,0,0,0"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="🗕"
+                                Click="MinimizeButton_Click"
+                                Style="{StaticResource StickyControlButton}"/>
+                        <Button Content="✕"
+                                Click="CloseButton_Click"
+                                Style="{StaticResource StickyControlButton}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Settings Bar: Name (always visible) -->
+            <Border Grid.Row="1" Padding="8,6" Background="#11000000">
+                <TextBox x:Name="NoteNameTextBox"
+                         Text="{Binding NoteName, UpdateSourceTrigger=PropertyChanged}"
+                         Background="Transparent"
+                         Foreground="#444422"
+                         BorderThickness="0,0,0,1"
+                         BorderBrush="#88887744"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         Padding="2,2"/>
+            </Border>
+
+            <!-- Toolbar: Color, Font, Size (hidden by default, shown on mouse hover) -->
+            <Border x:Name="ToolbarPanel" Grid.Row="2" Padding="8,4" Background="#11000000"
+                    Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Color:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="0,0,4,0"/>
+                    <ComboBox x:Name="ColorCombo"
+                              Width="100"
+                              Height="24"
+                              FontSize="11"
+                              SelectionChanged="ColorCombo_SelectionChanged">
+                        <ComboBoxItem Tag="#FFFACD" Content="🟡 Yellow" IsSelected="True"/>
+                        <ComboBoxItem Tag="#FFD1DC" Content="🩷 Pink"/>
+                        <ComboBoxItem Tag="#C1F0C1" Content="🟢 Green"/>
+                        <ComboBoxItem Tag="#ADD8E6" Content="🔵 Blue"/>
+                        <ComboBoxItem Tag="#E6C1F0" Content="🟣 Purple"/>
+                        <ComboBoxItem Tag="#FFD4A3" Content="🟠 Orange"/>
+                        <ComboBoxItem Tag="#FFFFFF" Content="⬜ White"/>
+                    </ComboBox>
+
+                    <TextBlock Text="Font:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="10,0,4,0"/>
+                    <ComboBox x:Name="FontCombo"
+                              Width="100"
+                              Height="24"
+                              FontSize="11"
+                              SelectionChanged="FontCombo_SelectionChanged">
+                        <ComboBoxItem Content="Segoe UI" IsSelected="True"/>
+                        <ComboBoxItem Content="Consolas"/>
+                        <ComboBoxItem Content="Arial"/>
+                        <ComboBoxItem Content="Times New Roman"/>
+                        <ComboBoxItem Content="Verdana"/>
+                        <ComboBoxItem Content="Georgia"/>
+                        <ComboBoxItem Content="Comic Sans MS"/>
+                    </ComboBox>
+
+                    <TextBlock Text="Size:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="10,0,4,0"/>
+                    <ComboBox x:Name="FontSizeCombo"
+                              Width="50"
+                              Height="24"
+                              FontSize="11"
+                              SelectionChanged="FontSizeCombo_SelectionChanged">
+                        <ComboBoxItem Content="10"/>
+                        <ComboBoxItem Content="12"/>
+                        <ComboBoxItem Content="14" IsSelected="True"/>
+                        <ComboBoxItem Content="16"/>
+                        <ComboBoxItem Content="18"/>
+                        <ComboBoxItem Content="20"/>
+                        <ComboBoxItem Content="24"/>
+                    </ComboBox>
+                </StackPanel>
+            </Border>
+
+            <!-- Note Content -->
+            <TextBox x:Name="NoteContentTextBox"
+                     Grid.Row="3"
+                     Text="{Binding NoteContent, UpdateSourceTrigger=PropertyChanged}"
+                     Background="Transparent"
+                     Foreground="#333311"
+                     BorderThickness="0"
+                     FontFamily="{Binding FontFamily}"
+                     FontSize="{Binding FontSize}"
+                     TextWrapping="Wrap"
+                     AcceptsReturn="True"
+                     AcceptsTab="True"
+                     VerticalScrollBarVisibility="Auto"
+                     Padding="10,8"
+                     SpellCheck.IsEnabled="True"/>
+        </Grid>
+    </Border>
+</Window>

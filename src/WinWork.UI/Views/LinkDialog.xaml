@@ -130,13 +130,16 @@
                                  FontSize="14"/>
                     </StackPanel>
                     
-                    <!-- Notes (Only for Notes type - moved right after Name) -->
+                    <!-- Notes (For Notes and StickyNote types - moved right after Name) -->
                     <StackPanel Margin="0,0,0,16">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsNotesType}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsStickyNoteType}" Value="True">
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -1326,6 +1329,85 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+
+                    <!-- Sticky Note Configuration (Only for StickyNote type) -->
+                    <StackPanel Margin="0,0,0,16">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStickyNoteType}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <TextBlock Text="📌 STICKY NOTE SETTINGS" 
+                                   Foreground="#FFD700" 
+                                   FontWeight="Bold"
+                                   FontSize="13"
+                                   Margin="0,0,0,12"/>
+
+                        <!-- Background Color -->
+                        <TextBlock Text="Background Color" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <ComboBox ItemsSource="{Binding StickyNoteColorOptions}"
+                                  SelectedValue="{Binding StickyNoteColor, Mode=TwoWay}"
+                                  Padding="8,6"
+                                  Background="#2D2D30"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  FontSize="13"
+                                  Margin="0,0,0,12">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,8,0"
+                                                BorderBrush="#66FFFFFF" BorderThickness="1">
+                                            <Border.Background>
+                                                <SolidColorBrush Color="{Binding}"/>
+                                            </Border.Background>
+                                        </Border>
+                                        <TextBlock Text="{Binding}" Foreground="White" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+
+                        <!-- Font Family -->
+                        <TextBlock Text="Font" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <ComboBox ItemsSource="{Binding StickyNoteFontOptions}"
+                                  SelectedValue="{Binding StickyNoteFontFamily, Mode=TwoWay}"
+                                  Padding="8,6"
+                                  Background="#2D2D30"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  FontSize="13"
+                                  Margin="0,0,0,12"/>
+
+                        <!-- Font Size -->
+                        <TextBlock Text="Font Size" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <ComboBox ItemsSource="{Binding StickyNoteFontSizeOptions}"
+                                  SelectedValue="{Binding StickyNoteFontSize, Mode=TwoWay}"
+                                  Padding="8,6"
+                                  Background="#2D2D30"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  FontSize="13"
+                                  Margin="0,0,0,4"/>
                     </StackPanel>
 
                     <!-- Tags -->

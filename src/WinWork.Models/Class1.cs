@@ -141,6 +141,21 @@ public class Link
     /// Only used when Type == LinkType.Slideshow.
     /// </summary>
     public string? SlideshowConfigJson { get; set; }
+
+    /// <summary>
+    /// Background color for Sticky Note items (hex format, e.g. "#FFFACD"). Default light yellow.
+    /// </summary>
+    public string? StickyNoteColor { get; set; }
+
+    /// <summary>
+    /// Font family for Sticky Note items (e.g. "Segoe UI", "Comic Sans MS").
+    /// </summary>
+    public string? StickyNoteFontFamily { get; set; }
+
+    /// <summary>
+    /// Font size for Sticky Note items.
+    /// </summary>
+    public double? StickyNoteFontSize { get; set; }
     
     // Navigation properties
     public virtual Link? Parent { get; set; }

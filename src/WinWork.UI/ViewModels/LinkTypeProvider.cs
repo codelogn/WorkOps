@@ -18,6 +18,7 @@ public static class LinkTypeProvider
         new(LinkType.Time, "⏰ Time", "Reminders with date, time and recurrence"),
         new(LinkType.ToDo, "☑️ To Do", "Task or checklist item"),
         new(LinkType.WebView, "🌐 Web View", "Embedded mini browser window"),
-        new(LinkType.Slideshow, "🖼️ Slideshow", "Cycle through URLs in browser panels")
+        new(LinkType.Slideshow, "🖼️ Slideshow", "Cycle through URLs in browser panels"),
+        new(LinkType.StickyNote, "📌 Sticky Note", "Quick notes with customizable colors and fonts")
     };
 }

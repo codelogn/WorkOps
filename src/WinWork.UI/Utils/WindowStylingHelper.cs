@@ -78,7 +78,7 @@ namespace WinWork.UI.Utils
         }
 
         /// <summary>
-        /// Apply background color to the window content - looks for MainBorder first, then applies to content directly
+        /// Apply background color to the window content - looks for MainBorder first, then other known names, then falls back
         /// </summary>
         private static void ApplyBackgroundToContent(FrameworkElement content, Brush background)
         {
@@ -97,6 +97,18 @@ namespace WinWork.UI.Utils
                 {
                     mainBorder.Background = background;
                     return;
+                }
+
+                // Search for other known named borders (DockPanel for EdgeDockWindow, Root for overlays)
+                string[] knownBorderNames = { "DockPanel", "Root" };
+                foreach (var name in knownBorderNames)
+                {
+                    var namedBorder = FindChildByName<System.Windows.Controls.Border>(content, name);
+                    if (namedBorder != null)
+                    {
+                        namedBorder.Background = background;
+                        return;
+                    }
                 }
                 
                 // Fallback: apply to content directly

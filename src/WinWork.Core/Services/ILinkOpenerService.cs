@@ -44,6 +44,19 @@ public class SlideshowOpenRequestEventArgs : EventArgs
 }
 
 /// <summary>
+/// Event args for StickyNote opening request
+/// </summary>
+public class StickyNoteOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+
+    public StickyNoteOpenRequestEventArgs(Link link)
+    {
+        Link = link;
+    }
+}
+
+/// <summary>
 /// Service interface for opening various types of links
 /// </summary>
 public interface ILinkOpenerService
@@ -62,6 +75,11 @@ public interface ILinkOpenerService
     /// Event fired when a Slideshow link needs to be opened (requires UI interaction)
     /// </summary>
     event EventHandler<SlideshowOpenRequestEventArgs>? SlideshowOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a StickyNote link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<StickyNoteOpenRequestEventArgs>? StickyNoteOpenRequested;
     
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);
