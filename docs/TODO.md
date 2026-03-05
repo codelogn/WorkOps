@@ -49,7 +49,7 @@
 All items below are fully implemented and in production:
 
 - [x] Hierarchical link tree with unlimited nesting
-- [x] 13 link types (Folder, WebUrl, FilePath, Application, FolderPath, WindowsStoreApp, SystemLocation, Notes, Terminal, Time, ToDo, WebView, Slideshow)
+- [x] 14 link types (Folder, WebUrl, FilePath, Application, FolderPath, WindowsStoreApp, SystemLocation, Notes, Terminal, Time, ToDo, WebView, Slideshow, StickyNote)
 - [x] Real-time search and global search overlay
 - [x] Color-coded tag system with CRUD
 - [x] Drag-and-drop tree reordering
@@ -64,6 +64,7 @@ All items below are fully implemented and in production:
 - [x] ToDo with status tracking
 - [x] WebView embedded browser (WebView2)
 - [x] Slideshow with multi-panel layouts and per-panel transitions
+- [x] Sticky Notes with custom color, font, auto-save, floating window
 - [x] Apps Management: 48 components, visual designer, triggers, versioning
 - [x] Reusable component instances with version history
 - [x] MCP Server with HTTPS/TLS support

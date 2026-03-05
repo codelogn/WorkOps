@@ -81,6 +81,7 @@ public interface ILinkOpenerService
     event EventHandler<NotesOpenRequestEventArgs>? NotesOpenRequested;
     event EventHandler<WebViewOpenRequestEventArgs>? WebViewOpenRequested;
     event EventHandler<SlideshowOpenRequestEventArgs>? SlideshowOpenRequested;
+    event EventHandler<StickyNoteOpenRequestEventArgs>? StickyNoteOpenRequested;
 
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);
@@ -93,6 +94,7 @@ public interface ILinkOpenerService
 - `NotesOpenRequested` — Fires when a Notes link is opened (needs Notes editor UI)
 - `WebViewOpenRequested` — Fires when a WebView link is opened (needs WebView window)
 - `SlideshowOpenRequested` — Fires when a Slideshow link is opened (needs Slideshow window with config)
+- `StickyNoteOpenRequested` — Fires when a Sticky Note link is opened (needs StickyNoteWindow)
 
 ---
 
@@ -600,7 +602,8 @@ public enum LinkType
     Time            = 9,   // Scheduled reminder with recurrence
     ToDo            = 10,  // Task item with status tracking
     WebView         = 11,  // Embedded mini browser window (WebView2)
-    Slideshow       = 12   // Multi-panel URL slideshow with transitions
+    Slideshow       = 12,  // Multi-panel URL slideshow with transitions
+    StickyNote      = 13   // Floating sticky note with custom color/font
 }
 ```
 

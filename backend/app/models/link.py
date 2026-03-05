@@ -56,6 +56,11 @@ class Link(db.Model):
     # Slideshow configuration (JSON)
     slideshow_config_json = db.Column(db.Text, nullable=True)
     
+    # Sticky Note configuration
+    sticky_note_color = db.Column(db.String(20), nullable=True)
+    sticky_note_font_family = db.Column(db.String(100), nullable=True)
+    sticky_note_font_size = db.Column(db.Float, nullable=True)
+    
     # Sync tracking
     local_id = db.Column(db.Integer, nullable=True)  # Original SQLite ID for sync mapping
     sync_version = db.Column(db.Integer, default=1)
@@ -106,6 +111,9 @@ class Link(db.Model):
             'status': self.status,
             'tray_menu_placement': self.tray_menu_placement,
             'slideshow_config_json': self.slideshow_config_json,
+            'sticky_note_color': self.sticky_note_color,
+            'sticky_note_font_family': self.sticky_note_font_family,
+            'sticky_note_font_size': self.sticky_note_font_size,
             'local_id': self.local_id,
             'sync_version': self.sync_version,
         }

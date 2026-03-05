@@ -13,7 +13,7 @@
 | Feature | Status |
 |---------|--------|
 | Hierarchical tree with unlimited nesting | ✅ Complete |
-| 13 link types (Folder through Slideshow) | ✅ Complete |
+| 14 link types (Folder through Sticky Note) | ✅ Complete |
 | Universal link opening (per-type handlers) | ✅ Complete |
 | Real-time search (name, URL, description, notes) | ✅ Complete |
 | Global search overlay (TaskbarSearchBar) | ✅ Complete |
@@ -34,6 +34,7 @@
 | ToDo (10) | ✅ Complete | Status tracking (Not Started / In Progress / Completed / On Hold) |
 | WebView (11) | ✅ Complete | Embedded WebView2 browser, transparent background |
 | Slideshow (12) | ✅ Complete | Multi-panel layouts, per-panel transitions, full-screen mode |
+| Sticky Note (13) | ✅ Complete | Floating window, custom color/font, auto-save, toolbar hover |
 
 ### Apps Management (Workflow Automation)
 
@@ -103,10 +104,10 @@
 | Service implementations | 31 |
 | Workflow components | 48 |
 | Database tables | 18 |
-| Views (XAML windows) | 25 (16 top-level + 9 Apps) |
-| ViewModels | 13 |
+| Views (XAML windows) | 29 (20 top-level + 9 Apps) |
+| ViewModels | 14 |
 | Value converters | 10+ |
-| Link types | 13 |
+| Link types | 14 |
 | Target framework | net9.0-windows10.0.19041.0 |
 | Database | SQLite (EF Core 9) |
 | Publish size | ~220 MB (self-contained single-file exe) |

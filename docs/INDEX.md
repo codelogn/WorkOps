@@ -9,7 +9,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
 - **[User Manual](USER_MANUAL.md)** — Complete usage guide
   - Getting started, interface overview
   - Managing links, folders, and tags
-  - All 13 link types (Web URL, File, Folder, Application, Notes, Terminal, Time, ToDo, WebView, Slideshow, etc.)
+  - All 14 link types (Web URL, File, Folder, Application, Notes, Terminal, Time, ToDo, WebView, Slideshow, Sticky Note, etc.)
   - Search (tree + global taskbar search)
   - Import/export, system tray, startup
   - Apps Management (workflow automation)
@@ -38,7 +38,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 - **[API Documentation](API.md)** — Service layer reference
   - All service interfaces (ILinkService, IAppService, ISyncService, IMcpServerService, etc.)
-  - LinkType enum (13 values)
+  - LinkType enum (14 values)
   - Method signatures
 
 - **[Database Schema](database.md)** — Tables and relationships

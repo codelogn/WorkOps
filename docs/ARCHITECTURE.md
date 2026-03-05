@@ -15,7 +15,7 @@ WinWork.sln
 │   ├── WinWork.UI/              # Presentation Layer (WPF)
 │   │   ├── Views/               # XAML windows and user controls
 │   │   │   └── Apps/            # Workflow editor views
-│   │   ├── ViewModels/          # View logic and data binding (13 files)
+│   │   ├── ViewModels/          # View logic and data binding (14 files)
 │   │   ├── Controls/            # Custom WPF controls (TaskbarSearchBar)
 │   │   ├── Converters/          # XAML value converters
 │   │   ├── Notifications/       # Toast/reminder notification infrastructure
@@ -37,7 +37,7 @@ WinWork.sln
 │   │
 │   └── WinWork.Models/          # Domain Models
 │       ├── Link.cs              # Core entity (40+ properties)
-│       ├── LinkType.cs          # 13-value enum
+│       ├── LinkType.cs          # 14-value enum
 │       ├── Tag.cs, LinkTag.cs
 │       ├── HotNav.cs, HotNavRoot.cs
 │       ├── Notification.cs
@@ -60,24 +60,30 @@ WinWork.sln
 
 **Responsibility:** User interface and user interaction via WPF + WebView2.
 
-**Views (16 top-level + 9 Apps):**
+**Views (20 top-level + 9 Apps):**
 - `MainWindow.xaml` — Primary application window with link tree, search, sidebar panels
 - `LinkDialog.xaml` — Add/Edit dialog with per-type field visibility
 - `NotificationsWindow.xaml` — Notification history viewer
+- `NotificationOverlayWindow.xaml` — Overlay notification popup
 - `TagManagementDialog.xaml` — Tag CRUD
 - `SettingsWindow.xaml` — App settings with storage mode, sync, MCP
 - `NotesWindow.xaml` — Rich-text notes editor
+- `StickyNoteWindow.xaml` — Floating sticky note with custom color/font
 - `SlideshowWindow.xaml` — Multi-panel URL slideshow with full-screen mode
-- `WebViewWindow.xaml` — Embedded browser (WebView2)
+- `WinWorkWebViewWindow.xaml` — Embedded browser (WebView2)
 - `TimesWindow.xaml` — Time/reminder management
 - `ToDoWindow.xaml` — Task list management
 - `HotclicksWindow.xaml` — Quick-access favorites panel
+- `HotNavsWindow.xaml` — Hot Navigation panel management
+- `HotNavEditWindow.xaml` — HotNav group editor
 - `SyncConflictWindow.xaml` — Sync conflict resolution UI
-- `ImportExportWindow.xaml` — Browser import and data export
 - `GlobalSearchWindow.xaml` — Cross-type search overlay
+- `EdgeDockWindow.xaml` — Edge-docked sidebar panel
+- `DockSearchResultsWindow.xaml` — Search results in docked panel
+- `TaskbarSearchBar.xaml` — Global search overlay triggered by hotkey
 - `Views/Apps/` — Workflow canvas, step editor, trigger editor, execution viewer
 
-**ViewModels (13 files):**
+**ViewModels (14 files):**
 - `MainWindowViewModel` — Link tree, search, import/export, all main commands
 - `LinkDialogViewModel` — Add/edit with type-specific validation
 - `LinkTreeItemViewModel` — Tree node wrapper with expand/collapse
@@ -85,7 +91,8 @@ WinWork.sln
 - `NotesViewModel`, `TimesViewModel`, `ToDoViewModel`
 - `HotclicksViewModel`, `GlobalSearchViewModel`
 - `SlideshowPanelViewModel`, `WebViewWindowViewModel`
-- `LinkTypeProvider` — Display metadata for all 13 link types
+- `StickyNoteViewModel` — Sticky note color, font, auto-save
+- `LinkTypeProvider` — Display metadata for all 14 link types
 
 **Custom Controls:**
 - `TaskbarSearchBar` — Global search overlay triggered by hotkey
@@ -149,7 +156,7 @@ WinWork.sln
 
 | DbSet | Table |
 |-------|-------|
-| `Links` | Hierarchical link tree (all 13 types) |
+| `Links` | Hierarchical link tree (all 14 types) |
 | `Tags` | Color-coded tags |
 | `LinkTags` | Many-to-many link-tag join table |
 | `AppSettings` | Key-value application settings |
@@ -181,7 +188,7 @@ WinWork.sln
 
 ### 4. Domain Models (WinWork.Models)
 
-**Link** — The core entity with 40+ properties supporting all 13 link types:
+**Link** — The core entity with 45+ properties supporting all 14 link types:
 - Common: Id, Name, Url, Type, Description, Notes, ParentId, SortOrder, IconPath
 - Tracking: CreatedAt, UpdatedAt, LastAccessedAt, AccessCount
 - UI State: IsExpanded, IsSelected
@@ -191,8 +198,9 @@ WinWork.sln
 - Reminder: EnableReminder, MinutesInterval, NotificationType
 - ToDo: Status
 - Slideshow: SlideshowConfigJson
+- StickyNote: StickyNoteColor, StickyNoteFontFamily, StickyNoteFontSize
 
-**LinkType Enum (13 values):**
+**LinkType Enum (14 values):**
 
 | Value | Type | Description |
 |-------|------|-------------|
@@ -209,6 +217,7 @@ WinWork.sln
 | 10 | ToDo | Task with status tracking |
 | 11 | WebView | Embedded browser (WebView2) |
 | 12 | Slideshow | Multi-panel URL slideshow |
+| 13 | StickyNote | Floating sticky note with custom color/font |
 
 ---
 
@@ -323,6 +332,7 @@ window.Show();
    - Notes → raises `NotesOpenRequested` event → MainWindow opens `NotesWindow`
    - WebView → raises `WebViewOpenRequested` event → MainWindow opens `WebViewWindow`
    - Slideshow → deserializes `SlideshowConfigJson`, raises `SlideshowOpenRequested` → opens `SlideshowWindow`
+   - StickyNote → raises `StickyNoteOpenRequested` event → MainWindow opens `StickyNoteWindow`
    - Terminal → launches terminal process with `Command` and `TerminalType`
 5. `LinkService` updates `LastAccessedAt` and `AccessCount`
 6. `NotificationService.LogAsync()` records the activity

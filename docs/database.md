@@ -50,6 +50,7 @@ The database contains 18 tables:
 | 10 | ToDo | Task item with completion tracking |
 | 11 | WebView | Embedded mini-browser window |
 | 12 | Slideshow | Multi-panel URL cycling with transitions |
+| 13 | StickyNote | Floating sticky note with custom color/font |
 
 ---
 
@@ -93,6 +94,9 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | Status | string? | Item status (e.g., ToDo completion) |
 | TrayMenuPlacement | string | Tray menu position |
 | SlideshowConfigJson | string? | JSON-serialized SlideshowConfig |
+| StickyNoteColor | string? | Background color hex (e.g., #FFEB3B) |
+| StickyNoteFontFamily | string? | Font family name |
+| StickyNoteFontSize | double? | Font size in points |
 
 ### Tags
 

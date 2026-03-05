@@ -21,7 +21,7 @@ public class SettingsService : ISettingsService
         { "ShowNotifications", "true" },
         { "DefaultNotificationType", "1" },
         { "AutoBackup", "true" },
-        { "BackupInterval", "7" },
+        { "AutoBackupInterval", "7" },
         { "BackgroundColor", "#FF2B2D30" },
         { "BackgroundOpacity", "95" }
     };

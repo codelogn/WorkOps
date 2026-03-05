@@ -11,7 +11,7 @@ Built with **.NET 9**, **WPF**, **Entity Framework Core**, and **SQLite**.
 ## Key Features
 
 ### Link Management
-- **13 Link Types**: Folder, Web URL, File Path, Folder Path, Application, Windows Store App, System Location, Notes, Terminal, Time/Reminder, ToDo, WebView (embedded browser), Slideshow
+- **14 Link Types**: Folder, Web URL, File Path, Folder Path, Application, Windows Store App, System Location, Notes, Terminal, Time/Reminder, ToDo, WebView (embedded browser), Slideshow, Sticky Note
 - **Hierarchical Organization**: Unlimited folder nesting with tree view
 - **Tagging System**: Color-coded tags with multi-assignment
 - **Real-time Search**: Instant filtering across names, URLs, descriptions, notes
@@ -26,6 +26,7 @@ Built with **.NET 9**, **WPF**, **Entity Framework Core**, and **SQLite**.
 - **ToDo**: Task management with completion tracking
 - **WebView**: Embedded mini-browser windows with transparency support
 - **Slideshow**: Multi-panel URL cycling with configurable transitions (Fade, SlideLeft/Right/Up/Down), layouts (FullScreen, TwoColumns, TwoRows, FourSquares), and full-screen mode
+- **Sticky Note**: Floating sticky notes with customizable background color, font family, and font size; auto-save on content/style changes
 
 ### Apps Management (Workflow Automation)
 - **Visual Designer**: Drag-and-drop workflow canvas with connection lines

@@ -104,6 +104,9 @@ def create_link():
         status=data.get('status'),
         tray_menu_placement=data.get('tray_menu_placement', ''),
         slideshow_config_json=data.get('slideshow_config_json'),
+        sticky_note_color=data.get('sticky_note_color'),
+        sticky_note_font_family=data.get('sticky_note_font_family'),
+        sticky_note_font_size=data.get('sticky_note_font_size'),
         local_id=data.get('local_id'),
     )
     
@@ -141,7 +144,8 @@ def update_link(link_id):
         'parent_id', 'sort_order', 'is_expanded', 'is_selected', 'is_favorite', 'is_hotclick',
         'is_win_start_enabled', 'recurrence_kind', 'notify_before_minutes',
         'enable_reminder', 'minutes_interval', 'notification_type', 'status',
-        'tray_menu_placement', 'local_id', 'slideshow_config_json'
+        'tray_menu_placement', 'local_id', 'slideshow_config_json',
+        'sticky_note_color', 'sticky_note_font_family', 'sticky_note_font_size'
     ]
     datetime_fields = ['start_at', 'previous_start_at', 'snoozed_until']
     
