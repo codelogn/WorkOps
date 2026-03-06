@@ -107,7 +107,8 @@
                                        Margin="0,0,0,8"/>
                             
                             <!-- Color Options -->
-                            <ComboBox ItemsSource="{Binding ColorOptions}"
+                            <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                      ItemsSource="{Binding ColorOptions}"
                                       SelectedValue="{Binding SelectedColorHex}"
                                       SelectedValuePath="HexValue"
                                       DisplayMemberPath="Name"

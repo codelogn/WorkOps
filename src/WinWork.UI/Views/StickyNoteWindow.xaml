@@ -141,6 +141,8 @@
                               Width="100"
                               Height="24"
                               FontSize="11"
+                              Background="#FFFACD"
+                              Foreground="#333311"
                               SelectionChanged="ColorCombo_SelectionChanged">
                         <ComboBoxItem Tag="#FFFACD" Content="🟡 Yellow" IsSelected="True"/>
                         <ComboBoxItem Tag="#FFD1DC" Content="🩷 Pink"/>
@@ -156,6 +158,8 @@
                               Width="100"
                               Height="24"
                               FontSize="11"
+                              Background="#FFFACD"
+                              Foreground="#333311"
                               SelectionChanged="FontCombo_SelectionChanged">
                         <ComboBoxItem Content="Segoe UI" IsSelected="True"/>
                         <ComboBoxItem Content="Consolas"/>
@@ -171,6 +175,8 @@
                               Width="50"
                               Height="24"
                               FontSize="11"
+                              Background="#FFFACD"
+                              Foreground="#333311"
                               SelectionChanged="FontSizeCombo_SelectionChanged">
                         <ComboBoxItem Content="10"/>
                         <ComboBoxItem Content="12"/>

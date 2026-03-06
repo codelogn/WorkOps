@@ -170,7 +170,8 @@
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <ComboBox ItemsSource="{Binding LinkTypes}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding LinkTypes}"
                                   SelectedValuePath="Type"
                                   SelectedValue="{Binding SelectedLinkType, Mode=TwoWay}"
                                   Background="#33FFFFFF"
@@ -250,7 +251,7 @@
                                                               MinWidth="{TemplateBinding ActualWidth}"
                                                               MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                             <Border x:Name="DropDownBorder"
-                                                                    Background="#E6000000"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
                                                                     BorderThickness="1"
                                                                     BorderBrush="#66FFFFFF"
                                                                     CornerRadius="4"/>
@@ -352,7 +353,8 @@
                     <StackPanel x:Name="TerminalPanel" Margin="0,0,0,16" Visibility="{Binding TerminalPanelVisibility}">
 
                         <TextBlock Text="Terminal Type" Foreground="White" FontWeight="Medium" Margin="0,0,0,8"/>
-                        <ComboBox ItemsSource="{Binding TerminalOptions}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding TerminalOptions}"
                                   SelectedItem="{Binding TerminalType, Mode=TwoWay}"
                                   Background="#33FFFFFF"
                                   Foreground="White"
@@ -426,7 +428,7 @@
                                                               MinWidth="{TemplateBinding ActualWidth}"
                                                               MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                             <Border x:Name="DropDownBorder"
-                                                                    Background="#E6000000"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
                                                                     BorderThickness="1"
                                                                     BorderBrush="#66FFFFFF"
                                                                     CornerRadius="4"/>
@@ -564,7 +566,8 @@
 
                         <!-- Recurrence -->
                         <TextBlock Text="Recurrence" Foreground="White" Margin="0,8,0,4"/>
-                        <ComboBox ItemsSource="{Binding RecurrenceKindOptions}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding RecurrenceKindOptions}"
                                   SelectedValue="{Binding RecurrenceKind, Mode=TwoWay}"
                                   DisplayMemberPath="Value"
                                   SelectedValuePath="Key"
@@ -573,7 +576,91 @@
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
                                   Padding="12,8"
-                                  FontSize="14"/>
+                                  FontSize="14">
+                            <ComboBox.Resources>
+                                <Style TargetType="Popup">
+                                    <Setter Property="AllowsTransparency" Value="True"/>
+                                </Style>
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="Background" Value="{DynamicResource DropdownBackgroundBrush}"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="Padding" Value="12,8"/>
+                                    <Setter Property="FontSize" Value="14"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBoxItem">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        BorderThickness="0">
+                                                    <ContentPresenter TextBlock.Foreground="White"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsHighlighted" Value="True">
+                                                        <Setter Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="Background" Value="#4D000000"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Resources>
+                            <ComboBox.Style>
+                                <Style TargetType="ComboBox">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBox">
+                                                <Grid>
+                                                    <ToggleButton x:Name="ToggleButton"
+                                                                  Focusable="False"
+                                                                  IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                  ClickMode="Press"
+                                                                  Background="{TemplateBinding Background}"
+                                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                                  BorderThickness="{TemplateBinding BorderThickness}"/>
+                                                    <ContentPresenter x:Name="ContentSite"
+                                                                      IsHitTestVisible="False"
+                                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                                                      Margin="{TemplateBinding Padding}"
+                                                                      VerticalAlignment="Center"
+                                                                      HorizontalAlignment="Left"
+                                                                      TextBlock.Foreground="White"/>
+                                                    <Popup x:Name="Popup"
+                                                           Placement="Bottom"
+                                                           IsOpen="{TemplateBinding IsDropDownOpen}"
+                                                           AllowsTransparency="True"
+                                                           Focusable="False"
+                                                           PopupAnimation="Slide">
+                                                        <Grid x:Name="DropDown"
+                                                              SnapsToDevicePixels="True"
+                                                              MinWidth="{TemplateBinding ActualWidth}"
+                                                              MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                                            <Border x:Name="DropDownBorder"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
+                                                                    BorderThickness="1"
+                                                                    BorderBrush="#66FFFFFF"
+                                                                    CornerRadius="4"/>
+                                                            <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
+                                                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                                            </ScrollViewer>
+                                                        </Grid>
+                                                    </Popup>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Style>
+                        </ComboBox>
 
                         <!-- Notify Before (minutes) -->
                         <TextBlock Text="Notify Before (minutes)" Foreground="White" Margin="0,8,0,4"/>
@@ -602,7 +689,8 @@
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <ComboBox ItemsSource="{Binding AvailableParents}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding AvailableParents}"
                                   SelectedItem="{Binding SelectedParent}"
                                   Background="#33FFFFFF"
                                   Foreground="White"
@@ -676,7 +764,7 @@
                                                               MinWidth="{TemplateBinding ActualWidth}"
                                                               MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                             <Border x:Name="DropDownBorder"
-                                                                    Background="#E6000000"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
                                                                     BorderThickness="1"
                                                                     BorderBrush="#66FFFFFF"
                                                                     CornerRadius="4"/>
@@ -877,7 +965,8 @@
 
                         <!-- Start Time -->
                         <TextBlock Text="Start Time (HH:mm)" Foreground="White" Margin="0,8,0,4"/>
-                        <ComboBox SelectedValue="{Binding TimeStartString, Mode=TwoWay}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  SelectedValue="{Binding TimeStartString, Mode=TwoWay}"
                                   Background="#1A1A1A"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
@@ -896,7 +985,7 @@
                                 </Style>
                                 <!-- ComboBoxItem style for dropdown -->
                                 <Style TargetType="ComboBoxItem">
-                                    <Setter Property="Background" Value="#E6000000"/>
+                                    <Setter Property="Background" Value="{DynamicResource DropdownBackgroundBrush}"/>
                                     <Setter Property="Foreground" Value="White"/>
                                     <Setter Property="Padding" Value="12,8"/>
                                     <Setter Property="FontSize" Value="14"/>
@@ -931,7 +1020,7 @@
                                                     <TextBox x:Name="PART_EditableTextBox" Visibility="Hidden" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,3,23,3" Focusable="True" Background="Transparent" Foreground="White"/>
                                                     <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
                                                         <Grid x:Name="DropDown" SnapsToDevicePixels="True" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                                            <Border x:Name="DropDownBorder" Background="#E6000000" BorderBrush="#66FFFFFF" BorderThickness="1"/>
+                                                            <Border x:Name="DropDownBorder" Background="{DynamicResource DropdownBackgroundBrush}" BorderBrush="#66FFFFFF" BorderThickness="1"/>
                                                             <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
                                                                 <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
                                                             </ScrollViewer>
@@ -1042,7 +1131,8 @@
                                        Foreground="White" 
                                        FontWeight="Medium"
                                        Margin="0,0,0,8"/>
-                            <ComboBox ItemsSource="{Binding SlideshowLayoutOptions}"
+                            <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                      ItemsSource="{Binding SlideshowLayoutOptions}"
                                       SelectedValue="{Binding SlideshowLayoutInt, Mode=TwoWay}"
                                       SelectedValuePath="Key"
                                       DisplayMemberPath="Value"
@@ -1114,7 +1204,7 @@
                                                                   MinWidth="{TemplateBinding ActualWidth}"
                                                                   MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                                 <Border x:Name="DropDownBorder"
-                                                                        Background="#E6000000"
+                                                                        Background="{DynamicResource DropdownBackgroundBrush}"
                                                                         BorderThickness="1"
                                                                         BorderBrush="#66FFFFFF"
                                                                         CornerRadius="4"/>
@@ -1183,7 +1273,8 @@
                                                            Foreground="#AAFFFFFF" 
                                                            VerticalAlignment="Center"
                                                            Margin="0,0,8,0"/>
-                                                <ComboBox ItemsSource="{Binding Source={x:Static vm:SlideshowPanelViewModel.TransitionOptions}}"
+                                                <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                                          ItemsSource="{Binding Source={x:Static vm:SlideshowPanelViewModel.TransitionOptions}}"
                                                           SelectedValue="{Binding TransitionEffectInt, Mode=TwoWay}"
                                                           SelectedValuePath="Key"
                                                           DisplayMemberPath="Value"
@@ -1256,7 +1347,7 @@
                                                                                       MinWidth="{TemplateBinding ActualWidth}"
                                                                                       MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                                                     <Border x:Name="DropDownBorder"
-                                                                                            Background="#E6000000"
+                                                                                            Background="{DynamicResource DropdownBackgroundBrush}"
                                                                                             BorderThickness="1"
                                                                                             BorderBrush="#66FFFFFF"
                                                                                             CornerRadius="4"/>
@@ -1355,10 +1446,11 @@
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <ComboBox ItemsSource="{Binding StickyNoteColorOptions}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding StickyNoteColorOptions}"
                                   SelectedValue="{Binding StickyNoteColor, Mode=TwoWay}"
                                   Padding="8,6"
-                                  Background="#2D2D30"
+                                  Background="#33FFFFFF"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -1377,6 +1469,89 @@
                                     </StackPanel>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
+                            <ComboBox.Resources>
+                                <Style TargetType="Popup">
+                                    <Setter Property="AllowsTransparency" Value="True"/>
+                                </Style>
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="Padding" Value="8,6"/>
+                                    <Setter Property="FontSize" Value="13"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBoxItem">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        BorderThickness="0">
+                                                    <ContentPresenter TextBlock.Foreground="White"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsHighlighted" Value="True">
+                                                        <Setter Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="Background" Value="#4D000000"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Resources>
+                            <ComboBox.Style>
+                                <Style TargetType="ComboBox">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBox">
+                                                <Grid>
+                                                    <ToggleButton x:Name="ToggleButton"
+                                                                  Focusable="false"
+                                                                  IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                  ClickMode="Press"
+                                                                  Background="{TemplateBinding Background}"
+                                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                                  BorderThickness="{TemplateBinding BorderThickness}"/>
+                                                    <ContentPresenter x:Name="ContentSite"
+                                                                      IsHitTestVisible="False"
+                                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                                                      Margin="8,6,23,6"
+                                                                      VerticalAlignment="Center"
+                                                                      HorizontalAlignment="Left"
+                                                                      TextBlock.Foreground="White"/>
+                                                    <Popup x:Name="Popup"
+                                                           Placement="Bottom"
+                                                           IsOpen="{TemplateBinding IsDropDownOpen}"
+                                                           AllowsTransparency="True"
+                                                           Focusable="False"
+                                                           PopupAnimation="Slide">
+                                                        <Grid x:Name="DropDown"
+                                                              SnapsToDevicePixels="True"
+                                                              MinWidth="{TemplateBinding ActualWidth}"
+                                                              MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                                            <Border x:Name="DropDownBorder"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
+                                                                    BorderThickness="1"
+                                                                    BorderBrush="#66FFFFFF"
+                                                                    CornerRadius="4"/>
+                                                            <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
+                                                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                                            </ScrollViewer>
+                                                        </Grid>
+                                                    </Popup>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Style>
                         </ComboBox>
 
                         <!-- Font Family -->
@@ -1384,30 +1559,200 @@
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <ComboBox ItemsSource="{Binding StickyNoteFontOptions}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding StickyNoteFontOptions}"
                                   SelectedValue="{Binding StickyNoteFontFamily, Mode=TwoWay}"
                                   Padding="8,6"
-                                  Background="#2D2D30"
+                                  Background="#33FFFFFF"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
                                   FontSize="13"
-                                  Margin="0,0,0,12"/>
+                                  Margin="0,0,0,12">
+                            <ComboBox.Resources>
+                                <Style TargetType="Popup">
+                                    <Setter Property="AllowsTransparency" Value="True"/>
+                                </Style>
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="Padding" Value="8,6"/>
+                                    <Setter Property="FontSize" Value="13"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBoxItem">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        BorderThickness="0">
+                                                    <ContentPresenter TextBlock.Foreground="White"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsHighlighted" Value="True">
+                                                        <Setter Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="Background" Value="#4D000000"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Resources>
+                            <ComboBox.Style>
+                                <Style TargetType="ComboBox">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBox">
+                                                <Grid>
+                                                    <ToggleButton x:Name="ToggleButton"
+                                                                  Focusable="false"
+                                                                  IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                  ClickMode="Press"
+                                                                  Background="{TemplateBinding Background}"
+                                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                                  BorderThickness="{TemplateBinding BorderThickness}"/>
+                                                    <ContentPresenter x:Name="ContentSite"
+                                                                      IsHitTestVisible="False"
+                                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                                                      Margin="8,6,23,6"
+                                                                      VerticalAlignment="Center"
+                                                                      HorizontalAlignment="Left"
+                                                                      TextBlock.Foreground="White"/>
+                                                    <Popup x:Name="Popup"
+                                                           Placement="Bottom"
+                                                           IsOpen="{TemplateBinding IsDropDownOpen}"
+                                                           AllowsTransparency="True"
+                                                           Focusable="False"
+                                                           PopupAnimation="Slide">
+                                                        <Grid x:Name="DropDown"
+                                                              SnapsToDevicePixels="True"
+                                                              MinWidth="{TemplateBinding ActualWidth}"
+                                                              MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                                            <Border x:Name="DropDownBorder"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
+                                                                    BorderThickness="1"
+                                                                    BorderBrush="#66FFFFFF"
+                                                                    CornerRadius="4"/>
+                                                            <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
+                                                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                                            </ScrollViewer>
+                                                        </Grid>
+                                                    </Popup>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Style>
+                        </ComboBox>
 
                         <!-- Font Size -->
                         <TextBlock Text="Font Size" 
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <ComboBox ItemsSource="{Binding StickyNoteFontSizeOptions}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding StickyNoteFontSizeOptions}"
                                   SelectedValue="{Binding StickyNoteFontSize, Mode=TwoWay}"
                                   Padding="8,6"
-                                  Background="#2D2D30"
+                                  Background="#33FFFFFF"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
                                   FontSize="13"
-                                  Margin="0,0,0,4"/>
+                                  Margin="0,0,0,4">
+                            <ComboBox.Resources>
+                                <Style TargetType="Popup">
+                                    <Setter Property="AllowsTransparency" Value="True"/>
+                                </Style>
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="Padding" Value="8,6"/>
+                                    <Setter Property="FontSize" Value="13"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBoxItem">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        BorderThickness="0">
+                                                    <ContentPresenter TextBlock.Foreground="White"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsHighlighted" Value="True">
+                                                        <Setter Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="Background" Value="#4D000000"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Resources>
+                            <ComboBox.Style>
+                                <Style TargetType="ComboBox">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ComboBox">
+                                                <Grid>
+                                                    <ToggleButton x:Name="ToggleButton"
+                                                                  Focusable="false"
+                                                                  IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                  ClickMode="Press"
+                                                                  Background="{TemplateBinding Background}"
+                                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                                  BorderThickness="{TemplateBinding BorderThickness}"/>
+                                                    <ContentPresenter x:Name="ContentSite"
+                                                                      IsHitTestVisible="False"
+                                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                                                      Margin="8,6,23,6"
+                                                                      VerticalAlignment="Center"
+                                                                      HorizontalAlignment="Left"
+                                                                      TextBlock.Foreground="White"/>
+                                                    <Popup x:Name="Popup"
+                                                           Placement="Bottom"
+                                                           IsOpen="{TemplateBinding IsDropDownOpen}"
+                                                           AllowsTransparency="True"
+                                                           Focusable="False"
+                                                           PopupAnimation="Slide">
+                                                        <Grid x:Name="DropDown"
+                                                              SnapsToDevicePixels="True"
+                                                              MinWidth="{TemplateBinding ActualWidth}"
+                                                              MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                                            <Border x:Name="DropDownBorder"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
+                                                                    BorderThickness="1"
+                                                                    BorderBrush="#66FFFFFF"
+                                                                    CornerRadius="4"/>
+                                                            <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
+                                                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                                            </ScrollViewer>
+                                                        </Grid>
+                                                    </Popup>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ComboBox.Style>
+                        </ComboBox>
                     </StackPanel>
 
                     <!-- Tags -->
@@ -1471,7 +1816,8 @@
                                        Foreground="White" 
                                        FontWeight="Medium"
                                        Margin="0,0,0,8"/>
-                            <ComboBox SelectedValue="{Binding Status, Mode=TwoWay}"
+                            <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                      SelectedValue="{Binding Status, Mode=TwoWay}"
                                       SelectedValuePath="Tag"
                                       Background="#33FFFFFF"
                                       Foreground="White"
@@ -1547,7 +1893,7 @@
                                                                   MinWidth="{TemplateBinding ActualWidth}"
                                                                   MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                                 <Border x:Name="DropDownBorder"
-                                                                        Background="#E6000000"
+                                                                        Background="{DynamicResource DropdownBackgroundBrush}"
                                                                         BorderThickness="1"
                                                                         BorderBrush="#66FFFFFF"
                                                                         CornerRadius="4"/>
@@ -1642,7 +1988,8 @@
                         <TextBlock Text="Notification Type" 
                                    Foreground="White" 
                                    Margin="0,0,0,8"/>
-                        <ComboBox SelectedValue="{Binding NotificationType, Mode=TwoWay}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  SelectedValue="{Binding NotificationType, Mode=TwoWay}"
                                   SelectedValuePath="Tag"
                                   Background="#33FFFFFF"
                                   Foreground="White"
@@ -1802,7 +2149,8 @@
                     <!-- Tray Menu Placement -->
                     <StackPanel Margin="0,0,0,16">
                         <TextBlock Text="System Tray Placement" Foreground="White" FontWeight="Medium" Margin="0,0,0,8"/>
-                        <ComboBox ItemsSource="{Binding TrayMenuPlacementOptions}"
+                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
+                                  ItemsSource="{Binding TrayMenuPlacementOptions}"
                                   SelectedValuePath="Key"
                                   DisplayMemberPath="Value"
                                   SelectedValue="{Binding TrayMenuPlacement, Mode=TwoWay}"
@@ -1817,7 +2165,7 @@
                                     <Setter Property="AllowsTransparency" Value="True"/>
                                 </Style>
                                 <Style TargetType="ComboBoxItem">
-                                    <Setter Property="Background" Value="#E6000000"/>
+                                    <Setter Property="Background" Value="{DynamicResource DropdownBackgroundBrush}"/>
                                     <Setter Property="Foreground" Value="White"/>
                                     <Setter Property="Padding" Value="12,8"/>
                                     <Setter Property="FontSize" Value="14"/>
@@ -1876,7 +2224,7 @@
                                                               MinWidth="{TemplateBinding ActualWidth}"
                                                               MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                             <Border x:Name="DropDownBorder"
-                                                                    Background="#E6000000"
+                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
                                                                     BorderThickness="1"
                                                                     BorderBrush="#66FFFFFF"
                                                                     CornerRadius="4"/>
