@@ -308,6 +308,22 @@ public class SettingsService : ISettingsService
         return await SetSettingAsync("TrayMenuOpacity", opacity);
     }
 
+    public async Task<string> GetDropdownBackgroundColorAsync()
+    {
+        return await GetSettingAsync("DropdownBackgroundColor") ?? "#E6000000";
+    }
+
+    public async Task<bool> SetDropdownBackgroundColorAsync(string color)
+    {
+        if (string.IsNullOrWhiteSpace(color))
+            return false;
+
+        if (!IsValidHexColor(color))
+            return false;
+
+        return await SetSettingAsync("DropdownBackgroundColor", color);
+    }
+
     public async Task<int> GetWebViewOpacityAsync()
     {
         var value = await GetSettingAsync<int>("WebViewOpacity");

@@ -318,13 +318,15 @@
 
     <!-- Modern ComboBoxItem Style -->
     <Style x:Key="ModernComboBoxItemStyle" TargetType="ComboBoxItem">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}"/>
         <Setter Property="Padding" Value="8,4"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd"
+                            Background="Transparent"
                             Padding="{TemplateBinding Padding}"
                             CornerRadius="4"
                             Margin="2">
@@ -332,10 +334,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ButtonHoverBackground}"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackground}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ButtonHoverBackground}"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackground}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

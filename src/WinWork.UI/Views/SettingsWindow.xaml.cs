@@ -873,6 +873,51 @@ public partial class SettingsWindow : Window
             }
         });
 
+        // Dropdown/popup background color
+        string currentDropdownBg = settingsService != null ? (await settingsService.GetDropdownBackgroundColorAsync()) : "#E6000000";
+        AddTextSetting("Dropdown/popup background color (Hex):", currentDropdownBg);
+        AddButton("Pick dropdown background color", async () =>
+        {
+            try
+            {
+                var cd = new System.Windows.Forms.ColorDialog();
+                if (!string.IsNullOrWhiteSpace(currentDropdownBg))
+                {
+                    try
+                    {
+                        var sc = System.Windows.Media.ColorConverter.ConvertFromString(currentDropdownBg) as System.Windows.Media.Color?;
+                        if (sc.HasValue)
+                        {
+                            var c = sc.Value;
+                            cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
+                        }
+                    }
+                    catch { }
+                }
+
+                var res = cd.ShowDialog();
+                if (res == System.Windows.Forms.DialogResult.OK)
+                {
+                    var sel = cd.Color;
+                    var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
+                    if (settingsService != null)
+                    {
+                        await settingsService.SetDropdownBackgroundColorAsync(hex);
+                    }
+
+                    // Update the centralized DynamicResource so all dropdowns update immediately
+                    var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(sel.A, sel.R, sel.G, sel.B));
+                    Application.Current.Resources["DropdownBackgroundBrush"] = brush;
+
+                    System.Windows.MessageBox.Show($"Dropdown background color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+
         // System Tray Menu Customization
         AddSeparator();
         AddSectionSubHeader("System Tray Menu");
@@ -1105,6 +1150,18 @@ public partial class SettingsWindow : Window
                         if (mainBorder != null)
                         {
                             mainBorder.Background = brush;
+                        }
+                    }
+                }
+                else if (window is EdgeDockWindow edgeDockWindow)
+                {
+                    // Apply to edge dock window - uses "DockPanel" name
+                    if (edgeDockWindow.Content is System.Windows.FrameworkElement element)
+                    {
+                        var dockPanel = FindChildByName<System.Windows.Controls.Border>(element, "DockPanel");
+                        if (dockPanel != null)
+                        {
+                            dockPanel.Background = brush;
                         }
                     }
                 }

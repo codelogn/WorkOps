@@ -36,6 +36,10 @@ public interface ISettingsService
     Task<int> GetTrayMenuOpacityAsync();
     Task<bool> SetTrayMenuOpacityAsync(int opacity);
 
+    // Dropdown background color
+    Task<string> GetDropdownBackgroundColorAsync();
+    Task<bool> SetDropdownBackgroundColorAsync(string color);
+
     // WebView window settings
     Task<int> GetWebViewOpacityAsync();
     Task<bool> SetWebViewOpacityAsync(int opacity);

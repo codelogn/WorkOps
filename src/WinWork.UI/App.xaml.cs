@@ -430,6 +430,22 @@ public partial class App : Application
                 if (settingsService != null)
                 {
                     await WinWork.UI.Utils.FileLogger.InitializeAsync(settingsService);
+
+                    // Initialize centralized dropdown background brush from saved setting
+                    try
+                    {
+                        var dropdownBg = await settingsService.GetDropdownBackgroundColorAsync();
+                        if (!string.IsNullOrWhiteSpace(dropdownBg))
+                        {
+                            var conv = new System.Windows.Media.BrushConverter();
+                            var brush = conv.ConvertFromString(dropdownBg) as System.Windows.Media.Brush;
+                            if (brush != null)
+                            {
+                                Resources["DropdownBackgroundBrush"] = brush;
+                            }
+                        }
+                    }
+                    catch { }
                 }
 
                 FileLogger.Log($"STARTUP: isStartupLaunch={isStartupLaunch}, BaseDir={AppDomain.CurrentDomain.BaseDirectory}, LogsDir={FileLogger.GetLogsDirectory()}, LogFile={FileLogger.GetLogFilePath()}");

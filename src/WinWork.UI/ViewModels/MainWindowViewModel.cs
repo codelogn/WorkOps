@@ -111,6 +111,11 @@ public class MainWindowViewModel : ViewModelBase
     private bool _editEnableCronSchedule = false;
     private string _editCronSchedule = string.Empty;
 
+    // Sticky Note edit fields
+    private string _editStickyNoteColor = "#FFFACD";
+    private string _editStickyNoteFontFamily = "Segoe UI";
+    private double _editStickyNoteFontSize = 14;
+
     // Slideshow edit fields
     private SlideshowLayout _editSlideshowLayout = SlideshowLayout.FullScreen;
     private ObservableCollection<SlideshowPanelViewModel> _editSlideshowPanels = new();
@@ -357,6 +362,42 @@ public class MainWindowViewModel : ViewModelBase
     public bool ShowBrowseControlsEdit =>
         (EditType == LinkType.FilePath || EditType == LinkType.FolderPath || EditType == LinkType.Application)
         && (EditType != LinkType.Folder && EditType != LinkType.Notes && EditType != LinkType.Terminal);
+
+    // Sticky Note edit properties
+    public bool IsEditStickyNoteType => EditType == LinkType.StickyNote;
+
+    public string EditStickyNoteColor
+    {
+        get => _editStickyNoteColor;
+        set => SetProperty(ref _editStickyNoteColor, value);
+    }
+
+    public string EditStickyNoteFontFamily
+    {
+        get => _editStickyNoteFontFamily;
+        set => SetProperty(ref _editStickyNoteFontFamily, value);
+    }
+
+    public double EditStickyNoteFontSize
+    {
+        get => _editStickyNoteFontSize;
+        set => SetProperty(ref _editStickyNoteFontSize, value);
+    }
+
+    public ObservableCollection<string> EditStickyNoteColorOptions { get; } = new()
+    {
+        "#FFFACD", "#FFB6C1", "#98FB98", "#ADD8E6", "#DDA0DD", "#FFE4B5", "#FFFFFF"
+    };
+
+    public ObservableCollection<string> EditStickyNoteFontOptions { get; } = new()
+    {
+        "Segoe UI", "Consolas", "Arial", "Times New Roman", "Comic Sans MS", "Calibri", "Verdana"
+    };
+
+    public ObservableCollection<double> EditStickyNoteFontSizeOptions { get; } = new()
+    {
+        10, 12, 14, 16, 18, 20, 24
+    };
 
     // Slideshow edit properties
     public bool IsEditSlideshowType => EditType == LinkType.Slideshow;
@@ -772,6 +813,7 @@ public class MainWindowViewModel : ViewModelBase
                 // Notify dependent computed properties so the UI updates (e.g., ShowBrowseControlsEdit)
                 OnPropertyChanged(nameof(ShowBrowseControlsEdit));
                 OnPropertyChanged(nameof(IsEditSlideshowType));
+                OnPropertyChanged(nameof(IsEditStickyNoteType));
 
                 // Initialize slideshow panels when switching to Slideshow type
                 if (value == LinkType.Slideshow && _editSlideshowPanels.Count == 0)
@@ -1474,6 +1516,14 @@ public class MainWindowViewModel : ViewModelBase
             EditParentItem = FindParentInAvailableParents(_selectedLink.Link.ParentId);
             Console.WriteLine($"DEBUG: LoadSelectedItemForEdit - Final EditParentItem: {EditParentItem?.Link.Name} (ID: {EditParentItem?.Link.Id})");
 
+            // Load Sticky Note fields
+            if (_selectedLink.Link.Type == LinkType.StickyNote)
+            {
+                EditStickyNoteColor = _selectedLink.Link.StickyNoteColor ?? "#FFFACD";
+                EditStickyNoteFontFamily = _selectedLink.Link.StickyNoteFontFamily ?? "Segoe UI";
+                EditStickyNoteFontSize = _selectedLink.Link.StickyNoteFontSize ?? 14;
+            }
+
             // Load Time-type fields into inline edit form
             if (_selectedLink.Link.Type == LinkType.Time)
             {
@@ -1543,6 +1593,11 @@ public class MainWindowViewModel : ViewModelBase
         // Clear cron schedule fields
         EditEnableCronSchedule = false;
         EditCronSchedule = string.Empty;
+
+        // Default Sticky Note fields
+        EditStickyNoteColor = "#FFFACD";
+        EditStickyNoteFontFamily = "Segoe UI";
+        EditStickyNoteFontSize = 14;
 
         // Default Time-type fields
         EditStartDate = null;
@@ -1836,6 +1891,14 @@ public class MainWindowViewModel : ViewModelBase
                 _originalLinkForEdit.SlideshowConfigJson = null;
             }
 
+            // Save Sticky Note configuration
+            if (EditType == LinkType.StickyNote)
+            {
+                _originalLinkForEdit.StickyNoteColor = _editStickyNoteColor;
+                _originalLinkForEdit.StickyNoteFontFamily = _editStickyNoteFontFamily;
+                _originalLinkForEdit.StickyNoteFontSize = _editStickyNoteFontSize;
+            }
+
             _originalLinkForEdit.ParentId = EditParentItem?.Link.Id == 0 ? null : EditParentItem?.Link.Id;
             _originalLinkForEdit.UpdatedAt = DateTime.UtcNow;
 
@@ -1915,6 +1978,10 @@ public class MainWindowViewModel : ViewModelBase
             case LinkType.Slideshow:
                 // Slideshow requires at least one panel with at least one URL
                 return _editSlideshowPanels.Count > 0 && _editSlideshowPanels.All(p => p.Urls.Count > 0 && p.Urls.Any(u => !string.IsNullOrWhiteSpace(u.Value)));
+
+            case LinkType.StickyNote:
+                // Sticky notes only need a name
+                return true;
 
             default:
                 // All other link types require a URL

@@ -624,6 +624,7 @@ public partial class MainWindow : Window
         SidebarExportLbl.Visibility = visibility;
         SidebarImportLbl.Visibility = visibility;
         SidebarSettingsLbl.Visibility = visibility;
+        SidebarExitLbl.Visibility = visibility;
     }
 
     private void SidebarHome_Click(object sender, RoutedEventArgs e)
