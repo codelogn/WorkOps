@@ -1,4 +1,4 @@
-<Window x:Class="WinWork.UI.MainWindow"
+﻿<Window x:Class="WinWork.UI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -962,7 +962,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Focusable="False"
                                                                               IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                                                               ClickMode="Press"
@@ -1167,7 +1167,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Grid.Column="2"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -1272,7 +1272,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Grid.Column="2"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -1377,7 +1377,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Grid.Column="2"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -1522,7 +1522,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Grid.Column="2"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -1658,7 +1658,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                                                               ClickMode="Press"
@@ -1758,7 +1758,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                                                               ClickMode="Press"
@@ -1858,7 +1858,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                                                               ClickMode="Press"
@@ -1985,7 +1985,7 @@
                                                         <Setter.Value>
                                                             <ControlTemplate TargetType="ComboBox">
                                                                 <Grid>
-                                                                    <ToggleButton x:Name="ToggleButton"
+                                                                    <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                                   Focusable="false"
                                                                                   IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                                                                   ClickMode="Press"
@@ -2128,7 +2128,7 @@
                                                                             <Setter.Value>
                                                                                 <ControlTemplate TargetType="ComboBox">
                                                                                     <Grid>
-                                                                                        <ToggleButton x:Name="ToggleButton"
+                                                                                        <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                                                       Focusable="false"
                                                                                                       IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                                                                                       ClickMode="Press"
@@ -2292,7 +2292,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Grid.Column="2"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -2502,7 +2502,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Grid.Column="2"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -2704,7 +2704,7 @@
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ComboBox">
                                                             <Grid>
-                                                                <ToggleButton x:Name="ToggleButton"
+                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                               Grid.Column="2"
                                                                               Focusable="false"
                                                                               IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -2917,7 +2917,7 @@
                                                                 <Setter.Value>
                                                                     <ControlTemplate TargetType="ComboBox">
                                                                         <Grid>
-                                                                            <ToggleButton x:Name="ToggleButton"
+                                                                            <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
                                                                                           Grid.Column="2"
                                                                                           Focusable="false"
                                                                                           IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
