@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using WinWork.UI.ViewModels;
 using WinWork.UI.Utils;
 
@@ -162,6 +163,48 @@ namespace WinWork.UI.Views
                 // Log error but don't crash
                 System.Diagnostics.Debug.WriteLine($"Error showing global search window: {ex.Message}");
             }
+        }
+
+        // ── Filter Window ──
+
+        private DockFilterWindow _globalFilterWindow;
+
+        private async void GlobalFilterButton_Click(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            if (_globalFilterWindow == null)
+            {
+                _globalFilterWindow = new DockFilterWindow();
+                _globalFilterWindow.Owner = this;
+                _globalFilterWindow.ResultOpened += async (link) =>
+                {
+                    try
+                    {
+                        var mainWindow = Application.Current.MainWindow as MainWindow;
+                        if (mainWindow?.ViewModel is MainWindowViewModel vm)
+                        {
+                            await vm.LinkOpenerService.OpenAsync(link);
+                        }
+                    }
+                    catch (System.Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"GlobalSearch: Failed to open filter result: {ex.Message}");
+                    }
+                };
+            }
+            _globalFilterWindow.Show();
+            await _globalFilterWindow.LoadLinksAsync();
+        }
+
+        private void GlobalFilterBorder_MouseEnter(object sender, MouseEventArgs e)
+        {
+            GlobalFilterBorder.Background = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+        }
+
+        private void GlobalFilterBorder_MouseLeave(object sender, MouseEventArgs e)
+        {
+            GlobalFilterBorder.Background = System.Windows.Media.Brushes.Transparent;
         }
     }
 }

@@ -1399,6 +1399,51 @@ public partial class MainWindow : Window
         }
     }
 
+    // ── Filter Window ──
+
+    private DockFilterWindow _mainFilterWindow;
+
+    private async void MainFilterButton_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        try
+        {
+            if (_mainFilterWindow == null)
+            {
+                _mainFilterWindow = new DockFilterWindow();
+                _mainFilterWindow.Owner = this;
+                _mainFilterWindow.ResultOpened += async (link) =>
+                {
+                    try
+                    {
+                        await ViewModel.LinkOpenerService.OpenAsync(link);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"MainWindow: Failed to open filter result: {ex.Message}");
+                    }
+                };
+            }
+            _mainFilterWindow.Show();
+            await _mainFilterWindow.LoadLinksAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Filter error: {ex.Message}\n\n{ex.StackTrace}", "MainFilter Debug", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void MainFilterBorder_MouseEnter(object sender, MouseEventArgs e)
+    {
+        MainFilterBorder.Background = new System.Windows.Media.SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+    }
+
+    private void MainFilterBorder_MouseLeave(object sender, MouseEventArgs e)
+    {
+        MainFilterBorder.Background = System.Windows.Media.Brushes.Transparent;
+    }
+
     private void AddNew_Click(object sender, RoutedEventArgs e)
     {
         try
