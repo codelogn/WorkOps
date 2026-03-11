@@ -30,6 +30,7 @@ public partial class EdgeDockWindow : Window
     private CancellationTokenSource? _searchCts;
     private bool _isSearching;
     private DockSearchResultsWindow? _searchResultsWindow;
+    private DockFilterWindow? _filterWindow;
     private CancellationTokenSource? _collapseCts;
 
     public EdgeDockWindow()
@@ -90,8 +91,10 @@ public partial class EdgeDockWindow : Window
     {
         if (!_isExpanded) return;
 
-        // If search results window is visible, delay collapse to allow mouse travel
-        if (_searchResultsWindow != null && _searchResultsWindow.IsVisible)
+        // If search results or filter window is visible, delay collapse to allow mouse travel
+        bool hasCompanionWindow = (_searchResultsWindow != null && _searchResultsWindow.IsVisible)
+            || (_filterWindow != null && _filterWindow.IsVisible);
+        if (hasCompanionWindow)
         {
             _collapseCts?.Cancel();
             _collapseCts = new CancellationTokenSource();
@@ -103,11 +106,13 @@ public partial class EdgeDockWindow : Window
             }
             catch (TaskCanceledException)
             {
-                return; // Collapse was cancelled (mouse entered search window or dock)
+                return; // Collapse was cancelled (mouse entered companion window or dock)
             }
 
-            // Re-check: if mouse is now over the search results window, don't collapse
+            // Re-check: if mouse is now over any companion window, don't collapse
             if (_searchResultsWindow != null && _searchResultsWindow.IsVisible && _searchResultsWindow.IsMouseOver)
+                return;
+            if (_filterWindow != null && _filterWindow.IsVisible && _filterWindow.IsMouseOver)
                 return;
         }
 
@@ -131,6 +136,7 @@ public partial class EdgeDockWindow : Window
         // Clear search when collapsing
         DockSearchBox.Text = string.Empty;
         HideSearchResultsWindow();
+        HideFilterWindow();
     }
 
     private void SetDockLabelsVisibility(Visibility visibility)
@@ -143,6 +149,7 @@ public partial class EdgeDockWindow : Window
         DockTimesLbl.Visibility = visibility;
         DockToDoLbl.Visibility = visibility;
         DockAppsLbl.Visibility = visibility;
+        DockAddNewLbl.Visibility = visibility;
         DockSettingsLbl.Visibility = visibility;
         DockCloseLbl.Visibility = visibility;
 
@@ -319,6 +326,22 @@ public partial class EdgeDockWindow : Window
         }
     }
 
+    private void DockAddNew_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            if (mainWindow?.ViewModel is MainWindowViewModel vm)
+            {
+                _ = vm.AddLinkAsync(null);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open Add New: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void DockSettings_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -445,6 +468,84 @@ public partial class EdgeDockWindow : Window
         _searchCts?.Cancel();
         _isSearching = false;
         _searchResultsWindow?.Hide();
+    }
+
+    // ── Filter Window ──
+
+    private async void DockFilterButton_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        try
+        {
+            var win = EnsureFilterWindow();
+            PositionFilterWindow();
+            win.Show();
+            await win.LoadLinksAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Filter error: {ex.Message}\n\n{ex.StackTrace}", "DockFilter Debug", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DockFilterBorder_MouseEnter(object sender, MouseEventArgs e)
+    {
+        DockFilterBorder.Background = new System.Windows.Media.SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+    }
+
+    private void DockFilterBorder_MouseLeave(object sender, MouseEventArgs e)
+    {
+        DockFilterBorder.Background = System.Windows.Media.Brushes.Transparent;
+    }
+
+    private DockFilterWindow EnsureFilterWindow()
+    {
+        if (_filterWindow == null)
+        {
+            _filterWindow = new DockFilterWindow();
+            _filterWindow.Owner = this;
+            _filterWindow.ResultOpened += OnSearchResultOpened;
+
+            _filterWindow.MouseEnter += (s, e) => _collapseCts?.Cancel();
+            _filterWindow.MouseLeave += FilterWindow_MouseLeave;
+        }
+        return _filterWindow;
+    }
+
+    private async void FilterWindow_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (IsMouseOver) return;
+
+        _collapseCts?.Cancel();
+        _collapseCts = new CancellationTokenSource();
+        var token = _collapseCts.Token;
+
+        try
+        {
+            await Task.Delay(300, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        if (IsMouseOver || (_filterWindow != null && _filterWindow.IsMouseOver))
+            return;
+
+        CollapseDock();
+    }
+
+    private void PositionFilterWindow()
+    {
+        var win = EnsureFilterWindow();
+        var dockRight = Left + _collapsedWidth + _expandedWidth;
+        win.PositionNextToDock(dockRight, Top, Height);
+    }
+
+    private void HideFilterWindow()
+    {
+        _filterWindow?.Hide();
     }
 
     private async void OnSearchResultOpened(Link link)
