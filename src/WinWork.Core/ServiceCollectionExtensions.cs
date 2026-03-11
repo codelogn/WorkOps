@@ -55,6 +55,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IContentFetcher, ContentFetcher>();
         services.AddSingleton<IRuleActionExecutor, RuleActionExecutor>();
         services.AddSingleton<ILinkRuleEngine, LinkRuleEngine>();
+        services.AddSingleton<EventAutomationEvaluator>();
 
         return services;
     }

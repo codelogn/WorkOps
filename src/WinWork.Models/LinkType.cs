@@ -73,5 +73,10 @@ public enum LinkType
     /// <summary>
     /// Sticky Note - quick notes with customizable background color and font
     /// </summary>
-    StickyNote = 13
+    StickyNote = 13,
+
+    /// <summary>
+    /// Event Automation - monitor events from various sources and trigger response actions
+    /// </summary>
+    EventAutomation = 14
 }

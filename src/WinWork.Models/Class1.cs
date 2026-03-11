@@ -156,6 +156,12 @@ public class Link
     /// Font size for Sticky Note items.
     /// </summary>
     public double? StickyNoteFontSize { get; set; }
+
+    /// <summary>
+    /// JSON-serialized event automation configuration (source type, conditions, actions).
+    /// Only used when Type == LinkType.EventAutomation.
+    /// </summary>
+    public string? EventAutomationConfigJson { get; set; }
     
     // Navigation properties
     public virtual Link? Parent { get; set; }

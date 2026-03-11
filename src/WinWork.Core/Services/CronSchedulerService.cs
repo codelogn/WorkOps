@@ -69,7 +69,7 @@ public class CronSchedulerService
 
             var all = await linkService.GetAllLinksAsync();
             var cronEnabled = all.Where(l => 
-                l.Type == LinkType.Terminal && 
+                (l.Type == LinkType.Terminal || l.Type == LinkType.EventAutomation) && 
                 l.EnableCronSchedule && 
                 !string.IsNullOrWhiteSpace(l.CronSchedule))
                 .ToList();

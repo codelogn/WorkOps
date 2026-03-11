@@ -243,6 +243,7 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.StickyNoteColor).HasMaxLength(20);
             entity.Property(e => e.StickyNoteFontFamily).HasMaxLength(100);
             entity.Property(e => e.StickyNoteFontSize);
+            entity.Property(e => e.EventAutomationConfigJson).HasMaxLength(20000);
 
             // Self-referencing relationship for hierarchical structure
             entity.HasOne(e => e.Parent)
