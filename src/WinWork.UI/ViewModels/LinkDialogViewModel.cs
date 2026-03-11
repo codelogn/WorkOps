@@ -71,6 +71,7 @@ public class LinkDialogViewModel : ViewModelBase
     public ICommand SaveCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand DeleteCommand { get; }
+    public ICommand DuplicateCommand { get; }
     public ICommand BrowseFileCommand { get; }
     public ICommand BrowseFolderCommand { get; }
     public ICommand BrowseApplicationCommand { get; }
@@ -653,6 +654,7 @@ public class LinkDialogViewModel : ViewModelBase
         });
         CancelCommand = new RelayCommand(Cancel);
         DeleteCommand = new RelayCommand(Delete, CanDelete);
+        DuplicateCommand = new RelayCommand(Duplicate, CanDelete);
         BrowseFileCommand = new RelayCommand(BrowseFile);
         BrowseFolderCommand = new RelayCommand(BrowseFolder);
         BrowseApplicationCommand = new RelayCommand(BrowseApplication);
@@ -1255,6 +1257,43 @@ public class LinkDialogViewModel : ViewModelBase
         {
             LinkDeleted?.Invoke(this, new LinkDeleteEventArgs(_originalLink));
         }
+    }
+
+    private void Duplicate()
+    {
+        if (_originalLink == null) return;
+
+        var copy = new Link
+        {
+            Name = Name + " (Copy)",
+            Url = Url,
+            Description = Description,
+            Notes = Notes,
+            Type = SelectedLinkType,
+            Command = Command,
+            TerminalType = TerminalType,
+            CronSchedule = CronSchedule,
+            EnableCronSchedule = EnableCronSchedule,
+            IsHotclick = IsHotclick,
+            IsWinStartEnabled = IsWinStartEnabled,
+            TrayMenuPlacement = TrayMenuPlacement,
+            SortOrder = SortOrder,
+            EnableReminder = EnableReminder,
+            MinutesInterval = MinutesInterval,
+            NotificationType = NotificationType,
+            StickyNoteColor = StickyNoteColor,
+            StickyNoteFontFamily = StickyNoteFontFamily,
+            StickyNoteFontSize = StickyNoteFontSize,
+            StartAt = _originalLink.StartAt,
+            RecurrenceKind = _originalLink.RecurrenceKind,
+            NotifyBeforeMinutes = _originalLink.NotifyBeforeMinutes,
+            ParentId = _originalLink.ParentId,
+            SlideshowConfigJson = _originalLink.SlideshowConfigJson,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+
+        LinkSaved?.Invoke(this, new LinkSaveEventArgs(copy, TagsString, false));
     }
 
     private void BrowseFile()

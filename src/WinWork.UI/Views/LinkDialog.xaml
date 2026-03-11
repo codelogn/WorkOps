@@ -485,14 +485,15 @@
                                         Width="80" Height="36"/>
                             </StackPanel>
                         </Grid>
+                    </StackPanel>
 
-                        <!-- Cron Schedule Fields -->
-                        <StackPanel Margin="0,16,0,0">
-                            <CheckBox Content="Enable Cron Schedule"
-                                      IsChecked="{Binding EnableCronSchedule}"
-                                      Foreground="White"
-                                      FontSize="14"
-                                      FontWeight="Medium"
+                    <!-- Cron Schedule Fields (standalone, visible for all types) -->
+                    <StackPanel Margin="0,0,0,16">
+                        <CheckBox Content="Enable Cron Schedule"
+                                  IsChecked="{Binding EnableCronSchedule}"
+                                  Foreground="White"
+                                  FontSize="14"
+                                  FontWeight="Medium"
                                       Margin="0,0,0,8"/>
                             
                             <TextBlock Text="Cron Schedule Expression" 
@@ -546,7 +547,6 @@
                                        FontSize="12" 
                                        Margin="0,4,0,0"
                                        TextWrapping="Wrap"/>
-                        </StackPanel>
                     </StackPanel>
 
                     <!-- Time Fields (visible for Time type) -->
@@ -1776,13 +1776,16 @@
                                    TextWrapping="Wrap"/>
                     </StackPanel>
 
-                    <!-- Notification/Reminder Fields (visible for Time and ToDo types) -->
+                    <!-- Notification/Reminder Fields (visible for Time, ToDo, and StickyNote types) -->
                     <StackPanel Margin="0,0,0,16">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ShowNotificationFields}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsStickyNoteType}" Value="True">
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -2329,6 +2332,14 @@
             <Button Content="🗑️ Delete"
                 Command="{Binding DeleteCommand}"
                 Style="{StaticResource DangerButtonStyle}"
+                Margin="0,0,12,0"
+                Padding="20,8"
+                Visibility="{Binding DeleteButtonVisibility}"/>
+
+                    <!-- Duplicate Button (only in edit mode) -->
+            <Button Content="📋 Duplicate"
+                Command="{Binding DuplicateCommand}"
+                Style="{StaticResource ModernButtonStyle}"
                 Margin="0,0,12,0"
                 Padding="20,8"
                 Visibility="{Binding DeleteButtonVisibility}"/>

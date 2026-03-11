@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using WinWork.Core.Interfaces;
 using WinWork.Models;
 
 namespace WinWork.Core.Services;
@@ -10,10 +11,12 @@ namespace WinWork.Core.Services;
 public class LinkOpenerService : ILinkOpenerService
 {
     private readonly ISettingsService? _settingsService;
+    private readonly ILinkRuleEngine? _ruleEngine;
 
-    public LinkOpenerService(ISettingsService? settingsService = null)
+    public LinkOpenerService(ISettingsService? settingsService = null, ILinkRuleEngine? ruleEngine = null)
     {
         _settingsService = settingsService;
+        _ruleEngine = ruleEngine;
     }
 
     /// <summary>
@@ -61,48 +64,57 @@ public class LinkOpenerService : ILinkOpenerService
         if (link == null)
             return false;
 
+        bool success = false;
+
         if (link.Type == LinkType.Terminal)
         {
             // For Terminal type, use TerminalType first; fallback to Url for older entries
             var shell = !string.IsNullOrWhiteSpace(link.TerminalType) ? link.TerminalType : (link.Url ?? string.Empty);
-            return await OpenTerminalAsync(shell, link.Command);
+            success = await OpenTerminalAsync(shell, link.Command);
         }
-
-        if (link.Type == LinkType.Notes)
+        else if (link.Type == LinkType.Notes)
         {
             // For Notes type, fire event to let UI layer handle window opening
             NotesOpenRequested?.Invoke(this, new NotesOpenRequestEventArgs(link));
-            return true; // Assume success since we fired the event
+            success = true;
         }
-        
-        if (link.Type == LinkType.WebView)
+        else if (link.Type == LinkType.WebView)
         {
             // For WebView type, fire event to let UI layer handle window opening
             WebViewOpenRequested?.Invoke(this, new WebViewOpenRequestEventArgs(link));
-            return true; // Assume success since we fired the event
+            success = true;
         }
-        
-        if (link.Type == LinkType.Slideshow)
+        else if (link.Type == LinkType.Slideshow)
         {
             // For Slideshow type, parse config and fire event to let UI layer handle
             var config = !string.IsNullOrWhiteSpace(link.SlideshowConfigJson)
                 ? SlideshowConfig.FromJson(link.SlideshowConfigJson)
                 : SlideshowConfig.CreateDefault();
             SlideshowOpenRequested?.Invoke(this, new SlideshowOpenRequestEventArgs(link, config));
-            return true;
+            success = true;
         }
-
-        if (link.Type == LinkType.StickyNote)
+        else if (link.Type == LinkType.StickyNote)
         {
             // For StickyNote type, fire event to let UI layer handle window opening
             StickyNoteOpenRequested?.Invoke(this, new StickyNoteOpenRequestEventArgs(link));
-            return true;
+            success = true;
+        }
+        else if (!string.IsNullOrWhiteSpace(link.Url))
+        {
+            success = await OpenAsync(link.Url, link.Type);
         }
 
-        if (string.IsNullOrWhiteSpace(link.Url))
-            return false;
+        // Fire-and-forget rule evaluation after successful open
+        if (success && _ruleEngine != null)
+        {
+            _ = Task.Run(async () =>
+            {
+                try { await _ruleEngine.EvaluateAsync(link, RuleTriggerEvent.OnOpen); }
+                catch (Exception ex) { Debug.WriteLine($"Rule evaluation error: {ex.Message}"); }
+            });
+        }
 
-        return await OpenAsync(link.Url, link.Type);
+        return success;
     }
 
     public async Task<bool> OpenAsync(string url, LinkType type)

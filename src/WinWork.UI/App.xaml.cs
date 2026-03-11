@@ -1154,6 +1154,14 @@ public partial class App : Application
                             linkOpenerService.StickyNoteOpenRequested += OnStickyNoteOpenRequested;
                             FileLogger.Log("Notes, WebView, Slideshow, and StickyNote window handlers setup successfully");
                         }
+
+                        // Wire up rule engine screen flash handler
+                        var ruleEngine = _host.Services.GetService<WinWork.Core.Interfaces.ILinkRuleEngine>();
+                        if (ruleEngine != null)
+                        {
+                            ruleEngine.ScreenFlashRequested += OnScreenFlashRequested;
+                            FileLogger.Log("Rule engine screen flash handler setup successfully");
+                        }
                         else
                         {
                             FileLogger.Log("WARNING: LinkOpenerService is null - Notes functionality may not work", Microsoft.Extensions.Logging.LogLevel.Warning);
@@ -1972,6 +1980,53 @@ public partial class App : Application
         {
             System.Diagnostics.Debug.WriteLine(
                 $"Failed to handle Slideshow open request: {ex.Message}");
+        }
+    }
+
+    private void OnScreenFlashRequested(object? sender, WinWork.Core.Interfaces.ScreenFlashEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    var flashColor = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(e.Color);
+                    var overlay = new Window
+                    {
+                        WindowStyle = WindowStyle.None,
+                        AllowsTransparency = true,
+                        Background = new System.Windows.Media.SolidColorBrush(flashColor) { Opacity = 0.5 },
+                        Topmost = true,
+                        Left = 0,
+                        Top = 0,
+                        Width = SystemParameters.VirtualScreenWidth,
+                        Height = SystemParameters.VirtualScreenHeight,
+                        ShowInTaskbar = false,
+                        IsHitTestVisible = false
+                    };
+                    overlay.Show();
+
+                    var timer = new System.Windows.Threading.DispatcherTimer
+                    {
+                        Interval = TimeSpan.FromMilliseconds(e.DurationMs)
+                    };
+                    timer.Tick += (s, args) =>
+                    {
+                        timer.Stop();
+                        overlay.Close();
+                    };
+                    timer.Start();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Screen flash error: {ex.Message}");
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Screen flash dispatch error: {ex.Message}");
         }
     }
 

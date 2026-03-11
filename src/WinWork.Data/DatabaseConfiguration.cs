@@ -157,6 +157,7 @@ public static class DatabaseConfiguration
         services.AddScoped<ISettingsRepository, SettingsRepository>();
         services.AddScoped<IHotNavRepository, HotNavRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<ILinkRuleRepository, LinkRuleRepository>();
 
         return services;
     }
