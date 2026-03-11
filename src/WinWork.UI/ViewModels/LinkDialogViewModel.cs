@@ -102,6 +102,7 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.WebView => "Web View",
                 LinkType.Slideshow => "Slideshow",
                 LinkType.StickyNote => "Sticky Note",
+                LinkType.EventAutomation => "Event Automation",
                 _ => "Item"
             };
             
@@ -324,6 +325,7 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(DialogTitle));
                         OnPropertyChanged(nameof(IsSlideshowType));
                         OnPropertyChanged(nameof(IsStickyNoteType));
+                        OnPropertyChanged(nameof(IsEventAutomationType));
                         System.Diagnostics.Debug.WriteLine($"IsNotesType is now {IsNotesType}");
 
                         // Initialize slideshow panels when switching to Slideshow type
@@ -422,6 +424,43 @@ public class LinkDialogViewModel : ViewModelBase
     
     public bool IsSlideshowType => SelectedLinkType == LinkType.Slideshow;
     public bool IsStickyNoteType => SelectedLinkType == LinkType.StickyNote;
+    public bool IsEventAutomationType => SelectedLinkType == LinkType.EventAutomation;
+
+    // Event Automation fields
+    private EventAutomationConfig? _eventAutomationConfig;
+    private string _eventAutomationSummary = "No configuration set. Click Configure to set up.";
+
+    public EventAutomationConfig? EventAutomationConfig
+    {
+        get => _eventAutomationConfig;
+        set
+        {
+            if (SetProperty(ref _eventAutomationConfig, value))
+            {
+                UpdateEventAutomationSummary();
+            }
+        }
+    }
+
+    public string EventAutomationSummary
+    {
+        get => _eventAutomationSummary;
+        set => SetProperty(ref _eventAutomationSummary, value);
+    }
+
+    private void UpdateEventAutomationSummary()
+    {
+        if (_eventAutomationConfig == null)
+        {
+            EventAutomationSummary = "No configuration set. Click Configure to set up.";
+            return;
+        }
+        var c = _eventAutomationConfig;
+        var source = c.SourceType.ToString();
+        var condCount = c.Conditions.Count;
+        var actCount = c.Actions.Count;
+        EventAutomationSummary = $"Source: {source} | {condCount} condition(s) | {actCount} action(s)";
+    }
 
     public string StickyNoteColor
     {
@@ -461,7 +500,7 @@ public class LinkDialogViewModel : ViewModelBase
         10, 12, 14, 16, 18, 20, 24
     };
 
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation;
 
     public bool IsEditMode
     {
@@ -814,6 +853,15 @@ public class LinkDialogViewModel : ViewModelBase
             StickyNoteFontSize = link.StickyNoteFontSize ?? 14;
         }
 
+        // Load Event Automation configuration
+        if (link.Type == LinkType.EventAutomation)
+        {
+            _eventAutomationConfig = EventAutomationConfig.FromJson(link.EventAutomationConfigJson);
+            UpdateEventAutomationSummary();
+            CronSchedule = link.CronSchedule ?? string.Empty;
+            EnableCronSchedule = link.EnableCronSchedule;
+        }
+
         // Load Slideshow configuration
         if (link.Type == LinkType.Slideshow)
         {
@@ -848,6 +896,7 @@ public class LinkDialogViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsTimeType));
         OnPropertyChanged(nameof(ShowNotificationFields));
         OnPropertyChanged(nameof(IsSlideshowType));
+        OnPropertyChanged(nameof(IsEventAutomationType));
         
         // Force command re-evaluation after all properties are loaded
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
@@ -1100,6 +1149,9 @@ public class LinkDialogViewModel : ViewModelBase
             case LinkType.StickyNote:
                 // Sticky notes only need a name
                 return true;
+            case LinkType.EventAutomation:
+                // Event Automation just needs a name; config is optional at save time
+                return true;
             default:
                 // Other types require URL
                 bool hasUrl = !string.IsNullOrWhiteSpace(_url);
@@ -1192,6 +1244,21 @@ public class LinkDialogViewModel : ViewModelBase
             link.StickyNoteColor = _stickyNoteColor;
             link.StickyNoteFontFamily = _stickyNoteFontFamily;
             link.StickyNoteFontSize = _stickyNoteFontSize;
+        }
+
+        // Save Event Automation configuration
+        if (_selectedLinkType == LinkType.EventAutomation)
+        {
+            link.EventAutomationConfigJson = _eventAutomationConfig?.ToJson();
+            link.CronSchedule = string.IsNullOrWhiteSpace(_cronSchedule) ? null : _cronSchedule.Trim();
+            link.EnableCronSchedule = _enableCronSchedule;
+        }
+        else
+        {
+            if (_originalLink == null || _originalLink.Type != LinkType.EventAutomation)
+            {
+                link.EventAutomationConfigJson = null;
+            }
         }
 
         // Save Slideshow configuration
@@ -1289,6 +1356,7 @@ public class LinkDialogViewModel : ViewModelBase
             NotifyBeforeMinutes = _originalLink.NotifyBeforeMinutes,
             ParentId = _originalLink.ParentId,
             SlideshowConfigJson = _originalLink.SlideshowConfigJson,
+            EventAutomationConfigJson = _originalLink.EventAutomationConfigJson,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };

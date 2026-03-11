@@ -12,11 +12,13 @@ public class LinkOpenerService : ILinkOpenerService
 {
     private readonly ISettingsService? _settingsService;
     private readonly ILinkRuleEngine? _ruleEngine;
+    private readonly EventAutomationEvaluator? _eventAutomationEvaluator;
 
-    public LinkOpenerService(ISettingsService? settingsService = null, ILinkRuleEngine? ruleEngine = null)
+    public LinkOpenerService(ISettingsService? settingsService = null, ILinkRuleEngine? ruleEngine = null, EventAutomationEvaluator? eventAutomationEvaluator = null)
     {
         _settingsService = settingsService;
         _ruleEngine = ruleEngine;
+        _eventAutomationEvaluator = eventAutomationEvaluator;
     }
 
     /// <summary>
@@ -99,6 +101,14 @@ public class LinkOpenerService : ILinkOpenerService
             StickyNoteOpenRequested?.Invoke(this, new StickyNoteOpenRequestEventArgs(link));
             success = true;
         }
+        else if (link.Type == LinkType.EventAutomation)
+        {
+            if (_eventAutomationEvaluator != null)
+            {
+                await _eventAutomationEvaluator.EvaluateAsync(link);
+                success = true;
+            }
+        }
         else if (!string.IsNullOrWhiteSpace(link.Url))
         {
             success = await OpenAsync(link.Url, link.Type);
@@ -160,6 +170,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.WebView => true,
             LinkType.Slideshow => true,
             LinkType.StickyNote => true,
+            LinkType.EventAutomation => true,
             _ => false
         };
     }

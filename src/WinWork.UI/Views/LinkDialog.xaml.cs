@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using WinWork.UI.ViewModels;
 using WinWork.UI.Utils;
 using WinWork.Core.Interfaces;
+using WinWork.Models;
 using System.Windows.Threading;
 using System.Diagnostics;
 
@@ -239,6 +240,19 @@ public partial class LinkDialog : Window
             {
                 viewModel.CronSchedule = cronExpression;
             }
+        }
+    }
+
+    private void ConfigureEventAutomation_Click(object sender, RoutedEventArgs e)
+    {
+        var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+        if (viewModel == null) return;
+
+        var config = viewModel.EventAutomationConfig ?? EventAutomationConfig.CreateDefault();
+        var editor = new EventAutomationEditorWindow(config) { Owner = this };
+        if (editor.ShowDialog() == true)
+        {
+            viewModel.EventAutomationConfig = editor.ResultConfig;
         }
     }
 }
