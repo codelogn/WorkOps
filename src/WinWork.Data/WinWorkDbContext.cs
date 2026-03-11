@@ -205,6 +205,10 @@ public class WinWorkDbContext : DbContext
     public DbSet<AppExecutionLog> AppExecutionLogs { get; set; }
     public DbSet<AppSetting> AppSpecificSettings { get; set; }
 
+    // Link Rules
+    public DbSet<LinkRule> LinkRules { get; set; }
+    public DbSet<LinkRuleAction> LinkRuleActions { get; set; }
+
     // Sync Tracking
     public DbSet<SyncTrackingEntry> SyncTrackingEntries { get; set; }
 
@@ -538,6 +542,45 @@ public class WinWorkDbContext : DbContext
                   .OnDelete(DeleteBehavior.Restrict);
                   
             entity.HasIndex(e => new { e.AppId, e.StartedAt });
+        });
+
+        // LinkRule
+        modelBuilder.Entity<LinkRule>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Description).HasMaxLength(1000);
+            entity.Property(e => e.TriggerEvent).HasConversion<int>();
+            entity.Property(e => e.ConditionsJson).IsRequired();
+            entity.Property(e => e.ConditionLogic).IsRequired().HasMaxLength(10);
+
+            entity.HasOne(e => e.Link)
+                  .WithMany()
+                  .HasForeignKey(e => e.LinkId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(e => e.Actions)
+                  .WithOne(e => e.LinkRule)
+                  .HasForeignKey(e => e.LinkRuleId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => e.LinkId);
+            entity.HasIndex(e => e.TriggerEvent);
+        });
+
+        // LinkRuleAction
+        modelBuilder.Entity<LinkRuleAction>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ActionType).HasConversion<int>();
+            entity.Property(e => e.ActionConfigJson).IsRequired();
+
+            entity.HasOne(e => e.LinkRule)
+                  .WithMany(e => e.Actions)
+                  .HasForeignKey(e => e.LinkRuleId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => e.LinkRuleId);
         });
 
         // Configure SyncTrackingEntry

@@ -21,6 +21,7 @@ const LINK_TYPES = [
   { value: 9, label: 'Time', icon: Clock, bg: '#F57C00' },
   { value: 10, label: 'ToDo', icon: CheckSquare, bg: '#4CAF50' },
   { value: 11, label: 'WebView', icon: Globe, bg: '#14b8a6' },
+  { value: 13, label: 'Sticky Note', icon: StickyNote, bg: '#FFFACD' },
 ];
 
 function getTypeInfo(type) {
@@ -108,6 +109,9 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
         notification_type: link.notification_type ?? 0,
         status: link.status || '',
         tray_menu_placement: link.tray_menu_placement || '',
+        sticky_note_color: link.sticky_note_color || '#FFFACD',
+        sticky_note_font_family: link.sticky_note_font_family || 'Segoe UI',
+        sticky_note_font_size: link.sticky_note_font_size || 14,
         tag_ids: link.tags ? link.tags.map(t => t.id) : [],
       });
       setError('');
@@ -230,12 +234,46 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
           </>
         )}
 
-        {/* Notes — show for Notes type */}
-        {form.type === 7 && (
+        {/* Notes — show for Notes and Sticky Note types */}
+        {[7, 13].includes(form.type) && (
           <div className="form-group">
             <label className="form-label">Notes Content</label>
             <textarea className="form-input" rows={8} value={form.notes} onChange={e => handleChange('notes', e.target.value)} />
           </div>
+        )}
+
+        {/* Sticky Note Settings */}
+        {form.type === 13 && (
+          <>
+            <div className="form-group">
+              <label className="form-label">Background Color</label>
+              <select className="form-input" value={form.sticky_note_color} onChange={e => handleChange('sticky_note_color', e.target.value)}>
+                <option value="#FFFACD">Yellow</option>
+                <option value="#FFB6C1">Pink</option>
+                <option value="#98FB98">Green</option>
+                <option value="#ADD8E6">Blue</option>
+                <option value="#DDA0DD">Purple</option>
+                <option value="#FFE4B5">Orange</option>
+                <option value="#FFFFFF">White</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Font</label>
+              <select className="form-input" value={form.sticky_note_font_family} onChange={e => handleChange('sticky_note_font_family', e.target.value)}>
+                {['Segoe UI', 'Consolas', 'Arial', 'Times New Roman', 'Comic Sans MS', 'Calibri', 'Verdana'].map(f => (
+                  <option key={f} value={f}>{f}</option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Font Size</label>
+              <select className="form-input" value={form.sticky_note_font_size} onChange={e => handleChange('sticky_note_font_size', Number(e.target.value))}>
+                {[10, 12, 14, 16, 18, 20, 24].map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+          </>
         )}
 
         {/* Cron Schedule */}

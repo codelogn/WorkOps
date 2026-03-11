@@ -799,13 +799,16 @@
                                              FontSize="14"/>
                                 </StackPanel>
 
-                                <!-- Notes Field (Only for Notes type - moved right after Name) -->
+                                <!-- Notes Field (For Notes and StickyNote types - moved right after Name) -->
                                 <StackPanel Margin="0,0,0,16">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding EditType}" Value="Notes">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsEditStickyNoteType}" Value="True">
                                                     <Setter Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
                                             </Style.Triggers>

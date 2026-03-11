@@ -50,6 +50,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IComponentExecutorFactory, ComponentExecutorFactory>();
         services.AddScoped<IWorkflowExecutor, WorkflowExecutor>();
 
+        // Link Rule Engine
+        services.AddScoped<ILinkRuleService, LinkRuleService>();
+        services.AddSingleton<IContentFetcher, ContentFetcher>();
+        services.AddSingleton<IRuleActionExecutor, RuleActionExecutor>();
+        services.AddSingleton<ILinkRuleEngine, LinkRuleEngine>();
+
         return services;
     }
 }

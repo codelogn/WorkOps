@@ -1578,6 +1578,33 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ManageRules_Click(object sender, RoutedEventArgs e)
+    {
+        var linkItem = GetLinkItemFromMenuItem(sender);
+        if (linkItem?.Link != null)
+        {
+            try
+            {
+                var app = (App)Application.Current;
+                var ruleService = app.Services?.GetService<ILinkRuleService>();
+
+                if (ruleService != null)
+                {
+                    var rulesWindow = new Views.LinkRulesWindow(ruleService, linkItem.Link) { Owner = this };
+                    rulesWindow.Show();
+                }
+                else
+                {
+                    MessageBox.Show("Rule service is not available.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to open rules: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+
     private LinkTreeItemViewModel? GetLinkItemFromMenuItem(object sender)
     {
         var senderMessage = $"DEBUG: GetLinkItemFromMenuItem called with sender: {sender?.GetType().Name ?? "null"}";
@@ -1853,6 +1880,23 @@ public partial class MainWindow : Window
         };
         deleteMenuItem.Click += DeleteItem_Click;
         contextMenu.Items.Add(deleteMenuItem);
+
+        // Manage Rules menu item (only for non-folder items)
+        if (dataContext.Link.Type != LinkType.Folder)
+        {
+            contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
+
+            var rulesMenuItem = new MenuItem
+            {
+                Header = "📜 Manage Rules...",
+                Foreground = System.Windows.Media.Brushes.White,
+                Padding = new Thickness(8, 4, 8, 4),
+                Margin = new Thickness(1),
+                DataContext = dataContext
+            };
+            rulesMenuItem.Click += ManageRules_Click;
+            contextMenu.Items.Add(rulesMenuItem);
+        }
 
         // Assign context menu to item
         item.ContextMenu = contextMenu;
