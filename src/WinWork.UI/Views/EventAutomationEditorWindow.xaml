@@ -105,13 +105,13 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="🔍 CONDITIONS" Style="{StaticResource SectionHeader}" Grid.Column="0"/>
                         <StackPanel Orientation="Horizontal" Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Logic: " Foreground="#99FFFFFF" FontSize="12" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="ConditionLogicCombo" Width="70"
+                            <TextBlock Text="Between Groups: " Foreground="#99FFFFFF" FontSize="12" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="GroupLogicCombo" Width="70"
                                       Style="{StaticResource FieldCombo}" FontSize="12"/>
                         </StackPanel>
                     </Grid>
-                    <StackPanel x:Name="ConditionsPanel" Margin="0,0,0,4"/>
-                    <Button Content="+ Add Condition" Click="AddCondition_Click"
+                    <StackPanel x:Name="ConditionGroupsPanel" Margin="0,0,0,4"/>
+                    <Button Content="+ Add Group" Click="AddGroup_Click"
                             Style="{StaticResource SmallBtn}" HorizontalAlignment="Left"
                             Foreground="#88CCFF" FontSize="12" Margin="0,0,0,16"/>
 
@@ -130,12 +130,17 @@
 
             <!-- Bottom Buttons -->
             <Border Grid.Row="2" Background="#16162A" CornerRadius="0,0,12,12" Padding="16,12">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="Cancel" Click="Cancel_Click"
-                            Background="#333" Foreground="White" BorderThickness="0"
-                            Padding="20,8" FontSize="13" Cursor="Hand" Margin="0,0,8,0"/>
-                    <Button Content="Save" Click="Save_Click" Style="{StaticResource AccentBtn}"/>
-                </StackPanel>
+                <Grid>
+                    <Button Content="▶ Test Rules" Click="Test_Click"
+                            Background="#1A5C2E" Foreground="#66FF88" BorderThickness="0"
+                            Padding="20,8" FontSize="13" Cursor="Hand" HorizontalAlignment="Left"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Cancel" Click="Cancel_Click"
+                                Background="#333" Foreground="White" BorderThickness="0"
+                                Padding="20,8" FontSize="13" Cursor="Hand" Margin="0,0,8,0"/>
+                        <Button Content="Save" Click="Save_Click" Style="{StaticResource AccentBtn}"/>
+                    </StackPanel>
+                </Grid>
             </Border>
         </Grid>
     </Border>
