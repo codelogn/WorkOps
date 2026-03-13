@@ -192,6 +192,11 @@ namespace WinWork.UI.Utils
             return Path.Combine(baseDir, "WinWork", "logs", "debug");
         }
 
+        /// <summary>
+        /// Public entry point for periodic log cleanup (called from background maintenance loop).
+        /// </summary>
+        public static void CleanupOldLogFiles() => CleanupOldLogs();
+
         private static void CleanupOldLogs()
         {
             try
@@ -199,17 +204,36 @@ namespace WinWork.UI.Utils
                 if (!Directory.Exists(_logsDirectory))
                     return;
 
-                var cutoffDate = DateTime.Now.AddDays(-_retentionDays);
+                var cutoffDate = DateTime.Now.Date.AddDays(-_retentionDays);
                 var logFiles = Directory.GetFiles(_logsDirectory, "debug_*.log");
 
                 foreach (var logFile in logFiles)
                 {
                     try
                     {
-                        var fileInfo = new FileInfo(logFile);
-                        if (fileInfo.CreationTime < cutoffDate)
+                        // Parse date from filename (debug_yyyyMMdd.log) instead of relying
+                        // on filesystem CreationTime which can be unreliable on Windows
+                        // (NTFS tunneling, file copies during publish, etc.)
+                        var fileName = Path.GetFileNameWithoutExtension(logFile);
+                        var datePart = fileName.Replace("debug_", "");
+                        if (DateTime.TryParseExact(datePart, "yyyyMMdd",
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.None, out var fileDate))
                         {
-                            File.Delete(logFile);
+                            if (fileDate < cutoffDate)
+                            {
+                                File.Delete(logFile);
+                            }
+                        }
+                        else
+                        {
+                            // Fallback for files that don't match the naming pattern:
+                            // use LastWriteTime instead of CreationTime
+                            var fileInfo = new FileInfo(logFile);
+                            if (fileInfo.LastWriteTime < cutoffDate)
+                            {
+                                File.Delete(logFile);
+                            }
                         }
                     }
                     catch (Exception ex)
