@@ -1489,6 +1489,13 @@ public partial class App : Application
                         }
                         catch { }
 
+                        // Periodic log cleanup (runs alongside backup check)
+                        try
+                        {
+                            FileLogger.CleanupOldLogFiles();
+                        }
+                        catch { }
+
                         // Sleep a moderate amount before next check
                         await Task.Delay(TimeSpan.FromMinutes(30));
                     }
