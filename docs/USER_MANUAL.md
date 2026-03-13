@@ -27,7 +27,8 @@ Complete reference for all WinWork features and functionality.
 17. [Import & Export](#import--export)
 18. [Notifications](#notifications)
 19. [Global Hotkeys](#global-hotkeys)
-20. [Settings](#settings)
+20. [Event Automation](#event-automation)
+21. [Settings](#settings)
 21. [Apps (Workflow Automation)](#apps-workflow-automation)
 22. [Keyboard Shortcuts](#keyboard-shortcuts)
 23. [Deployment & Publishing](#deployment--publishing)
@@ -389,6 +390,66 @@ Import/Export is accessible from the toolbar menu.
 - Configurable modifier keys: Ctrl, Alt, Shift, Win
 - Use hotkeys to show/hide WinWork or trigger specific actions
 - Apps can also bind **hotkey triggers** for workflow execution
+
+---
+
+## Event Automation
+
+Event Automation lets any link monitor external data sources and trigger actions when conditions are met — like a lightweight IFTTT built into each link.
+
+### Opening the Editor
+1. Right-click any link → **Edit** → scroll to **Event Automation**
+2. Click **Configure** to open the Event Automation Editor
+
+### Sources
+
+Define one or more data sources to monitor:
+
+| Source Type | Description |
+|-------------|-------------|
+| 🌐 Web Event | Fetch data from an HTTP/HTTPS URL (GET, POST, PUT, DELETE) |
+| 📁 File System Event | Watch a file or folder for changes |
+| ⏰ Time Event | Fire on a cron schedule |
+| 💻 OS Event | Monitor battery, CPU, memory, disk, or run a custom command |
+| 🌍 Network Event | Ping a host or check an HTTP status code |
+| 🎤 Audio Event | Detect ambient sound levels |
+
+Each source has an **alias** (e.g., `site1`) used to reference it in conditions.
+
+**Test Source:** For Web sources, click **🧪 Test Source** to fetch data and preview the response in a WebView2 results window.
+
+### Conditions
+
+Conditions are organized into **groups**. Within a group, conditions combine with AND or OR logic. Groups themselves combine with a top-level AND/OR.
+
+Each condition row has:
+- **Source** — which source alias to evaluate
+- **Element** — a JSON path (`data.temperature`), XPath (`/root/value`), or HTML tag (`<span class="price">`)
+- **Load & Select** — opens a visual picker that auto-detects the content type (JSON, XML, or HTML) and lets you select the element interactively
+- **Operator** — Contains, Equals, NotEquals, GreaterThan, LessThan, Changed, Matches, StartsWith, EndsWith, Exists, NotExists
+- **Value** — the value to compare against
+
+### Actions
+
+When all conditions are met, one or more actions fire:
+
+| Action | Description |
+|--------|-------------|
+| 🔔 Toast Notification | Windows toast with customizable title and message |
+| 📧 Email Alert | Send email via SMTP |
+| 🗣️ Text to Speech | Speak a message aloud |
+| 📋 Popup Window | Display a popup dialog |
+| 🔗 Webhook Call | POST to a URL |
+| 🔊 Audio Alarm | Play a sound file |
+
+### Testing
+
+- **Test Rules** (top toolbar) — Fetches all sources, evaluates all conditions, and displays a styled HTML report in a WebView2 window showing pass/fail per condition and all fetched data.
+- **Test Source** (per web source) — Tests a single source and shows its response data.
+
+### Configuration Storage
+
+Event Automation config is stored as JSON in the link's `EventAutomationConfigJson` column and syncs to the remote server automatically.
 
 ---
 

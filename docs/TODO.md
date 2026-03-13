@@ -1,6 +1,6 @@
 # WinWork — TODO & Roadmap
 
-**Updated:** January 2026
+**Updated:** March 2026
 
 ---
 
@@ -73,3 +73,11 @@ All items below are fully implemented and in production:
 - [x] Dark/Light theme support
 - [x] Hotclicks and Hot Navigation panels
 - [x] Self-contained single-file exe packaging
+- [x] Event Automation: multi-source monitoring (Web, FileSystem, Time, OS, Network, Audio)
+- [x] Event Automation: visual condition builder with grouped AND/OR logic
+- [x] Event Automation: Load & Select picker for JSON path, XPath, HTML selectors
+- [x] Event Automation: Test Rules with WebView2 HTML results display
+- [x] Event Automation: Test Source button for individual web source testing
+- [x] Event Automation: action system (Toast, Email, TTS, Popup, Webhook, Audio Alarm)
+- [x] Event Automation: security hardening (XXE, command injection, CSS selector injection)
+- [x] Event Automation: remote sync support for config

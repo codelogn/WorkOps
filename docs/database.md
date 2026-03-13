@@ -97,6 +97,8 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | StickyNoteColor | string? | Background color hex (e.g., #FFEB3B) |
 | StickyNoteFontFamily | string? | Font family name |
 | StickyNoteFontSize | double? | Font size in points |
+| IsFavorite | bool | Whether the link is marked as favorite |
+| EventAutomationConfigJson | string? | JSON-serialized EventAutomationConfig |
 
 ### Tags
 
