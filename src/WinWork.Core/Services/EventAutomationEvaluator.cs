@@ -5,7 +5,11 @@ using System.Net.Http;
 using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Xml;
+using AngleSharp;
+using AngleSharp.Html.Parser;
 using WinWork.Core.Interfaces;
 using WinWork.Models;
 
@@ -16,10 +20,10 @@ namespace WinWork.Core.Services;
 /// </summary>
 public class EventAutomationEvaluator
 {
-    private readonly IToastService _toastService;
+    private readonly IToastService? _toastService;
     private static readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
 
-    public EventAutomationEvaluator(IToastService toastService)
+    public EventAutomationEvaluator(IToastService? toastService)
     {
         _toastService = toastService;
     }
@@ -41,8 +45,14 @@ public class EventAutomationEvaluator
             // 1. Fetch all source data (multi-source, alias-namespaced)
             var data = await FetchAllSourcesAsync(config.Sources);
 
-            // 2. Evaluate conditions against merged data
-            if (config.Conditions.Count > 0 && !EvaluateConditions(config, data))
+            // 2. Evaluate grouped conditions against merged data
+            if (config.ConditionGroups.Count > 0 && !EvaluateConditionGroups(config, data))
+            {
+                Debug.WriteLine($"[EventAutomation] Conditions not met for '{link.Name}'");
+                return;
+            }
+            // Legacy flat conditions fallback
+            else if (config.ConditionGroups.Count == 0 && config.Conditions.Count > 0 && !EvaluateConditions(config, data))
             {
                 Debug.WriteLine($"[EventAutomation] Conditions not met for '{link.Name}'");
                 return;
@@ -63,6 +73,47 @@ public class EventAutomationEvaluator
     }
 
     // ─── Source Data Fetching ──────────────────────────────────────
+
+    /// <summary>
+    /// Test an Event Automation config without executing actions.
+    /// Returns fetched data, condition result, and per-condition details.
+    /// </summary>
+    public async Task<EventAutomationTestResult> TestConfigAsync(EventAutomationConfig config)
+    {
+        var result = new EventAutomationTestResult();
+
+        // Fetch data
+        result.FetchedData = await FetchAllSourcesAsync(config.Sources);
+
+        // Evaluate conditions
+        if (config.ConditionGroups.Count > 0)
+        {
+            result.OverallResult = EvaluateConditionGroups(config, result.FetchedData);
+            // Evaluate each group individually for detail
+            foreach (var group in config.ConditionGroups)
+            {
+                foreach (var cond in group.Conditions)
+                {
+                    var condResult = EvaluateConditionWithExtraction(cond, result.FetchedData);
+                    var label = !string.IsNullOrEmpty(cond.JsonPath) ? cond.JsonPath
+                        : !string.IsNullOrEmpty(cond.XmlPath) ? cond.XmlPath
+                        : !string.IsNullOrEmpty(cond.HtmlTag) ? cond.HtmlTag
+                        : cond.Field ?? "";
+                    result.ConditionDetails.Add($"[{(condResult ? "PASS" : "FAIL")}] {cond.SourceAlias}.{label} {cond.Operator} \"{cond.Value}\"");
+                }
+            }
+        }
+        else if (config.Conditions.Count > 0)
+        {
+            result.OverallResult = EvaluateConditions(config, result.FetchedData);
+        }
+        else
+        {
+            result.OverallResult = true;
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// Fetches data from all configured sources and merges into one dictionary.
@@ -172,6 +223,10 @@ public class EventAutomationEvaluator
             }
             catch { /* not JSON or field not found */ }
         }
+
+        // Store raw content and content type for per-condition parsing
+        data["_rawContent"] = content;
+        data["_contentType"] = response.Content.Headers.ContentType?.MediaType ?? "";
     }
 
     private void FetchFileSystemData(FileSystemEventConfig fc, Dictionary<string, string> data)
@@ -253,19 +308,29 @@ public class EventAutomationEvaluator
             case "MemoryUsage":
                 var gcInfo = GC.GetGCMemoryInfo();
                 var totalMem = gcInfo.TotalAvailableMemoryBytes;
-                var usedMem = totalMem - gcInfo.HighMemoryLoadThresholdBytes;
                 data["totalMB"] = (totalMem / (1024 * 1024)).ToString();
-                data["value"] = ((int)(100.0 * (totalMem - GC.GetTotalMemory(false)) / totalMem)).ToString();
+                data["value"] = totalMem > 0
+                    ? ((int)(100.0 * (totalMem - gcInfo.HighMemoryLoadThresholdBytes) / totalMem)).ToString()
+                    : "0";
                 break;
             case "DiskSpace":
                 var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
                 data["totalGB"] = (drive.TotalSize / (1024L * 1024 * 1024)).ToString();
                 data["freeGB"] = (drive.AvailableFreeSpace / (1024L * 1024 * 1024)).ToString();
-                data["value"] = ((int)(100.0 * (drive.TotalSize - drive.AvailableFreeSpace) / drive.TotalSize)).ToString();
+                data["value"] = drive.TotalSize > 0
+                    ? ((int)(100.0 * (drive.TotalSize - drive.AvailableFreeSpace) / drive.TotalSize)).ToString()
+                    : "0";
                 break;
             case "Custom":
                 if (!string.IsNullOrWhiteSpace(oc.CustomCommand))
                 {
+                    // Reject shell metacharacters to prevent command injection
+                    if (Regex.IsMatch(oc.CustomCommand, @"[&|;`$><(){}\[\]!]"))
+                    {
+                        data["value"] = "ERROR: Command contains disallowed characters";
+                        data["exitCode"] = "-1";
+                        break;
+                    }
                     var psi = new ProcessStartInfo("cmd.exe", $"/c {oc.CustomCommand}")
                     {
                         RedirectStandardOutput = true,
@@ -350,6 +415,191 @@ public class EventAutomationEvaluator
 
     // ─── Condition Evaluation ──────────────────────────────────────
 
+    private bool EvaluateConditionGroups(EventAutomationConfig config, Dictionary<string, string> data)
+    {
+        if (config.ConditionGroups.Count == 0) return true;
+
+        if (config.GroupLogic == ConditionLogic.And)
+            return config.ConditionGroups.All(g => EvaluateGroup(g, data));
+        else
+            return config.ConditionGroups.Any(g => EvaluateGroup(g, data));
+    }
+
+    private bool EvaluateGroup(ConditionGroup group, Dictionary<string, string> data)
+    {
+        if (group.Conditions.Count == 0) return true;
+
+        if (group.Logic == ConditionLogic.And)
+            return group.Conditions.All(c => EvaluateConditionWithExtraction(c, data));
+        else
+            return group.Conditions.Any(c => EvaluateConditionWithExtraction(c, data));
+    }
+
+    private bool EvaluateConditionWithExtraction(EventCondition cond, Dictionary<string, string> data)
+    {
+        if (string.IsNullOrWhiteSpace(cond.SourceAlias))
+            return EvaluateCondition(cond, data);
+
+        var rawKey = $"{cond.SourceAlias}._rawContent";
+        if (!data.TryGetValue(rawKey, out var rawContent) || string.IsNullOrEmpty(rawContent))
+            return EvaluateCondition(cond, data);
+
+        // JSON path extraction
+        if (!string.IsNullOrWhiteSpace(cond.JsonPath))
+        {
+            try
+            {
+                var node = JsonNode.Parse(rawContent);
+                var resolved = ResolveJsonPath(node, cond.JsonPath);
+                var condData = new Dictionary<string, string>(data, StringComparer.OrdinalIgnoreCase);
+                if (resolved != null)
+                {
+                    condData[$"{cond.SourceAlias}.selectedText"] = resolved.ToJsonString().Trim('"');
+                    condData[$"{cond.SourceAlias}.selectedJson"] = resolved.ToJsonString();
+                    condData[$"{cond.SourceAlias}.selectedCount"] = "1";
+                }
+                else
+                {
+                    condData[$"{cond.SourceAlias}.selectedText"] = "";
+                    condData[$"{cond.SourceAlias}.selectedJson"] = "";
+                    condData[$"{cond.SourceAlias}.selectedCount"] = "0";
+                }
+                return EvaluateCondition(cond, condData);
+            }
+            catch { return false; }
+        }
+
+        // XML path extraction
+        if (!string.IsNullOrWhiteSpace(cond.XmlPath))
+        {
+            try
+            {
+                var xmlDoc = new XmlDocument() { XmlResolver = null };
+                xmlDoc.LoadXml(rawContent);
+                // Handle common namespaces (e.g., RSS/Atom feeds)
+                var nsMgr = new XmlNamespaceManager(xmlDoc.NameTable);
+                var nodes = xmlDoc.SelectNodes(cond.XmlPath, nsMgr);
+                var condData = new Dictionary<string, string>(data, StringComparer.OrdinalIgnoreCase);
+                condData[$"{cond.SourceAlias}.selectedCount"] = (nodes?.Count ?? 0).ToString();
+                if (nodes != null && nodes.Count > 0)
+                {
+                    condData[$"{cond.SourceAlias}.selectedText"] = nodes[0]!.InnerText?.Trim() ?? "";
+                    condData[$"{cond.SourceAlias}.selectedXml"] = nodes[0]!.OuterXml ?? "";
+                }
+                else
+                {
+                    condData[$"{cond.SourceAlias}.selectedText"] = "";
+                    condData[$"{cond.SourceAlias}.selectedXml"] = "";
+                }
+                return EvaluateCondition(cond, condData);
+            }
+            catch { return false; }
+        }
+
+        // HTML element extraction
+        if (!string.IsNullOrWhiteSpace(cond.HtmlTag))
+        {
+            try
+            {
+                var parser = new HtmlParser();
+                using var htmlDoc = parser.ParseDocument(rawContent);
+
+                var selector = cond.HtmlTag;
+                if (!string.IsNullOrWhiteSpace(cond.HtmlAttribute) && !string.IsNullOrWhiteSpace(cond.HtmlAttributeValue))
+                {
+                    var escapedVal = cond.HtmlAttributeValue.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                    selector += $"[{cond.HtmlAttribute}=\"{escapedVal}\"]";
+                }
+                else if (!string.IsNullOrWhiteSpace(cond.HtmlAttribute))
+                    selector += $"[{cond.HtmlAttribute}]";
+
+                var elements = htmlDoc.QuerySelectorAll(selector);
+                var condData = new Dictionary<string, string>(data, StringComparer.OrdinalIgnoreCase);
+                condData[$"{cond.SourceAlias}.selectedCount"] = elements.Length.ToString();
+                if (elements.Length > 0)
+                {
+                    condData[$"{cond.SourceAlias}.selectedText"] = elements[0].TextContent?.Trim() ?? "";
+                    condData[$"{cond.SourceAlias}.selectedHtml"] = elements[0].OuterHtml ?? "";
+                }
+                else
+                {
+                    condData[$"{cond.SourceAlias}.selectedText"] = "";
+                    condData[$"{cond.SourceAlias}.selectedHtml"] = "";
+                }
+                return EvaluateCondition(cond, condData);
+            }
+            catch { return false; }
+        }
+
+        return EvaluateCondition(cond, data);
+    }
+
+    private static JsonNode? ResolveJsonPath(JsonNode? node, string path)
+    {
+        if (node == null || string.IsNullOrWhiteSpace(path))
+            return null;
+
+        // Strip leading "$." or "$" if present
+        if (path.StartsWith("$."))
+            path = path[2..];
+        else if (path.StartsWith("$"))
+            path = path[1..];
+
+        if (string.IsNullOrEmpty(path))
+            return node;
+
+        var current = node;
+        // Split on '.' but not inside brackets
+        var segments = new List<string>();
+        var seg = new System.Text.StringBuilder();
+        var inBracket = false;
+        foreach (var ch in path)
+        {
+            if (ch == '[') inBracket = true;
+            if (ch == ']') inBracket = false;
+            if (ch == '.' && !inBracket)
+            {
+                if (seg.Length > 0) segments.Add(seg.ToString());
+                seg.Clear();
+            }
+            else
+            {
+                seg.Append(ch);
+            }
+        }
+        if (seg.Length > 0) segments.Add(seg.ToString());
+
+        foreach (var part in segments)
+        {
+            if (current == null) return null;
+
+            // Check for array indexer: "items[0]" or "[0]"
+            var bracketIdx = part.IndexOf('[');
+            if (bracketIdx >= 0)
+            {
+                var propName = part[..bracketIdx];
+                var indexStr = part[(bracketIdx + 1)..].TrimEnd(']');
+
+                if (!string.IsNullOrEmpty(propName))
+                {
+                    current = current is JsonObject obj ? obj[propName] : null;
+                    if (current == null) return null;
+                }
+
+                if (int.TryParse(indexStr, out var idx) && current is JsonArray arr && idx >= 0 && idx < arr.Count)
+                    current = arr[idx];
+                else
+                    return null;
+            }
+            else if (part.Length > 0)
+            {
+                current = current is JsonObject obj2 ? obj2[part] : null;
+            }
+        }
+
+        return current;
+    }
+
     private bool EvaluateConditions(EventAutomationConfig config, Dictionary<string, string> data)
     {
         if (config.Conditions.Count == 0) return true;
@@ -382,7 +632,7 @@ public class EventAutomationEvaluator
             ConditionOperator.Matches => Regex.IsMatch(actual, expected, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2)),
             ConditionOperator.Exists => !string.IsNullOrWhiteSpace(actual),
             ConditionOperator.NotExists => string.IsNullOrWhiteSpace(actual),
-            ConditionOperator.Changed => false, // Changed detection requires state tracking
+            ConditionOperator.Changed => false, // TODO: Changed detection requires persistent state tracking across evaluations
             _ => false
         };
     }
@@ -398,7 +648,7 @@ public class EventAutomationEvaluator
                 case EventActionType.Toast:
                     var title = Substitute(action.Config.GetValueOrDefault("title", "Event Automation"), link, data);
                     var message = Substitute(action.Config.GetValueOrDefault("message", "Event triggered for {Name}"), link, data);
-                    _toastService.ShowReminder(title, message, 1);
+                    _toastService?.ShowReminder(title, message, 1);
                     break;
 
                 case EventActionType.Email:
@@ -407,13 +657,13 @@ public class EventAutomationEvaluator
 
                 case EventActionType.TextToSpeech:
                     var ttsText = Substitute(action.Config.GetValueOrDefault("text", "Event triggered for {Name}"), link, data);
-                    _toastService.ShowReminder("Event Automation", ttsText, 3); // TTS mode
+                    _toastService?.ShowReminder("Event Automation", ttsText, 3); // TTS mode
                     break;
 
                 case EventActionType.Popup:
                     var popTitle = Substitute(action.Config.GetValueOrDefault("title", "Event Automation"), link, data);
                     var popMsg = Substitute(action.Config.GetValueOrDefault("message", "Event triggered"), link, data);
-                    _toastService.ShowReminder(popTitle, popMsg, 2); // Custom overlay
+                    _toastService?.ShowReminder(popTitle, popMsg, 2); // Custom overlay
                     break;
 
                 case EventActionType.Webhook:

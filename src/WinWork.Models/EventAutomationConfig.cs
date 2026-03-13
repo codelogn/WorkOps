@@ -79,9 +79,6 @@ public class WebEventConfig
 
     [JsonPropertyName("extractField")]
     public string? ExtractField { get; set; }
-
-    [JsonPropertyName("cssSelector")]
-    public string? CssSelector { get; set; }
 }
 
 /// <summary>
@@ -184,6 +181,37 @@ public class EventCondition
 
     [JsonPropertyName("value")]
     public string Value { get; set; } = string.Empty;
+
+    [JsonPropertyName("sourceAlias")]
+    public string? SourceAlias { get; set; }
+
+    [JsonPropertyName("htmlTag")]
+    public string? HtmlTag { get; set; }
+
+    [JsonPropertyName("htmlAttribute")]
+    public string? HtmlAttribute { get; set; }
+
+    [JsonPropertyName("htmlAttributeValue")]
+    public string? HtmlAttributeValue { get; set; }
+
+    [JsonPropertyName("jsonPath")]
+    public string? JsonPath { get; set; }
+
+    [JsonPropertyName("xmlPath")]
+    public string? XmlPath { get; set; }
+}
+
+/// <summary>
+/// A group of conditions with inner logic (AND/OR).
+/// Groups themselves are combined by the config's GroupLogic.
+/// </summary>
+public class ConditionGroup
+{
+    [JsonPropertyName("logic")]
+    public ConditionLogic Logic { get; set; } = ConditionLogic.Or;
+
+    [JsonPropertyName("conditions")]
+    public List<EventCondition> Conditions { get; set; } = new();
 }
 
 /// <summary>
@@ -269,6 +297,12 @@ public class EventAutomationConfig
 
     [JsonPropertyName("conditions")]
     public List<EventCondition> Conditions { get; set; } = new();
+
+    [JsonPropertyName("conditionGroups")]
+    public List<ConditionGroup> ConditionGroups { get; set; } = new();
+
+    [JsonPropertyName("groupLogic")]
+    public ConditionLogic GroupLogic { get; set; } = ConditionLogic.And;
 
     [JsonPropertyName("actions")]
     public List<EventAction> Actions { get; set; } = new();
@@ -362,4 +396,11 @@ public class EventAutomationConfig
 
         return new EventAutomationConfig { Sources = { source } };
     }
+}
+
+public class EventAutomationTestResult
+{
+    public Dictionary<string, string> FetchedData { get; set; } = new();
+    public bool OverallResult { get; set; }
+    public List<string> ConditionDetails { get; set; } = new();
 }

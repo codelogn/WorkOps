@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -61,15 +62,25 @@ public partial class EventAutomationEditorWindow : Window
         foreach (var source in _config.Sources)
             AddSourceBlock(source);
 
-        // Condition logic combo
-        ConditionLogicCombo.Items.Clear();
-        ConditionLogicCombo.Items.Add(new ComboBoxItem { Content = "AND", Tag = ConditionLogic.And });
-        ConditionLogicCombo.Items.Add(new ComboBoxItem { Content = "OR", Tag = ConditionLogic.Or });
-        ConditionLogicCombo.SelectedIndex = (int)_config.ConditionLogic;
+        // Group logic combo (between groups)
+        GroupLogicCombo.Items.Clear();
+        GroupLogicCombo.Items.Add(new ComboBoxItem { Content = "AND", Tag = ConditionLogic.And });
+        GroupLogicCombo.Items.Add(new ComboBoxItem { Content = "OR", Tag = ConditionLogic.Or });
+        GroupLogicCombo.SelectedIndex = (int)_config.GroupLogic;
 
-        // Load existing conditions
-        foreach (var cond in _config.Conditions)
-            AddConditionRow(cond);
+        // Load existing condition groups (or migrate flat conditions)
+        if (_config.ConditionGroups.Count > 0)
+        {
+            foreach (var group in _config.ConditionGroups)
+                AddConditionGroupBlock(group);
+        }
+        else if (_config.Conditions.Count > 0)
+        {
+            // Migrate legacy flat conditions into one group
+            var legacyGroup = new ConditionGroup { Logic = _config.ConditionLogic };
+            legacyGroup.Conditions.AddRange(_config.Conditions);
+            AddConditionGroupBlock(legacyGroup);
+        }
 
         // Load existing actions
         foreach (var action in _config.Actions)
@@ -257,7 +268,6 @@ public partial class EventAutomationEditorWindow : Window
     {
         AddField(panel, "URL", wc.Url, "web_url");
         AddComboField(panel, "Method", new[] { "GET", "POST", "PUT", "DELETE" }, wc.Method, "web_method");
-        AddField(panel, "CSS Selector (optional)", wc.CssSelector ?? "", "web_css");
         AddField(panel, "Extract JSON Field (optional)", wc.ExtractField ?? "", "web_extract");
         AddField(panel, "Headers (key:value per line)", string.Join("\n", wc.Headers.Select(h => $"{h.Key}:{h.Value}")), "web_headers", multiline: true);
         AddField(panel, "Body (for POST/PUT)", wc.Body ?? "", "web_body", multiline: true);
@@ -302,35 +312,354 @@ public partial class EventAutomationEditorWindow : Window
         AddField(panel, "Duration (ms)", ac.DurationMs.ToString(), "audio_duration");
     }
 
-    // ─── Conditions ────────────────────────────────────────────────
+    // ─── Conditions (Grouped) ─────────────────────────────────────
 
-    private void AddCondition_Click(object sender, RoutedEventArgs e)
+    private void AddGroup_Click(object sender, RoutedEventArgs e)
     {
-        AddConditionRow(new EventCondition());
+        AddConditionGroupBlock(new ConditionGroup { Logic = ConditionLogic.Or });
     }
 
-    private void AddConditionRow(EventCondition condition)
+    private void AddConditionGroupBlock(ConditionGroup group)
+    {
+        var groupBorder = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+            CornerRadius = new CornerRadius(8),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 8, 10, 8),
+            Margin = new Thickness(0, 0, 0, 8),
+            Tag = "condition_group"
+        };
+
+        var groupStack = new StackPanel();
+
+        // Group header: logic combo + remove button
+        var headerGrid = new Grid();
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var groupLabel = new TextBlock
+        {
+            Text = "Group Logic: ",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x99, 0x99, 0x99)),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0)
+        };
+        Grid.SetColumn(groupLabel, 0);
+        headerGrid.Children.Add(groupLabel);
+
+        var logicCombo = new ComboBox
+        {
+            Tag = "group_logic",
+            Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+            Foreground = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(4, 2, 4, 2),
+            FontSize = 12,
+            Width = 70
+        };
+        logicCombo.Items.Add(new ComboBoxItem { Content = "AND", Tag = ConditionLogic.And });
+        logicCombo.Items.Add(new ComboBoxItem { Content = "OR", Tag = ConditionLogic.Or });
+        logicCombo.SelectedIndex = (int)group.Logic;
+        Grid.SetColumn(logicCombo, 1);
+        headerGrid.Children.Add(logicCombo);
+
+        var removeGroupBtn = new Button
+        {
+            Content = "✕ Remove Group",
+            Tag = groupBorder,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x66, 0x66)),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            FontSize = 11,
+            Cursor = Cursors.Hand,
+            Padding = new Thickness(4, 0, 4, 0)
+        };
+        removeGroupBtn.Click += (s, e) =>
+        {
+            if (groupBorder.Parent is Panel parent)
+                parent.Children.Remove(groupBorder);
+        };
+        Grid.SetColumn(removeGroupBtn, 3);
+        headerGrid.Children.Add(removeGroupBtn);
+
+        groupStack.Children.Add(headerGrid);
+
+        // Conditions list inside group
+        var conditionsPanel = new StackPanel { Tag = "group_conditions", Margin = new Thickness(0, 6, 0, 4) };
+        groupStack.Children.Add(conditionsPanel);
+
+        // Add existing conditions
+        foreach (var cond in group.Conditions)
+            AddConditionRowToGroup(conditionsPanel, cond);
+
+        // Add Condition button
+        var addCondBtn = new Button
+        {
+            Content = "+ Add Condition",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x88, 0xCC, 0xFF)),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            FontSize = 11,
+            Cursor = Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(0, 2, 0, 2)
+        };
+        addCondBtn.Click += (s, e) => AddConditionRowToGroup(conditionsPanel, new EventCondition());
+        groupStack.Children.Add(addCondBtn);
+
+        groupBorder.Child = groupStack;
+        ConditionGroupsPanel.Children.Add(groupBorder);
+    }
+
+    private List<string> GetSourceAliases()
+    {
+        var aliases = new List<string>();
+        foreach (var child in SourcesPanel.Children)
+        {
+            if (child is Border border && border.Tag as string == "source_block" && border.Child is StackPanel outerStack)
+            {
+                var headerGrid = outerStack.Children.OfType<Grid>().FirstOrDefault();
+                var aliasBox = headerGrid?.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "source_alias");
+                if (aliasBox != null && !string.IsNullOrWhiteSpace(aliasBox.Text))
+                    aliases.Add(aliasBox.Text.Trim());
+            }
+        }
+        return aliases;
+    }
+
+    private string? GetSourceUrl(string alias)
+    {
+        foreach (var child in SourcesPanel.Children)
+        {
+            if (child is Border border && border.Tag as string == "source_block" && border.Child is StackPanel outerStack)
+            {
+                var headerGrid = outerStack.Children.OfType<Grid>().FirstOrDefault();
+                var aliasBox = headerGrid?.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "source_alias");
+                if (aliasBox != null && aliasBox.Text.Trim() == alias)
+                {
+                    var configPanel = outerStack.Children.OfType<StackPanel>().FirstOrDefault(p => p.Tag as string == "source_config");
+                    if (configPanel != null)
+                    {
+                        var fields = new Dictionary<string, string>();
+                        CollectFieldValues(configPanel, fields);
+                        return fields.GetValueOrDefault("web_url");
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private EventSourceType? GetSourceType(string alias)
+    {
+        foreach (var child in SourcesPanel.Children)
+        {
+            if (child is Border border && border.Tag as string == "source_block" && border.Child is StackPanel outerStack)
+            {
+                var headerGrid = outerStack.Children.OfType<Grid>().FirstOrDefault();
+                var aliasBox = headerGrid?.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "source_alias");
+                if (aliasBox != null && aliasBox.Text.Trim() == alias)
+                {
+                    var typeCombo = headerGrid?.Children.OfType<ComboBox>().FirstOrDefault(c => c.Tag as string == "source_type");
+                    if (typeCombo?.SelectedItem is ComboBoxItem typeItem && typeItem.Tag is EventSourceType st)
+                        return st;
+                }
+            }
+        }
+        return null;
+    }
+
+    private async Task<string> DetectContentTypeAsync(string url)
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            var response = await client.GetAsync(url);
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
+
+            if (mediaType.Contains("json")) return "json";
+            if (mediaType.Contains("xml") && !mediaType.Contains("html")) return "xml";
+            if (mediaType.Contains("html")) return "html";
+
+            // Content-sniffing fallback
+            var content = await response.Content.ReadAsStringAsync();
+            var trimmed = content.TrimStart();
+            if (trimmed.StartsWith("{") || trimmed.StartsWith("[")) return "json";
+            if (trimmed.StartsWith("<?xml") || (trimmed.StartsWith("<") && !trimmed.StartsWith("<!DOCTYPE") && !trimmed.StartsWith("<html", StringComparison.OrdinalIgnoreCase)))
+                return "xml";
+        }
+        catch { }
+        return "html"; // default
+    }
+
+    private void AddConditionRowToGroup(StackPanel conditionsPanel, EventCondition condition)
     {
         var row = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
             CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8, 10, 8),
-            Margin = new Thickness(0, 0, 0, 6)
+            Padding = new Thickness(8, 6, 8, 6),
+            Margin = new Thickness(0, 0, 0, 4)
         };
 
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+        // Source dropdown | Element display | Load button | Operator | Value | Remove
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) }); // source alias
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // element display
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) }); // Load btn
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) }); // operator
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // value
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) }); // remove
 
-        var fieldBox = CreateTextBox(condition.Field, "cond_field");
-        fieldBox.SetValue(WatermarkService.WatermarkProperty, "Field (e.g., source1.content)");
-        Grid.SetColumn(fieldBox, 0);
-        fieldBox.Margin = new Thickness(0, 0, 4, 0);
-        grid.Children.Add(fieldBox);
+        // Source alias combo
+        var sourceCombo = new ComboBox
+        {
+            Tag = "cond_source",
+            Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+            Foreground = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(4, 2, 4, 2),
+            FontSize = 11,
+            Margin = new Thickness(0, 0, 4, 0),
+            IsEditable = true
+        };
+        var aliases = GetSourceAliases();
+        foreach (var a in aliases)
+            sourceCombo.Items.Add(a);
+        if (!string.IsNullOrEmpty(condition.SourceAlias))
+            sourceCombo.Text = condition.SourceAlias;
+        else if (aliases.Count > 0)
+            sourceCombo.SelectedIndex = 0;
+        Grid.SetColumn(sourceCombo, 0);
+        grid.Children.Add(sourceCombo);
 
+        // Element display (editable - shows tag/jsonpath/xpath, user can also type directly)
+        var elementDisplay = new TextBox
+        {
+            Tag = "cond_element",
+            Background = new SolidColorBrush(Color.FromRgb(0x25, 0x25, 0x26)),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xAA, 0xAA, 0xAA)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x3E, 0x3E, 0x42)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(4, 2, 4, 2),
+            FontSize = 11,
+            Margin = new Thickness(0, 0, 4, 0),
+            ToolTip = "HTML: <tag attr=\"val\">  |  JSON: path.to.field  |  XPath: /root/element"
+        };
+        if (!string.IsNullOrEmpty(condition.JsonPath))
+        {
+            elementDisplay.Text = condition.JsonPath;
+        }
+        else if (!string.IsNullOrEmpty(condition.XmlPath))
+        {
+            elementDisplay.Text = condition.XmlPath;
+        }
+        else if (!string.IsNullOrEmpty(condition.HtmlTag))
+        {
+            var display = $"<{condition.HtmlTag}>";
+            if (!string.IsNullOrEmpty(condition.HtmlAttribute))
+                display += $" {condition.HtmlAttribute}=\"{condition.HtmlAttributeValue}\"";
+            elementDisplay.Text = display;
+        }
+        Grid.SetColumn(elementDisplay, 1);
+        grid.Children.Add(elementDisplay);
+
+        // Hidden fields for tag/attr/attrval and json/xml paths
+        var hiddenTag = new TextBox { Tag = "cond_htmltag", Text = condition.HtmlTag ?? "", Visibility = Visibility.Collapsed };
+        var hiddenAttr = new TextBox { Tag = "cond_htmlattr", Text = condition.HtmlAttribute ?? "", Visibility = Visibility.Collapsed };
+        var hiddenAttrVal = new TextBox { Tag = "cond_htmlattrval", Text = condition.HtmlAttributeValue ?? "", Visibility = Visibility.Collapsed };
+        var hiddenJsonPath = new TextBox { Tag = "cond_jsonpath", Text = condition.JsonPath ?? "", Visibility = Visibility.Collapsed };
+        var hiddenXmlPath = new TextBox { Tag = "cond_xpath", Text = condition.XmlPath ?? "", Visibility = Visibility.Collapsed };
+        grid.Children.Add(hiddenTag);
+        grid.Children.Add(hiddenAttr);
+        grid.Children.Add(hiddenAttrVal);
+        grid.Children.Add(hiddenJsonPath);
+        grid.Children.Add(hiddenXmlPath);
+
+        // Load button
+        var loadBtn = new Button
+        {
+            Content = "Load",
+            Background = new SolidColorBrush(Color.FromRgb(0x0, 0x78, 0xD4)),
+            Foreground = Brushes.White,
+            BorderThickness = new Thickness(0),
+            FontSize = 11,
+            Cursor = Cursors.Hand,
+            Margin = new Thickness(0, 0, 4, 0),
+            Padding = new Thickness(4, 2, 4, 2)
+        };
+        loadBtn.Click += async (s, e) =>
+        {
+            var selectedAlias = sourceCombo.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(selectedAlias)) return;
+
+            var sourceType = GetSourceType(selectedAlias);
+            if (sourceType != EventSourceType.Web) return;
+
+            var url = GetSourceUrl(selectedAlias);
+            if (string.IsNullOrWhiteSpace(url)) return;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != "http" && uri.Scheme != "https")) return;
+
+            // Auto-detect content type from response
+            var contentType = await DetectContentTypeAsync(url);
+
+            if (contentType == "json")
+            {
+                var picker = new JsonPathPickerWindow(url) { Owner = this };
+                if (picker.ShowDialog() == true && !string.IsNullOrEmpty(picker.SelectedJsonPath))
+                {
+                    hiddenJsonPath.Text = picker.SelectedJsonPath;
+                    hiddenXmlPath.Text = "";
+                    hiddenTag.Text = "";
+                    hiddenAttr.Text = "";
+                    hiddenAttrVal.Text = "";
+                    elementDisplay.Text = picker.SelectedJsonPath;
+                }
+            }
+            else if (contentType == "xml")
+            {
+                var picker = new XmlPathPickerWindow(url) { Owner = this };
+                if (picker.ShowDialog() == true && !string.IsNullOrEmpty(picker.SelectedXPath))
+                {
+                    hiddenXmlPath.Text = picker.SelectedXPath;
+                    hiddenJsonPath.Text = "";
+                    hiddenTag.Text = "";
+                    hiddenAttr.Text = "";
+                    hiddenAttrVal.Text = "";
+                    elementDisplay.Text = picker.SelectedXPath;
+                }
+            }
+            else
+            {
+                // HTML (default)
+                var picker = new HtmlSelectorPickerWindow(url) { Owner = this };
+                if (picker.ShowDialog() == true)
+                {
+                    hiddenTag.Text = picker.SelectedTag ?? "";
+                    hiddenAttr.Text = picker.SelectedAttribute ?? "";
+                    hiddenAttrVal.Text = picker.SelectedAttributeValue ?? "";
+                    hiddenJsonPath.Text = "";
+                    hiddenXmlPath.Text = "";
+
+                    var display = $"<{picker.SelectedTag}>";
+                    if (!string.IsNullOrEmpty(picker.SelectedAttribute))
+                        display += $" {picker.SelectedAttribute}=\"{picker.SelectedAttributeValue}\"";
+                    elementDisplay.Text = display;
+                }
+            }
+        };
+        Grid.SetColumn(loadBtn, 2);
+        grid.Children.Add(loadBtn);
+
+        // Operator combo
         var opCombo = new ComboBox
         {
             Tag = "cond_op",
@@ -338,8 +667,8 @@ public partial class EventAutomationEditorWindow : Window
             Foreground = Brushes.White,
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
-            Padding = new Thickness(4, 4, 4, 4),
-            FontSize = 12,
+            Padding = new Thickness(4, 2, 4, 2),
+            FontSize = 11,
             Margin = new Thickness(0, 0, 4, 0)
         };
         foreach (ConditionOperator op in Enum.GetValues(typeof(ConditionOperator)))
@@ -347,14 +676,17 @@ public partial class EventAutomationEditorWindow : Window
             opCombo.Items.Add(new ComboBoxItem { Content = op.ToString(), Tag = op });
         }
         opCombo.SelectedIndex = (int)condition.Operator;
-        Grid.SetColumn(opCombo, 1);
+        Grid.SetColumn(opCombo, 3);
         grid.Children.Add(opCombo);
 
+        // Value field
         var valueBox = CreateTextBox(condition.Value, "cond_value");
         valueBox.Margin = new Thickness(0, 0, 4, 0);
-        Grid.SetColumn(valueBox, 2);
+        valueBox.FontSize = 11;
+        Grid.SetColumn(valueBox, 4);
         grid.Children.Add(valueBox);
 
+        // Remove button
         var removeBtn = new Button
         {
             Content = "✕",
@@ -362,17 +694,17 @@ public partial class EventAutomationEditorWindow : Window
             Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x66, 0x66)),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            FontSize = 14,
+            FontSize = 13,
             Cursor = Cursors.Hand,
             VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(4, 0, 4, 0)
+            Padding = new Thickness(2, 0, 2, 0)
         };
         removeBtn.Click += RemoveRow_Click;
-        Grid.SetColumn(removeBtn, 3);
+        Grid.SetColumn(removeBtn, 5);
         grid.Children.Add(removeBtn);
 
         row.Child = grid;
-        ConditionsPanel.Children.Add(row);
+        conditionsPanel.Children.Add(row);
     }
 
     // ─── Actions ───────────────────────────────────────────────────
@@ -507,7 +839,114 @@ public partial class EventAutomationEditorWindow : Window
     {
         try
         {
-            var config = new EventAutomationConfig();
+            var config = BuildConfigFromUI();
+
+            // Validate sources
+            var errors = new List<string>();
+            foreach (var source in config.Sources)
+            {
+                if (string.IsNullOrWhiteSpace(source.Alias))
+                    errors.Add("A source is missing an alias.");
+                if (source.SourceType == EventSourceType.Web && string.IsNullOrWhiteSpace(source.WebConfig?.Url))
+                    errors.Add($"Source '{source.Alias}': Web source requires a URL.");
+                if (source.SourceType == EventSourceType.FileSystem && string.IsNullOrWhiteSpace(source.FileSystemConfig?.Path))
+                    errors.Add($"Source '{source.Alias}': FileSystem source requires a path.");
+                if (source.SourceType == EventSourceType.Network && string.IsNullOrWhiteSpace(source.NetworkConfig?.Host))
+                    errors.Add($"Source '{source.Alias}': Network source requires a host.");
+            }
+
+            // Validate condition source references
+            var sourceAliases = new HashSet<string>(config.Sources.Select(s => s.Alias), StringComparer.OrdinalIgnoreCase);
+            foreach (var group in config.ConditionGroups)
+            {
+                foreach (var cond in group.Conditions)
+                {
+                    if (!string.IsNullOrWhiteSpace(cond.SourceAlias) && !sourceAliases.Contains(cond.SourceAlias))
+                        errors.Add($"Condition references unknown source '{cond.SourceAlias}'.");
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                MessageBox.Show(string.Join("\n", errors), "Validation Errors",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            ResultConfig = config;
+            DialogResult = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error saving configuration: {ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void Test_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var config = BuildConfigFromUI();
+            if (config.Sources.Count == 0)
+            {
+                MessageBox.Show("No sources configured to test.", "Test", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var testBtn = sender as Button;
+            var originalContent = testBtn?.Content;
+            if (testBtn != null) { testBtn.Content = "⏳ Testing..."; testBtn.IsEnabled = false; }
+
+            try
+            {
+                var evaluator = new WinWork.Core.Services.EventAutomationEvaluator(null);
+                var result = await evaluator.TestConfigAsync(config);
+
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine(result.OverallResult ? "✅ RESULT: Conditions MET" : "❌ RESULT: Conditions NOT MET");
+                sb.AppendLine();
+
+                if (result.ConditionDetails.Count > 0)
+                {
+                    sb.AppendLine("── Condition Details ──");
+                    foreach (var detail in result.ConditionDetails)
+                        sb.AppendLine($"  {detail}");
+                    sb.AppendLine();
+                }
+
+                var dataEntries = result.FetchedData
+                    .Where(k => !k.Key.Contains("_rawContent"))
+                    .ToList();
+                if (dataEntries.Count > 0)
+                {
+                    sb.AppendLine($"── Fetched Data ({dataEntries.Count} entries) ──");
+                    foreach (var kvp in dataEntries)
+                        sb.AppendLine($"  {kvp.Key} = {(kvp.Value.Length > 200 ? kvp.Value[..200] + "..." : kvp.Value)}");
+                }
+                else
+                {
+                    sb.AppendLine("── No data fetched ──");
+                }
+
+                MessageBox.Show(sb.ToString(), "Test Results", MessageBoxButton.OK,
+                    result.OverallResult ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            finally
+            {
+                if (testBtn != null) { testBtn.Content = originalContent; testBtn.IsEnabled = true; }
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Test error: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private EventAutomationConfig BuildConfigFromUI()
+    {
+        var config = new EventAutomationConfig();
 
             // Collect sources from SourcesPanel
             foreach (var child in SourcesPanel.Children)
@@ -535,34 +974,99 @@ public partial class EventAutomationEditorWindow : Window
                 }
             }
 
-            // Collect condition logic
-            if (ConditionLogicCombo.SelectedItem is ComboBoxItem logicItem && logicItem.Tag is ConditionLogic logic)
-                config.ConditionLogic = logic;
+            // Collect group logic (between groups)
+            if (GroupLogicCombo.SelectedItem is ComboBoxItem logicItem && logicItem.Tag is ConditionLogic logic)
+                config.GroupLogic = logic;
 
-            // Collect conditions
-            foreach (var child in ConditionsPanel.Children)
+            // Collect condition groups
+            foreach (var child in ConditionGroupsPanel.Children)
             {
-                if (child is Border border && border.Child is Grid grid)
+                if (child is Border groupBorder && groupBorder.Tag as string == "condition_group" && groupBorder.Child is StackPanel groupStack)
                 {
-                    var fieldBox = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_field");
-                    var opCombo = grid.Children.OfType<ComboBox>().FirstOrDefault(c => c.Tag as string == "cond_op");
-                    var valueBox = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_value");
+                    var group = new ConditionGroup();
 
-                    if (fieldBox != null && opCombo != null && valueBox != null)
+                    // Get group inner logic
+                    var headerGrid = groupStack.Children.OfType<Grid>().FirstOrDefault();
+                    var groupLogicCombo = headerGrid?.Children.OfType<ComboBox>().FirstOrDefault(c => c.Tag as string == "group_logic");
+                    if (groupLogicCombo?.SelectedItem is ComboBoxItem gli && gli.Tag is ConditionLogic gl)
+                        group.Logic = gl;
+
+                    // Get conditions from group
+                    var condPanel = groupStack.Children.OfType<StackPanel>().FirstOrDefault(p => p.Tag as string == "group_conditions");
+                    if (condPanel != null)
                     {
-                        var op = ConditionOperator.Contains;
-                        if (opCombo.SelectedItem is ComboBoxItem opItem && opItem.Tag is ConditionOperator selectedOp)
-                            op = selectedOp;
-
-                        config.Conditions.Add(new EventCondition
+                        foreach (var condChild in condPanel.Children)
                         {
-                            Field = fieldBox.Text.Trim(),
-                            Operator = op,
-                            Value = valueBox.Text.Trim()
-                        });
+                            if (condChild is Border condBorder && condBorder.Child is Grid grid)
+                            {
+                                var sourceCombo = grid.Children.OfType<ComboBox>().FirstOrDefault(c => c.Tag as string == "cond_source");
+                                var opCombo = grid.Children.OfType<ComboBox>().FirstOrDefault(c => c.Tag as string == "cond_op");
+                                var valueBox = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_value");
+                                var htmlTag = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_htmltag");
+                                var htmlAttr = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_htmlattr");
+                                var htmlAttrVal = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_htmlattrval");
+                                var jsonPathBox = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_jsonpath");
+                                var xpathBox = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_xpath");
+                                var elementBox = grid.Children.OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "cond_element");
+
+                                var op = ConditionOperator.Contains;
+                                if (opCombo?.SelectedItem is ComboBoxItem opItem && opItem.Tag is ConditionOperator selectedOp)
+                                    op = selectedOp;
+
+                                // If user typed directly into element display, auto-detect what it is
+                                var elementText = elementBox?.Text?.Trim() ?? "";
+                                var jsonPath = jsonPathBox?.Text?.Trim() ?? "";
+                                var xpath = xpathBox?.Text?.Trim() ?? "";
+                                var htmlTagVal = htmlTag?.Text?.Trim() ?? "";
+
+                                // If hidden fields are empty but user typed something, try to classify
+                                if (string.IsNullOrEmpty(jsonPath) && string.IsNullOrEmpty(xpath) && string.IsNullOrEmpty(htmlTagVal) && !string.IsNullOrEmpty(elementText))
+                                {
+                                    if (elementText.StartsWith("/") || elementText.StartsWith("//"))
+                                        xpath = elementText;
+                                    else if (elementText.StartsWith("<"))
+                                    {
+                                        // HTML tag like "<div>" or "<div class=\"x\">"
+                                        var tagMatch = System.Text.RegularExpressions.Regex.Match(elementText, @"<(\w+)");
+                                        if (tagMatch.Success)
+                                            htmlTagVal = tagMatch.Groups[1].Value;
+                                    }
+                                    else
+                                        jsonPath = elementText; // treat as JSON path
+                                }
+
+                                var cond = new EventCondition
+                                {
+                                    SourceAlias = sourceCombo?.Text?.Trim() ?? "",
+                                    HtmlTag = !string.IsNullOrEmpty(htmlTagVal) ? htmlTagVal : htmlTag?.Text?.Trim(),
+                                    HtmlAttribute = htmlAttr?.Text?.Trim(),
+                                    HtmlAttributeValue = htmlAttrVal?.Text?.Trim(),
+                                    JsonPath = !string.IsNullOrEmpty(jsonPath) ? jsonPath : null,
+                                    XmlPath = !string.IsNullOrEmpty(xpath) ? xpath : null,
+                                    Operator = op,
+                                    Value = valueBox?.Text?.Trim() ?? ""
+                                };
+
+                                // Build the Field from source alias + element/path info
+                                if (!string.IsNullOrEmpty(cond.JsonPath) || !string.IsNullOrEmpty(cond.XmlPath) || !string.IsNullOrEmpty(cond.HtmlTag))
+                                    cond.Field = $"{cond.SourceAlias}.selectedText";
+                                else
+                                    cond.Field = $"{cond.SourceAlias}.content";
+
+                                group.Conditions.Add(cond);
+                            }
+                        }
                     }
+
+                    if (group.Conditions.Count > 0)
+                        config.ConditionGroups.Add(group);
                 }
             }
+
+            // Also populate legacy flat Conditions for backward compat
+            config.ConditionLogic = config.GroupLogic;
+            foreach (var g in config.ConditionGroups)
+                config.Conditions.AddRange(g.Conditions);
 
             // Collect actions
             foreach (var child in ActionsPanel.Children)
@@ -592,16 +1096,8 @@ public partial class EventAutomationEditorWindow : Window
                 }
             }
 
-            ResultConfig = config;
-            DialogResult = true;
-            Close();
+            return config;
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Error saving configuration: {ex.Message}", "Error",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
 
     private void CollectSourceConfigFromPanel(EventSource source, StackPanel panel)
     {
@@ -615,7 +1111,6 @@ public partial class EventAutomationEditorWindow : Window
                 {
                     Url = fields.GetValueOrDefault("web_url", ""),
                     Method = fields.GetValueOrDefault("web_method", "GET"),
-                    CssSelector = NullIfEmpty(fields.GetValueOrDefault("web_css", "")),
                     ExtractField = NullIfEmpty(fields.GetValueOrDefault("web_extract", "")),
                     Body = NullIfEmpty(fields.GetValueOrDefault("web_body", ""))
                 };
@@ -728,6 +1223,33 @@ public partial class EventAutomationEditorWindow : Window
     }
 
     // ─── UI Helpers ────────────────────────────────────────────────
+
+    private void SetFieldValue(Panel panel, string tag, string value)
+    {
+        foreach (var child in panel.Children)
+        {
+            if (child is TextBox tb && tb.Tag is string t && t == tag)
+            {
+                tb.Text = value;
+                return;
+            }
+            if (child is Panel p)
+            {
+                SetFieldValue(p, tag, value);
+            }
+            else if (child is Grid g)
+            {
+                foreach (var gc in g.Children)
+                {
+                    if (gc is TextBox gtb && gtb.Tag is string gt && gt == tag)
+                    {
+                        gtb.Text = value;
+                        return;
+                    }
+                }
+            }
+        }
+    }
 
     private void RemoveRow_Click(object sender, RoutedEventArgs e)
     {
