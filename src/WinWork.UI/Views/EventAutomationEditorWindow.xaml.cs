@@ -268,9 +268,77 @@ public partial class EventAutomationEditorWindow : Window
     {
         AddField(panel, "URL", wc.Url, "web_url");
         AddComboField(panel, "Method", new[] { "GET", "POST", "PUT", "DELETE" }, wc.Method, "web_method");
-        AddField(panel, "Extract JSON Field (optional)", wc.ExtractField ?? "", "web_extract");
         AddField(panel, "Headers (key:value per line)", string.Join("\n", wc.Headers.Select(h => $"{h.Key}:{h.Value}")), "web_headers", multiline: true);
         AddField(panel, "Body (for POST/PUT)", wc.Body ?? "", "web_body", multiline: true);
+
+        // Test Source button
+        var testSourceBtn = new Button
+        {
+            Content = "🧪 Test Source",
+            Background = new SolidColorBrush(Color.FromRgb(0x0, 0x78, 0xD4)),
+            Foreground = Brushes.White,
+            BorderThickness = new Thickness(0),
+            FontSize = 12,
+            Cursor = Cursors.Hand,
+            Margin = new Thickness(0, 4, 0, 8),
+            Padding = new Thickness(12, 6, 12, 6),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        testSourceBtn.Click += async (s, e) =>
+        {
+            var fields = new Dictionary<string, string>();
+            CollectFieldValues(panel, fields);
+            var url = fields.GetValueOrDefault("web_url", "");
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                MessageBox.Show("Please enter a URL first.", "Test Source", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != "http" && uri.Scheme != "https"))
+            {
+                MessageBox.Show("Invalid URL. Must be http or https.", "Test Source", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var btn = (Button)s;
+            var orig = btn.Content;
+            btn.Content = "⏳ Testing...";
+            btn.IsEnabled = false;
+            try
+            {
+                var wc2 = new WebEventConfig
+                {
+                    Url = url,
+                    Method = fields.GetValueOrDefault("web_method", "GET"),
+                    Body = NullIfEmpty(fields.GetValueOrDefault("web_body", ""))
+                };
+                var headersStr = fields.GetValueOrDefault("web_headers", "");
+                if (!string.IsNullOrWhiteSpace(headersStr))
+                {
+                    foreach (var line in headersStr.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var idx = line.IndexOf(':');
+                        if (idx > 0)
+                            wc2.Headers[line[..idx].Trim()] = line[(idx + 1)..].Trim();
+                    }
+                }
+                var source = new EventSource { Alias = "test", SourceType = EventSourceType.Web, WebConfig = wc2 };
+                var evaluator = new WinWork.Core.Services.EventAutomationEvaluator(null);
+                var data = await evaluator.TestSourceAsync(source);
+                ShowTestResultsInWebView("Source Test Results", data);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Test error: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                btn.Content = orig;
+                btn.IsEnabled = true;
+            }
+        };
+        panel.Children.Add(testSourceBtn);
     }
 
     private void BuildFileSystemSourcePanel(StackPanel panel, FileSystemEventConfig fc)
@@ -512,7 +580,7 @@ public partial class EventAutomationEditorWindow : Window
         // Source dropdown | Element display | Load button | Operator | Value | Remove
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) }); // source alias
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // element display
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) }); // Load btn
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) }); // Load btn
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) }); // operator
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // value
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) }); // remove
@@ -586,7 +654,7 @@ public partial class EventAutomationEditorWindow : Window
         // Load button
         var loadBtn = new Button
         {
-            Content = "Load",
+            Content = "Load & Select",
             Background = new SolidColorBrush(Color.FromRgb(0x0, 0x78, 0xD4)),
             Foreground = Brushes.White,
             BorderThickness = new Thickness(0),
@@ -904,34 +972,16 @@ public partial class EventAutomationEditorWindow : Window
                 var evaluator = new WinWork.Core.Services.EventAutomationEvaluator(null);
                 var result = await evaluator.TestConfigAsync(config);
 
-                var sb = new System.Text.StringBuilder();
-                sb.AppendLine(result.OverallResult ? "✅ RESULT: Conditions MET" : "❌ RESULT: Conditions NOT MET");
-                sb.AppendLine();
-
-                if (result.ConditionDetails.Count > 0)
-                {
-                    sb.AppendLine("── Condition Details ──");
-                    foreach (var detail in result.ConditionDetails)
-                        sb.AppendLine($"  {detail}");
-                    sb.AppendLine();
-                }
-
+                var data = new Dictionary<string, string>();
+                data["__overall__"] = result.OverallResult ? "PASS" : "FAIL";
+                foreach (var detail in result.ConditionDetails)
+                    data[$"condition_{result.ConditionDetails.IndexOf(detail) + 1}"] = detail;
                 var dataEntries = result.FetchedData
                     .Where(k => !k.Key.Contains("_rawContent"))
                     .ToList();
-                if (dataEntries.Count > 0)
-                {
-                    sb.AppendLine($"── Fetched Data ({dataEntries.Count} entries) ──");
-                    foreach (var kvp in dataEntries)
-                        sb.AppendLine($"  {kvp.Key} = {(kvp.Value.Length > 200 ? kvp.Value[..200] + "..." : kvp.Value)}");
-                }
-                else
-                {
-                    sb.AppendLine("── No data fetched ──");
-                }
-
-                MessageBox.Show(sb.ToString(), "Test Results", MessageBoxButton.OK,
-                    result.OverallResult ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                foreach (var kvp in dataEntries)
+                    data[kvp.Key] = kvp.Value.Length > 500 ? kvp.Value[..500] + "..." : kvp.Value;
+                ShowTestResultsInWebView("Test Rules Results", data, result.OverallResult);
             }
             finally
             {
@@ -1111,7 +1161,6 @@ public partial class EventAutomationEditorWindow : Window
                 {
                     Url = fields.GetValueOrDefault("web_url", ""),
                     Method = fields.GetValueOrDefault("web_method", "GET"),
-                    ExtractField = NullIfEmpty(fields.GetValueOrDefault("web_extract", "")),
                     Body = NullIfEmpty(fields.GetValueOrDefault("web_body", ""))
                 };
                 var headersStr = fields.GetValueOrDefault("web_headers", "");
@@ -1430,6 +1479,91 @@ public partial class EventAutomationEditorWindow : Window
         grid.Children.Add(browseBtn);
 
         parent.Children.Add(grid);
+    }
+
+    private void ShowTestResultsInWebView(string title, Dictionary<string, string> data, bool? overallResult = null)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("<!DOCTYPE html><html><head><meta charset='utf-8'>");
+        sb.AppendLine("<style>");
+        sb.AppendLine("body { background: #1e1e1e; color: #d4d4d4; font-family: 'Segoe UI', sans-serif; padding: 20px; margin: 0; }");
+        sb.AppendLine("h1 { color: #569cd6; font-size: 20px; margin-bottom: 16px; }");
+        sb.AppendLine(".badge { display: inline-block; padding: 4px 12px; border-radius: 4px; font-weight: bold; font-size: 14px; margin-bottom: 16px; }");
+        sb.AppendLine(".pass { background: #2d5a2d; color: #4ec94e; }");
+        sb.AppendLine(".fail { background: #5a2d2d; color: #e04e4e; }");
+        sb.AppendLine("table { width: 100%; border-collapse: collapse; margin-top: 12px; }");
+        sb.AppendLine("th { text-align: left; background: #2d2d30; color: #9cdcfe; padding: 8px 12px; border: 1px solid #3e3e42; font-size: 13px; }");
+        sb.AppendLine("td { padding: 6px 12px; border: 1px solid #3e3e42; font-size: 13px; word-break: break-all; }");
+        sb.AppendLine("tr:nth-child(even) { background: #252526; }");
+        sb.AppendLine("tr:hover { background: #2a2d2e; }");
+        sb.AppendLine(".key { color: #9cdcfe; font-family: 'Cascadia Code', 'Consolas', monospace; }");
+        sb.AppendLine(".val { color: #ce9178; font-family: 'Cascadia Code', 'Consolas', monospace; }");
+        sb.AppendLine(".cond-pass { color: #4ec94e; } .cond-fail { color: #e04e4e; }");
+        sb.AppendLine("</style></head><body>");
+        sb.AppendLine($"<h1>{System.Net.WebUtility.HtmlEncode(title)}</h1>");
+
+        if (overallResult.HasValue)
+        {
+            var cssClass = overallResult.Value ? "pass" : "fail";
+            var label = overallResult.Value ? "✅ Conditions MET" : "❌ Conditions NOT MET";
+            sb.AppendLine($"<div class='badge {cssClass}'>{label}</div>");
+        }
+
+        // Conditions section
+        var conditions = data.Where(k => k.Key.StartsWith("condition_")).OrderBy(k => k.Key).ToList();
+        if (conditions.Count > 0)
+        {
+            sb.AppendLine("<h2 style='color:#dcdcaa;font-size:16px;margin-top:20px;'>Condition Details</h2>");
+            sb.AppendLine("<table><tr><th>#</th><th>Result</th><th>Detail</th></tr>");
+            int i = 1;
+            foreach (var c in conditions)
+            {
+                var isPass = c.Value.Contains("[PASS]");
+                var cls = isPass ? "cond-pass" : "cond-fail";
+                sb.AppendLine($"<tr><td>{i++}</td><td class='{cls}'>{(isPass ? "PASS" : "FAIL")}</td><td>{System.Net.WebUtility.HtmlEncode(c.Value)}</td></tr>");
+            }
+            sb.AppendLine("</table>");
+        }
+
+        // Data section
+        var dataEntries = data.Where(k => !k.Key.StartsWith("condition_") && k.Key != "__overall__" && !k.Key.StartsWith("_")).OrderBy(k => k.Key).ToList();
+        if (dataEntries.Count > 0)
+        {
+            sb.AppendLine($"<h2 style='color:#dcdcaa;font-size:16px;margin-top:20px;'>Fetched Data ({dataEntries.Count} entries)</h2>");
+            sb.AppendLine("<table><tr><th>Key</th><th>Value</th></tr>");
+            foreach (var kvp in dataEntries)
+            {
+                var displayVal = kvp.Value.Length > 500 ? kvp.Value[..500] + "..." : kvp.Value;
+                sb.AppendLine($"<tr><td class='key'>{System.Net.WebUtility.HtmlEncode(kvp.Key)}</td><td class='val'>{System.Net.WebUtility.HtmlEncode(displayVal)}</td></tr>");
+            }
+            sb.AppendLine("</table>");
+        }
+        else if (conditions.Count == 0)
+        {
+            sb.AppendLine("<p style='color:#808080;'>No data returned.</p>");
+        }
+
+        sb.AppendLine("</body></html>");
+
+        var window = new Window
+        {
+            Title = title,
+            Width = 800,
+            Height = 600,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this,
+            Background = new SolidColorBrush(Color.FromRgb(0x1e, 0x1e, 0x1e))
+        };
+
+        var webView = new Microsoft.Web.WebView2.Wpf.WebView2();
+        window.Content = webView;
+        window.Loaded += async (s, e) =>
+        {
+            await webView.EnsureCoreWebView2Async(null);
+            webView.NavigateToString(sb.ToString());
+        };
+        window.Closed += (s, e) => webView.Dispose();
+        window.ShowDialog();
     }
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;

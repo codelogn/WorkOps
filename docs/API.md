@@ -558,6 +558,12 @@ public class Link
     // Slideshow
     public string? SlideshowConfigJson { get; set; }  // JSON-serialized SlideshowConfig
 
+    // Event Automation
+    public string? EventAutomationConfigJson { get; set; } // JSON-serialized EventAutomationConfig
+
+    // Favorites
+    public bool IsFavorite { get; set; }
+
     // Navigation
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; }
@@ -633,6 +639,47 @@ public enum SlideTransition
 
 ---
 
+### EventAutomationConfig (JSON-serialized in Link.EventAutomationConfigJson)
+
+```csharp
+public class EventAutomationConfig
+{
+    public List<EventSource> Sources { get; set; }
+    public List<ConditionGroup> ConditionGroups { get; set; }
+    public ConditionLogic GroupLogic { get; set; }       // AND/OR between groups
+    public List<EventAction> Actions { get; set; }
+}
+
+public class EventSource
+{
+    public string Alias { get; set; }                    // e.g., "site1"
+    public EventSourceType SourceType { get; set; }
+    public WebEventConfig? WebConfig { get; set; }
+    public FileSystemEventConfig? FileSystemConfig { get; set; }
+    public TimeEventConfig? TimeConfig { get; set; }
+    public OSEventConfig? OsConfig { get; set; }
+    public NetworkEventConfig? NetworkConfig { get; set; }
+    public AudioEventConfig? AudioConfig { get; set; }
+}
+
+public enum EventSourceType { Web, FileSystem, Time, OS, Network, Audio }
+public enum ConditionLogic { And, Or }
+public enum ConditionOperator { Contains, Equals, NotEquals, GreaterThan, LessThan, Changed, Matches, StartsWith, EndsWith, Exists, NotExists }
+public enum EventActionType { Toast, Email, TextToSpeech, Popup, Webhook, AudioAlarm }
+```
+
+### EventAutomationEvaluator
+
+Service that evaluates Event Automation configs. Fetches data from all sources, evaluates condition groups, and executes matched actions.
+
+| Method | Description |
+|--------|-------------|
+| `EvaluateAndExecuteAsync(Link link)` | Full evaluation: fetch → check conditions → run actions |
+| `TestConfigAsync(EventAutomationConfig config)` | Test without executing actions; returns data + condition details |
+| `TestSourceAsync(EventSource source)` | Test a single source; returns fetched key-value data |
+
+---
+
 ### RecurrenceKind (int values on Link entity)
 
 | Value | Meaning |
@@ -693,6 +740,8 @@ Add/Edit dialog ViewModel with per-type field visibility.
 - Time fields: `StartAt`, `RecurrenceKind`, `NotifyBeforeMinutes`
 - ToDo fields: `Status`
 - Slideshow fields: `SlideshowConfigJson`
+- Event Automation fields: `EventAutomationConfigJson`
+- Favorites: `IsFavorite`
 
 **Commands:** `SaveCommand`, `CancelCommand`, `BrowseFileCommand`, `BrowseFolderCommand`, `DeleteCommand`
 

@@ -75,6 +75,14 @@ public class EventAutomationEvaluator
     // ─── Source Data Fetching ──────────────────────────────────────
 
     /// <summary>
+    /// Test a single source and return its fetched data.
+    /// </summary>
+    public async Task<Dictionary<string, string>> TestSourceAsync(EventSource source)
+    {
+        return await FetchSourceDataAsync(source);
+    }
+
+    /// <summary>
     /// Test an Event Automation config without executing actions.
     /// Returns fetched data, condition result, and per-condition details.
     /// </summary>
