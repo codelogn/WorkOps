@@ -212,6 +212,17 @@ public class LinkRepository : ILinkRepository
             .ToListAsync();
     }
 
+    public async Task<IEnumerable<Link>> GetByMenuPlacementAsync(string placement)
+    {
+        return await _context.Links
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
+            .Where(l => l.MenuPlacement != null && l.MenuPlacement.Contains(placement))
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name)
+            .ToListAsync();
+    }
+
     public async Task ToggleFavoriteAsync(int id)
     {
         var link = await _context.Links.FindAsync(id);

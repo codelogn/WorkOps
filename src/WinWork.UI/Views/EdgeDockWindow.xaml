@@ -197,6 +197,23 @@
                         <!-- Separator -->
                         <Rectangle Height="1" Fill="#22FFFFFF" Margin="8,6"/>
 
+                        <!-- Pinned Section -->
+                        <TextBlock x:Name="DockPinnedHeader" Text="  📌 Pinned" FontSize="11" 
+                                   Foreground="#88FFFFFF" Margin="4,2,0,2" Visibility="Collapsed"/>
+                        <ItemsControl x:Name="DockPinnedList" Visibility="Collapsed">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource DockButtonStyle}"
+                                            Height="30" ToolTip="{Binding Name}"
+                                            Tag="{Binding Id}" Click="DockPinnedItem_Click">
+                                        <TextBlock Text="{Binding Name}" FontSize="12" 
+                                                   Foreground="#CCFFFFFF" Margin="12,0,8,0"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
                         <!-- Favorites Section -->
                         <TextBlock x:Name="DockFavsHeader" Text="  ⭐ Favorites" FontSize="11" 
                                    Foreground="#88FFFFFF" Margin="4,2,0,2" Visibility="Collapsed"/>

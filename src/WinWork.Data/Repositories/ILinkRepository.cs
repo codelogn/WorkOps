@@ -16,6 +16,7 @@ public interface ILinkRepository
     Task<IEnumerable<Link>> GetMostAccessedAsync(int count = 10);
     Task<IEnumerable<Link>> GetRecentlyAccessedAsync(int count = 10);
     Task<IEnumerable<Link>> GetFavoritesAsync();
+    Task<IEnumerable<Link>> GetByMenuPlacementAsync(string placement);
     Task ToggleFavoriteAsync(int id);
     Task<Link> CreateAsync(Link link);
     Task<Link> UpdateAsync(Link link);

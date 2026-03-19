@@ -38,6 +38,7 @@ public class LinkDialogViewModel : ViewModelBase
     private bool _isHotclick = false;
     private bool _isWinStartEnabled = false;
     private string _trayMenuPlacement = "";
+    private string _menuPlacement = "";
     private string _validationMessage = string.Empty;
     private int _sortOrder = 0;
     // Time dialog fields
@@ -121,6 +122,7 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _name, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -133,6 +135,7 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _url, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -152,6 +155,7 @@ public class LinkDialogViewModel : ViewModelBase
             {
                 // Trigger validation update when Notes changes
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -164,6 +168,7 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _command, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -363,6 +368,7 @@ public class LinkDialogViewModel : ViewModelBase
                     try
                     {
                         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                        OnPropertyChanged(nameof(CanSave));
                     }
                     catch (Exception ex)
                     {
@@ -547,6 +553,34 @@ public class LinkDialogViewModel : ViewModelBase
         set => SetProperty(ref _trayMenuPlacement, value);
     }
 
+    public string MenuPlacement
+    {
+        get => _menuPlacement;
+        set
+        {
+            if (SetProperty(ref _menuPlacement, value))
+                OnPropertyChanged(nameof(ShowInDock));
+        }
+    }
+
+    public bool ShowInDock
+    {
+        get
+        {
+            var placements = (_menuPlacement ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return placements.Contains("Dock", StringComparer.OrdinalIgnoreCase);
+        }
+        set
+        {
+            var placements = (_menuPlacement ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            if (value && !placements.Contains("Dock", StringComparer.OrdinalIgnoreCase))
+                placements.Add("Dock");
+            else if (!value)
+                placements.RemoveAll(p => p.Equals("Dock", StringComparison.OrdinalIgnoreCase));
+            MenuPlacement = string.Join(",", placements);
+        }
+    }
+
     public int SortOrder
     {
         get => _sortOrder;
@@ -585,6 +619,7 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _status, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -607,6 +642,7 @@ public class LinkDialogViewModel : ViewModelBase
             {
                 RebuildSlideshowPanels();
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -713,6 +749,7 @@ public class LinkDialogViewModel : ViewModelBase
             if (e.PropertyName == nameof(Command) || e.PropertyName == nameof(TerminalType) || e.PropertyName == nameof(SelectedLinkType))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(CanSave));
             }
         };
 
@@ -826,6 +863,7 @@ public class LinkDialogViewModel : ViewModelBase
         IsHotclick = link.IsHotclick;
         IsWinStartEnabled = link.IsWinStartEnabled;
         TrayMenuPlacement = link.TrayMenuPlacement ?? "";
+        MenuPlacement = link.MenuPlacement ?? "";
         SortOrder = link.SortOrder;
 
         // Load Time-type fields into dialog when editing
@@ -900,6 +938,7 @@ public class LinkDialogViewModel : ViewModelBase
         
         // Force command re-evaluation after all properties are loaded
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        OnPropertyChanged(nameof(CanSave));
 
     // Determine the display name for the selected LinkType for logging
     var matchingItem = LinkTypes.FirstOrDefault(x => x.Type == link.Type);
@@ -1177,6 +1216,7 @@ public class LinkDialogViewModel : ViewModelBase
         link.IsHotclick = _isHotclick;
         link.IsWinStartEnabled = _isWinStartEnabled;
         link.TrayMenuPlacement = _trayMenuPlacement ?? "";
+        link.MenuPlacement = _menuPlacement ?? "";
         link.SortOrder = _sortOrder;
         if (_selectedLinkType == LinkType.Terminal)
         {
