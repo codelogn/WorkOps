@@ -52,6 +52,7 @@ class Link(db.Model):
     # Status & Tray
     status = db.Column(db.String(100), nullable=True)
     tray_menu_placement = db.Column(db.String(50), default='')
+    menu_placement = db.Column(db.String(200), default='')
     
     # Slideshow configuration (JSON)
     slideshow_config_json = db.Column(db.Text, nullable=True)
@@ -113,6 +114,7 @@ class Link(db.Model):
             'notification_type': self.notification_type,
             'status': self.status,
             'tray_menu_placement': self.tray_menu_placement,
+            'menu_placement': self.menu_placement,
             'slideshow_config_json': self.slideshow_config_json,
             'sticky_note_color': self.sticky_note_color,
             'sticky_note_font_family': self.sticky_note_font_family,

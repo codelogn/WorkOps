@@ -85,6 +85,9 @@ public partial class EdgeDockWindow : Window
 
         // Show labels and extra content
         SetDockLabelsVisibility(Visibility.Visible);
+
+        // Refresh data on expand
+        _ = LoadFavoritesAndRecent();
     }
 
     private async void Dock_MouseLeave(object sender, MouseEventArgs e)
@@ -154,6 +157,8 @@ public partial class EdgeDockWindow : Window
         DockCloseLbl.Visibility = visibility;
 
         // Favorites & recent sections
+        DockPinnedHeader.Visibility = visibility;
+        DockPinnedList.Visibility = visibility;
         DockFavsHeader.Visibility = visibility;
         DockRecentHeader.Visibility = visibility;
         DockFavoritesList.Visibility = visibility;
@@ -177,9 +182,11 @@ public partial class EdgeDockWindow : Window
 
             var favorites = (await linkService.GetFavoritesAsync()).Take(8).ToList();
             var recent = (await linkService.GetRecentLinksAsync(8)).ToList();
+            var pinned = (await linkService.GetByMenuPlacementAsync("Dock")).ToList();
 
             Dispatcher.Invoke(() =>
             {
+                DockPinnedList.ItemsSource = pinned;
                 DockFavoritesList.ItemsSource = favorites;
                 DockRecentList.ItemsSource = recent;
             });
@@ -377,6 +384,14 @@ public partial class EdgeDockWindow : Window
     #endregion
 
     #region Favorites & Recent Click Handlers
+
+    private async void DockPinnedItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is int linkId)
+        {
+            await OpenLinkById(linkId);
+        }
+    }
 
     private async void DockFavoriteItem_Click(object sender, RoutedEventArgs e)
     {

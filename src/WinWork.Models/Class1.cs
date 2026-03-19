@@ -137,6 +137,12 @@ public class Link
     public string TrayMenuPlacement { get; set; } = "";
 
     /// <summary>
+    /// Comma-separated menu/window placements: "" (None), "Dock" (Dock sidebar), etc.
+    /// Supports multiple placements, e.g. "Dock,Future".
+    /// </summary>
+    public string MenuPlacement { get; set; } = "";
+
+    /// <summary>
     /// JSON-serialized slideshow configuration (layout, panels with URLs and refresh intervals).
     /// Only used when Type == LinkType.Slideshow.
     /// </summary>

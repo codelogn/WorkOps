@@ -215,6 +215,11 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         return await _linkRepository.GetFavoritesAsync();
     }
 
+    public async Task<IEnumerable<Link>> GetByMenuPlacementAsync(string placement)
+    {
+        return await _linkRepository.GetByMenuPlacementAsync(placement);
+    }
+
     public async Task ToggleFavoriteAsync(int id)
     {
         await _linkRepository.ToggleFavoriteAsync(id);

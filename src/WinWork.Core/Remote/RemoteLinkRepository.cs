@@ -100,6 +100,13 @@ public class RemoteLinkRepository : ILinkRepository
         return resp.Success ? DeserializeLinks(resp.Data!.GetProperty("links")) : Enumerable.Empty<Link>();
     }
 
+    public async Task<IEnumerable<Link>> GetByMenuPlacementAsync(string placement)
+    {
+        var all = await GetAllAsync();
+        return all.Where(l => l.MenuPlacement != null && l.MenuPlacement.Contains(placement, StringComparison.OrdinalIgnoreCase))
+                  .OrderBy(l => l.SortOrder).ThenBy(l => l.Name);
+    }
+
     public async Task ToggleFavoriteAsync(int id)
     {
         await _api.PostAsync<JsonElement>($"api/links/{id}/toggle-favorite");
@@ -151,6 +158,7 @@ public class RemoteLinkRepository : ILinkRepository
         ["notification_type"] = link.NotificationType,
         ["status"] = link.Status,
         ["tray_menu_placement"] = link.TrayMenuPlacement,
+        ["menu_placement"] = link.MenuPlacement,
         ["is_favorite"] = link.IsFavorite,
         ["slideshow_config_json"] = link.SlideshowConfigJson,
         ["sticky_note_color"] = link.StickyNoteColor,
@@ -186,6 +194,7 @@ public class RemoteLinkRepository : ILinkRepository
             NotificationType = el.TryGetProperty("notification_type", out var nt) ? nt.GetInt32() : 0,
             Status = el.TryGetProperty("status", out var st) ? st.GetString() : null,
             TrayMenuPlacement = el.TryGetProperty("tray_menu_placement", out var tmp) ? tmp.GetString() ?? "" : "",
+            MenuPlacement = el.TryGetProperty("menu_placement", out var mp) ? mp.GetString() ?? "" : "",
             AccessCount = el.TryGetProperty("access_count", out var ac) ? ac.GetInt32() : 0,
             StickyNoteColor = el.TryGetProperty("sticky_note_color", out var snc) ? snc.GetString() : null,
             StickyNoteFontFamily = el.TryGetProperty("sticky_note_font_family", out var snff) ? snff.GetString() : null,

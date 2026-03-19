@@ -21,6 +21,7 @@ namespace WinWork.Core.Interfaces
     Task<bool> DeleteLinkAsync(int id);
     Task<IEnumerable<Link>> GetStartupEnabledLinksAsync();
     Task<IEnumerable<Link>> GetFavoritesAsync();
+    Task<IEnumerable<Link>> GetByMenuPlacementAsync(string placement);
     Task<IEnumerable<Link>> GetRecentLinksAsync(int count = 20);
     Task ToggleFavoriteAsync(int id);
     Task UpdateAccessInfoAsync(int linkId);

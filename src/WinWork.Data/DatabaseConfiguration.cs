@@ -857,6 +857,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (EventAutomationConfigJson): {ex.Message}");
             }
 
+            // Add MenuPlacement column for dock/menu placement
+            try
+            {
+                Console.WriteLine("Attempting to add MenuPlacement column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN MenuPlacement TEXT DEFAULT ''");
+                Console.WriteLine("MenuPlacement column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("MenuPlacement column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (MenuPlacement): {ex.Message}");
+            }
+
             // Update existing component types with proper ConfigSchema for dynamic UI
             await UpdateComponentTypesConfigSchemaAsync(context);
         }
