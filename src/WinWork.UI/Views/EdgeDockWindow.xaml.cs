@@ -152,6 +152,7 @@ public partial class EdgeDockWindow : Window
         DockTimesLbl.Visibility = visibility;
         DockToDoLbl.Visibility = visibility;
         DockAppsLbl.Visibility = visibility;
+        DockToolsLbl.Visibility = visibility;
         DockAddNewLbl.Visibility = visibility;
         DockSettingsLbl.Visibility = visibility;
         DockCloseLbl.Visibility = visibility;
@@ -333,6 +334,21 @@ public partial class EdgeDockWindow : Window
         }
     }
 
+    private void DockTools_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (Application.Current is App app)
+            {
+                app.ShowToolDock();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open Tools: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void DockAddNew_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -435,7 +451,7 @@ public partial class EdgeDockWindow : Window
         {
             _searchResultsWindow = new DockSearchResultsWindow();
             _searchResultsWindow.Owner = this;
-            _searchResultsWindow.ResultOpened += OnSearchResultOpened;
+            _searchResultsWindow.ResultOpened += OnDockSearchResultOpened;
 
             // Keep dock expanded while mouse is over search results
             _searchResultsWindow.MouseEnter += (s, e) => _collapseCts?.Cancel();
@@ -563,6 +579,23 @@ public partial class EdgeDockWindow : Window
         _filterWindow?.Hide();
     }
 
+    private async void OnDockSearchResultOpened(SearchResultItemViewModel item)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services == null) return;
+
+            var linkOpenerService = services.GetRequiredService<ILinkOpenerService>();
+            var toolService = services.GetRequiredService<IToolService>();
+            await item.ExecuteAsync(linkOpenerService, toolService);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to open search result: {ex.Message}");
+        }
+    }
+
     private async void OnSearchResultOpened(Link link)
     {
         try
@@ -622,15 +655,32 @@ public partial class EdgeDockWindow : Window
 
             using var scope = services.CreateScope();
             var linkService = scope.ServiceProvider.GetService<ILinkService>();
-            if (linkService == null) return;
+            var toolService = scope.ServiceProvider.GetService<IToolService>();
+            if (linkService == null || toolService == null) return;
 
             if (token.IsCancellationRequested) return;
 
-            var results = await linkService.SearchLinksAsync(searchText);
+            var linkTask = linkService.SearchLinksAsync(searchText);
+            var toolTask = toolService.SearchToolsAsync(searchText, token);
+            await Task.WhenAll(linkTask, toolTask);
 
             if (token.IsCancellationRequested) return;
 
-            var resultViewModels = results.Select(l => new SearchResultItemViewModel(l)).ToList();
+            var resultViewModels = new List<SearchResultItemViewModel>();
+            var linkResults = (await linkTask).Select(SearchResultItemViewModel.FromLink).ToList();
+            var toolResults = (await toolTask).Select(SearchResultItemViewModel.FromTool).ToList();
+
+            if (linkResults.Count > 0)
+            {
+                resultViewModels.Add(SearchResultItemViewModel.CreateSection("Links"));
+                resultViewModels.AddRange(linkResults);
+            }
+
+            if (toolResults.Count > 0)
+            {
+                resultViewModels.Add(SearchResultItemViewModel.CreateSection("Tools"));
+                resultViewModels.AddRange(toolResults);
+            }
 
             Dispatcher.Invoke(() =>
             {

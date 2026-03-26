@@ -26,7 +26,7 @@ Built with **.NET 9**, **WPF**, **Entity Framework Core**, and **SQLite**.
 - **ToDo**: Task management with completion tracking
 - **WebView**: Embedded mini-browser windows with transparency support
 - **Slideshow**: Multi-panel URL cycling with configurable transitions (Fade, SlideLeft/Right/Up/Down), layouts (FullScreen, TwoColumns, TwoRows, FourSquares), and full-screen mode
-- **Sticky Note**: Floating sticky notes with customizable background color, font family, and font size; auto-save on content/style changes
+- **Sticky Note**: Floating sticky notes with color swatches (background + font color), custom color picker, font family/size; auto-hide name bar and toolbar on mouse leave; auto-save on content/style changes
 
 ### Apps Management (Workflow Automation)
 - **Visual Designer**: Drag-and-drop workflow canvas with connection lines
@@ -49,7 +49,7 @@ Built with **.NET 9**, **WPF**, **Entity Framework Core**, and **SQLite**.
 
 ### UI
 - Modern glassmorphism design with dark/light theme support
-- Custom background color picker
+- Color swatch pickers (background and font color) with custom color dialog
 - WebView transparency (Win32 HWND + CSS injection)
 - Resizable dialogs and panels
 - Toast notifications for user feedback
@@ -65,7 +65,7 @@ Built with **.NET 9**, **WPF**, **Entity Framework Core**, and **SQLite**.
 | Database | SQLite via Entity Framework Core |
 | Backend (optional) | Flask + MySQL via Docker Compose |
 | Web Frontend (optional) | React 19 + Vite 7 |
-| Deployment | Self-contained single-file .exe (~220MB) |
+| Deployment | Self-contained single-file .exe (~226MB) |
 
 ## Architecture
 

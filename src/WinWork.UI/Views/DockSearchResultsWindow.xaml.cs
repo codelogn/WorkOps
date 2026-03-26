@@ -21,7 +21,7 @@ public partial class DockSearchResultsWindow : Window
     /// <summary>
     /// Raised when a search result is selected and should be opened.
     /// </summary>
-    public event Action<Link>? ResultOpened;
+    public event Action<SearchResultItemViewModel>? ResultOpened;
 
     public DockSearchResultsWindow()
     {
@@ -68,10 +68,11 @@ public partial class DockSearchResultsWindow : Window
     /// </summary>
     public void ShowResults(List<SearchResultItemViewModel> results, string query)
     {
-        SearchHeaderText.Text = $"Results for \"{query}\" ({results.Count})";
+        var actionableCount = results.Count(result => result.IsActionable);
+        SearchHeaderText.Text = $"Results for \"{query}\" ({actionableCount})";
         SearchLoadingText.Visibility = Visibility.Collapsed;
 
-        if (results.Count == 0)
+        if (actionableCount == 0)
         {
             SearchNoResults.Visibility = Visibility.Visible;
             SearchResultsList.Visibility = Visibility.Collapsed;
@@ -81,7 +82,7 @@ public partial class DockSearchResultsWindow : Window
             SearchNoResults.Visibility = Visibility.Collapsed;
             SearchResultsList.ItemsSource = results;
             SearchResultsList.Visibility = Visibility.Visible;
-            SearchResultsList.SelectedIndex = 0;
+            SearchResultsList.SelectedItem = results.FirstOrDefault(result => result.IsActionable);
         }
     }
 
@@ -102,7 +103,18 @@ public partial class DockSearchResultsWindow : Window
     {
         if (SearchResultsList.Items.Count > 0 && SearchResultsList.SelectedIndex > 0)
         {
-            SearchResultsList.SelectedIndex--;
+            var nextIndex = SearchResultsList.SelectedIndex - 1;
+            while (nextIndex >= 0 && SearchResultsList.Items[nextIndex] is SearchResultItemViewModel item && !item.IsActionable)
+            {
+                nextIndex--;
+            }
+
+            if (nextIndex < 0)
+            {
+                return;
+            }
+
+            SearchResultsList.SelectedIndex = nextIndex;
             SearchResultsList.ScrollIntoView(SearchResultsList.SelectedItem);
         }
     }
@@ -114,7 +126,18 @@ public partial class DockSearchResultsWindow : Window
     {
         if (SearchResultsList.Items.Count > 0 && SearchResultsList.SelectedIndex < SearchResultsList.Items.Count - 1)
         {
-            SearchResultsList.SelectedIndex++;
+            var nextIndex = SearchResultsList.SelectedIndex + 1;
+            while (nextIndex < SearchResultsList.Items.Count && SearchResultsList.Items[nextIndex] is SearchResultItemViewModel item && !item.IsActionable)
+            {
+                nextIndex++;
+            }
+
+            if (nextIndex >= SearchResultsList.Items.Count)
+            {
+                return;
+            }
+
+            SearchResultsList.SelectedIndex = nextIndex;
             SearchResultsList.ScrollIntoView(SearchResultsList.SelectedItem);
         }
     }
@@ -124,9 +147,9 @@ public partial class DockSearchResultsWindow : Window
     /// </summary>
     public void OpenSelected()
     {
-        if (SearchResultsList.SelectedItem is SearchResultItemViewModel result && result.Link != null)
+        if (SearchResultsList.SelectedItem is SearchResultItemViewModel result && result.IsActionable)
         {
-            ResultOpened?.Invoke(result.Link);
+            ResultOpened?.Invoke(result);
         }
     }
 

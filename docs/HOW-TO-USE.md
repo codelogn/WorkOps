@@ -160,8 +160,10 @@ For File Path, Folder Path, and Application types, use the **Browse** button to 
 1. Create a **Sticky Note** type item
 2. Enter content in the **Notes** field
 3. Double-click to open a floating sticky note window
-4. Customize **background color**, **font family**, and **font size**
-5. Content and style changes are auto-saved
+4. Customize **background color**, **font color**, **font family**, and **font size** using color swatches or custom picker
+5. The title bar, color swatches, and font controls auto-hide when the mouse leaves — hover to reveal
+6. Content and style changes are auto-saved
+7. Enable **Show in Dock** to pin the item to the edge dock panel
 
 ---
 

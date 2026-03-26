@@ -40,6 +40,10 @@ public partial class StickyNoteWindow : Window
             {
                 ApplyBackgroundColor(_viewModel.BackgroundColor);
             }
+            if (e.PropertyName == nameof(StickyNoteViewModel.FontColor))
+            {
+                ApplyFontColor(_viewModel.FontColor);
+            }
             // Restart auto-save timer on any property change
             _autoSaveTimer.Stop();
             _autoSaveTimer.Start();
@@ -50,7 +54,7 @@ public partial class StickyNoteWindow : Window
         {
             NoteNameTextBox.Focus();
             ApplyBackgroundColor(_viewModel.BackgroundColor);
-            SelectComboByTag(ColorCombo, _viewModel.BackgroundColor);
+            ApplyFontColor(_viewModel.FontColor);
             SelectComboByContent(FontCombo, _viewModel.FontFamily);
             SelectComboByContent(FontSizeCombo, _viewModel.FontSize.ToString());
             SetStickyNoteIcon();
@@ -97,6 +101,16 @@ public partial class StickyNoteWindow : Window
         {
             var color = (Color)ColorConverter.ConvertFromString(hexColor);
             MainBorder.Background = new SolidColorBrush(color);
+        }
+        catch { }
+    }
+
+    private void ApplyFontColor(string hexColor)
+    {
+        try
+        {
+            var color = (Color)ColorConverter.ConvertFromString(hexColor);
+            NoteContentTextBox.Foreground = new SolidColorBrush(color);
         }
         catch { }
     }
@@ -148,22 +162,65 @@ public partial class StickyNoteWindow : Window
         Close();
     }
 
-    private void Window_MouseEnter(object sender, MouseEventArgs e)
+    private void EditButton_Click(object sender, RoutedEventArgs e)
     {
-        ToolbarPanel.Visibility = Visibility.Visible;
+        EditPanel.Visibility = EditPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
-    private void Window_MouseLeave(object sender, MouseEventArgs e)
+    private void EditPanel_MouseLeave(object sender, MouseEventArgs e)
     {
-        ToolbarPanel.Visibility = Visibility.Collapsed;
+        EditPanel.Visibility = Visibility.Collapsed;
     }
 
-    private void ColorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void BgSwatch_Click(object sender, MouseButtonEventArgs e)
     {
         if (_viewModel == null) return;
-        if (ColorCombo.SelectedItem is ComboBoxItem item && item.Tag is string hex)
+        if (sender is FrameworkElement el && el.Tag is string hex)
         {
             _viewModel.BackgroundColor = hex;
+        }
+    }
+
+    private void BgSwatchCustom_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_viewModel == null) return;
+        var dlg = new System.Windows.Forms.ColorDialog { FullOpen = true };
+        try
+        {
+            var current = (Color)ColorConverter.ConvertFromString(_viewModel.BackgroundColor);
+            dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
+        }
+        catch { }
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            _viewModel.BackgroundColor = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+        }
+    }
+
+    private void FontColorSwatch_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_viewModel == null) return;
+        if (sender is FrameworkElement el && el.Tag is string hex)
+        {
+            _viewModel.FontColor = hex;
+        }
+    }
+
+    private void FontColorSwatchCustom_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_viewModel == null) return;
+        var dlg = new System.Windows.Forms.ColorDialog { FullOpen = true };
+        try
+        {
+            var current = (Color)ColorConverter.ConvertFromString(_viewModel.FontColor);
+            dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
+        }
+        catch { }
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            _viewModel.FontColor = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
         }
     }
 

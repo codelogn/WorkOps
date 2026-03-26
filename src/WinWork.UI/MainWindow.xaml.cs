@@ -2027,5 +2027,45 @@ public partial class MainWindow : Window
     }
 
     #endregion
+
+    #region Inline Edit Sticky Note Swatch Handlers
+
+    private void EditBgSwatch_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm && sender is FrameworkElement el && el.Tag is string hex)
+        {
+            vm.EditStickyNoteColor = hex;
+        }
+    }
+
+    private void EditBgSwatchCustom_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        var dlg = new System.Windows.Forms.ColorDialog { FullOpen = true };
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            vm.EditStickyNoteColor = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+        }
+    }
+
+    private void EditFontColorSwatch_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm && sender is FrameworkElement el && el.Tag is string hex)
+        {
+            vm.EditStickyNoteFontColor = hex;
+        }
+    }
+
+    private void EditFontColorSwatchCustom_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        var dlg = new System.Windows.Forms.ColorDialog { FullOpen = true };
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            vm.EditStickyNoteFontColor = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+        }
+    }
+
+    #endregion
 }
 }

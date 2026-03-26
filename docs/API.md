@@ -555,8 +555,15 @@ public class Link
     // System tray
     public string TrayMenuPlacement { get; set; }     // "", "MainMenu", "QuickLaunch"
 
+    // Menu / window placements (comma-separated: "Dock", etc.)
+    public string MenuPlacement { get; set; }          // "", "Dock"
+
     // Slideshow
     public string? SlideshowConfigJson { get; set; }  // JSON-serialized SlideshowConfig
+
+    // Sticky Note appearance
+    public string? StickyNoteColor { get; set; }      // Background hex (e.g., #FFFACD)
+    public string? StickyNoteFontColor { get; set; }  // Font/text hex (e.g., #333311)
 
     // Event Automation
     public string? EventAutomationConfigJson { get; set; } // JSON-serialized EventAutomationConfig
@@ -736,7 +743,7 @@ Add/Edit dialog ViewModel with per-type field visibility.
 - `Name`, `Url`, `Description`, `Notes`, `Command`, `TerminalType`
 - `SelectedLinkType` — Current `LinkType`
 - `AvailableTags` / `SelectedTags` — Tag selection
-- `IsHotclick`, `IsWinStartEnabled`, `TrayMenuPlacement`
+- `IsHotclick`, `IsWinStartEnabled`, `TrayMenuPlacement`, `MenuPlacement`
 - Time fields: `StartAt`, `RecurrenceKind`, `NotifyBeforeMinutes`
 - ToDo fields: `Status`
 - Slideshow fields: `SlideshowConfigJson`

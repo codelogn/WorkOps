@@ -162,6 +162,7 @@ public class RemoteLinkRepository : ILinkRepository
         ["is_favorite"] = link.IsFavorite,
         ["slideshow_config_json"] = link.SlideshowConfigJson,
         ["sticky_note_color"] = link.StickyNoteColor,
+        ["sticky_note_font_color"] = link.StickyNoteFontColor,
         ["sticky_note_font_family"] = link.StickyNoteFontFamily,
         ["sticky_note_font_size"] = link.StickyNoteFontSize,
         ["event_automation_config_json"] = link.EventAutomationConfigJson,
@@ -197,19 +198,29 @@ public class RemoteLinkRepository : ILinkRepository
             MenuPlacement = el.TryGetProperty("menu_placement", out var mp) ? mp.GetString() ?? "" : "",
             AccessCount = el.TryGetProperty("access_count", out var ac) ? ac.GetInt32() : 0,
             StickyNoteColor = el.TryGetProperty("sticky_note_color", out var snc) ? snc.GetString() : null,
+            StickyNoteFontColor = el.TryGetProperty("sticky_note_font_color", out var snfc) ? snfc.GetString() : null,
             StickyNoteFontFamily = el.TryGetProperty("sticky_note_font_family", out var snff) ? snff.GetString() : null,
             StickyNoteFontSize = el.TryGetProperty("sticky_note_font_size", out var snfs) && snfs.ValueKind == JsonValueKind.Number ? snfs.GetDouble() : null,
             SlideshowConfigJson = el.TryGetProperty("slideshow_config_json", out var scj) ? scj.GetString() : null,
             EventAutomationConfigJson = el.TryGetProperty("event_automation_config_json", out var eacj) ? eacj.GetString() : null,
             IsFavorite = el.TryGetProperty("is_favorite", out var ifav) && ifav.GetBoolean(),
+            RecurrenceKind = el.TryGetProperty("recurrence_kind", out var rk) && rk.ValueKind == JsonValueKind.Number ? rk.GetInt32() : 0,
+            NotifyBeforeMinutes = el.TryGetProperty("notify_before_minutes", out var nbm) && nbm.ValueKind == JsonValueKind.Number ? nbm.GetInt32() : 0,
+            MinutesInterval = el.TryGetProperty("minutes_interval", out var mi) && mi.ValueKind == JsonValueKind.Number ? mi.GetInt32() : 0,
         };
 
         if (el.TryGetProperty("start_at", out var sa) && sa.ValueKind == JsonValueKind.String)
             link.StartAt = DateTime.Parse(sa.GetString()!);
+        if (el.TryGetProperty("previous_start_at", out var psa) && psa.ValueKind == JsonValueKind.String)
+            link.PreviousStartAt = DateTime.Parse(psa.GetString()!);
+        if (el.TryGetProperty("snoozed_until", out var su) && su.ValueKind == JsonValueKind.String)
+            link.SnoozedUntil = DateTime.Parse(su.GetString()!);
         if (el.TryGetProperty("last_accessed_at", out var la) && la.ValueKind == JsonValueKind.String)
             link.LastAccessedAt = DateTime.Parse(la.GetString()!);
         if (el.TryGetProperty("created_at", out var ca) && ca.ValueKind == JsonValueKind.String)
             link.CreatedAt = DateTime.Parse(ca.GetString()!);
+        if (el.TryGetProperty("updated_at", out var ua) && ua.ValueKind == JsonValueKind.String)
+            link.UpdatedAt = DateTime.Parse(ua.GetString()!);
 
         // Deserialize children if present
         if (el.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)

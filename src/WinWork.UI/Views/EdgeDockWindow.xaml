@@ -186,6 +186,15 @@
                         </Button>
 
                         <Button Style="{StaticResource DockButtonStyle}"
+                                ToolTip="Tools" Click="DockTools_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#x1F6E0;" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="DockToolsLbl" Text="Tools" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource DockButtonStyle}"
                                 ToolTip="Add New Link" Click="DockAddNew_Click">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#x2795;" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>

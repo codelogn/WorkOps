@@ -125,47 +125,61 @@
                                 <Border Background="Transparent"
                                         Cursor="Hand"
                                         Margin="2">
+                                    <Border.InputBindings>
+                                        <MouseBinding Gesture="LeftClick" 
+                                                      Command="{Binding DataContext.OpenItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      CommandParameter="{Binding}"/>
+                                    </Border.InputBindings>
+
+                                    <Grid Margin="8,6">
+                                        <TextBlock x:Name="SectionHeaderText"
+                                                   Text="{Binding SectionTitle}"
+                                                   Foreground="#88FFFFFF"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Visibility="Collapsed"/>
+
+                                        <StackPanel x:Name="ResultContent"
+                                                    Orientation="Horizontal">
+
+                                            <TextBlock Text="{Binding TypeIcon}" 
+                                                       FontSize="14" 
+                                                       Foreground="{DynamicResource SearchResultIconBrush}" 
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0"/>
+
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" 
+                                                           Foreground="White" 
+                                                           FontSize="12" 
+                                                           FontWeight="Medium"/>
+                                                <TextBlock Text="{Binding Url}" 
+                                                           Foreground="#AAFFFFFF" 
+                                                           FontSize="10" 
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Style.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
                                                     <Setter Property="Background" Value="#33FFFFFF"/>
                                                 </Trigger>
+                                                <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
+                                                    <Setter Property="Cursor" Value="Arrow"/>
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    
-                                    <Border.InputBindings>
-                                        <MouseBinding Gesture="LeftClick" 
-                                                      Command="{Binding DataContext.OpenItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                      CommandParameter="{Binding}"/>
-                                    </Border.InputBindings>
-                                    
-                                    <StackPanel Orientation="Horizontal" 
-                                                Margin="8,6">
-                                        
-                                        <!-- Link Type Icon -->
-                                        <TextBlock Text="{Binding TypeIcon}" 
-                                                   FontSize="14" 
-                                                   Foreground="{DynamicResource SearchResultIconBrush}" 
-                                                   VerticalAlignment="Center"
-                                                   Margin="0,0,8,0"/>
-                                        
-                                        <StackPanel>
-                                            <!-- Link Name -->
-                                            <TextBlock Text="{Binding Link.Name}" 
-                                                       Foreground="White" 
-                                                       FontSize="12" 
-                                                       FontWeight="Medium"/>
-                                            
-                                            <!-- Link URL/Path (truncated) -->
-                                            <TextBlock Text="{Binding Link.Url}" 
-                                                       Foreground="#AAFFFFFF" 
-                                                       FontSize="10" 
-                                                       TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
-                                    </StackPanel>
                                 </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
+                                        <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
+                                        <Setter TargetName="ResultContent" Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

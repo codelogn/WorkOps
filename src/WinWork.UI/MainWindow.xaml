@@ -1598,7 +1598,15 @@
                                     </ComboBox>
                                 </StackPanel>
 
-                                <!-- Sticky Note Configuration (Visible only for StickyNote type) -->
+                                <!-- ============================================================
+                                     INLINE EDIT: STICKY NOTE SETTINGS
+                                     File: MainWindow.xaml (search: "INLINE EDIT: STICKY NOTE SETTINGS")
+                                     ViewModel: MainWindowViewModel.cs (EditStickyNoteColor, EditStickyNoteFontColor,
+                                                EditStickyNoteFontFamily, EditStickyNoteFontSize)
+                                     Code-behind handlers: MainWindow.xaml.cs (EditBgSwatch_Click, EditBgSwatchCustom_Click,
+                                                          EditFontColorSwatch_Click, EditFontColorSwatchCustom_Click)
+                                     Visible only when editing a StickyNote type item.
+                                     ============================================================ -->
                                 <StackPanel Margin="0,0,0,16">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
@@ -1617,118 +1625,53 @@
                                                FontSize="13"
                                                Margin="0,0,0,12"/>
 
-                                    <!-- Background Color -->
+                                    <!-- Background Color (swatches) -->
                                     <TextBlock Text="Background Color" 
                                                Foreground="White" 
                                                FontWeight="Medium"
                                                Margin="0,0,0,8"/>
-                                    <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
-                                              ItemsSource="{Binding EditStickyNoteColorOptions}"
-                                              SelectedValue="{Binding EditStickyNoteColor, Mode=TwoWay}"
-                                              Padding="8,6"
-                                              Background="#33FFFFFF"
-                                              Foreground="White"
-                                              BorderBrush="#66FFFFFF"
-                                              BorderThickness="1"
-                                              FontSize="13"
-                                              Margin="0,0,0,12">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,8,0"
-                                                            BorderBrush="#66FFFFFF" BorderThickness="1">
-                                                        <Border.Background>
-                                                            <SolidColorBrush Color="{Binding}"/>
-                                                        </Border.Background>
-                                                    </Border>
-                                                    <TextBlock Text="{Binding}" Foreground="White" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                        <ComboBox.Resources>
-                                            <Style TargetType="Popup">
-                                                <Setter Property="AllowsTransparency" Value="True"/>
-                                            </Style>
-                                            <Style TargetType="ComboBoxItem">
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="Foreground" Value="White"/>
-                                                <Setter Property="Padding" Value="8,6"/>
-                                                <Setter Property="FontSize" Value="13"/>
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ComboBoxItem">
-                                                            <Border Background="{TemplateBinding Background}"
-                                                                    Padding="{TemplateBinding Padding}"
-                                                                    BorderThickness="0">
-                                                                <ContentPresenter TextBlock.Foreground="White"/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#2D2D30"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#4D000000"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ComboBox.Resources>
-                                        <ComboBox.Style>
-                                            <Style TargetType="ComboBox">
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ComboBox">
-                                                            <Grid>
-                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
-                                                                              Focusable="false"
-                                                                              IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                                                              ClickMode="Press"
-                                                                              Background="{TemplateBinding Background}"
-                                                                              BorderBrush="{TemplateBinding BorderBrush}"
-                                                                              BorderThickness="{TemplateBinding BorderThickness}"/>
-                                                                <ContentPresenter x:Name="ContentSite"
-                                                                                  IsHitTestVisible="False"
-                                                                                  Content="{TemplateBinding SelectionBoxItem}"
-                                                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                                                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                                                                  Margin="8,6,23,6"
-                                                                                  VerticalAlignment="Center"
-                                                                                  HorizontalAlignment="Left"
-                                                                                  TextBlock.Foreground="White"/>
-                                                                <Popup x:Name="Popup"
-                                                                       Placement="Bottom"
-                                                                       IsOpen="{TemplateBinding IsDropDownOpen}"
-                                                                       AllowsTransparency="True"
-                                                                       Focusable="False"
-                                                                       PopupAnimation="Slide">
-                                                                    <Grid x:Name="DropDown"
-                                                                          SnapsToDevicePixels="True"
-                                                                          MinWidth="{TemplateBinding ActualWidth}"
-                                                                          MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                                                        <Border x:Name="DropDownBorder"
-                                                                                Background="{DynamicResource DropdownBackgroundBrush}"
-                                                                                BorderThickness="1"
-                                                                                BorderBrush="#66FFFFFF"
-                                                                                CornerRadius="4"/>
-                                                                        <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
-                                                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                                                                        </ScrollViewer>
-                                                                    </Grid>
-                                                                </Popup>
-                                                            </Grid>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ComboBox.Style>
-                                    </ComboBox>
+                                    <WrapPanel Margin="0,0,0,12">
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#FFFACD" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatch_Click" Tag="#FFFACD" ToolTip="Yellow"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#FFD1DC" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatch_Click" Tag="#FFD1DC" ToolTip="Pink"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#C1F0C1" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatch_Click" Tag="#C1F0C1" ToolTip="Green"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#ADD8E6" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatch_Click" Tag="#ADD8E6" ToolTip="Blue"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#E6C1F0" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatch_Click" Tag="#E6C1F0" ToolTip="Purple"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#FFD4A3" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatch_Click" Tag="#FFD4A3" ToolTip="Orange"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#FFFFFF" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatch_Click" Tag="#FFFFFF" ToolTip="White"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,0,0" Cursor="Hand" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditBgSwatchCustom_Click" ToolTip="Custom...">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                    <GradientStop Color="#FF0000" Offset="0"/>
+                                                    <GradientStop Color="#00FF00" Offset="0.5"/>
+                                                    <GradientStop Color="#0000FF" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                    </WrapPanel>
+
+                                    <!-- Font Color (swatches) -->
+                                    <TextBlock Text="Font Color" 
+                                               Foreground="White" 
+                                               FontWeight="Medium"
+                                               Margin="0,0,0,8"/>
+                                    <WrapPanel Margin="0,0,0,12">
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#333311" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditFontColorSwatch_Click" Tag="#333311" ToolTip="Dark"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#000000" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditFontColorSwatch_Click" Tag="#000000" ToolTip="Black"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#FFFFFF" BorderBrush="#AAAAAA" BorderThickness="1" MouseLeftButtonDown="EditFontColorSwatch_Click" Tag="#FFFFFF" ToolTip="White"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#8B0000" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditFontColorSwatch_Click" Tag="#8B0000" ToolTip="Dark Red"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#00008B" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditFontColorSwatch_Click" Tag="#00008B" ToolTip="Dark Blue"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,4,0" Cursor="Hand" Background="#006400" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditFontColorSwatch_Click" Tag="#006400" ToolTip="Dark Green"/>
+                                        <Border Width="28" Height="28" CornerRadius="3" Margin="0,0,0,0" Cursor="Hand" BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="EditFontColorSwatchCustom_Click" ToolTip="Custom...">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                    <GradientStop Color="#FF0000" Offset="0"/>
+                                                    <GradientStop Color="#00FF00" Offset="0.5"/>
+                                                    <GradientStop Color="#0000FF" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                            <TextBlock Text="A" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"/>
+                                        </Border>
+                                    </WrapPanel>
 
                                     <!-- Font Family -->
                                     <TextBlock Text="Font" 
@@ -1744,91 +1687,7 @@
                                               BorderBrush="#66FFFFFF"
                                               BorderThickness="1"
                                               FontSize="13"
-                                              Margin="0,0,0,12">
-                                        <ComboBox.Resources>
-                                            <Style TargetType="Popup">
-                                                <Setter Property="AllowsTransparency" Value="True"/>
-                                            </Style>
-                                            <Style TargetType="ComboBoxItem">
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="Foreground" Value="White"/>
-                                                <Setter Property="Padding" Value="8,6"/>
-                                                <Setter Property="FontSize" Value="13"/>
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ComboBoxItem">
-                                                            <Border Background="{TemplateBinding Background}"
-                                                                    Padding="{TemplateBinding Padding}"
-                                                                    BorderThickness="0">
-                                                                <ContentPresenter TextBlock.Foreground="White"/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#2D2D30"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#4D000000"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ComboBox.Resources>
-                                        <ComboBox.Style>
-                                            <Style TargetType="ComboBox">
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ComboBox">
-                                                            <Grid>
-                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
-                                                                              Focusable="false"
-                                                                              IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                                                              ClickMode="Press"
-                                                                              Background="{TemplateBinding Background}"
-                                                                              BorderBrush="{TemplateBinding BorderBrush}"
-                                                                              BorderThickness="{TemplateBinding BorderThickness}"/>
-                                                                <ContentPresenter x:Name="ContentSite"
-                                                                                  IsHitTestVisible="False"
-                                                                                  Content="{TemplateBinding SelectionBoxItem}"
-                                                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                                                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                                                                  Margin="8,6,23,6"
-                                                                                  VerticalAlignment="Center"
-                                                                                  HorizontalAlignment="Left"
-                                                                                  TextBlock.Foreground="White"/>
-                                                                <Popup x:Name="Popup"
-                                                                       Placement="Bottom"
-                                                                       IsOpen="{TemplateBinding IsDropDownOpen}"
-                                                                       AllowsTransparency="True"
-                                                                       Focusable="False"
-                                                                       PopupAnimation="Slide">
-                                                                    <Grid x:Name="DropDown"
-                                                                          SnapsToDevicePixels="True"
-                                                                          MinWidth="{TemplateBinding ActualWidth}"
-                                                                          MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                                                        <Border x:Name="DropDownBorder"
-                                                                                Background="{DynamicResource DropdownBackgroundBrush}"
-                                                                                BorderThickness="1"
-                                                                                BorderBrush="#66FFFFFF"
-                                                                                CornerRadius="4"/>
-                                                                        <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
-                                                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                                                                        </ScrollViewer>
-                                                                    </Grid>
-                                                                </Popup>
-                                                            </Grid>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ComboBox.Style>
-                                    </ComboBox>
+                                              Margin="0,0,0,12"/>
 
                                     <!-- Font Size -->
                                     <TextBlock Text="Font Size" 
@@ -1844,91 +1703,7 @@
                                               BorderBrush="#66FFFFFF"
                                               BorderThickness="1"
                                               FontSize="13"
-                                              Margin="0,0,0,4">
-                                        <ComboBox.Resources>
-                                            <Style TargetType="Popup">
-                                                <Setter Property="AllowsTransparency" Value="True"/>
-                                            </Style>
-                                            <Style TargetType="ComboBoxItem">
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="Foreground" Value="White"/>
-                                                <Setter Property="Padding" Value="8,6"/>
-                                                <Setter Property="FontSize" Value="13"/>
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ComboBoxItem">
-                                                            <Border Background="{TemplateBinding Background}"
-                                                                    Padding="{TemplateBinding Padding}"
-                                                                    BorderThickness="0">
-                                                                <ContentPresenter TextBlock.Foreground="White"/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsHighlighted" Value="True">
-                                                                    <Setter Property="Background" Value="#2D2D30"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter Property="Background" Value="#4D000000"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ComboBox.Resources>
-                                        <ComboBox.Style>
-                                            <Style TargetType="ComboBox">
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ComboBox">
-                                                            <Grid>
-                                                                <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
-                                                                              Focusable="false"
-                                                                              IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                                                              ClickMode="Press"
-                                                                              Background="{TemplateBinding Background}"
-                                                                              BorderBrush="{TemplateBinding BorderBrush}"
-                                                                              BorderThickness="{TemplateBinding BorderThickness}"/>
-                                                                <ContentPresenter x:Name="ContentSite"
-                                                                                  IsHitTestVisible="False"
-                                                                                  Content="{TemplateBinding SelectionBoxItem}"
-                                                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                                                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                                                                  Margin="8,6,23,6"
-                                                                                  VerticalAlignment="Center"
-                                                                                  HorizontalAlignment="Left"
-                                                                                  TextBlock.Foreground="White"/>
-                                                                <Popup x:Name="Popup"
-                                                                       Placement="Bottom"
-                                                                       IsOpen="{TemplateBinding IsDropDownOpen}"
-                                                                       AllowsTransparency="True"
-                                                                       Focusable="False"
-                                                                       PopupAnimation="Slide">
-                                                                    <Grid x:Name="DropDown"
-                                                                          SnapsToDevicePixels="True"
-                                                                          MinWidth="{TemplateBinding ActualWidth}"
-                                                                          MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                                                        <Border x:Name="DropDownBorder"
-                                                                                Background="{DynamicResource DropdownBackgroundBrush}"
-                                                                                BorderThickness="1"
-                                                                                BorderBrush="#66FFFFFF"
-                                                                                CornerRadius="4"/>
-                                                                        <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
-                                                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                                                                        </ScrollViewer>
-                                                                    </Grid>
-                                                                </Popup>
-                                                            </Grid>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ComboBox.Style>
-                                    </ComboBox>
+                                              Margin="0,0,0,4"/>
                                 </StackPanel>
 
                                 <!-- Slideshow Configuration (Visible only for Slideshow type) -->
@@ -2782,6 +2557,62 @@
                                                Margin="0,4,0,0"/>
                                 </StackPanel>
                                 
+                                <!-- Show in Dock Field -->
+                                <StackPanel Margin="0,0,0,16">
+                                    <CheckBox IsChecked="{Binding EditShowInDock, UpdateSourceTrigger=PropertyChanged}"
+                                              Foreground="White"
+                                              FontSize="14"
+                                              Margin="0,0,0,4">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox">
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="CheckBox">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Border x:Name="checkBorder"
+                                                                        Width="20" Height="20"
+                                                                        Background="#33FFFFFF"
+                                                                        BorderBrush="#66FFFFFF"
+                                                                        BorderThickness="2"
+                                                                        CornerRadius="3"
+                                                                        Margin="0,0,8,0"
+                                                                        VerticalAlignment="Center">
+                                                                    <Path x:Name="checkMark"
+                                                                          Data="M 2 6 L 6 10 L 14 2"
+                                                                          Stroke="White"
+                                                                          StrokeThickness="2.5"
+                                                                          Visibility="Collapsed"
+                                                                          StrokeStartLineCap="Round"
+                                                                          StrokeEndLineCap="Round"
+                                                                          StrokeLineJoin="Round"/>
+                                                                </Border>
+                                                                <ContentPresenter VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="checkMark" Property="Visibility" Value="Visible"/>
+                                                                    <Setter TargetName="checkBorder" Property="Background" Value="#FF6B46C1"/>
+                                                                    <Setter TargetName="checkBorder" Property="BorderBrush" Value="#FF6B46C1"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="checkBorder" Property="BorderBrush" Value="#99FFFFFF"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </CheckBox.Style>
+                                        <TextBlock Text="📌 Show in Dock" 
+                                                   Foreground="White" 
+                                                   FontWeight="Medium"/>
+                                    </CheckBox>
+                                    <TextBlock Text="Pin this item to the desktop dock panel" 
+                                               Foreground="#99FFFFFF" 
+                                               FontSize="11"
+                                               Margin="28,0,0,0"/>
+                                </StackPanel>
+
                                 <!-- Start with Windows Field -->
                                 <StackPanel Margin="0,0,0,16">
                                     <CheckBox IsChecked="{Binding EditIsWinStartEnabled, UpdateSourceTrigger=PropertyChanged}"

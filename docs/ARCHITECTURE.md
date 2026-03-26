@@ -192,13 +192,13 @@ WinWork.sln
 - Common: Id, Name, Url, Type, Description, Notes, ParentId, SortOrder, IconPath
 - Tracking: CreatedAt, UpdatedAt, LastAccessedAt, AccessCount
 - UI State: IsExpanded, IsSelected
-- Features: IsHotclick, IsWinStartEnabled, TrayMenuPlacement
+- Features: IsHotclick, IsWinStartEnabled, TrayMenuPlacement, MenuPlacement
 - Terminal: Command, TerminalType, CronSchedule, EnableCronSchedule
 - Time: StartAt, PreviousStartAt, RecurrenceKind, NotifyBeforeMinutes, SnoozedUntil
 - Reminder: EnableReminder, MinutesInterval, NotificationType
 - ToDo: Status
 - Slideshow: SlideshowConfigJson
-- StickyNote: StickyNoteColor, StickyNoteFontFamily, StickyNoteFontSize
+- StickyNote: StickyNoteColor, StickyNoteFontColor, StickyNoteFontFamily, StickyNoteFontSize
 
 **LinkType Enum (14 values):**
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
+using System.Windows.Media;
 using WinWork.UI.ViewModels;
 using WinWork.UI.Utils;
 using WinWork.Core.Interfaces;
@@ -253,6 +254,64 @@ public partial class LinkDialog : Window
         if (editor.ShowDialog() == true)
         {
             viewModel.EventAutomationConfig = editor.ResultConfig;
+        }
+    }
+
+    private void StickyBgColor_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement el && el.Tag is string hex)
+        {
+            var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+            if (viewModel != null)
+                viewModel.StickyNoteColor = hex;
+        }
+    }
+
+    private void StickyBgColorCustom_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+        if (viewModel == null) return;
+
+        var dlg = new System.Windows.Forms.ColorDialog();
+        try
+        {
+            var current = (Color)ColorConverter.ConvertFromString(viewModel.StickyNoteColor);
+            dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
+        }
+        catch { }
+        dlg.FullOpen = true;
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            viewModel.StickyNoteColor = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+        }
+    }
+
+    private void StickyFontColor_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement el && el.Tag is string hex)
+        {
+            var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+            if (viewModel != null)
+                viewModel.StickyNoteFontColor = hex;
+        }
+    }
+
+    private void StickyFontColorCustom_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+        if (viewModel == null) return;
+
+        var dlg = new System.Windows.Forms.ColorDialog();
+        try
+        {
+            var current = (Color)ColorConverter.ConvertFromString(viewModel.StickyNoteFontColor);
+            dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
+        }
+        catch { }
+        dlg.FullOpen = true;
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            viewModel.StickyNoteFontColor = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
         }
     }
 }

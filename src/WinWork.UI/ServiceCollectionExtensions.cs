@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
         // Register UI services
         services.AddSingleton<IGlobalHotkeyService, GlobalHotkeyService>();
         services.AddSingleton<IModalService, ModalService>();
+        services.AddSingleton<IToolService, ToolService>();
         
         // Register ViewModels
         services.AddTransient<GlobalSearchViewModel>();
@@ -29,6 +30,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<GlobalSearchWindow>();
         services.AddTransient<TaskbarSearchBar>();
         services.AddTransient<TimesWindow>();
+        services.AddTransient<ToolDockWindow>();
         services.AddTransient<Views.Apps.AppsManagementWindow>();
         
         return services;

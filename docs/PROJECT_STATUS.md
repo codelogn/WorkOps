@@ -34,7 +34,7 @@
 | ToDo (10) | ✅ Complete | Status tracking (Not Started / In Progress / Completed / On Hold) |
 | WebView (11) | ✅ Complete | Embedded WebView2 browser, transparent background |
 | Slideshow (12) | ✅ Complete | Multi-panel layouts, per-panel transitions, full-screen mode |
-| Sticky Note (13) | ✅ Complete | Floating window, custom color/font, auto-save, toolbar hover |
+| Sticky Note (13) | ✅ Complete | Floating window, color swatches + custom picker, font color, auto-save, auto-hide name/toolbar on hover |
 
 ### Apps Management (Workflow Automation)
 
@@ -70,6 +70,7 @@
 |---------|--------|
 | System tray with context menu | ✅ Complete |
 | Tray menu placement per-item (MainMenu / QuickLaunch) | ✅ Complete |
+| Edge Dock pinning (Show in Dock / MenuPlacement) | ✅ Complete |
 | Global hotkeys (Win32 API) | ✅ Complete |
 | Windows startup auto-launch (IsWinStartEnabled) | ✅ Complete |
 | Toast / Balloon / TTS notifications | ✅ Complete |
@@ -124,7 +125,7 @@
 | Link types | 14 |
 | Target framework | net9.0-windows10.0.19041.0 |
 | Database | SQLite (EF Core 9) |
-| Publish size | ~220 MB (self-contained single-file exe) |
+| Publish size | ~226 MB (self-contained single-file exe) |
 
 ---
 

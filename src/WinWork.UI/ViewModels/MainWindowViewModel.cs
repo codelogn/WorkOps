@@ -113,8 +113,12 @@ public class MainWindowViewModel : ViewModelBase
 
     // Sticky Note edit fields
     private string _editStickyNoteColor = "#FFFACD";
+    private string _editStickyNoteFontColor = "#333311";
     private string _editStickyNoteFontFamily = "Segoe UI";
     private double _editStickyNoteFontSize = 14;
+
+    // Menu Placement (Show in Dock) edit field
+    private bool _editShowInDock = false;
 
     // Slideshow edit fields
     private SlideshowLayout _editSlideshowLayout = SlideshowLayout.FullScreen;
@@ -372,6 +376,12 @@ public class MainWindowViewModel : ViewModelBase
         set => SetProperty(ref _editStickyNoteColor, value);
     }
 
+    public string EditStickyNoteFontColor
+    {
+        get => _editStickyNoteFontColor;
+        set => SetProperty(ref _editStickyNoteFontColor, value);
+    }
+
     public string EditStickyNoteFontFamily
     {
         get => _editStickyNoteFontFamily;
@@ -382,6 +392,12 @@ public class MainWindowViewModel : ViewModelBase
     {
         get => _editStickyNoteFontSize;
         set => SetProperty(ref _editStickyNoteFontSize, value);
+    }
+
+    public bool EditShowInDock
+    {
+        get => _editShowInDock;
+        set => SetProperty(ref _editShowInDock, value);
     }
 
     public ObservableCollection<string> EditStickyNoteColorOptions { get; } = new()
@@ -1520,9 +1536,13 @@ public class MainWindowViewModel : ViewModelBase
             if (_selectedLink.Link.Type == LinkType.StickyNote)
             {
                 EditStickyNoteColor = _selectedLink.Link.StickyNoteColor ?? "#FFFACD";
+                EditStickyNoteFontColor = _selectedLink.Link.StickyNoteFontColor ?? "#333311";
                 EditStickyNoteFontFamily = _selectedLink.Link.StickyNoteFontFamily ?? "Segoe UI";
                 EditStickyNoteFontSize = _selectedLink.Link.StickyNoteFontSize ?? 14;
             }
+
+            // Load Menu Placement (Show in Dock)
+            EditShowInDock = !string.IsNullOrEmpty(_selectedLink.Link.MenuPlacement) && _selectedLink.Link.MenuPlacement.Contains("Dock");
 
             // Load Time-type fields into inline edit form
             if (_selectedLink.Link.Type == LinkType.Time)
@@ -1596,8 +1616,12 @@ public class MainWindowViewModel : ViewModelBase
 
         // Default Sticky Note fields
         EditStickyNoteColor = "#FFFACD";
+        EditStickyNoteFontColor = "#333311";
         EditStickyNoteFontFamily = "Segoe UI";
         EditStickyNoteFontSize = 14;
+
+        // Default Menu Placement (Show in Dock)
+        EditShowInDock = false;
 
         // Default Time-type fields
         EditStartDate = null;
@@ -1895,9 +1919,13 @@ public class MainWindowViewModel : ViewModelBase
             if (EditType == LinkType.StickyNote)
             {
                 _originalLinkForEdit.StickyNoteColor = _editStickyNoteColor;
+                _originalLinkForEdit.StickyNoteFontColor = _editStickyNoteFontColor;
                 _originalLinkForEdit.StickyNoteFontFamily = _editStickyNoteFontFamily;
                 _originalLinkForEdit.StickyNoteFontSize = _editStickyNoteFontSize;
             }
+
+            // Save Menu Placement (Show in Dock)
+            _originalLinkForEdit.MenuPlacement = EditShowInDock ? "Dock" : "";
 
             _originalLinkForEdit.ParentId = EditParentItem?.Link.Id == 0 ? null : EditParentItem?.Link.Id;
             _originalLinkForEdit.UpdatedAt = DateTime.UtcNow;

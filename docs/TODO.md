@@ -64,7 +64,12 @@ All items below are fully implemented and in production:
 - [x] ToDo with status tracking
 - [x] WebView embedded browser (WebView2)
 - [x] Slideshow with multi-panel layouts and per-panel transitions
-- [x] Sticky Notes with custom color, font, auto-save, floating window
+- [x] Sticky Notes with custom color, font color, font family/size, auto-save, floating window
+- [x] Sticky Note color swatches replacing dropdown color pickers
+- [x] Sticky Note font color picker with presets and custom picker
+- [x] Sticky Note auto-hide name bar and toolbar on mouse leave
+- [x] Edge Dock pinning (Show in Dock checkbox / MenuPlacement field)
+- [x] Backend sync: toggle-favorite route, favorites query param, menu_placement in API
 - [x] Apps Management: 48 components, visual designer, triggers, versioning
 - [x] Reusable component instances with version history
 - [x] MCP Server with HTTPS/TLS support

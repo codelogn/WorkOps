@@ -417,6 +417,27 @@ Returns all data for the authenticated user — used for initial full download.
 
 ---
 
+## Backend CRUD Endpoints (Non-Sync)
+
+In addition to the sync-specific routes above, the backend provides standard CRUD endpoints under `/api/links/`:
+
+### Toggle Favorite: `POST /api/links/<id>/toggle-favorite`
+
+Toggles the `is_favorite` flag on the specified link and returns the updated link.
+
+### List Links with Favorites Filter: `GET /api/links?favorites=true`
+
+When `favorites=true` query param is provided, returns only links marked as favorites.
+
+### Link Model Fields
+
+The backend `to_dict()` serialization includes all sync-relevant fields:
+- `menu_placement` — comma-separated placement list (e.g., `"Dock"`)
+- `sticky_note_font_color` — hex color string for sticky note text
+- `is_favorite`, `is_hotclick`, `is_win_start_enabled`, `tray_menu_placement`
+
+---
+
 ## IRemoteApiClient
 
 - **Interface**: `src/WinWork.Core/Interfaces/IRemoteApiClient.cs`
