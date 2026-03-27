@@ -154,6 +154,11 @@ public class Link
     public string? StickyNoteColor { get; set; }
 
     /// <summary>
+    /// Font/text color for Sticky Note items (hex format, e.g. "#333311"). Default dark.
+    /// </summary>
+    public string? StickyNoteFontColor { get; set; }
+
+    /// <summary>
     /// Font family for Sticky Note items (e.g. "Segoe UI", "Comic Sans MS").
     /// </summary>
     public string? StickyNoteFontFamily { get; set; }

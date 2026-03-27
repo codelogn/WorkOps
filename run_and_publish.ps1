@@ -24,6 +24,15 @@ Write-Host "Build Date: $BuildDate"
 # Publish the application as a self-contained portable app
 # Replace <runtime-identifier> with the appropriate RID for your target platform
 # Example: win-x64 for Windows 64-bit
+# Stop running WinWork process if it exists (locks the exe and prevents publish)
+$runningProcess = Get-Process -Name "WinWork.UI" -ErrorAction SilentlyContinue
+if ($runningProcess) {
+    Write-Host "Stopping running WinWork.UI process (PID: $($runningProcess.Id))..." -ForegroundColor Yellow
+    $runningProcess | Stop-Process -Force
+    Start-Sleep -Seconds 2
+    Write-Host "WinWork.UI process stopped" -ForegroundColor Green
+}
+
 # Clean any previous build artifacts to ensure fresh build
 Write-Host "Cleaning previous build artifacts..."
 dotnet clean "WinWork.sln" -c Release
@@ -74,6 +83,14 @@ dotnet build "src\WinWork.UI\WinWork.UI.csproj" -c Release -p:GitCommitHash=$Git
 # Publish as single-file self-contained portable executable (~140-180MB with all .NET runtime bundled)
 Write-Host "Publishing application as single-file self-contained portable executable..."
 dotnet publish "src\WinWork.UI\WinWork.UI.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate" -o "C:\bin\WinWork"
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "" -ForegroundColor Red
+    Write-Host "========================================" -ForegroundColor Red
+    Write-Host "PUBLISH FAILED! (exit code: $LASTEXITCODE)" -ForegroundColor Red
+    Write-Host "========================================" -ForegroundColor Red
+    exit $LASTEXITCODE
+}
 
 # Download and include WebView2 Runtime bootstrapper
 Write-Host "Downloading WebView2 Runtime bootstrapper..."

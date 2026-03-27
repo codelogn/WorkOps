@@ -968,6 +968,75 @@ public partial class SettingsWindow : Window
         AddSectionSubHeader("Web View Window");
         int currentWebViewOpacity = settingsService != null ? (await settingsService.GetWebViewOpacityAsync()) : 100;
         AddWebViewTransparencySlider(currentWebViewOpacity, settingsService);
+
+        // ── Save All Interface Settings button ──
+        AddSeparator();
+        AddButton("💾 Save All Interface Settings", async () =>
+        {
+            try
+            {
+                if (settingsService == null)
+                {
+                    System.Windows.MessageBox.Show("Settings service unavailable.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                // Walk the settings panel to read current values for all controls
+                foreach (var child in SettingsContentPanel.Children)
+                {
+                    if (child is CheckBox cb)
+                    {
+                        await HandleGeneralSettingChanged(cb.Content?.ToString() ?? "", cb.IsChecked == true);
+                    }
+                    else if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb)
+                    {
+                        var label = tb.Text;
+
+                        // ComboBox settings (Theme, Default terminal)
+                        var combo = FindNestedComboBox(sp.Children[1]);
+                        if (combo != null)
+                        {
+                            var val = combo.SelectedItem?.ToString() ?? "";
+                            if (label == "Theme:")
+                                await HandleThemeChanged(val);
+                            else if (label == "Default terminal:")
+                                await settingsService.SetDefaultTerminalAsync(val);
+                        }
+
+                        // TextBox / file-path settings
+                        var textBox = FindNestedTextBox(sp.Children[1]);
+                        if (textBox != null)
+                        {
+                            var val = textBox.Text ?? "";
+                            switch (label)
+                            {
+                                case "PowerShell path:":
+                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetTerminalPowerShellPathAsync(val);
+                                    break;
+                                case "Git Bash path:":
+                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetTerminalGitBashPathAsync(val);
+                                    break;
+                                case "CMD path:":
+                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetTerminalCmdPathAsync(val);
+                                    break;
+                                case "Application background color (CSS/Hex):":
+                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetBackgroundColorAsync(val);
+                                    break;
+                                case "Dropdown/popup background color (Hex):":
+                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetDropdownBackgroundColorAsync(val);
+                                    break;
+                            }
+                        }
+                    }
+                }
+
+                System.Windows.MessageBox.Show("All interface settings saved.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Failed to save: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
     }
 
     private void AddWebViewTransparencySlider(int currentTransparency, WinWork.Core.Services.ISettingsService? settingsService)

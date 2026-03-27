@@ -102,10 +102,9 @@ namespace WinWork.UI.Views
 
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            // Auto-select first result when search results change
-            if (ResultsListView.Items.Count > 0)
+            if (ViewModel.SelectedResult != null)
             {
-                ResultsListView.SelectedIndex = 0;
+                ResultsListView.ScrollIntoView(ViewModel.SelectedResult);
             }
         }
 

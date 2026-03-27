@@ -15,6 +15,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
     private string _noteContent = string.Empty;
     private string _windowTitle = "Sticky Note";
     private string _backgroundColor = "#FFFACD"; // Light yellow default
+    private string _fontColor = "#333311"; // Dark default
     private string _fontFamily = "Segoe UI";
     private double _fontSize = 14;
 
@@ -28,6 +29,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
         NoteContent = link.Notes ?? string.Empty;
         WindowTitle = $"📌 {link.Name}";
         BackgroundColor = link.StickyNoteColor ?? "#FFFACD";
+        FontColor = link.StickyNoteFontColor ?? "#333311";
         FontFamily = link.StickyNoteFontFamily ?? "Segoe UI";
         FontSize = link.StickyNoteFontSize ?? 14;
 
@@ -66,6 +68,12 @@ public class StickyNoteViewModel : INotifyPropertyChanged
         set => SetProperty(ref _backgroundColor, value);
     }
 
+    public string FontColor
+    {
+        get => _fontColor;
+        set => SetProperty(ref _fontColor, value);
+    }
+
     public string FontFamily
     {
         get => _fontFamily;
@@ -82,6 +90,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
         NoteName != _link.Name ||
         NoteContent != (_link.Notes ?? string.Empty) ||
         BackgroundColor != (_link.StickyNoteColor ?? "#FFFACD") ||
+        FontColor != (_link.StickyNoteFontColor ?? "#333311") ||
         FontFamily != (_link.StickyNoteFontFamily ?? "Segoe UI") ||
         FontSize != (_link.StickyNoteFontSize ?? 14);
 
@@ -97,6 +106,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
             _link.Name = NoteName;
             _link.Notes = NoteContent;
             _link.StickyNoteColor = BackgroundColor;
+            _link.StickyNoteFontColor = FontColor;
             _link.StickyNoteFontFamily = FontFamily;
             _link.StickyNoteFontSize = FontSize;
 
@@ -123,6 +133,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
             _link.Name = NoteName;
             _link.Notes = NoteContent;
             _link.StickyNoteColor = BackgroundColor;
+            _link.StickyNoteFontColor = FontColor;
             _link.StickyNoteFontFamily = FontFamily;
             _link.StickyNoteFontSize = FontSize;
 

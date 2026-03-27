@@ -242,6 +242,7 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.MenuPlacement).HasMaxLength(200).HasDefaultValue("");
             entity.Property(e => e.SlideshowConfigJson).HasMaxLength(10000);
             entity.Property(e => e.StickyNoteColor).HasMaxLength(20);
+            entity.Property(e => e.StickyNoteFontColor).HasMaxLength(20);
             entity.Property(e => e.StickyNoteFontFamily).HasMaxLength(100);
             entity.Property(e => e.StickyNoteFontSize);
             entity.Property(e => e.EventAutomationConfigJson).HasMaxLength(20000);

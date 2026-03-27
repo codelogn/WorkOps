@@ -33,10 +33,13 @@ def get_links():
     root_only = request.args.get('root_only', 'false').lower() == 'true'
     parent_id = request.args.get('parent_id', type=int)
     search = request.args.get('search', '')
+    favorites = request.args.get('favorites', 'false').lower() == 'true'
     
     query = Link.query.filter_by(user_id=uid)
     
-    if search:
+    if favorites:
+        query = query.filter_by(is_favorite=True)
+    elif search:
         query = query.filter(
             db.or_(
                 Link.name.ilike(f'%{search}%'),
@@ -106,6 +109,7 @@ def create_link():
         menu_placement=data.get('menu_placement', ''),
         slideshow_config_json=data.get('slideshow_config_json'),
         sticky_note_color=data.get('sticky_note_color'),
+        sticky_note_font_color=data.get('sticky_note_font_color'),
         sticky_note_font_family=data.get('sticky_note_font_family'),
         sticky_note_font_size=data.get('sticky_note_font_size'),
         event_automation_config_json=data.get('event_automation_config_json'),
@@ -147,7 +151,7 @@ def update_link(link_id):
         'is_win_start_enabled', 'recurrence_kind', 'notify_before_minutes',
         'enable_reminder', 'minutes_interval', 'notification_type', 'status',
         'tray_menu_placement', 'menu_placement', 'local_id', 'slideshow_config_json',
-        'sticky_note_color', 'sticky_note_font_family', 'sticky_note_font_size',
+        'sticky_note_color', 'sticky_note_font_color', 'sticky_note_font_family', 'sticky_note_font_size',
         'event_automation_config_json'
     ]
     datetime_fields = ['start_at', 'previous_start_at', 'snoozed_until']
@@ -249,6 +253,22 @@ def get_favorites():
     links = Link.query.filter_by(user_id=uid, is_favorite=True)\
         .order_by(Link.sort_order).all()
     return jsonify({'links': [l.to_dict() for l in links]}), 200
+
+
+@links_bp.route('/<int:link_id>/toggle-favorite', methods=['POST'])
+@jwt_required()
+def toggle_favorite(link_id):
+    """Toggle the favorite status of a link."""
+    uid = get_user_id()
+    link = Link.query.filter_by(id=link_id, user_id=uid).first()
+    if not link:
+        return jsonify({'error': 'Link not found'}), 404
+    
+    link.is_favorite = not link.is_favorite
+    link.sync_version = (link.sync_version or 0) + 1
+    track_sync_change(uid, 'link', link.id, 'update')
+    db.session.commit()
+    return jsonify({'link': link.to_dict()}), 200
 
 
 @links_bp.route('/most-accessed', methods=['GET'])

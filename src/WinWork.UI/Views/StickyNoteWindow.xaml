@@ -11,9 +11,7 @@
         AllowsTransparency="True"
         WindowStyle="None"
         ShowInTaskbar="True"
-        ResizeMode="CanResizeWithGrip"
-        MouseEnter="Window_MouseEnter"
-        MouseLeave="Window_MouseLeave">
+        ResizeMode="CanResizeWithGrip">
 
     <Window.Resources>
         <!-- Window control button (minimize / close) -->
@@ -87,7 +85,6 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="32"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -109,6 +106,10 @@
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="✏"
+                                Click="EditButton_Click"
+                                Style="{StaticResource StickyControlButton}"
+                                ToolTip="Edit appearance"/>
                         <Button Content="🗕"
                                 Click="MinimizeButton_Click"
                                 Style="{StaticResource StickyControlButton}"/>
@@ -119,41 +120,59 @@
                 </Grid>
             </Border>
 
-            <!-- Settings Bar: Name (always visible) -->
-            <Border Grid.Row="1" Padding="8,6" Background="#11000000">
-                <TextBox x:Name="NoteNameTextBox"
-                         Text="{Binding NoteName, UpdateSourceTrigger=PropertyChanged}"
-                         Background="Transparent"
-                         Foreground="#444422"
-                         BorderThickness="0,0,0,1"
-                         BorderBrush="#88887744"
-                         FontSize="13"
-                         FontWeight="SemiBold"
-                         Padding="2,2"/>
-            </Border>
+            <!-- Edit Panel: Name + Toolbar (hidden by default, toggle via pen icon) -->
+            <StackPanel x:Name="EditPanel" Grid.Row="1" Visibility="Collapsed"
+                        MouseLeave="EditPanel_MouseLeave">
+                <Border Padding="8,6" Background="#11000000">
+                    <TextBox x:Name="NoteNameTextBox"
+                             Text="{Binding NoteName, UpdateSourceTrigger=PropertyChanged}"
+                             Background="Transparent"
+                             Foreground="#444422"
+                             CaretBrush="#444422"
+                             BorderThickness="0,0,0,1"
+                             BorderBrush="#88887744"
+                             FontSize="13"
+                             FontWeight="SemiBold"
+                             Padding="2,2"/>
+                </Border>
+                <Border Padding="8,4" Background="#11000000">
+                <WrapPanel>
+                    <TextBlock Text="Bg:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="0,0,4,0"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#FFFACD" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatch_Click" Tag="#FFFACD" ToolTip="Yellow"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#FFD1DC" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatch_Click" Tag="#FFD1DC" ToolTip="Pink"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#C1F0C1" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatch_Click" Tag="#C1F0C1" ToolTip="Green"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#ADD8E6" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatch_Click" Tag="#ADD8E6" ToolTip="Blue"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#E6C1F0" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatch_Click" Tag="#E6C1F0" ToolTip="Purple"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#FFD4A3" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatch_Click" Tag="#FFD4A3" ToolTip="Orange"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#FFFFFF" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatch_Click" Tag="#FFFFFF" ToolTip="White"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,8,0" Cursor="Hand" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="BgSwatchCustom_Click" ToolTip="Custom...">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#FF0000" Offset="0"/>
+                                <GradientStop Color="#00FF00" Offset="0.5"/>
+                                <GradientStop Color="#0000FF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
 
-            <!-- Toolbar: Color, Font, Size (hidden by default, shown on mouse hover) -->
-            <Border x:Name="ToolbarPanel" Grid.Row="2" Padding="8,4" Background="#11000000"
-                    Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Color:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="0,0,4,0"/>
-                    <ComboBox x:Name="ColorCombo"
-                              Width="100"
-                              Height="24"
-                              FontSize="11"
-                              Background="#FFFACD"
-                              Foreground="#333311"
-                              SelectionChanged="ColorCombo_SelectionChanged">
-                        <ComboBoxItem Tag="#FFFACD" Content="🟡 Yellow" IsSelected="True"/>
-                        <ComboBoxItem Tag="#FFD1DC" Content="🩷 Pink"/>
-                        <ComboBoxItem Tag="#C1F0C1" Content="🟢 Green"/>
-                        <ComboBoxItem Tag="#ADD8E6" Content="🔵 Blue"/>
-                        <ComboBoxItem Tag="#E6C1F0" Content="🟣 Purple"/>
-                        <ComboBoxItem Tag="#FFD4A3" Content="🟠 Orange"/>
-                        <ComboBoxItem Tag="#FFFFFF" Content="⬜ White"/>
-                    </ComboBox>
+                    <TextBlock Text="Text:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="0,0,4,0"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#333311" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="FontColorSwatch_Click" Tag="#333311" ToolTip="Dark"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#000000" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="FontColorSwatch_Click" Tag="#000000" ToolTip="Black"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#FFFFFF" BorderBrush="#AAAAAA" BorderThickness="1" MouseLeftButtonDown="FontColorSwatch_Click" Tag="#FFFFFF" ToolTip="White"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#8B0000" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="FontColorSwatch_Click" Tag="#8B0000" ToolTip="Dark Red"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,3,0" Cursor="Hand" Background="#00008B" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="FontColorSwatch_Click" Tag="#00008B" ToolTip="Dark Blue"/>
+                    <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,8,0" Cursor="Hand" BorderBrush="#88887744" BorderThickness="1" MouseLeftButtonDown="FontColorSwatchCustom_Click" ToolTip="Custom...">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#FF0000" Offset="0"/>
+                                <GradientStop Color="#00FF00" Offset="0.5"/>
+                                <GradientStop Color="#0000FF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <TextBlock Text="A" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10"/>
+                    </Border>
 
-                    <TextBlock Text="Font:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="10,0,4,0"/>
+                    <TextBlock Text="Font:" Foreground="#666644" VerticalAlignment="Center" FontSize="11" Margin="0,0,4,0"/>
                     <ComboBox x:Name="FontCombo"
                               Width="100"
                               Height="24"
@@ -186,15 +205,17 @@
                         <ComboBoxItem Content="20"/>
                         <ComboBoxItem Content="24"/>
                     </ComboBox>
-                </StackPanel>
-            </Border>
+                </WrapPanel>
+                </Border>
+            </StackPanel>
 
             <!-- Note Content -->
             <TextBox x:Name="NoteContentTextBox"
-                     Grid.Row="3"
+                     Grid.Row="2"
                      Text="{Binding NoteContent, UpdateSourceTrigger=PropertyChanged}"
                      Background="Transparent"
-                     Foreground="#333311"
+                     Foreground="{Binding FontColor}"
+                     CaretBrush="{Binding FontColor}"
                      BorderThickness="0"
                      FontFamily="{Binding FontFamily}"
                      FontSize="{Binding FontSize}"

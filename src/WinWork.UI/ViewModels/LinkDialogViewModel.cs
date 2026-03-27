@@ -54,6 +54,7 @@ public class LinkDialogViewModel : ViewModelBase
 
     // Sticky Note fields
     private string _stickyNoteColor = "#FFFACD";
+    private string _stickyNoteFontColor = "#333311";
     private string _stickyNoteFontFamily = "Segoe UI";
     private double _stickyNoteFontSize = 14;
 
@@ -122,7 +123,6 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _name, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -135,7 +135,6 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _url, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -155,7 +154,6 @@ public class LinkDialogViewModel : ViewModelBase
             {
                 // Trigger validation update when Notes changes
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -168,7 +166,6 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _command, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -368,7 +365,6 @@ public class LinkDialogViewModel : ViewModelBase
                     try
                     {
                         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                        OnPropertyChanged(nameof(CanSave));
                     }
                     catch (Exception ex)
                     {
@@ -472,6 +468,12 @@ public class LinkDialogViewModel : ViewModelBase
     {
         get => _stickyNoteColor;
         set => SetProperty(ref _stickyNoteColor, value);
+    }
+
+    public string StickyNoteFontColor
+    {
+        get => _stickyNoteFontColor;
+        set => SetProperty(ref _stickyNoteFontColor, value);
     }
 
     public string StickyNoteFontFamily
@@ -619,7 +621,6 @@ public class LinkDialogViewModel : ViewModelBase
             if (SetProperty(ref _status, value))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -642,7 +643,6 @@ public class LinkDialogViewModel : ViewModelBase
             {
                 RebuildSlideshowPanels();
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(CanSave));
             }
         }
     }
@@ -749,7 +749,6 @@ public class LinkDialogViewModel : ViewModelBase
             if (e.PropertyName == nameof(Command) || e.PropertyName == nameof(TerminalType) || e.PropertyName == nameof(SelectedLinkType))
             {
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(CanSave));
             }
         };
 
@@ -887,6 +886,7 @@ public class LinkDialogViewModel : ViewModelBase
         if (link.Type == LinkType.StickyNote)
         {
             StickyNoteColor = link.StickyNoteColor ?? "#FFFACD";
+            StickyNoteFontColor = link.StickyNoteFontColor ?? "#333311";
             StickyNoteFontFamily = link.StickyNoteFontFamily ?? "Segoe UI";
             StickyNoteFontSize = link.StickyNoteFontSize ?? 14;
         }
@@ -938,7 +938,6 @@ public class LinkDialogViewModel : ViewModelBase
         
         // Force command re-evaluation after all properties are loaded
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-        OnPropertyChanged(nameof(CanSave));
 
     // Determine the display name for the selected LinkType for logging
     var matchingItem = LinkTypes.FirstOrDefault(x => x.Type == link.Type);
@@ -1282,6 +1281,7 @@ public class LinkDialogViewModel : ViewModelBase
         if (_selectedLinkType == LinkType.StickyNote)
         {
             link.StickyNoteColor = _stickyNoteColor;
+            link.StickyNoteFontColor = _stickyNoteFontColor;
             link.StickyNoteFontFamily = _stickyNoteFontFamily;
             link.StickyNoteFontSize = _stickyNoteFontSize;
         }

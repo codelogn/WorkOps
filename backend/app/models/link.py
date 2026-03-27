@@ -59,6 +59,7 @@ class Link(db.Model):
     
     # Sticky Note configuration
     sticky_note_color = db.Column(db.String(20), nullable=True)
+    sticky_note_font_color = db.Column(db.String(20), nullable=True)
     sticky_note_font_family = db.Column(db.String(100), nullable=True)
     sticky_note_font_size = db.Column(db.Float, nullable=True)
     
@@ -117,6 +118,7 @@ class Link(db.Model):
             'menu_placement': self.menu_placement,
             'slideshow_config_json': self.slideshow_config_json,
             'sticky_note_color': self.sticky_note_color,
+            'sticky_note_font_color': self.sticky_note_font_color,
             'sticky_note_font_family': self.sticky_note_font_family,
             'sticky_note_font_size': self.sticky_note_font_size,
             'event_automation_config_json': self.event_automation_config_json,

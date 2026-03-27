@@ -93,8 +93,10 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | NotificationType | int | Notification delivery type |
 | Status | string? | Item status (e.g., ToDo completion) |
 | TrayMenuPlacement | string | Tray menu position |
+| MenuPlacement | string | Comma-separated placements (e.g., "Dock") |
 | SlideshowConfigJson | string? | JSON-serialized SlideshowConfig |
-| StickyNoteColor | string? | Background color hex (e.g., #FFEB3B) |
+| StickyNoteColor | string? | Background color hex (e.g., #FFFACD) |
+| StickyNoteFontColor | string? | Font/text color hex (e.g., #333311) |
 | StickyNoteFontFamily | string? | Font family name |
 | StickyNoteFontSize | double? | Font size in points |
 | IsFavorite | bool | Whether the link is marked as favorite |

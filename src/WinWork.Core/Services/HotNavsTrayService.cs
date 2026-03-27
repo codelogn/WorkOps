@@ -16,6 +16,7 @@ public class HotNavsTrayService : IDisposable
     private Action? _openHotclicksManager;
     private Action? _openMainWindow;
     private Action? _openGlobalSearch;
+    private Action? _openTools;
     private Action? _openSettings;
     private Action? _openTodaysLog;
     private Action? _openLogsDirectory;
@@ -30,7 +31,7 @@ public class HotNavsTrayService : IDisposable
     /// <summary>
     /// Initialize the tray icon. Provide optional actions to open manager windows.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null, Action? openSettings = null, Action? openTodaysLog = null, Action? openLogsDirectory = null)
+    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null, Action? openTools = null, Action? openSettings = null, Action? openTodaysLog = null, Action? openLogsDirectory = null)
     {
         if (_notifyIcon != null)
             return;
@@ -39,6 +40,7 @@ public class HotNavsTrayService : IDisposable
         _openHotclicksManager = openHotclicksManager;
         _openMainWindow = openMainWindow;
         _openGlobalSearch = openGlobalSearch;
+        _openTools = openTools;
         _openSettings = openSettings;
         _openTodaysLog = openTodaysLog;
         _openLogsDirectory = openLogsDirectory;
@@ -274,6 +276,19 @@ public class HotNavsTrayService : IDisposable
             };
             globalSearchItem.Click += (s, e) => { _openGlobalSearch?.Invoke(); };
             menu.Items.Add(globalSearchItem);
+            menu.Items.Add(new ToolStripSeparator());
+        }
+
+        if (_openTools != null)
+        {
+            var toolsItem = new ToolStripMenuItem("🛠️ Tools")
+            {
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(96, 165, 250),
+                Padding = new Padding(8, 6, 8, 6)
+            };
+            toolsItem.Click += (s, e) => { _openTools?.Invoke(); };
+            menu.Items.Add(toolsItem);
             menu.Items.Add(new ToolStripSeparator());
         }
 

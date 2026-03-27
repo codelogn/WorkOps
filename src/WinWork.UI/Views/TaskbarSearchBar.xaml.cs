@@ -154,10 +154,10 @@ namespace WinWork.UI.Views
         {
             if (e.Key == Key.Enter)
             {
-                if (_viewModel.SearchResults.Count > 0)
+                var firstResult = _viewModel.GetFirstActionableResult();
+                if (firstResult != null)
                 {
-                    // Open first result directly
-                    _viewModel.OpenItemCommand.Execute(_viewModel.SearchResults[0]);
+                    _viewModel.OpenItemCommand.Execute(firstResult);
                     ClearAndCollapse();
                 }
             }
@@ -169,9 +169,10 @@ namespace WinWork.UI.Views
         
         private void SearchButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!string.IsNullOrWhiteSpace(_viewModel.SearchText) && _viewModel.SearchResults.Count > 0)
+            var firstResult = _viewModel.GetFirstActionableResult();
+            if (!string.IsNullOrWhiteSpace(_viewModel.SearchText) && firstResult != null)
             {
-                _viewModel.OpenItemCommand.Execute(_viewModel.SearchResults[0]);
+                _viewModel.OpenItemCommand.Execute(firstResult);
                 ClearAndCollapse();
             }
         }

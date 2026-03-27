@@ -840,6 +840,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (StickyNoteFontSize): {ex.Message}");
             }
 
+            // Add StickyNoteFontColor column for sticky note text color
+            try
+            {
+                Console.WriteLine("Attempting to add StickyNoteFontColor column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN StickyNoteFontColor TEXT NULL");
+                Console.WriteLine("StickyNoteFontColor column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("StickyNoteFontColor column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (StickyNoteFontColor): {ex.Message}");
+            }
+
             // Add EventAutomationConfigJson column for event automation link type configuration
             try
             {

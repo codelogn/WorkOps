@@ -142,7 +142,7 @@ public partial class DockFilterWindow : Window
 
         var results = filtered
             .OrderBy(l => l.Name)
-            .Select(l => new SearchResultItemViewModel(l))
+            .Select(SearchResultItemViewModel.FromLink)
             .ToList();
 
         ResultCountText.Text = $"{results.Count} items";

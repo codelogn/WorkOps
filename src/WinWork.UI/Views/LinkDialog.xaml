@@ -1446,113 +1446,230 @@
                                    Foreground="White" 
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
-                        <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
-                                  ItemsSource="{Binding StickyNoteColorOptions}"
-                                  SelectedValue="{Binding StickyNoteColor, Mode=TwoWay}"
-                                  Padding="8,6"
-                                  Background="#33FFFFFF"
-                                  Foreground="White"
-                                  BorderBrush="#66FFFFFF"
-                                  BorderThickness="1"
-                                  FontSize="13"
-                                  Margin="0,0,0,12">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Width="20" Height="20" CornerRadius="3" Margin="0,0,8,0"
-                                                BorderBrush="#66FFFFFF" BorderThickness="1">
-                                            <Border.Background>
-                                                <SolidColorBrush Color="{Binding}"/>
-                                            </Border.Background>
-                                        </Border>
-                                        <TextBlock Text="{Binding}" Foreground="White" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                            <ComboBox.Resources>
-                                <Style TargetType="Popup">
-                                    <Setter Property="AllowsTransparency" Value="True"/>
-                                </Style>
-                                <Style TargetType="ComboBoxItem">
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="White"/>
-                                    <Setter Property="Padding" Value="8,6"/>
-                                    <Setter Property="FontSize" Value="13"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ComboBoxItem">
-                                                <Border Background="{TemplateBinding Background}"
-                                                        Padding="{TemplateBinding Padding}"
-                                                        BorderThickness="0">
-                                                    <ContentPresenter TextBlock.Foreground="White"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsHighlighted" Value="True">
-                                                        <Setter Property="Background" Value="#2D2D30"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter Property="Background" Value="#4D000000"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ComboBox.Resources>
-                            <ComboBox.Style>
-                                <Style TargetType="ComboBox">
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ComboBox">
-                                                <Grid>
-                                                    <ToggleButton x:Name="ToggleButton" Style="{StaticResource ComboBoxToggleButtonStyle}"
-                                                                  Focusable="false"
-                                                                  IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                                                  ClickMode="Press"
-                                                                  Background="{TemplateBinding Background}"
-                                                                  BorderBrush="{TemplateBinding BorderBrush}"
-                                                                  BorderThickness="{TemplateBinding BorderThickness}"/>
-                                                    <ContentPresenter x:Name="ContentSite"
-                                                                      IsHitTestVisible="False"
-                                                                      Content="{TemplateBinding SelectionBoxItem}"
-                                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                                                      Margin="8,6,23,6"
-                                                                      VerticalAlignment="Center"
-                                                                      HorizontalAlignment="Left"
-                                                                      TextBlock.Foreground="White"/>
-                                                    <Popup x:Name="Popup"
-                                                           Placement="Bottom"
-                                                           IsOpen="{TemplateBinding IsDropDownOpen}"
-                                                           AllowsTransparency="True"
-                                                           Focusable="False"
-                                                           PopupAnimation="Slide">
-                                                        <Grid x:Name="DropDown"
-                                                              SnapsToDevicePixels="True"
-                                                              MinWidth="{TemplateBinding ActualWidth}"
-                                                              MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                                            <Border x:Name="DropDownBorder"
-                                                                    Background="{DynamicResource DropdownBackgroundBrush}"
-                                                                    BorderThickness="1"
-                                                                    BorderBrush="#66FFFFFF"
-                                                                    CornerRadius="4"/>
-                                                            <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
-                                                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                                                            </ScrollViewer>
-                                                        </Grid>
-                                                    </Popup>
-                                                </Grid>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ToggleButton" Property="Background" Value="#2D2D30"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ComboBox.Style>
-                        </ComboBox>
+                        <WrapPanel Margin="0,0,0,12">
+                            <!-- Preset color swatches -->
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#FFFACD" BorderThickness="2" MouseLeftButtonDown="StickyBgColor_Click" Tag="#FFFACD"
+                                    ToolTip="Yellow">
+                                <Border.BorderBrush>
+                                    <SolidColorBrush Color="{Binding StickyNoteColor, FallbackValue=#FFFACD, Converter={x:Null}}" />
+                                </Border.BorderBrush>
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteColor}" Value="#FFFACD">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#FFB6C1" BorderThickness="2" MouseLeftButtonDown="StickyBgColor_Click" Tag="#FFB6C1"
+                                    ToolTip="Pink">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteColor}" Value="#FFB6C1">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#98FB98" BorderThickness="2" MouseLeftButtonDown="StickyBgColor_Click" Tag="#98FB98"
+                                    ToolTip="Green">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteColor}" Value="#98FB98">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#ADD8E6" BorderThickness="2" MouseLeftButtonDown="StickyBgColor_Click" Tag="#ADD8E6"
+                                    ToolTip="Blue">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteColor}" Value="#ADD8E6">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#DDA0DD" BorderThickness="2" MouseLeftButtonDown="StickyBgColor_Click" Tag="#DDA0DD"
+                                    ToolTip="Purple">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteColor}" Value="#DDA0DD">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#FFE4B5" BorderThickness="2" MouseLeftButtonDown="StickyBgColor_Click" Tag="#FFE4B5"
+                                    ToolTip="Orange">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteColor}" Value="#FFE4B5">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#FFFFFF" BorderThickness="2" MouseLeftButtonDown="StickyBgColor_Click" Tag="#FFFFFF"
+                                    ToolTip="White">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteColor}" Value="#FFFFFF">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <!-- Custom color button -->
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="StickyBgColorCustom_Click"
+                                    ToolTip="Custom Color...">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#FF0000" Offset="0"/>
+                                        <GradientStop Color="#00FF00" Offset="0.5"/>
+                                        <GradientStop Color="#0000FF" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <TextBlock Text="..." Foreground="White" FontWeight="Bold" 
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"/>
+                            </Border>
+                        </WrapPanel>
+
+                        <!-- Font Color -->
+                        <TextBlock Text="Font Color" 
+                                   Foreground="White" 
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <WrapPanel Margin="0,0,0,12">
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#333311" BorderThickness="2" MouseLeftButtonDown="StickyFontColor_Click" Tag="#333311"
+                                    ToolTip="Dark (Default)">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteFontColor}" Value="#333311">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#000000" BorderThickness="2" MouseLeftButtonDown="StickyFontColor_Click" Tag="#000000"
+                                    ToolTip="Black">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteFontColor}" Value="#000000">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#FFFFFF" BorderThickness="2" MouseLeftButtonDown="StickyFontColor_Click" Tag="#FFFFFF"
+                                    ToolTip="White">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteFontColor}" Value="#FFFFFF">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#8B0000" BorderThickness="2" MouseLeftButtonDown="StickyFontColor_Click" Tag="#8B0000"
+                                    ToolTip="Dark Red">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteFontColor}" Value="#8B0000">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#00008B" BorderThickness="2" MouseLeftButtonDown="StickyFontColor_Click" Tag="#00008B"
+                                    ToolTip="Dark Blue">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteFontColor}" Value="#00008B">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    Background="#006400" BorderThickness="2" MouseLeftButtonDown="StickyFontColor_Click" Tag="#006400"
+                                    ToolTip="Dark Green">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StickyNoteFontColor}" Value="#006400">
+                                                <Setter Property="BorderBrush" Value="#FFD700"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <!-- Custom font color button -->
+                            <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,6,6" Cursor="Hand"
+                                    BorderBrush="#66FFFFFF" BorderThickness="1" MouseLeftButtonDown="StickyFontColorCustom_Click"
+                                    ToolTip="Custom Color...">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#FF0000" Offset="0"/>
+                                        <GradientStop Color="#00FF00" Offset="0.5"/>
+                                        <GradientStop Color="#0000FF" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <TextBlock Text="A" Foreground="White" FontWeight="Bold" 
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"/>
+                            </Border>
+                        </WrapPanel>
 
                         <!-- Font Family -->
                         <TextBlock Text="Font" 

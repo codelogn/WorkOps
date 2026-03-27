@@ -335,15 +335,18 @@ Each item has a **TrayMenuPlacement** property:
 2. Enter content in the **Notes** field
 3. Double-click to open a floating sticky note window
 4. Customize the appearance:
-   - **Background Color** — choose from preset colors or enter a custom hex value
+   - **Background Color** — choose from preset color swatches (Yellow, Pink, Green, Blue, Purple, Orange, White) or open a custom color picker
+   - **Font Color** — choose from preset swatches (Dark, Black, White, Dark Red, Dark Blue, Dark Green) or pick a custom color
    - **Font Family** — select any installed system font
    - **Font Size** — adjust text size
 5. Content and style changes are **auto-saved** automatically
 6. The sticky note window:
    - Stays on top of other windows
-   - Shows/hides the toolbar on mouse hover
+   - **Auto-hides** the title/name bar and toolbar when the mouse leaves the window
+   - Shows name, color swatches, font options, and size controls on **mouse hover**
    - Appears with its own taskbar icon
    - Can be resized and repositioned
+7. Use **Show in Dock** in the edit form to pin the sticky note to the edge dock panel
 
 ---
 

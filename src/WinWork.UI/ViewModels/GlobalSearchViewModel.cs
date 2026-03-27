@@ -1,13 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
 using WinWork.Models;
-using WinWork.UI.ViewModels;
 
 namespace WinWork.UI.ViewModels
 {
@@ -16,15 +15,14 @@ namespace WinWork.UI.ViewModels
     /// </summary>
     public class GlobalSearchViewModel : ViewModelBase
     {
-        private readonly WinWork.Core.Interfaces.ILinkService _linkService;
+        private readonly ILinkService _linkService;
         private readonly ILinkOpenerService _linkOpenerService;
+        private readonly IToolService _toolService;
 
-        // Private fields
         private string _searchText = string.Empty;
-        private bool _isLoading = false;
+        private bool _isLoading;
         private SearchResultItemViewModel? _selectedResult;
 
-        // Public properties
         public ObservableCollection<SearchResultItemViewModel> SearchResults { get; }
 
         public string SearchText
@@ -53,137 +51,219 @@ namespace WinWork.UI.ViewModels
 
         public bool ShowNoResults => !IsLoading && SearchResults.Count == 0 && !string.IsNullOrWhiteSpace(SearchText);
 
-        // Commands
         public ICommand OpenSelectedItemCommand { get; }
         public ICommand OpenItemCommand { get; }
 
-        public GlobalSearchViewModel(WinWork.Core.Interfaces.ILinkService linkService, ILinkOpenerService linkOpenerService)
+        public GlobalSearchViewModel(ILinkService linkService, ILinkOpenerService linkOpenerService, IToolService toolService)
         {
             _linkService = linkService;
             _linkOpenerService = linkOpenerService;
+            _toolService = toolService;
 
             SearchResults = new ObservableCollection<SearchResultItemViewModel>();
-
-            // Initialize commands
             OpenSelectedItemCommand = new AsyncRelayCommand(OpenSelectedItemAsync, () => SelectedResult != null);
             OpenItemCommand = new RelayCommand<SearchResultItemViewModel>(async item => await OpenItemAsync(item));
+            SearchResults.CollectionChanged += (s, e) =>
+            {
+                OnPropertyChanged(nameof(ShowNoResults));
+                OnPropertyChanged(nameof(SearchResults));
+            };
+        }
 
-            // Subscribe to collection changes to update ShowNoResults
-            SearchResults.CollectionChanged += (s, e) => OnPropertyChanged(nameof(ShowNoResults));
+        public SearchResultItemViewModel? GetFirstActionableResult()
+        {
+            return SearchResults.FirstOrDefault(item => item.IsActionable);
         }
 
         private async Task PerformSearchAsync(string searchTerm)
         {
             IsLoading = true;
-            
+
             try
             {
                 SearchResults.Clear();
-                
+                SelectedResult = null;
+
                 if (string.IsNullOrWhiteSpace(searchTerm))
                 {
                     return;
                 }
 
-                // Perform search using existing service
-                var searchResults = await _linkService.SearchLinksAsync(searchTerm);
-                
-                // Convert to ViewModels and add to collection
-                foreach (var link in searchResults)
-                {
-                    var viewModel = new SearchResultItemViewModel(link);
-                    SearchResults.Add(viewModel);
-                }
+                var linkSearchTask = _linkService.SearchLinksAsync(searchTerm);
+                var toolSearchTask = _toolService.SearchToolsAsync(searchTerm);
 
-                // Auto-select first result if available
-                if (SearchResults.Count > 0)
-                {
-                    SelectedResult = SearchResults.First();
-                }
+                await Task.WhenAll(linkSearchTask, toolSearchTask);
+
+                var linkResults = (await linkSearchTask).Select(SearchResultItemViewModel.FromLink).ToList();
+                var toolResults = (await toolSearchTask).Select(SearchResultItemViewModel.FromTool).ToList();
+
+                AppendSection("Links", linkResults);
+                AppendSection("Tools", toolResults);
+
+                SelectedResult = GetFirstActionableResult();
             }
             catch (Exception ex)
             {
-                // Log error but don't show UI error in global search
                 System.Diagnostics.Debug.WriteLine($"Search error: {ex.Message}");
             }
             finally
             {
                 IsLoading = false;
                 OnPropertyChanged(nameof(ShowNoResults));
+                OnPropertyChanged(nameof(SearchResults));
+            }
+        }
+
+        private void AppendSection(string title, IReadOnlyCollection<SearchResultItemViewModel> items)
+        {
+            if (items.Count == 0)
+            {
+                return;
+            }
+
+            SearchResults.Add(SearchResultItemViewModel.CreateSection(title));
+            foreach (var item in items)
+            {
+                SearchResults.Add(item);
             }
         }
 
         private async Task OpenSelectedItemAsync()
         {
-            if (SelectedResult?.Link != null)
+            if (SelectedResult == null)
             {
-                try
-                {
-                    await _linkOpenerService.OpenAsync(SelectedResult.Link);
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Error opening item: {ex.Message}");
-                }
+                return;
             }
+
+            await OpenItemAsync(SelectedResult);
         }
 
         private async Task OpenItemAsync(SearchResultItemViewModel? item)
         {
-            if (item?.Link != null)
+            if (item == null || !item.IsActionable)
             {
-                try
-                {
-                    await _linkOpenerService.OpenAsync(item.Link);
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Error opening item: {ex.Message}");
-                }
+                return;
+            }
+
+            try
+            {
+                await item.ExecuteAsync(_linkOpenerService, _toolService);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error opening item: {ex.Message}");
             }
         }
     }
 
     /// <summary>
-    /// ViewModel for individual search result items
+    /// ViewModel for individual search result items.
+    /// Supports links, built-in tools, and non-actionable section headers.
     /// </summary>
     public class SearchResultItemViewModel : ViewModelBase
     {
-        public Link Link { get; }
+        public Link? Link { get; }
+        public ToolDefinition? Tool { get; }
+        public string SectionTitle { get; }
 
-        public string Name => ParseName(Link.Name ?? "Unnamed");
-        public string Description => Link.Description ?? string.Empty;
-        public string Url => Link.Url ?? string.Empty;
-        
-        public string IconText => GetIconForLinkType(Link.Type);
-        public string TypeDisplayName => GetDisplayNameForLinkType(Link.Type);
+        public bool IsSectionHeader => !string.IsNullOrWhiteSpace(SectionTitle);
+        public bool IsActionable => Link != null || Tool != null;
+        public bool IsTool => Tool != null;
 
-        public SearchResultItemViewModel(Link link)
+        public string Name => IsSectionHeader
+            ? SectionTitle
+            : Tool?.Name ?? ParseName(Link?.Name ?? "Unnamed");
+
+        public string Description => IsSectionHeader
+            ? string.Empty
+            : Tool?.Description ?? Link?.Description ?? string.Empty;
+
+        public string Url => IsSectionHeader
+            ? string.Empty
+            : Tool != null ? $"Built-in {Tool.Category} tool" : Link?.Url ?? string.Empty;
+
+        public string IconText => IsSectionHeader
+            ? string.Empty
+            : Tool?.IconText ?? GetIconForLinkType(Link?.Type ?? LinkType.WebUrl);
+
+        public string TypeIcon => IconText;
+
+        public string TypeDisplayName => IsSectionHeader
+            ? string.Empty
+            : Tool != null ? Tool.Category : GetDisplayNameForLinkType(Link?.Type ?? LinkType.WebUrl);
+
+        private SearchResultItemViewModel(Link? link = null, ToolDefinition? tool = null, string sectionTitle = "")
         {
             Link = link;
+            Tool = tool;
+            SectionTitle = sectionTitle;
+        }
+
+        public static SearchResultItemViewModel FromLink(Link link) => new(link: link);
+        public static SearchResultItemViewModel FromTool(ToolDefinition tool) => new(tool: tool);
+        public static SearchResultItemViewModel CreateSection(string title) => new(sectionTitle: title);
+
+        public bool MatchesSearch(string searchTerm)
+        {
+            if (IsSectionHeader)
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(searchTerm))
+            {
+                return true;
+            }
+
+            var term = searchTerm.Trim();
+
+            if (Tool != null)
+            {
+                return Tool.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                       Tool.Description.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                       Tool.Category.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                       Tool.Keywords.Any(keyword => keyword.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                   Description.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                   Url.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                   TypeDisplayName.Contains(term, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public async Task ExecuteAsync(ILinkOpenerService linkOpenerService, IToolService toolService)
+        {
+            if (Link != null)
+            {
+                await linkOpenerService.OpenAsync(Link);
+            }
+            else if (Tool != null)
+            {
+                await toolService.ExecuteToolAsync(Tool.Id);
+            }
         }
 
         private static string ParseName(string name)
         {
             if (string.IsNullOrWhiteSpace(name))
+            {
                 return "Unnamed";
+            }
 
-            // Check if name is JSON (starts with { and contains "title")
             if (name.TrimStart().StartsWith("{") && name.Contains("\"title\""))
             {
                 try
                 {
-                    // Simple JSON parsing to extract title value
-                    var titleIndex = name.IndexOf("\"title\"");
+                    var titleIndex = name.IndexOf("\"title\"", StringComparison.Ordinal);
                     if (titleIndex >= 0)
                     {
-                        var colonIndex = name.IndexOf(":", titleIndex);
+                        var colonIndex = name.IndexOf(":", titleIndex, StringComparison.Ordinal);
                         if (colonIndex >= 0)
                         {
-                            var startQuote = name.IndexOf("\"", colonIndex);
+                            var startQuote = name.IndexOf("\"", colonIndex, StringComparison.Ordinal);
                             if (startQuote >= 0)
                             {
-                                var endQuote = name.IndexOf("\"", startQuote + 1);
+                                var endQuote = name.IndexOf("\"", startQuote + 1, StringComparison.Ordinal);
                                 if (endQuote >= 0)
                                 {
                                     return name.Substring(startQuote + 1, endQuote - startQuote - 1);
@@ -194,13 +274,11 @@ namespace WinWork.UI.ViewModels
                 }
                 catch
                 {
-                    // If parsing fails, return the original name
                 }
             }
 
             return name;
         }
-
 
         private static string GetIconForLinkType(LinkType type) => type switch
         {
@@ -215,6 +293,10 @@ namespace WinWork.UI.ViewModels
             LinkType.Terminal => "💻",
             LinkType.Time => "⏰",
             LinkType.ToDo => "☑️",
+            LinkType.StickyNote => "📌",
+            LinkType.EventAutomation => "⚡",
+            LinkType.Slideshow => "🖼️",
+            LinkType.WebView => "🪟",
             _ => "🔗"
         };
 
@@ -231,6 +313,10 @@ namespace WinWork.UI.ViewModels
             LinkType.Terminal => "Terminal",
             LinkType.Time => "Time",
             LinkType.ToDo => "ToDo",
+            LinkType.StickyNote => "Sticky",
+            LinkType.EventAutomation => "Automation",
+            LinkType.Slideshow => "Slideshow",
+            LinkType.WebView => "WebView",
             _ => "Link"
         };
     }

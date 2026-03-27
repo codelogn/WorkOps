@@ -26,6 +26,7 @@ public partial class App : Application
     private System.Threading.Mutex? _singleInstanceMutex;
     private static bool _toastRegistrationAttempted;
     private WinWork.UI.Views.EdgeDockWindow? _edgeDockWindow;
+    private WinWork.UI.Views.ToolDockWindow? _toolDockWindow;
 
     // Windows API declarations for single instance functionality
     [DllImport("user32.dll")]
@@ -1057,6 +1058,25 @@ public partial class App : Application
                     catch { }
                 };
 
+                Action openTools = () =>
+                {
+                    try
+                    {
+                        Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            try
+                            {
+                                ShowToolDock();
+                            }
+                            catch (Exception ex)
+                            {
+                                ShowErrorDialog("Tools Dock Error", "Failed to open tools dock.", ex.ToString());
+                            }
+                        });
+                    }
+                    catch { }
+                };
+
                 Action openTodaysLog = () =>
                 {
                     try
@@ -1103,7 +1123,7 @@ public partial class App : Application
                 {
                     FileLogger.Log("Initializing system tray service...");
                     hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
-                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openSettings, openTodaysLog, openLogsDirectory);
+                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory);
                     FileLogger.Log("SUCCESS: System tray service initialized successfully");
                 }
                 catch (Exception trayEx)
@@ -2063,6 +2083,35 @@ public partial class App : Application
         Dispatcher.Invoke(() =>
         {
             _edgeDockWindow?.Hide();
+        });
+    }
+
+    /// <summary>
+    /// Show the tools dock window.
+    /// </summary>
+    public void ShowToolDock()
+    {
+        Dispatcher.Invoke(async () =>
+        {
+            if (_toolDockWindow == null)
+            {
+                _toolDockWindow = new WinWork.UI.Views.ToolDockWindow();
+            }
+
+            _toolDockWindow.Show();
+            _toolDockWindow.Activate();
+            await _toolDockWindow.RefreshDataAsync();
+        });
+    }
+
+    /// <summary>
+    /// Hide the tools dock window.
+    /// </summary>
+    public void HideToolDock()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _toolDockWindow?.Hide();
         });
     }
 
