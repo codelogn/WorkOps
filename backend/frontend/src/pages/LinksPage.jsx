@@ -3,7 +3,7 @@ import { linksAPI, tagsAPI } from '../api/client';
 import {
   Plus, Pencil, Trash2, Search, X, ChevronRight, ChevronDown,
   Folder, Globe, FileText, Terminal, AppWindow, MapPin, StickyNote,
-  Clock, CheckSquare, Monitor, Save, FolderOpen
+  Clock, CheckSquare, Monitor, Save, FolderOpen, Zap
 } from 'lucide-react';
 import AppDataBanner from '../components/AppDataBanner';
 
@@ -22,6 +22,7 @@ const LINK_TYPES = [
   { value: 10, label: 'ToDo', icon: CheckSquare, bg: '#4CAF50' },
   { value: 11, label: 'WebView', icon: Globe, bg: '#14b8a6' },
   { value: 13, label: 'Sticky Note', icon: StickyNote, bg: '#FFFACD' },
+  { value: 15, label: 'Web Service', icon: Zap, bg: '#2D7DD2' },
 ];
 
 function getTypeInfo(type) {
@@ -80,6 +81,114 @@ function TreeNode({ link, selectedId, onSelect, onToggle, expandedIds, depth = 0
   );
 }
 
+// ── Web Service Config Editor Component ──
+function WebServiceConfigEditor({ value, onChange }) {
+  const defaultConfig = { method: 'GET', url: '', headers: [], body_type: 'none', body: '', form_fields: [], auth_type: 'none', auth_value: '', api_key_header: 'X-API-Key', timeout_seconds: 30, follow_redirects: true };
+  const [config, setConfig] = useState(() => {
+    try { return value ? JSON.parse(value) : { ...defaultConfig }; }
+    catch { return { ...defaultConfig }; }
+  });
+
+  const update = (patch) => {
+    const next = { ...config, ...patch };
+    setConfig(next);
+    onChange(JSON.stringify(next));
+  };
+
+  const updateHeader = (idx, field, val) => {
+    const headers = [...(config.headers || [])];
+    headers[idx] = { ...headers[idx], [field]: val };
+    update({ headers });
+  };
+
+  const addHeader = () => update({ headers: [...(config.headers || []), { name: '', value: '' }] });
+  const removeHeader = (idx) => update({ headers: (config.headers || []).filter((_, i) => i !== idx) });
+
+  const updateFormField = (idx, field, val) => {
+    const fields = [...(config.form_fields || [])];
+    fields[idx] = { ...fields[idx], [field]: val };
+    update({ form_fields: fields });
+  };
+
+  const addFormField = () => update({ form_fields: [...(config.form_fields || []), { key: '', value: '' }] });
+  const removeFormField = (idx) => update({ form_fields: (config.form_fields || []).filter((_, i) => i !== idx) });
+
+  return (
+    <div style={{ border: '1px solid #444', borderRadius: 8, padding: 12, marginBottom: 12 }}>
+      <h4 style={{ color: '#FFD700', margin: '0 0 12px' }}>🌍 Web Service Configuration</h4>
+
+      {/* Method + URL */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+        <select className="form-input" style={{ width: 100 }} value={config.method} onChange={e => update({ method: e.target.value })}>
+          {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map(m => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <input className="form-input" style={{ flex: 1 }} placeholder="https://api.example.com/endpoint" value={config.url || ''} onChange={e => update({ url: e.target.value })} />
+      </div>
+
+      {/* Headers */}
+      <label className="form-label">Headers</label>
+      {(config.headers || []).map((h, i) => (
+        <div key={i} style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
+          <input className="form-input" style={{ flex: 1 }} placeholder="Name" value={h.name || ''} onChange={e => updateHeader(i, 'name', e.target.value)} />
+          <input className="form-input" style={{ flex: 1 }} placeholder="Value" value={h.value || ''} onChange={e => updateHeader(i, 'value', e.target.value)} />
+          <button type="button" onClick={() => removeHeader(i)} style={{ background: 'none', border: 'none', color: '#f55', cursor: 'pointer' }}>✕</button>
+        </div>
+      ))}
+      <button type="button" onClick={addHeader} style={{ background: 'none', border: '1px solid #555', color: '#aaa', padding: '2px 8px', borderRadius: 4, cursor: 'pointer', marginBottom: 8 }}>+ Header</button>
+
+      {/* Auth */}
+      <label className="form-label">Authentication</label>
+      <select className="form-input" style={{ marginBottom: 8 }} value={config.auth_type || 'none'} onChange={e => update({ auth_type: e.target.value })}>
+        <option value="none">None</option>
+        <option value="bearer">Bearer Token</option>
+        <option value="basic">Basic Auth</option>
+        <option value="apikey">API Key</option>
+      </select>
+      {config.auth_type && config.auth_type !== 'none' && (
+        <input className="form-input" style={{ marginBottom: 8 }} placeholder={config.auth_type === 'basic' ? 'user:password' : 'Token/Key value'} value={config.auth_value || ''} onChange={e => update({ auth_value: e.target.value })} />
+      )}
+      {config.auth_type === 'apikey' && (
+        <input className="form-input" style={{ marginBottom: 8 }} placeholder="Header name (e.g. X-API-Key)" value={config.api_key_header || 'X-API-Key'} onChange={e => update({ api_key_header: e.target.value })} />
+      )}
+
+      {/* Body */}
+      <label className="form-label">Body Type</label>
+      <select className="form-input" style={{ marginBottom: 8 }} value={config.body_type || 'none'} onChange={e => update({ body_type: e.target.value })}>
+        <option value="none">None</option>
+        <option value="json">JSON</option>
+        <option value="form">Form Data</option>
+        <option value="text">Raw Text</option>
+        <option value="xml">XML</option>
+      </select>
+      {(config.body_type === 'json' || config.body_type === 'text' || config.body_type === 'xml') && (
+        <textarea className="form-input" rows={4} style={{ marginBottom: 8 }} placeholder="Request body" value={config.body || ''} onChange={e => update({ body: e.target.value })} />
+      )}
+      {config.body_type === 'form' && (
+        <>
+          {(config.form_fields || []).map((f, i) => (
+            <div key={i} style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
+              <input className="form-input" style={{ flex: 1 }} placeholder="Key" value={f.key || ''} onChange={e => updateFormField(i, 'key', e.target.value)} />
+              <input className="form-input" style={{ flex: 1 }} placeholder="Value" value={f.value || ''} onChange={e => updateFormField(i, 'value', e.target.value)} />
+              <button type="button" onClick={() => removeFormField(i)} style={{ background: 'none', border: 'none', color: '#f55', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+          <button type="button" onClick={addFormField} style={{ background: 'none', border: '1px solid #555', color: '#aaa', padding: '2px 8px', borderRadius: 4, cursor: 'pointer', marginBottom: 8 }}>+ Field</button>
+        </>
+      )}
+
+      {/* Options */}
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
+        <label className="form-label" style={{ margin: 0 }}>Timeout (s)</label>
+        <input className="form-input" type="number" style={{ width: 70 }} value={config.timeout_seconds ?? 30} onChange={e => update({ timeout_seconds: Number(e.target.value) })} />
+        <label className="form-checkbox" style={{ margin: 0 }}>
+          <input type="checkbox" checked={config.follow_redirects !== false} onChange={e => update({ follow_redirects: e.target.checked })} />
+          Follow Redirects
+        </label>
+      </div>
+    </div>
+  );
+}
+
 // ── Edit Panel Component ──
 function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
   const [form, setForm] = useState({});
@@ -112,6 +221,7 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
         sticky_note_color: link.sticky_note_color || '#FFFACD',
         sticky_note_font_family: link.sticky_note_font_family || 'Segoe UI',
         sticky_note_font_size: link.sticky_note_font_size || 14,
+        web_service_config_json: link.web_service_config_json || '',
         tag_ids: link.tags ? link.tags.map(t => t.id) : [],
       });
       setError('');
@@ -274,6 +384,14 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
               </select>
             </div>
           </>
+        )}
+
+        {/* Web Service Config */}
+        {form.type === 15 && (
+          <WebServiceConfigEditor
+            value={form.web_service_config_json}
+            onChange={val => handleChange('web_service_config_json', val)}
+          />
         )}
 
         {/* Cron Schedule */}

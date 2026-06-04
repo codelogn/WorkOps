@@ -78,5 +78,10 @@ public enum LinkType
     /// <summary>
     /// Event Automation - monitor events from various sources and trigger response actions
     /// </summary>
-    EventAutomation = 14
+    EventAutomation = 14,
+
+    /// <summary>
+    /// Web Service - custom HTTP API calls with configurable method, headers, body, and auth
+    /// </summary>
+    WebService = 15
 }

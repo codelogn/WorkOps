@@ -173,6 +173,12 @@ public class Link
     /// Only used when Type == LinkType.EventAutomation.
     /// </summary>
     public string? EventAutomationConfigJson { get; set; }
+
+    /// <summary>
+    /// JSON-serialized web service configuration (method, headers, body, auth).
+    /// Only used when Type == LinkType.WebService.
+    /// </summary>
+    public string? WebServiceConfigJson { get; set; }
     
     // Navigation properties
     public virtual Link? Parent { get; set; }

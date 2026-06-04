@@ -3383,8 +3383,7 @@ public partial class SettingsWindow : Window
 
         if (enable)
         {
-            // Enable glassmorphism effects
-            mainWindow.AllowsTransparency = true;
+            // Enable glassmorphism effects (AllowsTransparency must be set in XAML before window is shown)
             if (mainWindow.Opacity > 0.95) mainWindow.Opacity = 0.95;
         }
         else

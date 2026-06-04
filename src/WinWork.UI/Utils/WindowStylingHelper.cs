@@ -20,9 +20,12 @@ namespace WinWork.UI.Utils
 
             try
             {
-                // Enable transparency for the window
-                window.AllowsTransparency = true;
-                window.WindowStyle = WindowStyle.None;
+                // Enable transparency for the window (only if not yet shown)
+                if (!window.IsLoaded)
+                {
+                    window.AllowsTransparency = true;
+                    window.WindowStyle = WindowStyle.None;
+                }
                 window.Background = Brushes.Transparent;
 
                 // Apply saved background color and opacity if settings service is available

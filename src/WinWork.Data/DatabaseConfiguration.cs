@@ -874,6 +874,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (EventAutomationConfigJson): {ex.Message}");
             }
 
+            // Add WebServiceConfigJson column for web service link type configuration
+            try
+            {
+                Console.WriteLine("Attempting to add WebServiceConfigJson column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN WebServiceConfigJson TEXT NULL");
+                Console.WriteLine("WebServiceConfigJson column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("WebServiceConfigJson column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (WebServiceConfigJson): {ex.Message}");
+            }
+
             // Add MenuPlacement column for dock/menu placement
             try
             {

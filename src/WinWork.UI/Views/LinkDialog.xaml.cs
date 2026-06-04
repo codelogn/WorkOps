@@ -257,6 +257,26 @@ public partial class LinkDialog : Window
         }
     }
 
+    private void ConfigureWebService_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+            if (viewModel == null) return;
+
+            var config = viewModel.WebServiceConfig ?? WebServiceConfig.CreateDefault();
+            var editor = new WebServiceEditorWindow(config) { Owner = this };
+            if (editor.ShowDialog() == true)
+            {
+                viewModel.WebServiceConfig = editor.ResultConfig;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error opening Web Service editor:\n{ex.Message}\n\n{ex.InnerException?.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void StickyBgColor_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (sender is FrameworkElement el && el.Tag is string hex)

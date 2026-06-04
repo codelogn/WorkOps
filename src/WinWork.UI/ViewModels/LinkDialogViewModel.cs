@@ -328,7 +328,7 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(IsSlideshowType));
                         OnPropertyChanged(nameof(IsStickyNoteType));
                         OnPropertyChanged(nameof(IsEventAutomationType));
-                        System.Diagnostics.Debug.WriteLine($"IsNotesType is now {IsNotesType}");
+                        OnPropertyChanged(nameof(IsWebServiceType));
 
                         // Initialize slideshow panels when switching to Slideshow type
                         if (value == LinkType.Slideshow && _slideshowPanels.Count == 0)
@@ -427,6 +427,7 @@ public class LinkDialogViewModel : ViewModelBase
     public bool IsSlideshowType => SelectedLinkType == LinkType.Slideshow;
     public bool IsStickyNoteType => SelectedLinkType == LinkType.StickyNote;
     public bool IsEventAutomationType => SelectedLinkType == LinkType.EventAutomation;
+    public bool IsWebServiceType => SelectedLinkType == LinkType.WebService;
 
     // Event Automation fields
     private EventAutomationConfig? _eventAutomationConfig;
@@ -462,6 +463,41 @@ public class LinkDialogViewModel : ViewModelBase
         var condCount = c.Conditions.Count;
         var actCount = c.Actions.Count;
         EventAutomationSummary = $"Source: {source} | {condCount} condition(s) | {actCount} action(s)";
+    }
+
+    // Web Service fields
+    private WebServiceConfig? _webServiceConfig;
+    private string _webServiceSummary = "No configuration set. Click Configure to set up.";
+
+    public WebServiceConfig? WebServiceConfig
+    {
+        get => _webServiceConfig;
+        set
+        {
+            if (SetProperty(ref _webServiceConfig, value))
+            {
+                UpdateWebServiceSummary();
+            }
+        }
+    }
+
+    public string WebServiceSummary
+    {
+        get => _webServiceSummary;
+        set => SetProperty(ref _webServiceSummary, value);
+    }
+
+    private void UpdateWebServiceSummary()
+    {
+        if (_webServiceConfig == null)
+        {
+            WebServiceSummary = "No configuration set. Click Configure to set up.";
+            return;
+        }
+        var c = _webServiceConfig;
+        var headerCount = c.Headers.Count;
+        var auth = c.AuthType != HttpAuthType.None ? $" | Auth: {c.AuthType}" : "";
+        WebServiceSummary = $"{c.Method} | {headerCount} header(s) | Body: {c.BodyType}{auth}";
     }
 
     public string StickyNoteColor
@@ -508,7 +544,7 @@ public class LinkDialogViewModel : ViewModelBase
         10, 12, 14, 16, 18, 20, 24
     };
 
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService;
 
     public bool IsEditMode
     {
@@ -900,6 +936,13 @@ public class LinkDialogViewModel : ViewModelBase
             EnableCronSchedule = link.EnableCronSchedule;
         }
 
+        // Load Web Service configuration
+        if (link.Type == LinkType.WebService)
+        {
+            _webServiceConfig = WebServiceConfig.FromJson(link.WebServiceConfigJson);
+            UpdateWebServiceSummary();
+        }
+
         // Load Slideshow configuration
         if (link.Type == LinkType.Slideshow)
         {
@@ -935,6 +978,7 @@ public class LinkDialogViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowNotificationFields));
         OnPropertyChanged(nameof(IsSlideshowType));
         OnPropertyChanged(nameof(IsEventAutomationType));
+        OnPropertyChanged(nameof(IsWebServiceType));
         
         // Force command re-evaluation after all properties are loaded
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
@@ -1301,6 +1345,19 @@ public class LinkDialogViewModel : ViewModelBase
             }
         }
 
+        // Save Web Service configuration
+        if (_selectedLinkType == LinkType.WebService)
+        {
+            link.WebServiceConfigJson = _webServiceConfig?.ToJson();
+        }
+        else
+        {
+            if (_originalLink == null || _originalLink.Type != LinkType.WebService)
+            {
+                link.WebServiceConfigJson = null;
+            }
+        }
+
         // Save Slideshow configuration
         if (_selectedLinkType == LinkType.Slideshow)
         {
@@ -1397,6 +1454,7 @@ public class LinkDialogViewModel : ViewModelBase
             ParentId = _originalLink.ParentId,
             SlideshowConfigJson = _originalLink.SlideshowConfigJson,
             EventAutomationConfigJson = _originalLink.EventAutomationConfigJson,
+            WebServiceConfigJson = _originalLink.WebServiceConfigJson,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };

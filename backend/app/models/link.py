@@ -66,6 +66,9 @@ class Link(db.Model):
     # Event Automation configuration (JSON)
     event_automation_config_json = db.Column(db.Text, nullable=True)
     
+    # Web Service configuration (JSON)
+    web_service_config_json = db.Column(db.Text, nullable=True)
+    
     # Sync tracking
     local_id = db.Column(db.Integer, nullable=True)  # Original SQLite ID for sync mapping
     sync_version = db.Column(db.Integer, default=1)
@@ -122,6 +125,7 @@ class Link(db.Model):
             'sticky_note_font_family': self.sticky_note_font_family,
             'sticky_note_font_size': self.sticky_note_font_size,
             'event_automation_config_json': self.event_automation_config_json,
+            'web_service_config_json': self.web_service_config_json,
             'local_id': self.local_id,
             'sync_version': self.sync_version,
         }
