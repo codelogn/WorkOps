@@ -277,6 +277,27 @@ public partial class LinkDialog : Window
         }
     }
 
+    private void ConfigureTerminals_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var viewModel = DataContext as ViewModels.LinkDialogViewModel;
+            if (viewModel == null) return;
+
+            var linkId = (viewModel.IsEditMode ? viewModel.GetOriginalLinkId() : 0);
+            var config = viewModel.TerminalsConfig ?? TerminalsConfig.CreateDefault();
+            var editor = new TerminalsEditorWindow(config, linkId) { Owner = this };
+            if (editor.ShowDialog() == true)
+            {
+                viewModel.TerminalsConfig = editor.ResultConfig;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error opening Terminal Workspace editor:\n{ex.Message}\n\n{ex.InnerException?.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void StickyBgColor_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (sender is FrameworkElement el && el.Tag is string hex)

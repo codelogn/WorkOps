@@ -105,6 +105,8 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.Slideshow => "Slideshow",
                 LinkType.StickyNote => "Sticky Note",
                 LinkType.EventAutomation => "Event Automation",
+                LinkType.WebService => "Web Service",
+                LinkType.Terminals => "Terminal Workspace",
                 _ => "Item"
             };
             
@@ -329,6 +331,7 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(IsStickyNoteType));
                         OnPropertyChanged(nameof(IsEventAutomationType));
                         OnPropertyChanged(nameof(IsWebServiceType));
+                        OnPropertyChanged(nameof(IsTerminalsType));
 
                         // Initialize slideshow panels when switching to Slideshow type
                         if (value == LinkType.Slideshow && _slideshowPanels.Count == 0)
@@ -469,6 +472,10 @@ public class LinkDialogViewModel : ViewModelBase
     private WebServiceConfig? _webServiceConfig;
     private string _webServiceSummary = "No configuration set. Click Configure to set up.";
 
+    // Terminals fields
+    private TerminalsConfig? _terminalsConfig;
+    private string _terminalsSummary = "No profiles configured. Click Configure to set up.";
+
     public WebServiceConfig? WebServiceConfig
     {
         get => _webServiceConfig;
@@ -498,6 +505,39 @@ public class LinkDialogViewModel : ViewModelBase
         var headerCount = c.Headers.Count;
         var auth = c.AuthType != HttpAuthType.None ? $" | Auth: {c.AuthType}" : "";
         WebServiceSummary = $"{c.Method} | {headerCount} header(s) | Body: {c.BodyType}{auth}";
+    }
+
+    public bool IsTerminalsType => SelectedLinkType == LinkType.Terminals;
+
+    public TerminalsConfig? TerminalsConfig
+    {
+        get => _terminalsConfig;
+        set
+        {
+            if (SetProperty(ref _terminalsConfig, value))
+                UpdateTerminalsSummary();
+        }
+    }
+
+    public string TerminalsSummary
+    {
+        get => _terminalsSummary;
+        set => SetProperty(ref _terminalsSummary, value);
+    }
+
+    private void UpdateTerminalsSummary()
+    {
+        if (_terminalsConfig == null || _terminalsConfig.Profiles.Count == 0)
+        {
+            TerminalsSummary = "No profiles configured. Click Configure to set up.";
+            return;
+        }
+        var ssh = _terminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.SSH);
+        var local = _terminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.Local);
+        var parts = new List<string>();
+        if (ssh > 0) parts.Add($"{ssh} SSH");
+        if (local > 0) parts.Add($"{local} local");
+        TerminalsSummary = $"{_terminalsConfig.Profiles.Count} profile(s) ({string.Join(", ", parts)})";
     }
 
     public string StickyNoteColor
@@ -544,13 +584,15 @@ public class LinkDialogViewModel : ViewModelBase
         10, 12, 14, 16, 18, 20, 24
     };
 
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService && SelectedLinkType != LinkType.Terminals;
+
+    public int GetOriginalLinkId() => _originalLink?.Id ?? 0;
 
     public bool IsEditMode
     {
         get => _isEditMode;
-        private set 
-        { 
+        private set
+        {
             SetProperty(ref _isEditMode, value);
             System.Diagnostics.Debug.WriteLine($"IsEditMode set to {value}");
             OnPropertyChanged(nameof(DeleteButtonVisibility));
@@ -943,6 +985,13 @@ public class LinkDialogViewModel : ViewModelBase
             UpdateWebServiceSummary();
         }
 
+        // Load Terminals configuration
+        if (link.Type == LinkType.Terminals)
+        {
+            _terminalsConfig = TerminalsConfig.FromJson(link.TerminalsConfigJson);
+            UpdateTerminalsSummary();
+        }
+
         // Load Slideshow configuration
         if (link.Type == LinkType.Slideshow)
         {
@@ -979,7 +1028,8 @@ public class LinkDialogViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsSlideshowType));
         OnPropertyChanged(nameof(IsEventAutomationType));
         OnPropertyChanged(nameof(IsWebServiceType));
-        
+        OnPropertyChanged(nameof(IsTerminalsType));
+
         // Force command re-evaluation after all properties are loaded
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
 
@@ -1234,6 +1284,12 @@ public class LinkDialogViewModel : ViewModelBase
             case LinkType.EventAutomation:
                 // Event Automation just needs a name; config is optional at save time
                 return true;
+            case LinkType.WebService:
+                // Web Service just needs a name; config is set via the editor
+                return true;
+            case LinkType.Terminals:
+                // Terminals just needs a name; profiles are configured via the editor
+                return true;
             default:
                 // Other types require URL
                 bool hasUrl = !string.IsNullOrWhiteSpace(_url);
@@ -1358,6 +1414,19 @@ public class LinkDialogViewModel : ViewModelBase
             }
         }
 
+        // Save Terminals configuration
+        if (_selectedLinkType == LinkType.Terminals)
+        {
+            link.TerminalsConfigJson = _terminalsConfig?.ToJson();
+        }
+        else
+        {
+            if (_originalLink == null || _originalLink.Type != LinkType.Terminals)
+            {
+                link.TerminalsConfigJson = null;
+            }
+        }
+
         // Save Slideshow configuration
         if (_selectedLinkType == LinkType.Slideshow)
         {
@@ -1455,11 +1524,25 @@ public class LinkDialogViewModel : ViewModelBase
             SlideshowConfigJson = _originalLink.SlideshowConfigJson,
             EventAutomationConfigJson = _originalLink.EventAutomationConfigJson,
             WebServiceConfigJson = _originalLink.WebServiceConfigJson,
+            TerminalsConfigJson = CloneTerminalsConfigJson(_originalLink.TerminalsConfigJson),
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };
 
         LinkSaved?.Invoke(this, new LinkSaveEventArgs(copy, TagsString, false));
+    }
+
+    private static string? CloneTerminalsConfigJson(string? json)
+    {
+        var config = TerminalsConfig.FromJson(json);
+        if (config == null) return null;
+        foreach (var profile in config.Profiles)
+        {
+            profile.Id = Guid.NewGuid().ToString();
+            profile.CredentialKey = null;
+            if (profile.Ssh != null) profile.Ssh.CredentialKey = null;
+        }
+        return config.ToJson();
     }
 
     private void BrowseFile()

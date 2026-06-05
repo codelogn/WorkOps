@@ -50,6 +50,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IComponentExecutorFactory, ComponentExecutorFactory>();
         services.AddScoped<IWorkflowExecutor, WorkflowExecutor>();
 
+        // Terminals services
+        services.AddSingleton<ISecretStorage, WindowsCredentialManagerStorage>();
+        services.AddSingleton<ITerminalDependencyService, TerminalDependencyService>();
+        services.AddSingleton<ShellContextMenuService>();
+
         // Link Rule Engine
         services.AddScoped<ILinkRuleService, LinkRuleService>();
         services.AddSingleton<IContentFetcher, ContentFetcher>();

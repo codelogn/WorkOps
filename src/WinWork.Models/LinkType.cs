@@ -83,5 +83,10 @@ public enum LinkType
     /// <summary>
     /// Web Service - custom HTTP API calls with configurable method, headers, body, and auth
     /// </summary>
-    WebService = 15
+    WebService = 15,
+
+    /// <summary>
+    /// Terminal Workspace - multi-session tabbed terminal workspace (local shells + SSH remotes)
+    /// </summary>
+    Terminals = 16
 }

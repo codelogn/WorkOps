@@ -23,6 +23,7 @@ const LINK_TYPES = [
   { value: 11, label: 'WebView', icon: Globe, bg: '#14b8a6' },
   { value: 13, label: 'Sticky Note', icon: StickyNote, bg: '#FFFACD' },
   { value: 15, label: 'Web Service', icon: Zap, bg: '#2D7DD2' },
+  { value: 16, label: 'Terminal Workspace', icon: Terminal, bg: '#1E5A6E' },
 ];
 
 function getTypeInfo(type) {
@@ -222,6 +223,7 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
         sticky_note_font_family: link.sticky_note_font_family || 'Segoe UI',
         sticky_note_font_size: link.sticky_note_font_size || 14,
         web_service_config_json: link.web_service_config_json || '',
+        terminals_config_json: link.terminals_config_json || '',
         tag_ids: link.tags ? link.tags.map(t => t.id) : [],
       });
       setError('');

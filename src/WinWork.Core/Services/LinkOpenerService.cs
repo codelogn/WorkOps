@@ -41,6 +41,11 @@ public class LinkOpenerService : ILinkOpenerService
     /// </summary>
     public event EventHandler<StickyNoteOpenRequestEventArgs>? StickyNoteOpenRequested;
 
+    /// <summary>
+    /// Event fired when a Terminals workspace needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<TerminalsOpenRequestEventArgs>? TerminalsOpenRequested;
+
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
     {
@@ -113,6 +118,12 @@ public class LinkOpenerService : ILinkOpenerService
         {
             success = await ExecuteWebServiceAsync(link);
         }
+        else if (link.Type == LinkType.Terminals)
+        {
+            var config = TerminalsConfig.FromJson(link.TerminalsConfigJson);
+            TerminalsOpenRequested?.Invoke(this, new TerminalsOpenRequestEventArgs(link, config));
+            success = true;
+        }
         else if (!string.IsNullOrWhiteSpace(link.Url))
         {
             success = await OpenAsync(link.Url, link.Type);
@@ -176,6 +187,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.StickyNote => true,
             LinkType.EventAutomation => true,
             LinkType.WebService => true,
+            LinkType.Terminals => true,
             _ => false
         };
     }

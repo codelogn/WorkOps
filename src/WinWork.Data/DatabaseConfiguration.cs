@@ -908,6 +908,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (MenuPlacement): {ex.Message}");
             }
 
+            // Add TerminalsConfigJson column for multi-session terminal workspace configuration
+            try
+            {
+                Console.WriteLine("Attempting to add TerminalsConfigJson column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN TerminalsConfigJson TEXT NULL");
+                Console.WriteLine("TerminalsConfigJson column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("TerminalsConfigJson column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (TerminalsConfigJson): {ex.Message}");
+            }
+
             // Update existing component types with proper ConfigSchema for dynamic UI
             await UpdateComponentTypesConfigSchemaAsync(context);
         }
