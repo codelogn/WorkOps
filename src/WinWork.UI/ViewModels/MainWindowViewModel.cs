@@ -124,6 +124,14 @@ public class MainWindowViewModel : ViewModelBase
     private SlideshowLayout _editSlideshowLayout = SlideshowLayout.FullScreen;
     private ObservableCollection<SlideshowPanelViewModel> _editSlideshowPanels = new();
 
+    // Terminal Workspace inline-edit fields
+    private TerminalsConfig? _editTerminalsConfig;
+    private string _editTerminalsSummary = "No profiles configured. Click Configure to set up.";
+
+    // Web Service inline-edit fields
+    private WebServiceConfig? _editWebServiceConfig;
+    private string _editWebServiceSummary = "No configuration set. Click Configure to set up.";
+
     // Reminder polling
     private System.Timers.Timer? _reminderTimer;
     private bool _isCheckingReminders;
@@ -417,6 +425,68 @@ public class MainWindowViewModel : ViewModelBase
 
     // Slideshow edit properties
     public bool IsEditSlideshowType => EditType == LinkType.Slideshow;
+    public bool IsEditTerminalsType => EditType == LinkType.Terminals;
+    public bool IsEditWebServiceType => EditType == LinkType.WebService;
+    public int EditingLinkId => _originalLinkForEdit?.Id ?? 0;
+
+    public string EditTerminalsSummary
+    {
+        get => _editTerminalsSummary;
+        set => SetProperty(ref _editTerminalsSummary, value);
+    }
+
+    public TerminalsConfig? EditTerminalsConfig
+    {
+        get => _editTerminalsConfig;
+        set
+        {
+            if (SetProperty(ref _editTerminalsConfig, value))
+                UpdateEditTerminalsSummary();
+        }
+    }
+
+    private void UpdateEditTerminalsSummary()
+    {
+        if (_editTerminalsConfig == null || _editTerminalsConfig.Profiles.Count == 0)
+        {
+            EditTerminalsSummary = "No profiles configured. Click Configure to set up.";
+            return;
+        }
+        var ssh = _editTerminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.SSH);
+        var local = _editTerminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.Local);
+        var parts = new List<string>();
+        if (ssh > 0) parts.Add($"{ssh} SSH");
+        if (local > 0) parts.Add($"{local} local");
+        EditTerminalsSummary = $"{_editTerminalsConfig.Profiles.Count} profile(s) ({string.Join(", ", parts)})";
+    }
+
+    public string EditWebServiceSummary
+    {
+        get => _editWebServiceSummary;
+        set => SetProperty(ref _editWebServiceSummary, value);
+    }
+
+    public WebServiceConfig? EditWebServiceConfig
+    {
+        get => _editWebServiceConfig;
+        set
+        {
+            if (SetProperty(ref _editWebServiceConfig, value))
+                UpdateEditWebServiceSummary();
+        }
+    }
+
+    private void UpdateEditWebServiceSummary()
+    {
+        if (_editWebServiceConfig == null)
+        {
+            EditWebServiceSummary = "No configuration set. Click Configure to set up.";
+            return;
+        }
+        var c = _editWebServiceConfig;
+        var auth = c.AuthType != HttpAuthType.None ? $" | Auth: {c.AuthType}" : "";
+        EditWebServiceSummary = $"{c.Method} | {c.Headers.Count} header(s) | Body: {c.BodyType}{auth}";
+    }
 
     public ObservableCollection<KeyValuePair<int, string>> EditSlideshowLayoutOptions { get; } = new(new[]
     {
@@ -830,6 +900,8 @@ public class MainWindowViewModel : ViewModelBase
                 OnPropertyChanged(nameof(ShowBrowseControlsEdit));
                 OnPropertyChanged(nameof(IsEditSlideshowType));
                 OnPropertyChanged(nameof(IsEditStickyNoteType));
+                OnPropertyChanged(nameof(IsEditTerminalsType));
+                OnPropertyChanged(nameof(IsEditWebServiceType));
 
                 // Initialize slideshow panels when switching to Slideshow type
                 if (value == LinkType.Slideshow && _editSlideshowPanels.Count == 0)
@@ -1215,6 +1287,22 @@ public class MainWindowViewModel : ViewModelBase
         }
     }
 
+    private static async Task CleanTerminalsCredentialsAsync(Link link)
+    {
+        var secrets = (System.Windows.Application.Current as App)?.Services?
+            .GetService(typeof(WinWork.Core.Interfaces.ISecretStorage)) as WinWork.Core.Interfaces.ISecretStorage;
+        if (secrets == null) return;
+
+        var config = WinWork.Models.TerminalsConfig.FromJson(link.TerminalsConfigJson);
+        if (config == null) return;
+
+        foreach (var profile in config.Profiles)
+        {
+            await secrets.DeleteAsync($"WinWork:terminal:{link.Id}:{profile.Id}:password");
+            await secrets.DeleteAsync($"WinWork:terminal:{link.Id}:{profile.Id}:passphrase");
+        }
+    }
+
     /// <summary>
     /// Moves a link to a new parent (for drag & drop functionality)
     /// </summary>
@@ -1585,6 +1673,30 @@ public class MainWindowViewModel : ViewModelBase
                 OnPropertyChanged(nameof(EditSlideshowLayoutInt));
                 OnPropertyChanged(nameof(EditSlideshowPanels));
             }
+
+            // Load Terminal Workspace configuration
+            if (_selectedLink.Link.Type == LinkType.Terminals)
+            {
+                _editTerminalsConfig = TerminalsConfig.FromJson(_selectedLink.Link.TerminalsConfigJson);
+                UpdateEditTerminalsSummary();
+            }
+            else
+            {
+                _editTerminalsConfig = null;
+                UpdateEditTerminalsSummary();
+            }
+
+            // Load Web Service configuration
+            if (_selectedLink.Link.Type == LinkType.WebService)
+            {
+                _editWebServiceConfig = WebServiceConfig.FromJson(_selectedLink.Link.WebServiceConfigJson);
+                UpdateEditWebServiceSummary();
+            }
+            else
+            {
+                _editWebServiceConfig = null;
+                UpdateEditWebServiceSummary();
+            }
         }
         else
         {
@@ -1924,6 +2036,18 @@ public class MainWindowViewModel : ViewModelBase
                 _originalLinkForEdit.StickyNoteFontSize = _editStickyNoteFontSize;
             }
 
+            // Save Terminal Workspace configuration
+            if (EditType == LinkType.Terminals)
+                _originalLinkForEdit.TerminalsConfigJson = _editTerminalsConfig?.ToJson();
+            else
+                _originalLinkForEdit.TerminalsConfigJson = null;
+
+            // Save Web Service configuration
+            if (EditType == LinkType.WebService)
+                _originalLinkForEdit.WebServiceConfigJson = _editWebServiceConfig?.ToJson();
+            else
+                _originalLinkForEdit.WebServiceConfigJson = null;
+
             // Save Menu Placement (Show in Dock)
             _originalLinkForEdit.MenuPlacement = EditShowInDock ? "Dock" : "";
 
@@ -2011,6 +2135,12 @@ public class MainWindowViewModel : ViewModelBase
                 // Sticky notes only need a name
                 return true;
 
+            case LinkType.EventAutomation:
+            case LinkType.WebService:
+            case LinkType.Terminals:
+                // These types configure via dedicated editors; only a name is required
+                return true;
+
             default:
                 // All other link types require a URL
                 return !string.IsNullOrWhiteSpace(EditUrl);
@@ -2044,6 +2174,14 @@ public class MainWindowViewModel : ViewModelBase
 
             if (result == System.Windows.MessageBoxResult.Yes)
             {
+                // Clean up Credential Manager entries for Terminals links before deleting
+                try
+                {
+                    if (_originalLinkForEdit.Type == LinkType.Terminals)
+                        await CleanTerminalsCredentialsAsync(_originalLinkForEdit);
+                }
+                catch { /* Credential cleanup is best-effort */ }
+
                 Console.WriteLine("DEBUG: User confirmed deletion, calling DeleteLinkRecursiveAsync...");
                 var deletedItems = await _linkService.DeleteLinkRecursiveAsync(linkId);
 

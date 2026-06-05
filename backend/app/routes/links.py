@@ -114,6 +114,7 @@ def create_link():
         sticky_note_font_size=data.get('sticky_note_font_size'),
         event_automation_config_json=data.get('event_automation_config_json'),
         web_service_config_json=data.get('web_service_config_json'),
+        terminals_config_json=data.get('terminals_config_json'),
         local_id=data.get('local_id'),
     )
     
@@ -154,7 +155,8 @@ def update_link(link_id):
         'tray_menu_placement', 'menu_placement', 'local_id', 'slideshow_config_json',
         'sticky_note_color', 'sticky_note_font_color', 'sticky_note_font_family', 'sticky_note_font_size',
         'event_automation_config_json',
-        'web_service_config_json'
+        'web_service_config_json',
+        'terminals_config_json'
     ]
     datetime_fields = ['start_at', 'previous_start_at', 'snoozed_until']
     

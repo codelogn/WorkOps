@@ -81,7 +81,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
             if (string.IsNullOrWhiteSpace(link.Command))
                 throw new ArgumentException("Command is required for Terminal links", nameof(link));
         }
-        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation && string.IsNullOrWhiteSpace(link.Url))
+        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation && link.Type != LinkType.WebService && link.Type != LinkType.Terminals && string.IsNullOrWhiteSpace(link.Url))
         {
             throw new ArgumentException("URL is required for link types (except folders, notes, time, todos, slideshows, and sticky notes)", nameof(link));
         }
@@ -180,7 +180,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
             if (string.IsNullOrWhiteSpace(link.Command))
                 return Task.FromResult(false);
         }
-        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation)
+        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.Time && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation && link.Type != LinkType.WebService && link.Type != LinkType.Terminals)
         {
             if (string.IsNullOrWhiteSpace(link.Url))
                 return Task.FromResult(false);

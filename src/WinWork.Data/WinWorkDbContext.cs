@@ -247,6 +247,7 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.StickyNoteFontSize);
             entity.Property(e => e.EventAutomationConfigJson).HasMaxLength(20000);
             entity.Property(e => e.WebServiceConfigJson).HasMaxLength(20000);
+            entity.Property(e => e.TerminalsConfigJson).HasMaxLength(20000);
 
             // Self-referencing relationship for hierarchical structure
             entity.HasOne(e => e.Parent)

@@ -57,6 +57,21 @@ public class StickyNoteOpenRequestEventArgs : EventArgs
 }
 
 /// <summary>
+/// Event args for Terminals workspace opening request
+/// </summary>
+public class TerminalsOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+    public TerminalsConfig? Config { get; }
+
+    public TerminalsOpenRequestEventArgs(Link link, TerminalsConfig? config)
+    {
+        Link = link;
+        Config = config;
+    }
+}
+
+/// <summary>
 /// Service interface for opening various types of links
 /// </summary>
 public interface ILinkOpenerService
@@ -80,7 +95,12 @@ public interface ILinkOpenerService
     /// Event fired when a StickyNote link needs to be opened (requires UI interaction)
     /// </summary>
     event EventHandler<StickyNoteOpenRequestEventArgs>? StickyNoteOpenRequested;
-    
+
+    /// <summary>
+    /// Event fired when a Terminals workspace needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<TerminalsOpenRequestEventArgs>? TerminalsOpenRequested;
+
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);
     bool CanOpen(LinkType type);

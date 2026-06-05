@@ -2067,5 +2067,39 @@ public partial class MainWindow : Window
     }
 
     #endregion
+
+    private void ConfigureEditTerminals_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        try
+        {
+            var config = vm.EditTerminalsConfig ?? WinWork.Models.TerminalsConfig.CreateDefault();
+            var editor = new Views.TerminalsEditorWindow(config, vm.EditingLinkId) { Owner = this };
+            if (editor.ShowDialog() == true)
+                vm.EditTerminalsConfig = editor.ResultConfig;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error opening Terminal Workspace editor:\n{ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ConfigureEditWebService_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        try
+        {
+            var config = vm.EditWebServiceConfig ?? WinWork.Models.WebServiceConfig.CreateDefault();
+            var editor = new Views.WebServiceEditorWindow(config) { Owner = this };
+            if (editor.ShowDialog() == true)
+                vm.EditWebServiceConfig = editor.ResultConfig;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error opening Web Service editor:\n{ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 }
 }

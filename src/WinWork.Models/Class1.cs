@@ -179,7 +179,13 @@ public class Link
     /// Only used when Type == LinkType.WebService.
     /// </summary>
     public string? WebServiceConfigJson { get; set; }
-    
+
+    /// <summary>
+    /// JSON-serialized terminals configuration (profiles, SSH/local settings).
+    /// Only used when Type == LinkType.Terminals.
+    /// </summary>
+    public string? TerminalsConfigJson { get; set; }
+
     // Navigation properties
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; } = new List<Link>();

@@ -302,36 +302,65 @@ public partial class App : Application
             bool isNewInstance;
             _singleInstanceMutex = new System.Threading.Mutex(true, "WinWork_SingleInstance_Mutex", out isNewInstance);
             
+            // Check for --open-terminal-picker before single-instance handling
+            string? terminalPickerFolder = null;
+            if (e.Args != null)
+            {
+                for (int i = 0; i < e.Args.Length - 1; i++)
+                {
+                    if (e.Args[i] == "--open-terminal-picker")
+                    {
+                        terminalPickerFolder = e.Args[i + 1];
+                        break;
+                    }
+                }
+            }
+
             if (!isNewInstance)
             {
-                // Another instance is already running, try to bring it to front and exit
-                try
+                // Another instance is already running
+                if (terminalPickerFolder != null)
+                {
+                    // Send picker request via named pipe to the running instance
+                    try
+                    {
+                        using var pipe = new System.IO.Pipes.NamedPipeClientStream(".", "WinWork.TerminalPicker",
+                            System.IO.Pipes.PipeDirection.Out, System.IO.Pipes.PipeOptions.None);
+                        pipe.Connect(2000);
+                        using var writer = new System.IO.StreamWriter(pipe);
+                        writer.WriteLine(terminalPickerFolder);
+                        writer.Flush();
+                    }
+                    catch { }
+                }
+                else
                 {
                     // Send custom message to existing instance to show main window
-                    // This works even when the main window is hidden in system tray
-                    PostMessage(new IntPtr(0xFFFF), WM_WINWORK_SHOW, IntPtr.Zero, IntPtr.Zero); // HWND_BROADCAST
-                    
-                    // Also try the old method as fallback
-                    var processes = System.Diagnostics.Process.GetProcessesByName("WinWork.UI");
-                    foreach (var process in processes)
+                    try
                     {
-                        if (process.Id != System.Diagnostics.Process.GetCurrentProcess().Id)
+                        PostMessage(new IntPtr(0xFFFF), WM_WINWORK_SHOW, IntPtr.Zero, IntPtr.Zero);
+                        var processes = System.Diagnostics.Process.GetProcessesByName("WinWork.UI");
+                        foreach (var process in processes)
                         {
-                            // Try to show/activate the existing window if it has a visible handle
-                            if (process.MainWindowHandle != IntPtr.Zero)
+                            if (process.Id != System.Diagnostics.Process.GetCurrentProcess().Id)
                             {
-                                ShowWindow(process.MainWindowHandle, 9); // SW_RESTORE
-                                SetForegroundWindow(process.MainWindowHandle);
+                                if (process.MainWindowHandle != IntPtr.Zero)
+                                {
+                                    ShowWindow(process.MainWindowHandle, 9);
+                                    SetForegroundWindow(process.MainWindowHandle);
+                                }
                             }
                         }
                     }
+                    catch { }
                 }
-                catch { }
-                
-                // Exit this instance
+
                 Shutdown(0);
                 return;
             }
+
+            // This IS the first instance — start named pipe server for terminal picker IPC
+            _ = Task.Run(() => RunTerminalPickerPipeServerAsync());
 
             InitializeToastNotifications();
 
@@ -715,6 +744,29 @@ public partial class App : Application
                 // Show and immediately hide to create the window handle
                 mainWindow.Show();
                 mainWindow.Hide();
+            }
+
+            // Register / update Explorer context menu entry
+            try
+            {
+                var ctxMenu = _host.Services.GetService<WinWork.Core.Services.ShellContextMenuService>();
+                if (ctxMenu != null)
+                {
+                    var exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
+                    if (!string.IsNullOrEmpty(exePath))
+                        await ctxMenu.UpdateIfPathChangedAsync(exePath);
+                }
+            }
+            catch (Exception ex) { FileLogger.Log($"Context menu registration warning: {ex.Message}"); }
+
+            // If launched with --open-terminal-picker, open the picker window
+            if (terminalPickerFolder != null)
+            {
+                try
+                {
+                    await OpenTerminalPickerAsync(terminalPickerFolder);
+                }
+                catch (Exception ex) { FileLogger.Log($"Terminal picker launch error: {ex.Message}"); }
             }
 
             // Show fallback notification if we had to switch to local mode
@@ -1172,7 +1224,8 @@ public partial class App : Application
                             linkOpenerService.WebViewOpenRequested += OnWebViewOpenRequested;
                             linkOpenerService.SlideshowOpenRequested += OnSlideshowOpenRequested;
                             linkOpenerService.StickyNoteOpenRequested += OnStickyNoteOpenRequested;
-                            FileLogger.Log("Notes, WebView, Slideshow, and StickyNote window handlers setup successfully");
+                            linkOpenerService.TerminalsOpenRequested += OnTerminalsOpenRequested;
+                            FileLogger.Log("Notes, WebView, Slideshow, StickyNote, and Terminals window handlers setup successfully");
                         }
 
                         // Wire up rule engine screen flash handler
@@ -2007,6 +2060,68 @@ public partial class App : Application
         {
             System.Diagnostics.Debug.WriteLine(
                 $"Failed to handle Slideshow open request: {ex.Message}");
+        }
+    }
+
+    private async Task OpenTerminalPickerAsync(string folderPath)
+    {
+        if (_host == null) return;
+        var linkService = _host.Services.GetService<WinWork.Core.Interfaces.ILinkService>();
+        if (linkService == null) return;
+
+        var allLinks = await linkService.GetAllLinksAsync();
+        var terminalLinks = allLinks.Where(l => l.Type == WinWork.Models.LinkType.Terminals).ToList();
+
+        Dispatcher.Invoke(() =>
+        {
+            var picker = new WinWork.UI.Views.TerminalPickerWindow(folderPath, terminalLinks);
+            picker.Show();
+        });
+    }
+
+    private async Task RunTerminalPickerPipeServerAsync()
+    {
+        while (true)
+        {
+            try
+            {
+                using var pipe = new System.IO.Pipes.NamedPipeServerStream("WinWork.TerminalPicker",
+                    System.IO.Pipes.PipeDirection.In, 1,
+                    System.IO.Pipes.PipeTransmissionMode.Byte,
+                    System.IO.Pipes.PipeOptions.Asynchronous);
+                await pipe.WaitForConnectionAsync();
+                using var reader = new System.IO.StreamReader(pipe);
+                var folder = await reader.ReadLineAsync();
+                if (!string.IsNullOrWhiteSpace(folder))
+                    await OpenTerminalPickerAsync(folder);
+            }
+            catch { await Task.Delay(1000); }
+        }
+    }
+
+    private void OnTerminalsOpenRequested(object? sender, WinWork.Core.Services.TerminalsOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    var config = e.Config ?? WinWork.Models.TerminalsConfig.CreateDefault();
+                    var profiles = config.Profiles
+                        .OrderBy(p => p.Order)
+                        .Take(Math.Max(1, config.MaxAutoOpenTabs));
+                    WinWork.Core.Services.ExternalTerminalLauncher.LaunchWorkspace(profiles, null);
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("Terminals Window Error", "Failed to open terminal.", ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to handle Terminals open request: {ex.Message}");
         }
     }
 
