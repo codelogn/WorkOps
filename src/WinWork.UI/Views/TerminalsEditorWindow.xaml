@@ -1,6 +1,7 @@
 <Window x:Class="WinWork.UI.Views.TerminalsEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Configure Terminal Workspace"
         Height="700" Width="680"
         MinHeight="500" MinWidth="560"
@@ -9,6 +10,16 @@
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="CanResize">
+
+    <!-- WindowChrome enables native edge/corner resize hit-testing while keeping
+         the custom dark chrome. CaptionHeight=0 means we handle dragging ourselves
+         via DragMove() in the title bar click handler. -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6"
+                            CaptionHeight="0"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
         <Style x:Key="LabelStyle" TargetType="TextBlock">

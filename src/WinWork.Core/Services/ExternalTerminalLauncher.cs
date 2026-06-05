@@ -102,7 +102,7 @@ public static class ExternalTerminalLauncher
             var ssh = profile.Ssh;
             sb.Append("ssh ");
             if (ssh.AuthType == SshAuthType.OpenSSHKey && !string.IsNullOrWhiteSpace(ssh.KeyPath))
-                sb.Append($"-i \"{ssh.KeyPath}\" ");
+                sb.Append($"-i \"{ssh.KeyPath.TrimEnd('\\', '/')}\" ");
             sb.Append($"-p {ssh.Port} {ssh.Username}@{ssh.Host}");
         }
         else
@@ -110,8 +110,10 @@ public static class ExternalTerminalLauncher
             var local = profile.Local ?? new LocalProfileConfig();
             var workDir = !string.IsNullOrWhiteSpace(folderOverride) ? folderOverride : local.StartupDirectory;
 
+            // Bug fix: strip trailing backslash before embedding in quotes.
+            // "C:\dir\" would be parsed as escaped-quote, leaving the path unterminated.
             if (!string.IsNullOrWhiteSpace(workDir) && Directory.Exists(workDir))
-                sb.Append($"-d \"{workDir}\" ");
+                sb.Append($"-d \"{workDir.TrimEnd('\\', '/')}\" ");
 
             var exe = local.Shell switch
             {
@@ -124,13 +126,26 @@ public static class ExternalTerminalLauncher
 
             if (!string.IsNullOrWhiteSpace(local.StartupCommand))
             {
-                var cmd = local.StartupCommand.Replace("\"", "\\\"");
-                sb.Append(local.Shell switch
+                // Bug fix: startup commands with double-quotes break wt.exe's `;`-separated
+                // multi-tab argument parsing because wt tracks quote parity across the whole
+                // command line. Use -EncodedCommand (base64) for PowerShell shells to bypass
+                // all quoting issues. For cmd, wrap in a quoted block with inner quotes escaped.
+                switch (local.Shell)
                 {
-                    LocalShell.Cmd => $" /K {cmd}",
-                    LocalShell.Wsl => $" -e bash -lic \"{cmd}\"",
-                    _ => $" -NoExit -Command \"{cmd}\""
-                });
+                    case LocalShell.Cmd:
+                        var cmdEscaped = local.StartupCommand.Replace("\"", "\\\"");
+                        sb.Append($" /K \"{cmdEscaped}\"");
+                        break;
+                    case LocalShell.Wsl:
+                        var wslEscaped = local.StartupCommand.Replace("\"", "\\\"");
+                        sb.Append($" -e bash -lic \"{wslEscaped}\"");
+                        break;
+                    default: // powershell + pwsh: use -EncodedCommand to avoid all quoting issues
+                        var encoded = Convert.ToBase64String(
+                            System.Text.Encoding.Unicode.GetBytes(local.StartupCommand));
+                        sb.Append($" -NoExit -EncodedCommand {encoded}");
+                        break;
+                }
             }
         }
 
@@ -175,7 +190,7 @@ public static class ExternalTerminalLauncher
         };
 
         if (!string.IsNullOrWhiteSpace(workDir) && Directory.Exists(workDir))
-            psi.WorkingDirectory = workDir;
+            psi.WorkingDirectory = workDir.TrimEnd('\\', '/');
 
         if (!string.IsNullOrWhiteSpace(local.StartupCommand))
         {

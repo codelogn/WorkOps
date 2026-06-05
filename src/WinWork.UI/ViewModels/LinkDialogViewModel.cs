@@ -47,6 +47,7 @@ public class LinkDialogViewModel : ViewModelBase
     private string _timeStartString = string.Empty;
     private int _recurrenceKind = 0;
     private int _notifyBeforeSeconds = 15 * 60;
+    private string _timeStatus = "Active";
 
     // Slideshow fields
     private SlideshowLayout _slideshowLayout = SlideshowLayout.FullScreen;
@@ -209,6 +210,15 @@ public class LinkDialogViewModel : ViewModelBase
             _notifyBeforeSeconds = seconds;
             OnPropertyChanged(nameof(NotifyBeforeMinutes));
         }
+    }
+
+    /// <summary>
+    /// Active / Dismissed / Completed — drives StartAt/SnoozedUntil mutations at save time for Time-type items.
+    /// </summary>
+    public string TimeStatus
+    {
+        get => _timeStatus;
+        set => SetProperty(ref _timeStatus, value);
     }
 
     public string TerminalShell
@@ -952,6 +962,16 @@ public class LinkDialogViewModel : ViewModelBase
             RecurrenceKind = link.RecurrenceKind;
             _notifyBeforeSeconds = Math.Max(0, link.NotifyBeforeMinutes) * 60;
             OnPropertyChanged(nameof(NotifyBeforeMinutes));
+
+            // Derive the UI status selector from the stored fields
+            _timeStatus = (link.StartAt == null && link.SnoozedUntil == null) ? "Completed"
+                        : link.SnoozedUntil.HasValue ? "Dismissed"
+                        : "Active";
+            OnPropertyChanged(nameof(TimeStatus));
+        }
+        else
+        {
+            _timeStatus = "Active";
         }
 
         // Load notification fields (generic reminder fields for Time and ToDo)
@@ -1360,8 +1380,7 @@ public class LinkDialogViewModel : ViewModelBase
             {
                 var startDate = _timeStartDate.Value.Date;
                 var time = _timeStartTime;
-                var startAt = startDate + time;
-                link.StartAt = startAt;
+                link.StartAt = startDate + time;
             }
             else
             {
@@ -1369,6 +1388,27 @@ public class LinkDialogViewModel : ViewModelBase
             }
             link.RecurrenceKind = _recurrenceKind;
             link.NotifyBeforeMinutes = Math.Max(0, _notifyBeforeSeconds / 60);
+
+            // Apply Active/Dismissed/Completed status selector
+            switch (_timeStatus)
+            {
+                case "Dismissed":
+                    link.SnoozedUntil = null;
+                    if (link.RecurrenceKind == 0)
+                        link.StartAt = null;
+                    else if (link.StartAt.HasValue)
+                        link.StartAt = AdvanceStartAt(link.StartAt.Value, link.RecurrenceKind);
+                    break;
+                case "Completed":
+                    link.StartAt = null;
+                    link.SnoozedUntil = null;
+                    break;
+                default: // Active
+                    link.SnoozedUntil = null;
+                    if (!link.StartAt.HasValue && _timeStartDate.HasValue)
+                        link.StartAt = _timeStartDate.Value.Date + _timeStartTime;
+                    break;
+            }
         }
 
         // Save generic notification/reminder fields (for Time and ToDo types)
@@ -1531,6 +1571,16 @@ public class LinkDialogViewModel : ViewModelBase
 
         LinkSaved?.Invoke(this, new LinkSaveEventArgs(copy, TagsString, false));
     }
+
+    private static DateTime AdvanceStartAt(DateTime from, int recurrenceKind) => recurrenceKind switch
+    {
+        1 => from.AddHours(1),
+        2 => from.AddDays(1),
+        3 => from.AddDays(7),
+        4 => from.AddMonths(1),
+        5 => from.AddYears(1),
+        _ => from
+    };
 
     private static string? CloneTerminalsConfigJson(string? json)
     {
