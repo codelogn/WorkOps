@@ -1956,6 +1956,55 @@
                                    Margin="0,4,0,0"/>
                     </StackPanel>
 
+                    <!-- Web Service Configuration (Only for WebService type) -->
+                    <StackPanel Margin="0,0,0,16">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWebServiceType}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <TextBlock Text="🌍 WEB SERVICE" 
+                                   Foreground="#FFD700" 
+                                   FontWeight="Bold"
+                                   FontSize="13"
+                                   Margin="0,0,0,12"/>
+
+                        <!-- Summary -->
+                        <TextBlock Text="{Binding WebServiceSummary}" 
+                                   Foreground="#99FFFFFF" 
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12"/>
+
+                        <!-- Configure Button -->
+                        <Button Content="⚙️ Configure Web Service..."
+                                Click="ConfigureWebService_Click"
+                                HorizontalAlignment="Left"
+                                Padding="16,8"
+                                Background="#2D7DD2"
+                                Foreground="White"
+                                BorderThickness="0"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Cursor="Hand">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#3D8DE2"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+
                     <!-- Tags -->
                     <StackPanel Margin="0,0,0,16">
                         <TextBlock Text="Tags" 

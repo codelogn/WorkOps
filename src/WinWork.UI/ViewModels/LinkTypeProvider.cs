@@ -20,6 +20,7 @@ public static class LinkTypeProvider
         new(LinkType.WebView, "🌐 Web View", "Embedded mini browser window"),
         new(LinkType.Slideshow, "🖼️ Slideshow", "Cycle through URLs in browser panels"),
         new(LinkType.StickyNote, "📌 Sticky Note", "Quick notes with customizable colors and fonts"),
-        new(LinkType.EventAutomation, "🤖 Event Automation", "Monitor events and trigger automated responses")
+        new(LinkType.EventAutomation, "🤖 Event Automation", "Monitor events and trigger automated responses"),
+        new(LinkType.WebService, "🌍 Web Service", "Custom HTTP API calls with headers, body, and auth")
     };
 }

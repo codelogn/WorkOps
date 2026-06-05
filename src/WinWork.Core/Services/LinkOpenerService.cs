@@ -109,6 +109,10 @@ public class LinkOpenerService : ILinkOpenerService
                 success = true;
             }
         }
+        else if (link.Type == LinkType.WebService)
+        {
+            success = await ExecuteWebServiceAsync(link);
+        }
         else if (!string.IsNullOrWhiteSpace(link.Url))
         {
             success = await OpenAsync(link.Url, link.Type);
@@ -171,6 +175,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.Slideshow => true,
             LinkType.StickyNote => true,
             LinkType.EventAutomation => true,
+            LinkType.WebService => true,
             _ => false
         };
     }
@@ -821,6 +826,75 @@ public class LinkOpenerService : ILinkOpenerService
         }
         catch
         {
+            return false;
+        }
+    }
+
+    private async Task<bool> ExecuteWebServiceAsync(Link link)
+    {
+        try
+        {
+            var config = WebServiceConfig.FromJson(link.WebServiceConfigJson);
+            if (config == null || string.IsNullOrWhiteSpace(config.Url))
+                return false;
+
+            using var request = new System.Net.Http.HttpRequestMessage(new System.Net.Http.HttpMethod(config.Method), config.Url);
+
+            // Add headers
+            foreach (var h in config.Headers)
+                request.Headers.TryAddWithoutValidation(h.Key, h.Value);
+
+            // Add auth
+            switch (config.AuthType)
+            {
+                case HttpAuthType.Bearer:
+                    request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {config.AuthValue}");
+                    break;
+                case HttpAuthType.Basic:
+                    var basicBytes = System.Text.Encoding.UTF8.GetBytes(config.AuthValue ?? "");
+                    request.Headers.TryAddWithoutValidation("Authorization", $"Basic {Convert.ToBase64String(basicBytes)}");
+                    break;
+                case HttpAuthType.ApiKey:
+                    request.Headers.TryAddWithoutValidation(config.ApiKeyHeader ?? "X-API-Key", config.AuthValue ?? "");
+                    break;
+            }
+
+            // Add body
+            if (config.BodyType != HttpBodyType.None && config.Method != "GET" && config.Method != "HEAD")
+            {
+                switch (config.BodyType)
+                {
+                    case HttpBodyType.Json:
+                        request.Content = new System.Net.Http.StringContent(config.Body ?? "", System.Text.Encoding.UTF8, "application/json");
+                        break;
+                    case HttpBodyType.Xml:
+                        request.Content = new System.Net.Http.StringContent(config.Body ?? "", System.Text.Encoding.UTF8, "application/xml");
+                        break;
+                    case HttpBodyType.RawText:
+                        request.Content = new System.Net.Http.StringContent(config.Body ?? "", System.Text.Encoding.UTF8, "text/plain");
+                        break;
+                    case HttpBodyType.FormData:
+                        var formContent = new System.Net.Http.FormUrlEncodedContent(
+                            config.FormFields.Select(f => new KeyValuePair<string, string>(f.Key, f.Value)));
+                        request.Content = formContent;
+                        break;
+                }
+            }
+
+            using var handler = new System.Net.Http.HttpClientHandler { AllowAutoRedirect = config.FollowRedirects };
+            using var client = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(config.TimeoutSeconds) };
+            var response = await client.SendAsync(request);
+
+            config.LastResponseStatus = $"{(int)response.StatusCode} {response.ReasonPhrase}";
+            config.LastResponseBody = await response.Content.ReadAsStringAsync();
+            config.LastResponseHeaders = string.Join("\n", response.Headers.Select(h => $"{h.Key}: {string.Join(", ", h.Value)}"));
+            config.LastExecutedAt = DateTime.UtcNow;
+            link.WebServiceConfigJson = config.ToJson();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Web service execution failed: {ex.Message}");
             return false;
         }
     }
