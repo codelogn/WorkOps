@@ -229,7 +229,12 @@ public partial class TerminalsEditorWindow : Window
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
-        => DragMove();
+    {
+        if (e.ClickCount == 2)
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        else if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+            DragMove();
+    }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => DialogResult = false;

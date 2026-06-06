@@ -82,55 +82,9 @@ public class MainWindowViewModel : ViewModelBase
     private bool _showErrorMessage;
     private int _unreadCount;
     
-    // Edit form properties
-    private string _editName = string.Empty;
-    private string _editUrl = string.Empty;
-    private string _editDescription = string.Empty;
-    private string _editTags = string.Empty;
-    private string _editNotes = string.Empty;
-    private LinkType _editType = LinkType.WebUrl;
-    // Time type fields
-    private DateTime? _editStartDate = null;
-    private string _editStartTimeText = string.Empty; // e.g., "14:30"
-    private int _editRecurrenceKind = 0; // 0 None, 1 Hourly, 2 Daily, 3 Weekly, 4 Monthly, 5 Yearly
-    private int _editNotifyBeforeMinutes = 0; // mapped to seconds in persistence layer later
-    private string _editCommand = string.Empty;
-    private string _editTerminalType = string.Empty;
-    private bool _editIsHotclick = false;
-    private bool _editIsWinStartEnabled = false;
-    private string _editTrayMenuPlacement = "";
-    private int _editSortOrder = 0;
+    // Inline edit panel state
     private bool _isEditingItem = false;
     private Link? _originalLinkForEdit;
-    private LinkTreeItemViewModel? _editParentItem;
-    private string _editTimeStatus = "Active";
-    private bool _editEnableReminder = false;
-    private int _editMinutesInterval = 30;
-    private int _editNotificationType = 0;
-    private string? _editStatus = null;
-    private bool _editEnableCronSchedule = false;
-    private string _editCronSchedule = string.Empty;
-
-    // Sticky Note edit fields
-    private string _editStickyNoteColor = "#FFFACD";
-    private string _editStickyNoteFontColor = "#333311";
-    private string _editStickyNoteFontFamily = "Segoe UI";
-    private double _editStickyNoteFontSize = 14;
-
-    // Menu Placement (Show in Dock) edit field
-    private bool _editShowInDock = false;
-
-    // Slideshow edit fields
-    private SlideshowLayout _editSlideshowLayout = SlideshowLayout.FullScreen;
-    private ObservableCollection<SlideshowPanelViewModel> _editSlideshowPanels = new();
-
-    // Terminal Workspace inline-edit fields
-    private TerminalsConfig? _editTerminalsConfig;
-    private string _editTerminalsSummary = "No profiles configured. Click Configure to set up.";
-
-    // Web Service inline-edit fields
-    private WebServiceConfig? _editWebServiceConfig;
-    private string _editWebServiceSummary = "No configuration set. Click Configure to set up.";
 
     // Reminder polling
     private System.Timers.Timer? _reminderTimer;
@@ -139,7 +93,6 @@ public class MainWindowViewModel : ViewModelBase
 
     public ObservableCollection<LinkTreeItemViewModel> RootLinks { get; }
     public ObservableCollection<LinkTypeItem> LinkTypes { get; }
-    public ObservableCollection<LinkTreeItemViewModel> AvailableParentItems { get; }
     public ObservableCollection<string> TerminalOptions { get; }
     public ObservableCollection<Link> FavoriteLinks { get; } = new();
     public ObservableCollection<Link> RecentLinks { get; } = new();
@@ -159,52 +112,13 @@ public class MainWindowViewModel : ViewModelBase
         new KeyValuePair<int, string>(5, "Yearly"),
     });
 
-    // Commands
-
-    public bool EditEnableReminder
-    {
-        get => _editEnableReminder;
-        set => SetProperty(ref _editEnableReminder, value);
-    }
-
-    public int EditMinutesInterval
-    {
-        get => _editMinutesInterval;
-        set => SetProperty(ref _editMinutesInterval, value);
-    }
-
-    public int EditNotificationType
-    {
-        get => _editNotificationType;
-        set => SetProperty(ref _editNotificationType, value);
-    }
-
-    public bool EditEnableCronSchedule
-    {
-        get => _editEnableCronSchedule;
-        set => SetProperty(ref _editEnableCronSchedule, value);
-    }
-
-    public string EditCronSchedule
-    {
-        get => _editCronSchedule;
-        set => SetProperty(ref _editCronSchedule, value);
-    }
+    /// <summary>Shared edit ViewModel used by both the inline right panel and the popup dialog.</summary>
+    public LinkDialogViewModel InlineEditViewModel { get; private set; } = null!;
 
     public ICommand AddLinkCommand { get; }
     public ICommand AddFolderCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand EditLinkCommand { get; }
-    public ICommand SaveEditCommand { get; }
-    public ICommand CancelEditCommand { get; }
-    public ICommand DeleteEditCommand { get; }
-    public ICommand TestEditCommand { get; }
-    public ICommand TestTimeNotificationCommand { get; }
-    public ICommand DuplicateEditCommand { get; }
-    // Inline edit browse commands
-    public ICommand BrowseFileForEditCommand { get; }
-    public ICommand BrowseFolderForEditCommand { get; }
-    public ICommand BrowseApplicationForEditCommand { get; }
     public ICommand ExportDataCommand { get; }
     public ICommand ImportDataCommand { get; }
     public ICommand OpenNotificationsCommand { get; }
@@ -228,9 +142,15 @@ public class MainWindowViewModel : ViewModelBase
         _notificationService = notificationService;
 
         RootLinks = new ObservableCollection<LinkTreeItemViewModel>();
-    AvailableParentItems = new ObservableCollection<LinkTreeItemViewModel>();
         // Use the centralized provider so all UI places show the same LinkType options
         LinkTypes = new ObservableCollection<LinkTypeItem>(LinkTypeProvider.DefaultLinkTypes);
+
+        // Shared inline edit ViewModel — drives the right-panel edit form
+        InlineEditViewModel = new LinkDialogViewModel(_settingsService);
+        InlineEditViewModel.LinkSaved += OnInlineEditLinkSaved;
+        InlineEditViewModel.LinkDeleted += OnInlineEditLinkDeleted;
+        InlineEditViewModel.TestRequested += OnInlineEditTestRequested;
+        InlineEditViewModel.DialogCancelled += OnInlineEditCancelled;
         TerminalOptions = new ObservableCollection<string>
         {
             "PowerShell",
@@ -243,17 +163,8 @@ public class MainWindowViewModel : ViewModelBase
         AddFolderCommand = new AsyncRelayCommand(AddFolderAsync);
         RefreshCommand = new AsyncRelayCommand(LoadLinksAsync);
         EditLinkCommand = new RelayCommand<LinkTreeItemViewModel>(EditLink);
-        SaveEditCommand = new AsyncRelayCommand(SaveEditAsync, CanSaveEdit);
-        CancelEditCommand = new RelayCommand(CancelEdit);
-        DeleteEditCommand = new AsyncRelayCommand(DeleteEditAsync, CanDeleteEdit);
-        DuplicateEditCommand = new AsyncRelayCommand(DuplicateEditAsync, CanDuplicateEdit);
-    TestEditCommand = new RelayCommand(async () => await RunTestForEditAsync(), () => CanRunTestForEdit());
-    TestTimeNotificationCommand = new RelayCommand(ShowTestTimeOverlay, () => EditType == LinkType.Time);
         ExportDataCommand = new AsyncRelayCommand(ExportDataAsync);
         ImportDataCommand = new AsyncRelayCommand(ImportDataAsync);
-    BrowseFileForEditCommand = new RelayCommand(BrowseFileForEdit);
-    BrowseFolderForEditCommand = new RelayCommand(BrowseFolderForEdit);
-    BrowseApplicationForEditCommand = new RelayCommand(BrowseApplicationForEdit);
         OpenNotificationsCommand = new AsyncRelayCommand(OpenNotificationsAsync);
         ToggleFavoriteCommand = new AsyncRelayCommand<int>(ToggleFavoriteAsync);
         
@@ -370,174 +281,6 @@ public class MainWindowViewModel : ViewModelBase
         }
     }
 
-    // Helper property used by MainWindow.xaml to show inline browse controls for edit panel
-    public bool ShowBrowseControlsEdit =>
-        (EditType == LinkType.FilePath || EditType == LinkType.FolderPath || EditType == LinkType.Application)
-        && (EditType != LinkType.Folder && EditType != LinkType.Notes && EditType != LinkType.Terminal);
-
-    // Sticky Note edit properties
-    public bool IsEditStickyNoteType => EditType == LinkType.StickyNote;
-
-    public string EditStickyNoteColor
-    {
-        get => _editStickyNoteColor;
-        set => SetProperty(ref _editStickyNoteColor, value);
-    }
-
-    public string EditStickyNoteFontColor
-    {
-        get => _editStickyNoteFontColor;
-        set => SetProperty(ref _editStickyNoteFontColor, value);
-    }
-
-    public string EditStickyNoteFontFamily
-    {
-        get => _editStickyNoteFontFamily;
-        set => SetProperty(ref _editStickyNoteFontFamily, value);
-    }
-
-    public double EditStickyNoteFontSize
-    {
-        get => _editStickyNoteFontSize;
-        set => SetProperty(ref _editStickyNoteFontSize, value);
-    }
-
-    public bool EditShowInDock
-    {
-        get => _editShowInDock;
-        set => SetProperty(ref _editShowInDock, value);
-    }
-
-    public ObservableCollection<string> EditStickyNoteColorOptions { get; } = new()
-    {
-        "#FFFACD", "#FFB6C1", "#98FB98", "#ADD8E6", "#DDA0DD", "#FFE4B5", "#FFFFFF"
-    };
-
-    public ObservableCollection<string> EditStickyNoteFontOptions { get; } = new()
-    {
-        "Segoe UI", "Consolas", "Arial", "Times New Roman", "Comic Sans MS", "Calibri", "Verdana"
-    };
-
-    public ObservableCollection<double> EditStickyNoteFontSizeOptions { get; } = new()
-    {
-        10, 12, 14, 16, 18, 20, 24
-    };
-
-    // Slideshow edit properties
-    public bool IsEditSlideshowType => EditType == LinkType.Slideshow;
-    public bool IsEditTerminalsType => EditType == LinkType.Terminals;
-    public bool IsEditWebServiceType => EditType == LinkType.WebService;
-    public int EditingLinkId => _originalLinkForEdit?.Id ?? 0;
-
-    public string EditTerminalsSummary
-    {
-        get => _editTerminalsSummary;
-        set => SetProperty(ref _editTerminalsSummary, value);
-    }
-
-    public TerminalsConfig? EditTerminalsConfig
-    {
-        get => _editTerminalsConfig;
-        set
-        {
-            if (SetProperty(ref _editTerminalsConfig, value))
-                UpdateEditTerminalsSummary();
-        }
-    }
-
-    private void UpdateEditTerminalsSummary()
-    {
-        if (_editTerminalsConfig == null || _editTerminalsConfig.Profiles.Count == 0)
-        {
-            EditTerminalsSummary = "No profiles configured. Click Configure to set up.";
-            return;
-        }
-        var ssh = _editTerminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.SSH);
-        var local = _editTerminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.Local);
-        var parts = new List<string>();
-        if (ssh > 0) parts.Add($"{ssh} SSH");
-        if (local > 0) parts.Add($"{local} local");
-        EditTerminalsSummary = $"{_editTerminalsConfig.Profiles.Count} profile(s) ({string.Join(", ", parts)})";
-    }
-
-    public string EditWebServiceSummary
-    {
-        get => _editWebServiceSummary;
-        set => SetProperty(ref _editWebServiceSummary, value);
-    }
-
-    public WebServiceConfig? EditWebServiceConfig
-    {
-        get => _editWebServiceConfig;
-        set
-        {
-            if (SetProperty(ref _editWebServiceConfig, value))
-                UpdateEditWebServiceSummary();
-        }
-    }
-
-    private void UpdateEditWebServiceSummary()
-    {
-        if (_editWebServiceConfig == null)
-        {
-            EditWebServiceSummary = "No configuration set. Click Configure to set up.";
-            return;
-        }
-        var c = _editWebServiceConfig;
-        var auth = c.AuthType != HttpAuthType.None ? $" | Auth: {c.AuthType}" : "";
-        EditWebServiceSummary = $"{c.Method} | {c.Headers.Count} header(s) | Body: {c.BodyType}{auth}";
-    }
-
-    public ObservableCollection<KeyValuePair<int, string>> EditSlideshowLayoutOptions { get; } = new(new[]
-    {
-        new KeyValuePair<int, string>(0, "Full Screen (1 panel)"),
-        new KeyValuePair<int, string>(1, "Two Columns (side by side)"),
-        new KeyValuePair<int, string>(2, "Two Rows (stacked)"),
-        new KeyValuePair<int, string>(3, "Four Squares (2×2 grid)"),
-    });
-
-    public int EditSlideshowLayoutInt
-    {
-        get => (int)_editSlideshowLayout;
-        set
-        {
-            _editSlideshowLayout = (SlideshowLayout)value;
-            OnPropertyChanged(nameof(EditSlideshowLayoutInt));
-            RebuildEditSlideshowPanels();
-        }
-    }
-
-    public ObservableCollection<SlideshowPanelViewModel> EditSlideshowPanels
-    {
-        get => _editSlideshowPanels;
-        set => SetProperty(ref _editSlideshowPanels, value);
-    }
-
-    private void RebuildEditSlideshowPanels()
-    {
-        int required = _editSlideshowLayout switch
-        {
-            SlideshowLayout.FullScreen => 1,
-            SlideshowLayout.TwoColumns => 2,
-            SlideshowLayout.TwoRows => 2,
-            SlideshowLayout.FourSquares => 4,
-            _ => 1
-        };
-
-        var existing = _editSlideshowPanels.ToList();
-        _editSlideshowPanels.Clear();
-
-        for (int i = 0; i < required; i++)
-        {
-            if (i < existing.Count)
-                _editSlideshowPanels.Add(existing[i]);
-            else
-                _editSlideshowPanels.Add(new SlideshowPanelViewModel(i + 1));
-        }
-
-        OnPropertyChanged(nameof(EditSlideshowPanels));
-    }
-
     public LinkTreeItemViewModel? SelectedLink
     {
         get => _selectedLink;
@@ -550,404 +293,11 @@ public class MainWindowViewModel : ViewModelBase
         }
     }
 
-    // Edit form properties
-    public string EditName
-    {
-        get => _editName;
-        set 
-        { 
-            if (SetProperty(ref _editName, value))
-            {
-                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-            }
-        }
-    }
-
-    public string EditUrl
-    {
-        get => _editUrl;
-        set => SetProperty(ref _editUrl, value);
-    }
-
-    public string EditTimeStatus
-    {
-        get => _editTimeStatus;
-        set => SetProperty(ref _editTimeStatus, value);
-    }
-
-    public string? EditStatus
-    {
-        get => _editStatus;
-        set 
-        { 
-            if (SetProperty(ref _editStatus, value))
-            {
-                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-            }
-        }
-    }
-
-    private async System.Threading.Tasks.Task SetTimeStatusAsync(Link link)
-    {
-        if (link == null) return;
-
-        try
-        {
-            switch (EditTimeStatus)
-            {
-                case "Active":
-                    // Restore StartAt if it was cleared; keep SnoozedUntil null
-                    if (!link.StartAt.HasValue && _editStartDate.HasValue)
-                    {
-                        link.StartAt = _editStartDate;
-                    }
-                    link.SnoozedUntil = null;
-                    break;
-                case "Dismissed":
-                    // For non-recurring, clear StartAt to dismiss; for recurring, advance to next occurrence
-                    link.SnoozedUntil = null;
-                    if (link.RecurrenceKind == 0)
-                    {
-                        link.StartAt = null;
-                    }
-                    else
-                    {
-                        // Advance by a simple heuristic depending on recurrence kind
-                        if (link.StartAt.HasValue)
-                        {
-                            var dt = link.StartAt.Value;
-                            link.StartAt = link.RecurrenceKind switch
-                            {
-                                1 => dt.AddHours(1),
-                                2 => dt.AddDays(1),
-                                3 => dt.AddDays(7),
-                                4 => dt.AddMonths(1),
-                                5 => dt.AddYears(1),
-                                _ => dt
-                            };
-                        }
-                    }
-                    break;
-                case "Completed":
-                    // Mark as completed by clearing StartAt and SnoozedUntil
-                    link.StartAt = null;
-                    link.SnoozedUntil = null;
-                    break;
-            }
-
-            await _linkService.UpdateLinkAsync(link);
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"SetTimeStatusAsync error: {ex.Message}");
-        }
-    }
-
-    private bool CanDuplicateEdit()
-    {
-        return _isEditingItem && _originalLinkForEdit != null;
-    }
-
-    private async System.Threading.Tasks.Task DuplicateEditAsync()
-    {
-        if (_originalLinkForEdit == null) return;
-
-        try
-        {
-            var newLink = new Link
-            {
-                Name = EditName + " (Copy)",
-                Url = EditUrl,
-                Description = _editDescription,
-                Notes = _editNotes,
-                Type = EditType,
-                StartAt = _editStartDate,
-                Command = _editCommand,
-                TerminalType = _editTerminalType,
-                IsHotclick = _editIsHotclick,
-                IsWinStartEnabled = _editIsWinStartEnabled,
-                TrayMenuPlacement = _editTrayMenuPlacement,
-                SortOrder = _editSortOrder,
-                RecurrenceKind = _editRecurrenceKind,
-                NotifyBeforeMinutes = _editNotifyBeforeMinutes,
-                ParentId = _editParentItem?.Link?.Id
-            };
-
-            var created = await _linkService.CreateLinkAsync(newLink);
-            // Refresh the tree and select the new item
-            await LoadLinksAsync();
-            // Try to find the created item in RootLinks and select it
-            var found = FindLinkTreeItemById(created.Id);
-            if (found != null)
-            {
-                SelectedLink = found;
-            }
-            StatusMessage = "Duplicate created";
-            ShowSuccessMessage = true;
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = "Failed to duplicate item";
-            ShowErrorMessage = true;
-            System.Diagnostics.Debug.WriteLine($"DuplicateEditAsync error: {ex.Message}");
-        }
-    }
-
-    private LinkTreeItemViewModel? FindLinkTreeItemById(int id)
-    {
-        foreach (var root in RootLinks)
-        {
-            var found = FindInTree(root, id);
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    private LinkTreeItemViewModel? FindInTree(LinkTreeItemViewModel node, int id)
-    {
-        if (node.Link?.Id == id) return node;
-        if (node.Children != null)
-        {
-            foreach (var child in node.Children)
-            {
-                var f = FindInTree(child, id);
-                if (f != null) return f;
-            }
-        }
-        return null;
-    }
-
-    private void BrowseFileForEdit()
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Select File",
-            Filter = "All Files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            EditUrl = dialog.FileName;
-            if (string.IsNullOrWhiteSpace(EditName))
-            {
-                EditName = System.IO.Path.GetFileNameWithoutExtension(dialog.FileName);
-            }
-        }
-    }
-
-    private void BrowseFolderForEdit()
-    {
-        try
-        {
-            using var dialog = new Microsoft.WindowsAPICodePack.Dialogs.CommonOpenFileDialog
-            {
-                Title = "Select Folder",
-                IsFolderPicker = true
-            };
-
-            if (dialog.ShowDialog() == Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialogResult.Ok)
-            {
-                EditUrl = dialog.FileName;
-                if (string.IsNullOrWhiteSpace(EditName))
-                {
-                    EditName = System.IO.Path.GetFileName(dialog.FileName);
-                }
-            }
-        }
-        catch
-        {
-            // ignore
-        }
-    }
-
-    private void BrowseApplicationForEdit()
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Select Application",
-            Filter = "Executable Files (*.exe)|*.exe|Batch Files (*.bat)|*.bat|Command Files (*.cmd)|*.cmd|All Files (*.*)|*.*",
-            FilterIndex = 1
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            EditUrl = dialog.FileName;
-            if (string.IsNullOrWhiteSpace(EditName))
-            {
-                EditName = System.IO.Path.GetFileNameWithoutExtension(dialog.FileName);
-            }
-        }
-    }
-
-    public string EditCommand
-    {
-        get => _editCommand;
-        set
-        {
-            if (SetProperty(ref _editCommand, value))
-            {
-                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-            }
-        }
-    }
-
-    private bool CanRunTestForEdit()
-    {
-        return !string.IsNullOrWhiteSpace(EditCommand) && EditType == LinkType.Terminal;
-    }
-
-    private async Task RunTestForEditAsync()
-    {
-        try
-        {
-            // Construct a temporary Link to pass to the opener
-            var tempLink = new Link
-            {
-                Type = LinkType.Terminal,
-                TerminalType = EditTerminalType,
-                Command = EditCommand
-            };
-
-            await _linkOpenerService.OpenAsync(tempLink);
-        }
-        catch (Exception ex)
-        {
-            DisplayErrorMessage($"Failed to run test: {ex.Message}");
-        }
-    }
-
-    private void ShowTestTimeOverlay()
-    {
-        try
-        {
-            var title = string.IsNullOrWhiteSpace(EditName) ? "Reminder" : EditName;
-            var desc = string.IsNullOrWhiteSpace(EditDescription) ? "" : EditDescription;
-            var date = EditStartDate ?? DateTime.Today;
-            TimeSpan time;
-            if (!TimeSpan.TryParse(EditStartTimeText, out time))
-                time = TimeSpan.Zero;
-            var target = date.Date + time;
-            if (target <= DateTime.Now)
-                target = DateTime.Now.AddMinutes(1);
-            var win = new WinWork.UI.Views.NotificationOverlayWindow(_settingsService, title, desc, target);
-            win.Owner = System.Windows.Application.Current.MainWindow;
-            win.Show();
-        }
-        catch (Exception ex)
-        {
-            DisplayErrorMessage($"Failed to show test overlay: {ex.Message}");
-        }
-    }
-
-    public string EditTerminalType
-    {
-        get => _editTerminalType;
-        set => SetProperty(ref _editTerminalType, value);
-    }
-
-    public string EditDescription
-    {
-        get => _editDescription;
-        set => SetProperty(ref _editDescription, value);
-    }
-
-    public string EditTags
-    {
-        get => _editTags;
-        set => SetProperty(ref _editTags, value);
-    }
-
-    public string EditNotes
-    {
-        get => _editNotes;
-        set => SetProperty(ref _editNotes, value);
-    }
-
-    // Time type properties
-    public DateTime? EditStartDate
-    {
-        get => _editStartDate;
-        set => SetProperty(ref _editStartDate, value);
-    }
-
-    public string EditStartTimeText
-    {
-        get => _editStartTimeText;
-        set => SetProperty(ref _editStartTimeText, value);
-    }
-
-    public int EditRecurrenceKind
-    {
-        get => _editRecurrenceKind;
-        set => SetProperty(ref _editRecurrenceKind, value);
-    }
-
-    public int EditNotifyBeforeMinutes
-    {
-        get => _editNotifyBeforeMinutes;
-        set => SetProperty(ref _editNotifyBeforeMinutes, value);
-    }
-
-    public LinkType EditType
-    {
-        get => _editType;
-        set
-        {
-            if (SetProperty(ref _editType, value))
-            {
-                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                // Notify dependent computed properties so the UI updates (e.g., ShowBrowseControlsEdit)
-                OnPropertyChanged(nameof(ShowBrowseControlsEdit));
-                OnPropertyChanged(nameof(IsEditSlideshowType));
-                OnPropertyChanged(nameof(IsEditStickyNoteType));
-                OnPropertyChanged(nameof(IsEditTerminalsType));
-                OnPropertyChanged(nameof(IsEditWebServiceType));
-
-                // Initialize slideshow panels when switching to Slideshow type
-                if (value == LinkType.Slideshow && _editSlideshowPanels.Count == 0)
-                {
-                    RebuildEditSlideshowPanels();
-                }
-            }
-        }
-    }
-
-    public bool EditIsHotclick
-    {
-        get => _editIsHotclick;
-        set => SetProperty(ref _editIsHotclick, value);
-    }
-
-    public bool EditIsWinStartEnabled
-    {
-        get => _editIsWinStartEnabled;
-        set => SetProperty(ref _editIsWinStartEnabled, value);
-    }
-
-    public string EditTrayMenuPlacement
-    {
-        get => _editTrayMenuPlacement;
-        set => SetProperty(ref _editTrayMenuPlacement, value);
-    }
-
-    public int EditSortOrder
-    {
-        get => _editSortOrder;
-        set => SetProperty(ref _editSortOrder, value);
-    }
-
     public bool IsEditingItem
     {
         get => _isEditingItem;
         set => SetProperty(ref _isEditingItem, value);
     }
-
-    public LinkTreeItemViewModel? EditParentItem
-    {
-        get => _editParentItem;
-        set => SetProperty(ref _editParentItem, value);
-    }
-
     public string StatusMessage
     {
         get => _statusMessage;
@@ -1140,7 +490,16 @@ public class MainWindowViewModel : ViewModelBase
                 else
                 {
                     // Compute next StartAt for recurrence
-                    link.StartAt = GetNextOccurrence(link.StartAt ?? DateTime.Now, link.RecurrenceKind);
+                    var from = link.StartAt ?? DateTime.Now;
+                    link.StartAt = link.RecurrenceKind switch
+                    {
+                        1 => from.AddHours(1),
+                        2 => from.AddDays(1),
+                        3 => from.AddDays(7),
+                        4 => from.AddMonths(1),
+                        5 => from.AddYears(1),
+                        _ => from
+                    };
                 }
                 await _linkService.UpdateLinkAsync(link);
                 win.Close();
@@ -1153,19 +512,6 @@ public class MainWindowViewModel : ViewModelBase
         {
             DisplayErrorMessage($"Failed to show reminder overlay: {ex.Message}");
         }
-    }
-
-    private static DateTime GetNextOccurrence(DateTime from, int recurrenceKind)
-    {
-        return recurrenceKind switch
-        {
-            1 => from.AddHours(1),
-            2 => from.AddDays(1),
-            3 => from.AddDays(7),
-            4 => from.AddMonths(1),
-            5 => from.AddYears(1),
-            _ => from
-        };
     }
 
     private async Task<LinkTreeItemViewModel> CreateLinkTreeItemAsync(Link link)
@@ -1529,6 +875,90 @@ public class MainWindowViewModel : ViewModelBase
         }
     }
 
+    // ── InlineEditViewModel event handlers ───────────────────────────────────
+
+    private async void OnInlineEditLinkSaved(object? sender, LinkSaveEventArgs e)
+    {
+        await HandleLinkSaved(e.Link, e.TagsString, e.IsEditMode);
+        // After a duplicate (isEditMode=false while panel was in edit mode), try to select the new item
+        if (!e.IsEditMode && e.Link.Id > 0)
+        {
+            await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
+            {
+                await LoadLinksAsync();
+                var newItem = GetFlattenedLinkTree().FirstOrDefault(x => x.Link.Id == e.Link.Id);
+                if (newItem != null) SelectedLink = newItem;
+            });
+        }
+    }
+
+    private async void OnInlineEditLinkDeleted(object? sender, LinkDeleteEventArgs e)
+    {
+        var result = System.Windows.MessageBox.Show(
+            $"Are you sure you want to delete '{e.Link.Name}'?\n\nThis action cannot be undone.",
+            "Confirm Delete",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No);
+
+        if (result == System.Windows.MessageBoxResult.Yes)
+        {
+            try
+            {
+                await CleanTerminalsCredentialsAsync(e.Link);
+                var deleted = await _linkService.DeleteLinkRecursiveAsync(e.Link.Id);
+                IsEditingItem = false;
+                await LoadLinksAsync();
+                DisplaySuccessMessage($"{deleted.Count} item(s) deleted successfully!");
+            }
+            catch (Exception ex)
+            {
+                DisplayErrorMessage($"Failed to delete: {ex.Message}");
+            }
+        }
+    }
+
+    private async void OnInlineEditTestRequested(object? sender, LinkDialogViewModel.TerminalTestEventArgs e)
+    {
+        try
+        {
+            await _linkOpenerService.OpenAsync(new Link
+            {
+                Type = LinkType.Terminal,
+                TerminalType = e.TerminalType,
+                Command = e.Command
+            });
+        }
+        catch (Exception ex)
+        {
+            DisplayErrorMessage($"Test failed: {ex.Message}");
+        }
+    }
+
+    private void OnInlineEditCancelled(object? sender, EventArgs e)
+    {
+        if (_selectedLink?.Link != null)
+        {
+            InlineEditViewModel.SetEditMode(_selectedLink.Link);
+            InlineEditViewModel.SetAvailableParents(GetFlattenedLinkTree());
+        }
+    }
+
+    private IEnumerable<LinkTreeItemViewModel> GetFlattenedLinkTree()
+    {
+        var result = new List<LinkTreeItemViewModel>();
+        foreach (var root in RootLinks)
+            FlattenTree(root, result);
+        return result;
+    }
+
+    private static void FlattenTree(LinkTreeItemViewModel node, List<LinkTreeItemViewModel> result)
+    {
+        result.Add(node);
+        foreach (var child in node.Children)
+            FlattenTree(child, result);
+    }
+
     public async Task<IEnumerable<Tag>> GetAllTagsAsync()
     {
         return await _tagService.GetAllTagsAsync();
@@ -1586,117 +1016,11 @@ public class MainWindowViewModel : ViewModelBase
     {
         if (_selectedLink?.Link != null)
         {
+            // Delegate to the shared InlineEditViewModel
+            InlineEditViewModel.SetEditMode(_selectedLink.Link);
+            InlineEditViewModel.SetAvailableParents(GetFlattenedLinkTree());
             _originalLinkForEdit = _selectedLink.Link;
-            EditName = _selectedLink.Link.Name;
-            EditUrl = _selectedLink.Link.Url ?? string.Empty;
-            EditDescription = _selectedLink.Link.Description ?? string.Empty;
-            EditTags = ConvertTagsToString(_selectedLink.Link.LinkTags);
-            EditNotes = _selectedLink.Link.Notes ?? string.Empty;
-            EditType = _selectedLink.Link.Type;
-            EditIsHotclick = _selectedLink.Link.IsHotclick;
-            EditIsWinStartEnabled = _selectedLink.Link.IsWinStartEnabled;
-            EditTrayMenuPlacement = _selectedLink.Link.TrayMenuPlacement ?? "";
-            EditSortOrder = _selectedLink.Link.SortOrder;
-            // If terminal, load terminal-specific fields
-            EditTerminalType = _selectedLink.Link.TerminalType ?? string.Empty;
-            EditCommand = _selectedLink.Link.Command ?? string.Empty;
-            
-            // Load reminder/notification fields
-            EditEnableReminder = _selectedLink.Link.EnableReminder;
-            EditMinutesInterval = _selectedLink.Link.MinutesInterval;
-            EditNotificationType = _selectedLink.Link.NotificationType;
-            EditStatus = _selectedLink.Link.Status;
-            
-            // Load cron schedule fields
-            EditEnableCronSchedule = _selectedLink.Link.EnableCronSchedule;
-            EditCronSchedule = _selectedLink.Link.CronSchedule ?? string.Empty;
-            
             IsEditingItem = true;
-            
-            // Populate available parents and set current parent
-            Console.WriteLine($"DEBUG: LoadSelectedItemForEdit - Selected item: {_selectedLink.Link.Name} (ID: {_selectedLink.Link.Id})");
-            Console.WriteLine($"DEBUG: LoadSelectedItemForEdit - Item's ParentId: {_selectedLink.Link.ParentId}");
-            PopulateAvailableParents();
-            EditParentItem = FindParentInAvailableParents(_selectedLink.Link.ParentId);
-            Console.WriteLine($"DEBUG: LoadSelectedItemForEdit - Final EditParentItem: {EditParentItem?.Link.Name} (ID: {EditParentItem?.Link.Id})");
-
-            // Load Sticky Note fields
-            if (_selectedLink.Link.Type == LinkType.StickyNote)
-            {
-                EditStickyNoteColor = _selectedLink.Link.StickyNoteColor ?? "#FFFACD";
-                EditStickyNoteFontColor = _selectedLink.Link.StickyNoteFontColor ?? "#333311";
-                EditStickyNoteFontFamily = _selectedLink.Link.StickyNoteFontFamily ?? "Segoe UI";
-                EditStickyNoteFontSize = _selectedLink.Link.StickyNoteFontSize ?? 14;
-            }
-
-            // Load Menu Placement (Show in Dock)
-            EditShowInDock = !string.IsNullOrEmpty(_selectedLink.Link.MenuPlacement) && _selectedLink.Link.MenuPlacement.Contains("Dock");
-
-            // Load Time-type fields into inline edit form
-            if (_selectedLink.Link.Type == LinkType.Time)
-            {
-                EditStartDate = _selectedLink.Link.StartAt?.Date;
-                var ts = _selectedLink.Link.StartAt?.TimeOfDay ?? TimeSpan.Zero;
-                EditStartTimeText = ts == TimeSpan.Zero ? string.Empty : ts.ToString(@"hh\:mm");
-                EditRecurrenceKind = _selectedLink.Link.RecurrenceKind;
-                EditNotifyBeforeMinutes = Math.Max(0, _selectedLink.Link.NotifyBeforeMinutes);
-            }
-
-            // Load Slideshow configuration
-            if (_selectedLink.Link.Type == LinkType.Slideshow)
-            {
-                var config = SlideshowConfig.FromJson(_selectedLink.Link.SlideshowConfigJson) ?? SlideshowConfig.CreateDefault();
-                _editSlideshowLayout = config.Layout;
-                OnPropertyChanged(nameof(EditSlideshowLayoutInt));
-
-                _editSlideshowPanels.Clear();
-                for (int i = 0; i < config.Panels.Count; i++)
-                {
-                    var panel = config.Panels[i];
-                    var vm = new SlideshowPanelViewModel(i + 1);
-                    vm.RefreshIntervalSeconds = panel.RefreshIntervalSeconds;
-                    vm.TransitionEffect = panel.TransitionEffect;
-                    vm.Urls.Clear();
-                    foreach (var url in panel.Urls)
-                    {
-                        vm.Urls.Add(new UrlItem(url));
-                    }
-                    if (vm.Urls.Count == 0) vm.Urls.Add(new UrlItem());
-                    _editSlideshowPanels.Add(vm);
-                }
-                OnPropertyChanged(nameof(EditSlideshowPanels));
-            }
-            else
-            {
-                _editSlideshowPanels.Clear();
-                _editSlideshowLayout = SlideshowLayout.FullScreen;
-                OnPropertyChanged(nameof(EditSlideshowLayoutInt));
-                OnPropertyChanged(nameof(EditSlideshowPanels));
-            }
-
-            // Load Terminal Workspace configuration
-            if (_selectedLink.Link.Type == LinkType.Terminals)
-            {
-                _editTerminalsConfig = TerminalsConfig.FromJson(_selectedLink.Link.TerminalsConfigJson);
-                UpdateEditTerminalsSummary();
-            }
-            else
-            {
-                _editTerminalsConfig = null;
-                UpdateEditTerminalsSummary();
-            }
-
-            // Load Web Service configuration
-            if (_selectedLink.Link.Type == LinkType.WebService)
-            {
-                _editWebServiceConfig = WebServiceConfig.FromJson(_selectedLink.Link.WebServiceConfigJson);
-                UpdateEditWebServiceSummary();
-            }
-            else
-            {
-                _editWebServiceConfig = null;
-                UpdateEditWebServiceSummary();
-            }
         }
         else
         {
@@ -1707,510 +1031,7 @@ public class MainWindowViewModel : ViewModelBase
     private void ClearEditForm()
     {
         _originalLinkForEdit = null;
-        EditName = string.Empty;
-        EditUrl = string.Empty;
-        EditDescription = string.Empty;
-        EditTags = string.Empty;
-        EditNotes = string.Empty;
-        EditType = LinkType.WebUrl;
-        EditIsHotclick = false;
-        EditIsWinStartEnabled = false;
-        EditTrayMenuPlacement = "";
-        EditSortOrder = 0;
-        EditParentItem = null;
-        EditCommand = string.Empty;
-        EditTerminalType = string.Empty;
         IsEditingItem = false;
-        
-        // Clear cron schedule fields
-        EditEnableCronSchedule = false;
-        EditCronSchedule = string.Empty;
-
-        // Default Sticky Note fields
-        EditStickyNoteColor = "#FFFACD";
-        EditStickyNoteFontColor = "#333311";
-        EditStickyNoteFontFamily = "Segoe UI";
-        EditStickyNoteFontSize = 14;
-
-        // Default Menu Placement (Show in Dock)
-        EditShowInDock = false;
-
-        // Default Time-type fields
-        EditStartDate = null;
-        EditStartTimeText = string.Empty;
-        EditRecurrenceKind = 0;
-        EditNotifyBeforeMinutes = 15;
-
-        // Clear Slideshow fields
-        _editSlideshowPanels.Clear();
-        _editSlideshowLayout = SlideshowLayout.FullScreen;
-        OnPropertyChanged(nameof(EditSlideshowLayoutInt));
-        OnPropertyChanged(nameof(EditSlideshowPanels));
-    }
-
-    private void PopulateAvailableParents()
-    {
-    AvailableParentItems.Clear();
-        
-        // Add "No Parent" option
-        AvailableParentItems.Add(new LinkTreeItemViewModel(new Link 
-        { 
-            Id = 0, 
-            Name = "🏠 Root Level", 
-            Type = LinkType.Folder 
-        }));
-        
-        // Add all items as potential parents with hierarchical indentation
-        foreach (var rootItem in RootLinks)
-        {
-            AddItemsToAvailableParentItems(rootItem, 0);
-        }
-    }
-
-    private void AddItemsToAvailableParentItems(LinkTreeItemViewModel item, int level)
-    {
-        // Don't add the item being edited as a potential parent of itself
-        if (_originalLinkForEdit != null && item.Link.Id == _originalLinkForEdit.Id)
-        {
-            Console.WriteLine($"DEBUG: Excluding item being edited: {item.Link.Name} (ID: {item.Link.Id})");
-            return;
-        }
-            
-        // Don't add descendants of the item being edited (prevent circular references)
-        if (_originalLinkForEdit != null && IsDescendantOf(item, _originalLinkForEdit.Id))
-        {
-            Console.WriteLine($"DEBUG: Excluding descendant of edited item: {item.Link.Name} (ID: {item.Link.Id})");
-            return;
-        }
-
-        var indentation = new string(' ', level * 3); // 3 spaces per level
-        var prefix = level > 0 ? $"{indentation}+- " : "";
-
-        var displayItem = new LinkTreeItemViewModel(new Link
-        {
-            Id = item.Link.Id,
-            Name = $"{prefix}{item.Link.Name}",
-            Type = item.Link.Type,
-            Url = item.Link.Url,
-            Description = item.Link.Description,
-            ParentId = item.Link.ParentId,
-            SortOrder = item.Link.SortOrder,
-            CreatedAt = item.Link.CreatedAt,
-            UpdatedAt = item.Link.UpdatedAt
-        });
-        AvailableParentItems.Add(displayItem);
-
-        foreach (var child in item.Children)
-        {
-            AddItemsToAvailableParentItems(child, level + 1);
-        }
-    }
-
-    private bool IsDescendantOf(LinkTreeItemViewModel item, int ancestorId)
-    {
-        // Check if 'item' is a descendant of 'ancestorId'
-        // We need to walk up the parent chain of 'item' to see if we find 'ancestorId'
-        var current = item;
-        while (current != null && current.Link.ParentId != null)
-        {
-            if (current.Link.ParentId == ancestorId)
-            {
-                Console.WriteLine($"DEBUG: {item.Link.Name} (ID: {item.Link.Id}) IS a descendant of {ancestorId}");
-                return true;
-            }
-            // Find the parent in the tree to continue walking up
-            current = FindItemInTree(current.Link.ParentId.Value);
-        }
-        
-        Console.WriteLine($"DEBUG: {item.Link.Name} (ID: {item.Link.Id}) is NOT a descendant of {ancestorId}");
-        return false;
-    }
-
-    private LinkTreeItemViewModel? FindParentInAvailableParents(int? parentId)
-    {
-        Console.WriteLine($"DEBUG: FindParentInAvailableParents called with parentId: {parentId}");
-        Console.WriteLine($"DEBUG: AvailableParentItems count: {AvailableParentItems.Count}");
-        Console.WriteLine($"DEBUG: Available parent IDs: {string.Join(", ", AvailableParentItems.Select(p => p.Link.Id))}");
-        
-        if (parentId == null)
-        {
-            Console.WriteLine("DEBUG: ParentId is null, returning Root Level");
-            return AvailableParentItems.FirstOrDefault(p => p.Link.Id == 0); // Root level
-        }
-        
-        // First try to find the parent in available parents
-        var result = AvailableParentItems.FirstOrDefault(p => p.Link.Id == parentId);
-        
-        if (result != null)
-        {
-            Console.WriteLine($"DEBUG: Found parent directly: {result.Link.Name} (ID: {result.Link.Id})");
-            return result;
-        }
-        
-        Console.WriteLine($"DEBUG: Parent ID {parentId} not found in available parents");
-        
-        // If parent not found in available parents, it might be excluded to prevent circular reference
-        // Let's find the actual parent in the tree and see if we can find a safe alternative
-        var actualParent = FindItemInTree(parentId.Value);
-        if (actualParent != null)
-        {
-            Console.WriteLine($"DEBUG: Found actual parent in tree: {actualParent.Link.Name} (ID: {actualParent.Link.Id}, ParentId: {actualParent.Link.ParentId})");
-            
-            // If the actual parent exists, try to find its parent (grandparent) as the selection
-            // This provides a more intelligent fallback than always going to root
-            if (actualParent.Link.ParentId != null)
-            {
-                var grandParent = AvailableParentItems.FirstOrDefault(p => p.Link.Id == actualParent.Link.ParentId);
-                if (grandParent != null)
-                {
-                    Console.WriteLine($"DEBUG: Using grandparent as fallback: {grandParent.Link.Name} (ID: {grandParent.Link.Id})");
-                    return grandParent;
-                }
-                else
-                {
-                    Console.WriteLine($"DEBUG: Grandparent with ID {actualParent.Link.ParentId} not found in available parents");
-                }
-            }
-            else
-            {
-                Console.WriteLine("DEBUG: Actual parent has no parent (is root level)");
-            }
-        }
-        else
-        {
-            Console.WriteLine($"DEBUG: Could not find parent with ID {parentId} in tree");
-        }
-        
-        // Last resort: default to Root Level
-        Console.WriteLine("DEBUG: Defaulting to Root Level");
-        return AvailableParentItems.FirstOrDefault(p => p.Link.Id == 0);
-    }
-    
-    private LinkTreeItemViewModel? FindItemInTree(int itemId)
-    {
-        foreach (var rootItem in RootLinks)
-        {
-            var found = FindItemInSubtree(rootItem, itemId);
-            if (found != null)
-                return found;
-        }
-        return null;
-    }
-    
-    private LinkTreeItemViewModel? FindItemInSubtree(LinkTreeItemViewModel item, int itemId)
-    {
-        if (item.Link.Id == itemId)
-            return item;
-            
-        foreach (var child in item.Children)
-        {
-            var found = FindItemInSubtree(child, itemId);
-            if (found != null)
-                return found;
-        }
-        
-        return null;
-    }
-
-    private void LoadEditFromLink(Link link)
-    {
-        EditName = link.Name;
-        EditUrl = link.Url ?? string.Empty;
-        EditDescription = link.Description ?? string.Empty;
-        EditNotes = link.Notes ?? string.Empty;
-        EditType = link.Type;
-        EditIsHotclick = link.IsHotclick;
-        EditIsWinStartEnabled = link.IsWinStartEnabled;
-        EditSortOrder = link.SortOrder;
-        EditEnableReminder = link.EnableReminder;
-        EditMinutesInterval = link.MinutesInterval;
-        EditNotificationType = link.NotificationType;
-        EditStatus = link.Status;
-        if (EditType == LinkType.Time)
-        {
-            EditStartDate = link.StartAt?.Date;
-            EditStartTimeText = link.StartAt?.ToString("HH:mm") ?? string.Empty;
-            EditRecurrenceKind = link.RecurrenceKind;
-            EditNotifyBeforeMinutes = link.NotifyBeforeMinutes;
-        }
-
-        // Load Slideshow configuration
-        if (link.Type == LinkType.Slideshow)
-        {
-            var config = SlideshowConfig.FromJson(link.SlideshowConfigJson) ?? SlideshowConfig.CreateDefault();
-            _editSlideshowLayout = config.Layout;
-            OnPropertyChanged(nameof(EditSlideshowLayoutInt));
-
-            _editSlideshowPanels.Clear();
-            for (int i = 0; i < config.Panels.Count; i++)
-            {
-                var panel = config.Panels[i];
-                var vm = new SlideshowPanelViewModel(i + 1);
-                vm.RefreshIntervalSeconds = panel.RefreshIntervalSeconds;
-                vm.TransitionEffect = panel.TransitionEffect;
-                vm.Urls.Clear();
-                foreach (var url in panel.Urls)
-                {
-                    vm.Urls.Add(new UrlItem(url));
-                }
-                if (vm.Urls.Count == 0) vm.Urls.Add(new UrlItem());
-                _editSlideshowPanels.Add(vm);
-            }
-            OnPropertyChanged(nameof(EditSlideshowPanels));
-        }
-        else
-        {
-            _editSlideshowPanels.Clear();
-            _editSlideshowLayout = SlideshowLayout.FullScreen;
-            OnPropertyChanged(nameof(EditSlideshowLayoutInt));
-            OnPropertyChanged(nameof(EditSlideshowPanels));
-        }
-
-        _originalLinkForEdit = link;
-        _isEditingItem = true;
-    }
-
-    private async Task SaveEditAsync()
-    {
-        if (_originalLinkForEdit == null) return;
-
-        try
-        {
-            // Update the existing entity's properties directly to avoid tracking issues
-            _originalLinkForEdit.Name = EditName.Trim();
-            _originalLinkForEdit.Url = EditType == LinkType.Folder || EditType == LinkType.Notes || EditType == LinkType.Slideshow ? null : EditUrl.Trim();
-            _originalLinkForEdit.Description = string.IsNullOrWhiteSpace(EditDescription) ? null : EditDescription.Trim();
-            _originalLinkForEdit.Notes = EditType == LinkType.Notes ? (string.IsNullOrWhiteSpace(EditNotes) ? null : EditNotes.Trim()) : null;
-            _originalLinkForEdit.Type = EditType;
-            _originalLinkForEdit.IsHotclick = EditIsHotclick;
-            _originalLinkForEdit.IsWinStartEnabled = EditIsWinStartEnabled;
-            _originalLinkForEdit.TrayMenuPlacement = EditTrayMenuPlacement ?? "";
-            _originalLinkForEdit.SortOrder = EditSortOrder;
-            _originalLinkForEdit.EnableReminder = EditEnableReminder;
-            _originalLinkForEdit.MinutesInterval = Math.Max(1, EditMinutesInterval);
-            _originalLinkForEdit.NotificationType = EditNotificationType;
-            _originalLinkForEdit.Status = EditStatus;
-            
-            // Update cron schedule fields
-            _originalLinkForEdit.EnableCronSchedule = EditEnableCronSchedule;
-            _originalLinkForEdit.CronSchedule = string.IsNullOrWhiteSpace(EditCronSchedule) ? null : EditCronSchedule.Trim();
-            
-            if (EditType == LinkType.Terminal)
-            {
-                _originalLinkForEdit.Command = string.IsNullOrWhiteSpace(EditCommand) ? null : EditCommand.Trim();
-                _originalLinkForEdit.TerminalType = string.IsNullOrWhiteSpace(EditTerminalType) ? null : EditTerminalType.Trim();
-            }
-            else
-            {
-                // Clear terminal fields when not terminal
-                _originalLinkForEdit.Command = null;
-                _originalLinkForEdit.TerminalType = null;
-            }
-            // Save Slideshow configuration
-            if (EditType == LinkType.Slideshow)
-            {
-                var config = new SlideshowConfig
-                {
-                    Layout = _editSlideshowLayout,
-                    Panels = _editSlideshowPanels.Select(p => new SlideshowPanelConfig
-                    {
-                        Urls = p.GetUrlStrings().Where(u => !string.IsNullOrWhiteSpace(u)).ToList(),
-                        RefreshIntervalSeconds = p.RefreshIntervalSeconds,
-                        TransitionEffect = p.TransitionEffect
-                    }).ToList()
-                };
-                _originalLinkForEdit.SlideshowConfigJson = config.ToJson();
-                _originalLinkForEdit.Url = null; // Slideshow doesn't use URL
-            }
-            else
-            {
-                _originalLinkForEdit.SlideshowConfigJson = null;
-            }
-
-            // Save Sticky Note configuration
-            if (EditType == LinkType.StickyNote)
-            {
-                _originalLinkForEdit.StickyNoteColor = _editStickyNoteColor;
-                _originalLinkForEdit.StickyNoteFontColor = _editStickyNoteFontColor;
-                _originalLinkForEdit.StickyNoteFontFamily = _editStickyNoteFontFamily;
-                _originalLinkForEdit.StickyNoteFontSize = _editStickyNoteFontSize;
-            }
-
-            // Save Terminal Workspace configuration
-            if (EditType == LinkType.Terminals)
-                _originalLinkForEdit.TerminalsConfigJson = _editTerminalsConfig?.ToJson();
-            else
-                _originalLinkForEdit.TerminalsConfigJson = null;
-
-            // Save Web Service configuration
-            if (EditType == LinkType.WebService)
-                _originalLinkForEdit.WebServiceConfigJson = _editWebServiceConfig?.ToJson();
-            else
-                _originalLinkForEdit.WebServiceConfigJson = null;
-
-            // Save Menu Placement (Show in Dock)
-            _originalLinkForEdit.MenuPlacement = EditShowInDock ? "Dock" : "";
-
-            _originalLinkForEdit.ParentId = EditParentItem?.Link.Id == 0 ? null : EditParentItem?.Link.Id;
-            _originalLinkForEdit.UpdatedAt = DateTime.UtcNow;
-
-            // Persist Time-type fields when editing inline
-            if (EditType == LinkType.Time)
-            {
-                var date = EditStartDate;
-                TimeSpan ts;
-                if (!TimeSpan.TryParse(EditStartTimeText, out ts)) ts = TimeSpan.Zero;
-                _originalLinkForEdit.StartAt = date.HasValue ? date.Value.Date + ts : null;
-                _originalLinkForEdit.RecurrenceKind = EditRecurrenceKind;
-                _originalLinkForEdit.NotifyBeforeMinutes = Math.Max(0, EditNotifyBeforeMinutes);
-                // Apply status changes (Active/Dismissed/Completed)
-                await SetTimeStatusAsync(_originalLinkForEdit);
-            }
-            else
-            {
-                // Clear time fields for non-Time types
-                _originalLinkForEdit.StartAt = null;
-                _originalLinkForEdit.RecurrenceKind = 0;
-                _originalLinkForEdit.NotifyBeforeMinutes = 0;
-                _originalLinkForEdit.SnoozedUntil = null;
-            }
-
-            await _linkService.UpdateLinkAsync(_originalLinkForEdit);
-
-            // Refresh tray menu to reflect TrayMenuPlacement changes
-            try
-            {
-                if (System.Windows.Application.Current is App app)
-                {
-                    var trayService = app.Services?.GetService(typeof(WinWork.Core.Services.UnifiedTrayService)) as WinWork.Core.Services.UnifiedTrayService;
-                    if (trayService != null)
-                    {
-                        await trayService.RefreshTrayMenuAsync();
-                    }
-                }
-            }
-            catch { /* Ignore errors during tray menu refresh */ }
-
-            // Handle tags after updating the link
-            await UpdateLinkTagsAsync(_originalLinkForEdit.Id, EditTags);
-            await LoadLinksAsync(); // Refresh the tree
-            DisplaySuccessMessage("Link updated successfully!");
-        }
-        catch (Exception ex)
-        {
-            DisplayErrorMessage($"Failed to update link: {ex.Message}");
-        }
-    }
-
-    private bool CanSaveEdit()
-    {
-        if (_originalLinkForEdit == null) return false;
-        if (string.IsNullOrWhiteSpace(EditName)) return false;
-        
-        // Type-specific validation
-        switch (EditType)
-        {
-            case LinkType.Folder:
-                // Folders only need a name
-                return true;
-                
-            case LinkType.Notes:
-                // Notes require both name and notes content
-                return !string.IsNullOrWhiteSpace(EditNotes);
-                
-            case LinkType.Terminal:
-                // Terminal requires a command
-                return !string.IsNullOrWhiteSpace(EditCommand);
-
-            case LinkType.Time:
-            case LinkType.ToDo:
-                // Time and ToDo items require name; other fields optional
-                return true;
-
-            case LinkType.Slideshow:
-                // Slideshow requires at least one panel with at least one URL
-                return _editSlideshowPanels.Count > 0 && _editSlideshowPanels.All(p => p.Urls.Count > 0 && p.Urls.Any(u => !string.IsNullOrWhiteSpace(u.Value)));
-
-            case LinkType.StickyNote:
-                // Sticky notes only need a name
-                return true;
-
-            case LinkType.EventAutomation:
-            case LinkType.WebService:
-            case LinkType.Terminals:
-                // These types configure via dedicated editors; only a name is required
-                return true;
-
-            default:
-                // All other link types require a URL
-                return !string.IsNullOrWhiteSpace(EditUrl);
-        }
-    }
-
-    private void CancelEdit()
-    {
-        LoadSelectedItemForEdit(); // Reset to original values
-    }
-
-    private async Task DeleteEditAsync()
-    {
-        if (_originalLinkForEdit == null) return;
-
-        try
-        {
-            // Capture the name before deletion since the object might become invalid
-            var linkName = _originalLinkForEdit.Name;
-            var linkId = _originalLinkForEdit.Id;
-
-            Console.WriteLine($"DEBUG: About to delete link '{linkName}' with ID {linkId}");
-
-            // Show confirmation dialog
-            var result = System.Windows.MessageBox.Show(
-                $"Are you sure you want to delete '{linkName}'?\n\nThis action cannot be undone.",
-                "Confirm Delete",
-                System.Windows.MessageBoxButton.YesNo,
-                System.Windows.MessageBoxImage.Warning,
-                System.Windows.MessageBoxResult.No);
-
-            if (result == System.Windows.MessageBoxResult.Yes)
-            {
-                // Clean up Credential Manager entries for Terminals links before deleting
-                try
-                {
-                    if (_originalLinkForEdit.Type == LinkType.Terminals)
-                        await CleanTerminalsCredentialsAsync(_originalLinkForEdit);
-                }
-                catch { /* Credential cleanup is best-effort */ }
-
-                Console.WriteLine("DEBUG: User confirmed deletion, calling DeleteLinkRecursiveAsync...");
-                var deletedItems = await _linkService.DeleteLinkRecursiveAsync(linkId);
-
-                Console.WriteLine("DEBUG: DeleteLinkRecursiveAsync completed, clearing edit form...");
-                ClearEditForm(); // Clear the edit form first
-
-                Console.WriteLine("DEBUG: Edit form cleared, refreshing tree...");
-                await LoadLinksAsync(); // Refresh the tree
-
-                // Build summary string
-                var summary = "The following items were deleted:\n\n" + string.Join("\n", deletedItems.Select(x => $"- {x.Name} ({x.Type})"));
-
-                System.Windows.MessageBox.Show(summary, "Delete Summary", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-
-                Console.WriteLine("DEBUG: Tree refreshed, showing success message...");
-                DisplaySuccessMessage($"{deletedItems.Count} item(s) deleted successfully!");
-                Console.WriteLine("DEBUG: Delete operation completed successfully");
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"DEBUG: Exception in DeleteEditAsync: {ex}");
-            DisplayErrorMessage($"Failed to delete link: {ex.Message}");
-        }
-    }
-
-    private bool CanDeleteEdit()
-    {
-        return _originalLinkForEdit != null && IsEditingItem;
     }
 
     private string ConvertTagsToString(ICollection<LinkTag>? linkTags)
