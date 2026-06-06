@@ -66,7 +66,7 @@ services.AddWinWorkSync(config);       // API client + sync tracking + SyncServi
 
 ### StorageConfiguration
 
-- **File**: `src/WinWork.Core/Remote/StorageConfiguration.cs`
+- **File**: `apps/desktop/WinWork.Core/Remote/StorageConfiguration.cs`
 - **Interface**: `IStorageConfiguration`
 - **Persistence**: JSON file at `%APPDATA%/WinWork/storage-config.json` (NOT SQLite — avoids circular dependency since mode must be known before deciding to use SQLite)
 
@@ -110,7 +110,7 @@ WinWork.UI      (references Core)
 
 ### SyncTrackingEntry Model
 
-- **File**: `src/WinWork.Models/SyncTrackingEntry.cs`
+- **File**: `apps/desktop/WinWork.Models/SyncTrackingEntry.cs`
 - **Table**: `SyncTrackingEntries` (local SQLite)
 - **Purpose**: One row per tracked entity, recording its sync state
 
@@ -151,8 +151,8 @@ public enum SyncStatus
 
 ### ISyncTrackingRepository
 
-- **File**: `src/WinWork.Data/Repositories/ISyncTrackingRepository.cs`
-- **Implementation**: `src/WinWork.Data/Repositories/SyncTrackingRepository.cs`
+- **File**: `apps/desktop/WinWork.Data/Repositories/ISyncTrackingRepository.cs`
+- **Implementation**: `apps/desktop/WinWork.Data/Repositories/SyncTrackingRepository.cs`
 - **Registration**: Scoped (per-request), injects `WinWorkDbContext`
 
 Key methods:
@@ -175,7 +175,7 @@ The `SyncTrackingEntries` table is created via two mechanisms:
 
 ## SyncService
 
-- **File**: `src/WinWork.Core/Remote/SyncService.cs` (~579 lines)
+- **File**: `apps/desktop/WinWork.Core/Remote/SyncService.cs` (~579 lines)
 - **Interface**: `ISyncService`
 - **Registration**: Singleton
 - **Dependencies**: `IRemoteApiClient`, `IStorageConfiguration`, `ISyncTrackingRepository`, `ILogger<SyncService>`
@@ -293,7 +293,7 @@ private static readonly string[] SyncEntityTypes =
 
 ### SyncLock Model (Backend)
 
-- **File**: `backend/app/models/sync_lock.py`
+- **File**: `apps/web/app/models/sync_lock.py`
 - **Table**: `sync_locks`
 
 | Column | Type | Description |
@@ -440,8 +440,8 @@ The backend `to_dict()` serialization includes all sync-relevant fields:
 
 ## IRemoteApiClient
 
-- **Interface**: `src/WinWork.Core/Interfaces/IRemoteApiClient.cs`
-- **Implementation**: `src/WinWork.Core/Remote/WinWorkApiClient.cs`
+- **Interface**: `apps/desktop/WinWork.Core/Interfaces/IRemoteApiClient.cs`
+- **Implementation**: `apps/desktop/WinWork.Core/Remote/WinWorkApiClient.cs`
 
 Generic JSON API client with JWT token management:
 
@@ -628,5 +628,5 @@ public class LinkRepository : ILinkRepository
 | `WinWork.Data/DatabaseConfiguration.cs` | Data | CREATE TABLE IF NOT EXISTS safety net |
 | `WinWork.UI/App.xaml.cs` | UI | DI mode switching at startup |
 | `WinWork.UI/Views/SettingsWindow.xaml.cs` | UI | Storage mode selection UI |
-| `backend/app/models/sync_lock.py` | Backend | SyncLock SQLAlchemy model |
-| `backend/app/routes/sync.py` | Backend | All sync + lock endpoints |
+| `apps/web/app/models/sync_lock.py` | Backend | SyncLock SQLAlchemy model |
+| `apps/web/app/routes/sync.py` | Backend | All sync + lock endpoints |

@@ -84,7 +84,7 @@ WinWork/
 
 1. **Prerequisites**: .NET 9 SDK, Windows 10/11
 2. **Build**: `dotnet build`
-3. **Run**: `dotnet run --project src/WinWork.UI`
+3. **Run**: `dotnet run --project apps/desktop/WinWork.UI`
 4. **Publish**: `powershell -File run_and_publish.ps1` → output at `C:\bin\WinWork\`
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for full setup instructions.

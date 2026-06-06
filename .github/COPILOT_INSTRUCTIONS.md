@@ -20,17 +20,17 @@ Database & Migrations
 
 When adding/modifying entity model properties (Link, Tag, Notification, etc.):
 
-1. **Add the property to the model** (e.g., `src/WinWork.Models/Link.cs`)
+1. **Add the property to the model** (e.g., `apps/desktop/WinWork.Models/Link.cs`)
    ```csharp
    public string? NewColumn { get; set; }
    ```
 
-2. **Configure in DbContext** (`src/WinWork.Data/WinWorkDbContext.cs`)
+2. **Configure in DbContext** (`apps/desktop/WinWork.Data/WinWorkDbContext.cs`)
    ```csharp
    entity.Property(e => e.NewColumn).HasMaxLength(500);
    ```
 
-3. **ALWAYS add schema update to `EnsureSchemaUpdatesAsync()`** in `src/WinWork.Data/DatabaseConfiguration.cs`:
+3. **ALWAYS add schema update to `EnsureSchemaUpdatesAsync()`** in `apps/desktop/WinWork.Data/DatabaseConfiguration.cs`:
    ```csharp
    // Add NewColumn for [feature description]
    try
@@ -82,16 +82,16 @@ XAML & WPF specifics
 WinWork has **two separate edit forms** that must be kept in sync:
 
 1. **LinkDialog.xaml** - Modal popup window (double-click to edit)
-   - Location: `src/WinWork.UI/Views/LinkDialog.xaml`
+   - Location: `apps/desktop/WinWork.UI/Views/LinkDialog.xaml`
    - ViewModel: `LinkDialogViewModel.cs`
 
 2. **MainWindow.xaml** - Inline edit panel (left-click to select)
-   - Location: `src/WinWork.UI/MainWindow.xaml` (Grid.Column="2", right panel)
+   - Location: `apps/desktop/WinWork.UI/MainWindow.xaml` (Grid.Column="2", right panel)
    - ViewModel: `MainWindowViewModel.cs`
 
 **When adding/modifying Link fields, you MUST update BOTH forms:**
 
-1. **Add to Model** (`src/WinWork.Models/Link.cs`)
+1. **Add to Model** (`apps/desktop/WinWork.Models/Link.cs`)
    ```csharp
    public string? NewField { get; set; }
    ```

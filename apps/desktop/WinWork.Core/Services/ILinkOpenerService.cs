@@ -1,0 +1,108 @@
+using WinWork.Models;
+
+namespace WinWork.Core.Services;
+
+/// <summary>
+/// Event args for Notes opening request
+/// </summary>
+public class NotesOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+
+    public NotesOpenRequestEventArgs(Link link)
+    {
+        Link = link;
+    }
+}
+
+/// <summary>
+/// Event args for WebView opening request
+/// </summary>
+public class WebViewOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+
+    public WebViewOpenRequestEventArgs(Link link)
+    {
+        Link = link;
+    }
+}
+
+/// <summary>
+/// Event args for Slideshow opening request
+/// </summary>
+public class SlideshowOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+    public SlideshowConfig Config { get; }
+
+    public SlideshowOpenRequestEventArgs(Link link, SlideshowConfig config)
+    {
+        Link = link;
+        Config = config;
+    }
+}
+
+/// <summary>
+/// Event args for StickyNote opening request
+/// </summary>
+public class StickyNoteOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+
+    public StickyNoteOpenRequestEventArgs(Link link)
+    {
+        Link = link;
+    }
+}
+
+/// <summary>
+/// Event args for Terminals workspace opening request
+/// </summary>
+public class TerminalsOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+    public TerminalsConfig? Config { get; }
+
+    public TerminalsOpenRequestEventArgs(Link link, TerminalsConfig? config)
+    {
+        Link = link;
+        Config = config;
+    }
+}
+
+/// <summary>
+/// Service interface for opening various types of links
+/// </summary>
+public interface ILinkOpenerService
+{
+    /// <summary>
+    /// Event fired when a Notes link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<NotesOpenRequestEventArgs>? NotesOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a WebView link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<WebViewOpenRequestEventArgs>? WebViewOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a Slideshow link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<SlideshowOpenRequestEventArgs>? SlideshowOpenRequested;
+    
+    /// <summary>
+    /// Event fired when a StickyNote link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<StickyNoteOpenRequestEventArgs>? StickyNoteOpenRequested;
+
+    /// <summary>
+    /// Event fired when a Terminals workspace needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<TerminalsOpenRequestEventArgs>? TerminalsOpenRequested;
+
+    Task<bool> OpenAsync(Link link);
+    Task<bool> OpenAsync(string url, LinkType type);
+    bool CanOpen(LinkType type);
+    bool ValidateLink(string url, LinkType type);
+}

@@ -7,7 +7,7 @@ import sys
 import os
 
 # Add backend to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'backend'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'apps', 'web'))
 
 SQLITE_PATH = os.path.join(os.environ['APPDATA'], 'WinWork', 'winwork.db')
 

@@ -25,18 +25,18 @@ dotnet build --configuration Release
 
 ### Framework-Dependent (requires .NET 9 runtime on target machine)
 ```
-dotnet publish src/WinWork.UI --configuration Release --runtime win-x64 --self-contained false --output ./publish
+dotnet publish apps/desktop/WinWork.UI --configuration Release --runtime win-x64 --self-contained false --output ./publish
 ```
 
 ### Self-Contained (no .NET runtime required)
 ```
-dotnet publish src/WinWork.UI --configuration Release --runtime win-x64 --self-contained true --output ./publish
+dotnet publish apps/desktop/WinWork.UI --configuration Release --runtime win-x64 --self-contained true --output ./publish
 ```
 
 
 ### Single-File Executable (recommended for easy distribution)
 ```
-dotnet publish src/WinWork.UI --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true --output ./publish
+dotnet publish apps/desktop/WinWork.UI --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true --output ./publish
 ```
 
 Or use the automated PowerShell script (recommended):

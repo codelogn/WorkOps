@@ -20,9 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\WinWork.Core\WinWork.Core.csproj" />
-    <ProjectReference Include="..\..\src\WinWork.Models\WinWork.Models.csproj" />
-    <ProjectReference Include="..\..\src\WinWork.Data\WinWork.Data.csproj" />
+    <ProjectReference Include="..\..\apps\desktop\WinWork.Core\WinWork.Core.csproj" />
+    <ProjectReference Include="..\..\apps\desktop\WinWork.Models\WinWork.Models.csproj" />
+    <ProjectReference Include="..\..\apps\desktop\WinWork.Data\WinWork.Data.csproj" />
   </ItemGroup>
 
   <ItemGroup>

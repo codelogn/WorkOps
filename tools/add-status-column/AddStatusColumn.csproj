@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\WinWork.Data\WinWork.Data.csproj" />
+    <ProjectReference Include="..\..\apps\desktop\WinWork.Data\WinWork.Data.csproj" />
   </ItemGroup>
 
 </Project>

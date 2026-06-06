@@ -40,7 +40,7 @@ WinWork/
 dotnet build
 
 # Run the app
-dotnet run --project src/WinWork.UI
+dotnet run --project apps/desktop/WinWork.UI
 
 # Build in Release mode
 dotnet build --configuration Release
@@ -49,7 +49,7 @@ dotnet build --configuration Release
 ### Database Management
 
 ```bash
-cd src/WinWork.Data
+cd apps/desktop/WinWork.Data
 
 # Create new migration
 dotnet ef migrations add <MigrationName>
@@ -71,7 +71,7 @@ dotnet ef database drop
 
 ```bash
 # Self-contained single file (recommended)
-dotnet publish src/WinWork.UI --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish apps/desktop/WinWork.UI --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true
 
 # Or use the automation script
 .\run_and_publish.ps1
@@ -83,7 +83,7 @@ The publish script builds, publishes, and brands the executable with the custom 
 
 ```bash
 # Add a package
-dotnet add src/WinWork.UI package <PackageName>
+dotnet add apps/desktop/WinWork.UI package <PackageName>
 
 # Check for outdated packages
 dotnet list package --outdated
@@ -187,7 +187,7 @@ Define in `<Window.Resources>` with `TargetType` and `x:Key`:
 
 ```bash
 # Option 1: EF drop + recreate
-cd src/WinWork.Data
+cd apps/desktop/WinWork.Data
 dotnet ef database drop
 dotnet ef database update
 

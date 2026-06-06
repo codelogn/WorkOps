@@ -192,10 +192,10 @@ dotnet restore
 dotnet build
 
 # Run the application
-dotnet run --project src/WinWork.UI
+dotnet run --project apps/desktop/WinWork.UI
 
 # Or publish as self-contained executable
-.\run_and_publish.ps1
+.\scripts\run_and_publish.ps1
 ```
 
 ---
@@ -287,28 +287,20 @@ dotnet run --project src/WinWork.UI
 
 ```
 WinWork/
-├── src/
-│   ├── WinWork.UI/          # 🎨 WPF Application & ViewModels
-│   │   ├── Views/           # XAML windows and user controls
-│   │   ├── ViewModels/      # MVVM view models
-│   │   ├── Converters/      # XAML value converters
-│   │   ├── Services/        # UI-specific services
-│   │   └── Controls/        # Custom WPF controls
-│   ├── WinWork.Core/        # ⚙️ Business Logic & Services
-│   │   ├── Services/        # Business logic services
-│   │   ├── Components/      # Workflow component implementations
-│   │   ├── Interfaces/      # Service abstractions
-│   │   └── Utils/           # Utility classes
-│   ├── WinWork.Data/        # 💾 Entity Framework & Repositories
-│   │   ├── Repositories/    # Data access repositories
-│   │   ├── Migrations/      # EF Core database migrations
-│   │   └── WinWorkDbContext.cs
-│   └── WinWork.Models/      # 📋 Domain Models & Entities
-│       └── *.cs             # Entity models (Link, App, Tag, etc.)
-├── docs/                    # 📖 All Documentation
-├── tests/                   # 🧪 Unit & Integration Tests
-├── tools/                   # 🔧 Database utilities and scripts
-└── WinWork.sln             # 🛠️ Visual Studio Solution
+├── apps/
+│   ├── desktop/             # 🖥️ WPF desktop app (the WinWork.sln projects)
+│   │   ├── WinWork.UI/      # 🎨 WPF Application & ViewModels (Views, ViewModels, Controls)
+│   │   ├── WinWork.Core/    # ⚙️ Business logic, Services, workflow Components, Interfaces
+│   │   ├── WinWork.Data/    # 💾 EF Core Repositories, Migrations, WinWorkDbContext
+│   │   └── WinWork.Models/  # 📋 Domain models & entities (Link, App, Tag, …)
+│   └── web/                 # 🌐 Flask REST API + React frontend (remote mode)
+├── docs/                    # 📖 All documentation (+ docs/archive for history)
+├── scripts/                 # 📜 Build/dev PowerShell & shell scripts (+ scripts/sql)
+├── tests/                   # 🧪 Unit tests (WinWork.Core.Tests)
+├── tools/                   # 🔧 C# database/migration utilities
+├── assets/                  # 🖼️ Brand assets (logo)
+├── samples/                 # 📦 Sample data (import examples)
+└── WinWork.sln              # 🛠️ Visual Studio Solution
 ```
 
 **Tech Stack:**
@@ -321,6 +313,15 @@ WinWork/
 ---
 
 ## ✨ Recent Updates
+
+### **v1.4.0 - June 2026** 🖥️
+**Terminals, Desktop Widgets & Repo Restructure**
+- ✅ **Terminal workspaces** (link type 16) — group local shells + SSH sessions into one in-app tabbed terminal (ConPTY); secrets stored in Windows Credential Manager
+- ✅ **Web Service** link type (type 15) with an HTTP request editor
+- ✅ **Desktop widgets** — desktop search, terminal-workspace launcher, and edge dock; restored on startup when enabled
+- ✅ **Settings fixes** — Interface settings save reliably (no more "Object reference" error) and widget toggles apply without freezing
+- ✅ **Repository restructure** — `apps/desktop` + `apps/web`, with `docs/`, `scripts/`, `tests/`, `tools/`, `assets/` cleanly separated
+- ✅ **Test suite** — 583 unit tests across components, services, evaluators, and repositories
 
 ### **v1.3.0 - December 2025** 🤖
 **Apps Management - Complete Workflow Automation**
@@ -367,74 +368,6 @@ WinWork/
 - ✅ Real-time tree refresh
 - ✅ Enhanced search capabilities
 
-| **[Development Guide](docs/DEVELOPMENT.md)** | Setup and development instructions |├─────────────────────┤
-
-| **[API Documentation](docs/API.md)** | Technical API reference |│   Business Logic    │
-
-| **[Project Status](docs/PROJECT_STATUS.md)** | Current status and roadmap |│   (ViewModels)      │
-
-| **[How to Use Guide](docs/HOW-TO-USE.md)** | Step-by-step usage tutorials |├─────────────────────┤
-
-| **[Recent Improvements](docs/RECENT_IMPROVEMENTS.md)** | Latest updates and fixes |│   Data Access       │
-
-│   (Entity Framework)│
-
----├─────────────────────┤
-
-│   Database          │
-
-## 🏗️ Architecture│   (SQLite)          │
-
-└─────────────────────┘
-
-``````
-
-WinWork/
-
-├── src/## Project Structure
-
-│   ├── WinWork.UI/          # 🎨 WPF Application & ViewModels```
-
-│   ├── WinWork.Core/        # ⚙️ Business Logic & ServicesWinWork/
-
-│   ├── WinWork.Data/        # 💾 Entity Framework & Repositories├── src/
-
-│   └── WinWork.Models/      # 📋 Domain Models & Entities│   ├── WinWork.UI/          # WPF Application
-
-├── docs/                      # 📖 All Documentation│   ├── WinWork.Core/        # Business Logic
-
-├── tests/                     # 🧪 Unit & Integration Tests│   ├── WinWork.Data/        # Data Access Layer
-
-└── WinWork.sln              # 🛠️ Visual Studio Solution│   └── WinWork.Models/      # Data Models
-
-```├── tests/
-
-├── docs/
-
-**Tech Stack:**└── database/
-
-- **Frontend**: WPF with MVVM pattern```
-- **Backend**: .NET 9 with Entity Framework Core
-- **Database**: SQLite with automatic migrations
-- **DI Container**: Microsoft.Extensions.Hosting
-
----
-
-## ✨ Recent Updates
-
-### **v1.2.0 - October 2025**
-- ✅ **Fixed ComboBox Visibility** - All dropdowns now have proper white text on dark backgrounds
-- ✅ **Enhanced Dialog Size** - Link/Folder dialogs are now larger (650x800) and resizable
-- ✅ **Browse Buttons** - Added browse buttons for applications (🔧), files (📄), and folders (📁)
-- ✅ **Application Arguments Support** - Apps with command-line arguments now work (e.g., `"git-bash.exe --cd-to-home"`)
-- ✅ **Database Persistence** - Data now persists properly between app sessions
-- ✅ **Entity Framework Fix** - Resolved tracking issues when saving edits
-
-### **v1.1.0 - Earlier Updates**
-- ✅ **Toast Notifications** - Success/error feedback system
-- ✅ **Real-time Tree Refresh** - UI updates immediately after changes
-- ✅ **Tag Management** - Complete tagging system with colors
-- ✅ **Search Enhancement** - Improved filtering and search capabilities
 
 ---
 

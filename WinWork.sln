@@ -1,17 +1,17 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "desktop", "apps\desktop", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.UI", "src\WinWork.UI\WinWork.UI.csproj", "{591C32B0-8B16-4490-A3D0-935D00D43339}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.UI", "apps\desktop\WinWork.UI\WinWork.UI.csproj", "{591C32B0-8B16-4490-A3D0-935D00D43339}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.Models", "src\WinWork.Models\WinWork.Models.csproj", "{A741E946-005B-4DDF-8ECF-1A6655824404}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.Models", "apps\desktop\WinWork.Models\WinWork.Models.csproj", "{A741E946-005B-4DDF-8ECF-1A6655824404}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.Data", "src\WinWork.Data\WinWork.Data.csproj", "{0AA91B02-4756-45F9-BC6A-B378E5832AEC}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.Data", "apps\desktop\WinWork.Data\WinWork.Data.csproj", "{0AA91B02-4756-45F9-BC6A-B378E5832AEC}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.Core", "src\WinWork.Core\WinWork.Core.csproj", "{AA79F6DC-6CBF-4BB3-99C0-D6D813673A0C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinWork.Core", "apps\desktop\WinWork.Core\WinWork.Core.csproj", "{AA79F6DC-6CBF-4BB3-99C0-D6D813673A0C}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject

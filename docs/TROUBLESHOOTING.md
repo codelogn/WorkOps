@@ -319,7 +319,7 @@ Get-Content "logs/debug/WinWork_*.log" -Tail 50
 
 ### Verify Database Schema
 ```bash
-dotnet ef migrations list --project src/WinWork.Data
+dotnet ef migrations list --project apps/desktop/WinWork.Data
 ```
 
 ### Test DI Registration
