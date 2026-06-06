@@ -1,0 +1,94 @@
+<Window x:Class="WinWork.UI.Views.TerminalWorkspaceWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Terminal Workspace" Width="340" Height="460"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Loaded="Window_Loaded"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+
+    <Grid>
+        <Border Background="#E6000000"
+                CornerRadius="20"
+                BorderBrush="#33FFFFFF"
+                BorderThickness="1"
+                Padding="14">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="16"
+                                  ShadowDepth="4"
+                                  Color="Black"
+                                  Opacity="0.35"/>
+            </Border.Effect>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="0,0,0,12">
+                    <TextBlock Text="Terminal Workspaces" FontSize="16" FontWeight="Bold" Foreground="White"/>
+                    <Button Content="✕" Width="28" Height="28" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Click="CloseButton_Click"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="White"
+                            Cursor="Hand"/>
+                </StackPanel>
+
+                <TextBox x:Name="SearchBox"
+                         Grid.Row="1"
+                         Height="34"
+                         Margin="0,0,0,12"
+                         Padding="10,4"
+                         FontSize="13"
+                         Background="#1AFFFFFF"
+                         Foreground="White"
+                         BorderBrush="#55FFFFFF"
+                         BorderThickness="1"
+                         TextChanged="SearchBox_TextChanged"
+                         Text="Search server or workspace..."
+                         GotFocus="SearchBox_GotFocus"
+                         LostFocus="SearchBox_LostFocus"/>
+
+                <ListBox x:Name="WorkspaceList"
+                         Grid.Row="2"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Foreground="White"
+                         SelectionMode="Single"
+                         MouseDoubleClick="WorkspaceList_MouseDoubleClick"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#0DFFFFFF" CornerRadius="10" Padding="10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Display}" FontWeight="SemiBold" Foreground="White"/>
+                                    <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#CCFFFFFF" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <Button x:Name="OpenButton"
+                        Grid.Row="3"
+                        Content="Open Selected Workspace"
+                        Height="36"
+                        Margin="0,12,0,0"
+                        Background="#33FFFFFF"
+                        Foreground="White"
+                        BorderBrush="#55FFFFFF"
+                        BorderThickness="1"
+                        Cursor="Hand"
+                        Click="OpenButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

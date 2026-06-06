@@ -225,6 +225,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
@@ -411,8 +412,88 @@
                     </Grid>
                 </Border>
 
-                <!-- Status Filter -->
+                <!-- Quick Add Task -->
                 <Border Grid.Row="1"
+                        Background="#1A000000"
+                        Margin="10,8,10,0"
+                        CornerRadius="6"
+                        Padding="12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*"/>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding NewTaskTitle, UpdateSourceTrigger=PropertyChanged}"
+                                 Padding="10,8"
+                                 Background="#33FFFFFF"
+                                 Foreground="White"
+                                 BorderThickness="0"
+                                 FontSize="13"
+                                 VerticalContentAlignment="Center"/>
+
+                        <DatePicker Grid.Column="1"
+                                    SelectedDate="{Binding NewTaskDueDate, Mode=TwoWay}"
+                                    Background="#33FFFFFF"
+                                    Foreground="White"
+                                    BorderBrush="#66FFFFFF"
+                                    BorderThickness="1"
+                                    Padding="8,5"
+                                    Margin="10,0,0,0"/>
+
+                        <ComboBox Grid.Column="2"
+                                  SelectedValue="{Binding NewTaskStatus, Mode=TwoWay}"
+                                  Background="#33FFFFFF"
+                                  Foreground="White"
+                                  BorderBrush="#66FFFFFF"
+                                  BorderThickness="1"
+                                  Padding="8,5"
+                                  Margin="10,0,0,0">
+                            <ComboBoxItem Content="Not Started" IsSelected="True"/>
+                            <ComboBoxItem Content="In Progress"/>
+                            <ComboBoxItem Content="On Hold"/>
+                            <ComboBoxItem Content="Completed"/>
+                        </ComboBox>
+
+                        <Button Grid.Column="3"
+                                Content="➕ Add"
+                                Padding="14,8"
+                                Margin="10,0,0,0"
+                                Background="#2ECC71"
+                                Foreground="White"
+                                BorderThickness="0"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"
+                                Command="{Binding AddQuickToDoCommand}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="{TemplateBinding Background}" 
+                                            CornerRadius="4"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="#2ECC71"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#27AE60"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Status Filter -->
+                <Border Grid.Row="2"
                         Background="Transparent"
                         Margin="10,8,10,0"
                         Padding="5">
@@ -450,7 +531,7 @@
                 </Border>
 
                 <!-- ToDo List -->
-                <ListView Grid.Row="2"
+                <ListView Grid.Row="3"
                          x:Name="ToDoListView"
                          ItemsSource="{Binding FilteredToDoItems}"
                          Background="Transparent"
@@ -482,7 +563,7 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
                             
-                            <GridViewColumn Header="Name" Width="280">
+                            <GridViewColumn Header="Name" Width="260">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel>
@@ -524,7 +605,30 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            
+
+                            <GridViewColumn Header="Due" Width="120">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DueIn}" 
+                                                   FontSize="12"
+                                                   Foreground="#CCFFFFFF">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                                            <Setter Property="Foreground" Value="#E74C3C"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsUrgent}" Value="True">
+                                                            <Setter Property="Foreground" Value="#F39C12"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+
                             <GridViewColumn Header="Created" Width="140">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
@@ -639,7 +743,7 @@
                             </GridViewColumn>
                         </GridView>
                     </ListView.View>
-                    
+
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -653,13 +757,19 @@
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter Property="Background" Value="#4DFFFFFF"/>
                                 </Trigger>
+                                <DataTrigger Binding="{Binding IsUrgent}" Value="True">
+                                    <Setter Property="Background" Value="#22F39C12"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                    <Setter Property="Background" Value="#33E74C3C"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </ListView.ItemContainerStyle>
                 </ListView>
 
                 <!-- Loading Indicator -->
-                <Border Grid.Row="2"
+                <Border Grid.Row="3"
                         Background="#CC000000"
                         CornerRadius="8"
                         Padding="20"

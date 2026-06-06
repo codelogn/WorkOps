@@ -7,6 +7,7 @@ using System.Windows.Input;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Services;
 
 namespace WinWork.UI.ViewModels
 {
@@ -18,6 +19,7 @@ namespace WinWork.UI.ViewModels
         private readonly ILinkService _linkService;
         private readonly ILinkOpenerService _linkOpenerService;
         private readonly IToolService _toolService;
+        private readonly IBrowserTabService _browserTabService;
 
         private string _searchText = string.Empty;
         private bool _isLoading;
@@ -54,11 +56,12 @@ namespace WinWork.UI.ViewModels
         public ICommand OpenSelectedItemCommand { get; }
         public ICommand OpenItemCommand { get; }
 
-        public GlobalSearchViewModel(ILinkService linkService, ILinkOpenerService linkOpenerService, IToolService toolService)
+        public GlobalSearchViewModel(ILinkService linkService, ILinkOpenerService linkOpenerService, IToolService toolService, IBrowserTabService browserTabService)
         {
             _linkService = linkService;
             _linkOpenerService = linkOpenerService;
             _toolService = toolService;
+            _browserTabService = browserTabService;
 
             SearchResults = new ObservableCollection<SearchResultItemViewModel>();
             OpenSelectedItemCommand = new AsyncRelayCommand(OpenSelectedItemAsync, () => SelectedResult != null);
@@ -91,14 +94,17 @@ namespace WinWork.UI.ViewModels
 
                 var linkSearchTask = _linkService.SearchLinksAsync(searchTerm);
                 var toolSearchTask = _toolService.SearchToolsAsync(searchTerm);
+                var browserTabsTask = _browserTabService.SearchBrowserTabsAsync(searchTerm);
 
-                await Task.WhenAll(linkSearchTask, toolSearchTask);
+                await Task.WhenAll(linkSearchTask, toolSearchTask, browserTabsTask);
 
                 var linkResults = (await linkSearchTask).Select(SearchResultItemViewModel.FromLink).ToList();
                 var toolResults = (await toolSearchTask).Select(SearchResultItemViewModel.FromTool).ToList();
+                var browserTabResults = (await browserTabsTask).Select(SearchResultItemViewModel.FromBrowserTab).ToList();
 
                 AppendSection("Links", linkResults);
                 AppendSection("Tools", toolResults);
+                AppendSection("Browser Tabs", browserTabResults);
 
                 SelectedResult = GetFirstActionableResult();
             }
@@ -147,7 +153,7 @@ namespace WinWork.UI.ViewModels
 
             try
             {
-                await item.ExecuteAsync(_linkOpenerService, _toolService);
+                await item.ExecuteAsync(_linkOpenerService, _toolService, _browserTabService);
             }
             catch (Exception ex)
             {
@@ -164,23 +170,25 @@ namespace WinWork.UI.ViewModels
     {
         public Link? Link { get; }
         public ToolDefinition? Tool { get; }
+        public BrowserTabInfo? BrowserTab { get; }
         public string SectionTitle { get; }
 
         public bool IsSectionHeader => !string.IsNullOrWhiteSpace(SectionTitle);
-        public bool IsActionable => Link != null || Tool != null;
+        public bool IsActionable => Link != null || Tool != null || BrowserTab != null;
         public bool IsTool => Tool != null;
+        public bool IsBrowserTab => BrowserTab != null;
 
         public string Name => IsSectionHeader
             ? SectionTitle
-            : Tool?.Name ?? ParseName(Link?.Name ?? "Unnamed");
+            : Tool?.Name ?? BrowserTab?.Title ?? ParseName(Link?.Name ?? "Unnamed");
 
         public string Description => IsSectionHeader
             ? string.Empty
-            : Tool?.Description ?? Link?.Description ?? string.Empty;
+            : Tool?.Description ?? (BrowserTab != null ? BrowserTab.BrowserName : Link?.Description) ?? string.Empty;
 
         public string Url => IsSectionHeader
             ? string.Empty
-            : Tool != null ? $"Built-in {Tool.Category} tool" : Link?.Url ?? string.Empty;
+            : Tool != null ? $"Built-in {Tool.Category} tool" : BrowserTab?.Title ?? Link?.Url ?? string.Empty;
 
         public string IconText => IsSectionHeader
             ? string.Empty
@@ -190,17 +198,19 @@ namespace WinWork.UI.ViewModels
 
         public string TypeDisplayName => IsSectionHeader
             ? string.Empty
-            : Tool != null ? Tool.Category : GetDisplayNameForLinkType(Link?.Type ?? LinkType.WebUrl);
+            : Tool != null ? Tool.Category : BrowserTab != null ? "Browser Tab" : GetDisplayNameForLinkType(Link?.Type ?? LinkType.WebUrl);
 
-        private SearchResultItemViewModel(Link? link = null, ToolDefinition? tool = null, string sectionTitle = "")
+        private SearchResultItemViewModel(Link? link = null, ToolDefinition? tool = null, BrowserTabInfo? browserTab = null, string sectionTitle = "")
         {
             Link = link;
             Tool = tool;
+            BrowserTab = browserTab;
             SectionTitle = sectionTitle;
         }
 
         public static SearchResultItemViewModel FromLink(Link link) => new(link: link);
         public static SearchResultItemViewModel FromTool(ToolDefinition tool) => new(tool: tool);
+        public static SearchResultItemViewModel FromBrowserTab(BrowserTabInfo browserTab) => new(browserTab: browserTab);
         public static SearchResultItemViewModel CreateSection(string title) => new(sectionTitle: title);
 
         public bool MatchesSearch(string searchTerm)
@@ -231,7 +241,7 @@ namespace WinWork.UI.ViewModels
                    TypeDisplayName.Contains(term, StringComparison.OrdinalIgnoreCase);
         }
 
-        public async Task ExecuteAsync(ILinkOpenerService linkOpenerService, IToolService toolService)
+        public async Task ExecuteAsync(ILinkOpenerService linkOpenerService, IToolService toolService, IBrowserTabService? browserTabService = null)
         {
             if (Link != null)
             {
@@ -240,6 +250,10 @@ namespace WinWork.UI.ViewModels
             else if (Tool != null)
             {
                 await toolService.ExecuteToolAsync(Tool.Id);
+            }
+            else if (BrowserTab != null && browserTabService != null)
+            {
+                await browserTabService.ActivateBrowserTabAsync(BrowserTab);
             }
         }
 

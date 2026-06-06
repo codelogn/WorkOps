@@ -228,6 +228,7 @@
                                           Tag="General">
                                 <TreeViewItem Header="Application" Tag="Application"/>
                                 <TreeViewItem Header="Interface" Tag="Interface"/>
+                                <TreeViewItem Header="Terminal" Tag="Terminal"/>
                                 <TreeViewItem Header="Startup" Tag="Startup"/>
                             </TreeViewItem>
                             

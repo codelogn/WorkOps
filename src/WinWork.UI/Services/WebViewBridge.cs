@@ -21,28 +21,17 @@ namespace WinWork.UI.Services;
 public class WebViewBridge
 {
     private readonly WebView2 _webView;
-    private readonly IDbContextFactory<WinWorkDbContext> _contextFactory;
+    private readonly WinWorkDbContext _context;
     private readonly IComponentInstanceService _componentInstanceService;
     private bool _isInitialized = false;
-    private readonly TaskCompletionSource<bool> _initializationComplete = new();
 
     public event EventHandler<WorkflowDataEventArgs>? WorkflowSaved;
     public event EventHandler<string>? WorkflowLoaded;
-    public event EventHandler<WorkflowDataEventArgs>? RunDebugRequested;
-    public event EventHandler? DebugStepRequested;
-    public event EventHandler? DebugPauseRequested;
-    public event EventHandler? DebugResumeRequested;
-    public event EventHandler? DebugClearRequested;
     
-    /// <summary>
-    /// Task that completes when the WebView2 is fully initialized and ready
-    /// </summary>
-    public Task WaitForInitializationAsync() => _initializationComplete.Task;
-    
-    public WebViewBridge(WebView2 webView, IDbContextFactory<WinWorkDbContext> contextFactory, IComponentInstanceService componentInstanceService)
+    public WebViewBridge(WebView2 webView, WinWorkDbContext context, IComponentInstanceService componentInstanceService)
     {
         _webView = webView ?? throw new ArgumentNullException(nameof(webView));
-        _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+        _context = context ?? throw new ArgumentNullException(nameof(context));
         _componentInstanceService = componentInstanceService ?? throw new ArgumentNullException(nameof(componentInstanceService));
     }
 
@@ -58,33 +47,8 @@ public class WebViewBridge
             await _webView.EnsureCoreWebView2Async(null);
             FileLogger.Log("WebViewBridge: CoreWebView2 initialized", LogLevel.Debug);
             
-            // Clear browser cache to ensure latest React bundle loads (during development)
-            try
-            {
-                await _webView.CoreWebView2.Profile.ClearBrowsingDataAsync();
-                FileLogger.Log("WebViewBridge: Browser cache cleared", LogLevel.Debug);
-            }
-            catch (Exception ex)
-            {
-                FileLogger.Log($"WebViewBridge: Failed to clear cache: {ex.Message}", LogLevel.Warning);
-            }
-            
-            // Disable cache for WebView2 to ensure latest bundle loads
-            _webView.CoreWebView2.AddWebResourceRequestedFilter("*", Microsoft.Web.WebView2.Core.CoreWebView2WebResourceContext.All);
-            _webView.CoreWebView2.WebResourceRequested += (sender, args) =>
-            {
-                // Add no-cache headers to force reload of resources
-                if (args.Request.Uri.Contains("workflow.local"))
-                {
-                    FileLogger.Log($"WebResourceRequested: {args.Request.Uri}", LogLevel.Debug);
-                }
-            };
-            
             // Set up message handler for messages from JavaScript
             _webView.CoreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
-            
-            // Set up navigation completed handler to load data after page loads
-            _webView.CoreWebView2.NavigationCompleted += CoreWebView2_NavigationCompleted;
             
             // Capture console messages from WebView2 (console.log, console.error, etc.)
             _webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
@@ -103,10 +67,22 @@ public class WebViewBridge
                 );
                 FileLogger.Log("WebViewBridge: Virtual host mapping configured", LogLevel.Debug);
                 
-                // Navigate to the virtual host with cache-busting timestamp
-                string cacheBust = DateTime.UtcNow.Ticks.ToString();
-                _webView.CoreWebView2.Navigate($"https://workflow.local/index.html?v={cacheBust}");
-                FileLogger.Log($"WebViewBridge: Navigated to workflow.local (cache-bust: {cacheBust})", LogLevel.Information);
+                // Navigate to the virtual host
+                _webView.CoreWebView2.Navigate("https://workflow.local/index.html");
+                FileLogger.Log("WebViewBridge: Navigated to workflow.local", LogLevel.Information);
+                
+                // Load component types and instances after navigation starts
+                // Wait a bit for the page to load before sending data
+                // Use Dispatcher to ensure we stay on the UI thread (WebView2 requires it)
+                _ = Task.Delay(1500).ContinueWith(async _ =>
+                {
+                    await _webView.Dispatcher.InvokeAsync(async () =>
+                    {
+                        FileLogger.Log("WebViewBridge: Loading component data after delay", LogLevel.Debug);
+                        await LoadComponentTypesAsync();
+                        await LoadComponentInstancesAsync();
+                    });
+                }, TaskScheduler.Default);
             }
             else
             {
@@ -125,46 +101,13 @@ public class WebViewBridge
                 ");
             }
             
-            FileLogger.Log("WebViewBridge: Initialization completed, waiting for navigation...", LogLevel.Information);
+            _isInitialized = true;
+            FileLogger.Log("WebViewBridge: Initialization completed successfully", LogLevel.Information);
         }
         catch (Exception ex)
         {
             FileLogger.LogException(ex, "WebViewBridge InitializeAsync", LogLevel.Error);
             throw new InvalidOperationException($"Failed to initialize WebView2: {ex.Message}", ex);
-        }
-    }
-
-    /// <summary>
-    /// Handle navigation completed event to load component data
-    /// </summary>
-    private async void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
-    {
-        if (e.IsSuccess)
-        {
-            FileLogger.Log("WebViewBridge: Navigation completed successfully, loading component data...", LogLevel.Information);
-            _isInitialized = true;
-            
-            // Give React a moment to initialize before sending data
-            await Task.Delay(500);
-            
-            try
-            {
-                await LoadComponentTypesAsync();
-                await LoadComponentInstancesAsync();
-                FileLogger.Log("WebViewBridge: Component data loaded successfully", LogLevel.Information);
-                
-                // Signal that initialization is complete
-                _initializationComplete.TrySetResult(true);
-            }
-            catch (Exception ex)
-            {
-                FileLogger.LogException(ex, "CoreWebView2_NavigationCompleted - Loading component data", LogLevel.Error);
-                _initializationComplete.TrySetException(ex);
-            }
-        }
-        else
-        {
-            FileLogger.Log($"WebViewBridge: Navigation failed with error: {e.WebErrorStatus}", LogLevel.Error);
         }
     }
 
@@ -193,50 +136,22 @@ public class WebViewBridge
         if (!_isInitialized)
             throw new InvalidOperationException("WebView2 bridge not initialized");
 
-        var rawJson = await _webView.CoreWebView2.ExecuteScriptAsync("window.getWorkflow();");
+        var json = await _webView.CoreWebView2.ExecuteScriptAsync("window.getWorkflow();");
         
-        FileLogger.Log($"GetWorkflowAsync: Raw JSON from JavaScript: {rawJson}", Microsoft.Extensions.Logging.LogLevel.Debug);
+        FileLogger.Log($"GetWorkflowAsync: Received JSON from JavaScript: {json}", Microsoft.Extensions.Logging.LogLevel.Debug);
         
-        if (string.IsNullOrEmpty(rawJson) || rawJson == "null" || rawJson == "undefined")
+        if (string.IsNullOrEmpty(json) || json == "null")
             return null;
         
-        // ExecuteScriptAsync returns a JSON-encoded string, meaning the result is wrapped in quotes
-        // and special characters are escaped. We need to unescape it first.
-        // For example: "{\"nodes\":[]}" needs to become {"nodes":[]}
+        // ExecuteScriptAsync returns a JSON-serialized string, so we need to deserialize it directly
+        // The result is already JSON, not a JSON string wrapped in quotes
         try
         {
-            string json;
-            
-            // Check if the result is a JSON-encoded string (starts and ends with quotes)
-            if (rawJson.StartsWith("\"") && rawJson.EndsWith("\""))
-            {
-                // It's a JSON-encoded string, decode it first
-                json = JsonSerializer.Deserialize<string>(rawJson) ?? "";
-                FileLogger.Log($"GetWorkflowAsync: Decoded JSON string: {json.Substring(0, Math.Min(500, json.Length))}...", Microsoft.Extensions.Logging.LogLevel.Debug);
-            }
-            else
-            {
-                // It's already a JSON object (rare but possible)
-                json = rawJson;
-            }
-            
-            if (string.IsNullOrEmpty(json) || json == "null")
-                return null;
-            
-            var result = JsonSerializer.Deserialize<WorkflowData>(json);
-            FileLogger.Log($"GetWorkflowAsync: Deserialized - Nodes={result?.Nodes?.Length ?? 0}, Edges={result?.Edges?.Length ?? 0}", Microsoft.Extensions.Logging.LogLevel.Information);
-            if (result?.Edges != null && result.Edges.Length > 0)
-            {
-                foreach (var edge in result.Edges)
-                {
-                    FileLogger.Log($"GetWorkflowAsync: Edge - Id={edge.Id}, Source={edge.Source}, Target={edge.Target}", Microsoft.Extensions.Logging.LogLevel.Debug);
-                }
-            }
-            return result;
+            return JsonSerializer.Deserialize<WorkflowData>(json);
         }
         catch (Exception ex)
         {
-            FileLogger.LogException(ex, $"GetWorkflowAsync - Failed to deserialize JSON: {rawJson}", Microsoft.Extensions.Logging.LogLevel.Error);
+            FileLogger.LogException(ex, $"GetWorkflowAsync - Failed to deserialize JSON: {json}", Microsoft.Extensions.Logging.LogLevel.Error);
             throw;
         }
     }
@@ -291,104 +206,6 @@ public class WebViewBridge
         await _webView.CoreWebView2.ExecuteScriptAsync("window.clearWorkflow();");
     }
 
-    #region Debug Execution Events
-    
-    /// <summary>
-    /// Notify React that workflow execution has started
-    /// </summary>
-    public async Task SendExecutionStartAsync()
-    {
-        if (!_isInitialized) return;
-        await _webView.CoreWebView2.ExecuteScriptAsync("window.onExecutionStart && window.onExecutionStart();");
-    }
-
-    /// <summary>
-    /// Notify React that a node has started executing
-    /// </summary>
-    public async Task SendNodeExecutionStartAsync(string nodeId, string? nodeName = null, Dictionary<string, object?>? inputs = null)
-    {
-        if (!_isInitialized) return;
-        var data = new
-        {
-            nodeId = nodeId,
-            nodeName = nodeName ?? nodeId,
-            inputs = inputs ?? new Dictionary<string, object?>()
-        };
-        var json = JsonSerializer.Serialize(data);
-        await _webView.CoreWebView2.ExecuteScriptAsync($"window.onNodeExecutionStart && window.onNodeExecutionStart({json});");
-    }
-
-    /// <summary>
-    /// Notify React that a node has completed execution
-    /// </summary>
-    public async Task SendNodeExecutionCompleteAsync(string nodeId, object? result, long executionTimeMs, string? nodeName = null)
-    {
-        if (!_isInitialized) return;
-        var data = new
-        {
-            nodeId = nodeId,
-            nodeName = nodeName ?? nodeId,
-            outputs = result ?? new { },
-            duration = executionTimeMs
-        };
-        var json = JsonSerializer.Serialize(data);
-        await _webView.CoreWebView2.ExecuteScriptAsync(
-            $"window.onNodeExecutionComplete && window.onNodeExecutionComplete({json});");
-    }
-
-    /// <summary>
-    /// Notify React that a node execution failed
-    /// </summary>
-    public async Task SendNodeExecutionErrorAsync(string nodeId, string error, long executionTimeMs = 0, string? nodeName = null)
-    {
-        if (!_isInitialized) return;
-        var data = new
-        {
-            nodeId = nodeId,
-            nodeName = nodeName ?? nodeId,
-            error = error,
-            duration = executionTimeMs
-        };
-        var json = JsonSerializer.Serialize(data);
-        await _webView.CoreWebView2.ExecuteScriptAsync(
-            $"window.onNodeExecutionError && window.onNodeExecutionError({json});");
-    }
-
-    /// <summary>
-    /// Notify React that workflow execution has completed
-    /// </summary>
-    public async Task SendExecutionCompleteAsync(bool success, string? error = null)
-    {
-        if (!_isInitialized) return;
-        var errorJson = error == null ? "null" : JsonSerializer.Serialize(error);
-        await _webView.CoreWebView2.ExecuteScriptAsync(
-            $"window.onExecutionComplete && window.onExecutionComplete({(success ? "true" : "false")}, {errorJson});");
-    }
-    
-    /// <summary>
-    /// Notify React that execution is paused at a step
-    /// </summary>
-    public async Task SendExecutionPausedAsync(string nodeId, string nodeName)
-    {
-        if (!_isInitialized) return;
-        var escapedId = JsonSerializer.Serialize(nodeId);
-        var escapedName = JsonSerializer.Serialize(nodeName);
-        await _webView.CoreWebView2.ExecuteScriptAsync(
-            $"window.onExecutionPaused && window.onExecutionPaused({escapedId}, {escapedName});");
-    }
-    
-    /// <summary>
-    /// Notify React that execution has resumed from a pause
-    /// </summary>
-    public async Task SendExecutionResumedAsync()
-    {
-        if (!_isInitialized) return;
-        await _webView.CoreWebView2.ExecuteScriptAsync(
-            "window.onExecutionResumed && window.onExecutionResumed();");
-    }
-    
-    #endregion
-
     /// <summary>
     /// Load component types from database and send to React
     /// </summary>
@@ -398,8 +215,7 @@ public class WebViewBridge
         {
             FileLogger.Log("Loading component types from database...", LogLevel.Debug);
             
-            using var context = await _contextFactory.CreateDbContextAsync();
-            var types = await context.ComponentTypes
+            var types = await _context.ComponentTypes
                 .Where(ct => ct.IsEnabled)
                 .OrderBy(ct => ct.Category)
                 .ThenBy(ct => ct.Name)
@@ -469,8 +285,7 @@ public class WebViewBridge
                 Icon = ci.Icon ?? "",
                 Color = ci.Color ?? "",
                 Version = ci.Version,
-                ComponentType = ci.ComponentType?.Name ?? "",
-                ConfigSchema = ci.ComponentType?.ConfigSchema ?? "{}"
+                ComponentType = ci.ComponentType?.Name ?? ""
             }).ToList();
 
             var json = JsonSerializer.Serialize(instancesDto);
@@ -538,48 +353,6 @@ public class WebViewBridge
                 case "deleteInstance":
                     _ = HandleDeleteInstanceAsync(message.Data);
                     break;
-
-                case "runDebug":
-                    try
-                    {
-                        var dataJson = message.Data is JsonElement je2 ? je2.GetRawText() : message.Data?.ToString() ?? "{}";
-                        FileLogger.Log($"RunDebug request: {dataJson.Substring(0, Math.Min(200, dataJson.Length))}", LogLevel.Debug);
-                        var workflow = JsonSerializer.Deserialize<WorkflowData>(dataJson);
-                        RunDebugRequested?.Invoke(this, new WorkflowDataEventArgs(workflow));
-                    }
-                    catch (Exception ex)
-                    {
-                        FileLogger.LogException(ex, "Handling runDebug message", LogLevel.Error);
-                    }
-                    break;
-                    
-                case "debugStep":
-                    FileLogger.Log("DebugStep requested from React", LogLevel.Debug);
-                    DebugStepRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-                    
-                case "debugPause":
-                    FileLogger.Log("DebugPause requested from React", LogLevel.Debug);
-                    DebugPauseRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-                    
-                case "debugResume":
-                    FileLogger.Log("DebugResume requested from React", LogLevel.Debug);
-                    DebugResumeRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-                    
-                case "debugClear":
-                    FileLogger.Log("DebugClear requested from React", LogLevel.Debug);
-                    DebugClearRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-                    
-                case "getVersionHistory":
-                    _ = HandleGetVersionHistoryAsync(message.Data);
-                    break;
-                    
-                case "rollbackVersion":
-                    _ = HandleRollbackVersionAsync(message.Data);
-                    break;
                     
                 case "error":
                     FileLogger.Log($"WebView React Error: {message.Data}", LogLevel.Error);
@@ -619,21 +392,10 @@ public class WebViewBridge
         try
         {
             var json = data?.ToString() ?? "{}";
-            FileLogger.Log($"HandleSaveAsInstanceAsync received: {json}", LogLevel.Debug);
-            
             var request = JsonSerializer.Deserialize<SaveAsInstanceRequest>(json);
             
-            if (request == null)
-            {
-                FileLogger.Log($"Failed to deserialize SaveAsInstanceRequest from: {json}", LogLevel.Warning);
+            if (request == null || request.ComponentTypeId <= 0 || string.IsNullOrEmpty(request.Name))
                 return;
-            }
-            
-            if (request.ComponentTypeId <= 0 || string.IsNullOrEmpty(request.Name))
-            {
-                FileLogger.Log($"Invalid SaveAsInstanceRequest: ComponentTypeId={request.ComponentTypeId}, Name='{request.Name}'", LogLevel.Warning);
-                return;
-            }
 
             await _componentInstanceService.CreateAsync(
                 request.ComponentTypeId,
@@ -736,77 +498,6 @@ public class WebViewBridge
         }
     }
 
-    private async Task HandleGetVersionHistoryAsync(object? data)
-    {
-        try
-        {
-            var json = data?.ToString() ?? "{}";
-            var request = JsonSerializer.Deserialize<GetVersionHistoryRequest>(json);
-            
-            if (request == null || request.InstanceId <= 0)
-                return;
-
-            var versions = await _componentInstanceService.GetVersionHistoryAsync(request.InstanceId);
-            
-            var versionDtos = versions.Select(v => new InstanceVersionDto
-            {
-                Id = v.Id,
-                ComponentInstanceId = v.ComponentInstanceId,
-                VersionNumber = v.VersionNumber,
-                Configuration = v.Configuration,
-                ChangeNotes = v.ChangeNotes,
-                CreatedAt = v.CreatedAt
-            }).ToList();
-            
-            var response = new { instanceId = request.InstanceId, versions = versionDtos };
-            var responseJson = JsonSerializer.Serialize(response);
-            await _webView.CoreWebView2.ExecuteScriptAsync($"window.onVersionHistoryLoaded({responseJson});");
-            
-            FileLogger.Log($"Loaded {versions.Count} versions for instance {request.InstanceId}", LogLevel.Debug);
-        }
-        catch (Exception ex)
-        {
-            FileLogger.LogException(ex, "HandleGetVersionHistoryAsync", LogLevel.Error);
-        }
-    }
-
-    private async Task HandleRollbackVersionAsync(object? data)
-    {
-        try
-        {
-            var json = data?.ToString() ?? "{}";
-            var request = JsonSerializer.Deserialize<RollbackVersionRequest>(json);
-            
-            if (request == null || request.InstanceId <= 0 || request.VersionId <= 0)
-                return;
-
-            await _componentInstanceService.RollbackToVersionAsync(
-                request.InstanceId, 
-                request.VersionId, 
-                request.ChangeNotes
-            );
-            
-            FileLogger.Log($"Rolled back instance {request.InstanceId} to version {request.VersionId}", LogLevel.Information);
-            
-            // Reload instances to update UI
-            await LoadComponentInstancesAsync();
-            
-            // Send success response
-            var response = new { success = true, instanceId = request.InstanceId };
-            var responseJson = JsonSerializer.Serialize(response);
-            await _webView.CoreWebView2.ExecuteScriptAsync($"window.onRollbackComplete({responseJson});");
-        }
-        catch (Exception ex)
-        {
-            FileLogger.LogException(ex, "HandleRollbackVersionAsync", LogLevel.Error);
-            
-            // Send error response
-            var response = new { success = false, error = ex.Message };
-            var responseJson = JsonSerializer.Serialize(response);
-            await _webView.CoreWebView2.ExecuteScriptAsync($"window.onRollbackComplete({responseJson});");
-        }
-    }
-
     private string GetReactAppPath()
     {
         // Get the directory where the executable is running
@@ -855,10 +546,7 @@ public class WebViewBridge
 // Message types for JavaScript ↔ C# communication
 public class BridgeMessage
 {
-    [System.Text.Json.Serialization.JsonPropertyName("type")]
     public string Type { get; set; } = "";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("data")]
     public object? Data { get; set; }
 }
 
@@ -910,9 +598,6 @@ public class WorkflowNodeData
     [System.Text.Json.Serialization.JsonPropertyName("componentTypeName")]
     public string ComponentTypeName { get; set; } = "";  // For database lookups
     
-    [System.Text.Json.Serialization.JsonPropertyName("componentTypeId")]
-    public int? ComponentTypeId { get; set; }  // For saving as instance
-    
     [System.Text.Json.Serialization.JsonPropertyName("icon")]
     public string Icon { get; set; } = "";
     
@@ -951,12 +636,6 @@ public class WorkflowEdge
     
     [System.Text.Json.Serialization.JsonPropertyName("type")]
     public string Type { get; set; } = "default";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("sourceHandle")]
-    public string? SourceHandle { get; set; }
-    
-    [System.Text.Json.Serialization.JsonPropertyName("targetHandle")]
-    public string? TargetHandle { get; set; }
 }
 
 public class WorkflowDataEventArgs : EventArgs
@@ -992,94 +671,40 @@ public class ComponentInstanceDto
     public string Color { get; set; } = "";
     public int Version { get; set; }
     public string ComponentType { get; set; } = "";
-    public string ConfigSchema { get; set; } = "";
 }
 
 // Request DTOs from React
 public class DuplicateInstanceRequest
 {
-    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
-    
-    [System.Text.Json.Serialization.JsonPropertyName("newName")]
     public string NewName { get; set; } = "";
 }
 
 public class SaveAsInstanceRequest
 {
-    [System.Text.Json.Serialization.JsonPropertyName("componentTypeId")]
     public int ComponentTypeId { get; set; }
-    
-    [System.Text.Json.Serialization.JsonPropertyName("name")]
     public string Name { get; set; } = "";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("description")]
     public string Description { get; set; } = "";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("configuration")]
     public string Configuration { get; set; } = "";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("icon")]
     public string Icon { get; set; } = "";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("color")]
     public string Color { get; set; } = "";
 }
 
 public class UpdateInstanceRequest
 {
-    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
-    
-    [System.Text.Json.Serialization.JsonPropertyName("name")]
     public string Name { get; set; } = "";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("description")]
     public string Description { get; set; } = "";
-    
-    [System.Text.Json.Serialization.JsonPropertyName("configuration")]
     public string Configuration { get; set; } = "";
 }
 
 public class ConvertToIndependentRequest
 {
-    [System.Text.Json.Serialization.JsonPropertyName("appStepId")]
     public int AppStepId { get; set; }
 }
 
 public class DeleteInstanceRequest
 {
-    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
     public int InstanceId { get; set; }
-    
-    [System.Text.Json.Serialization.JsonPropertyName("convertToIndependent")]
     public bool ConvertToIndependent { get; set; }
-}
-
-public class GetVersionHistoryRequest
-{
-    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
-    public int InstanceId { get; set; }
-}
-
-public class RollbackVersionRequest
-{
-    [System.Text.Json.Serialization.JsonPropertyName("instanceId")]
-    public int InstanceId { get; set; }
-    
-    [System.Text.Json.Serialization.JsonPropertyName("versionId")]
-    public int VersionId { get; set; }
-    
-    [System.Text.Json.Serialization.JsonPropertyName("changeNotes")]
-    public string? ChangeNotes { get; set; }
-}
-
-public class InstanceVersionDto
-{
-    public int Id { get; set; }
-    public int ComponentInstanceId { get; set; }
-    public int VersionNumber { get; set; }
-    public string Configuration { get; set; } = "";
-    public string? ChangeNotes { get; set; }
-    public DateTime CreatedAt { get; set; }
 }

@@ -53,4 +53,9 @@ public interface ISettingsService
     Task<bool> SetTerminalCmdPathAsync(string path);
     Task<string> GetDefaultTerminalAsync();
     Task<bool> SetDefaultTerminalAsync(string terminal);
+
+    Task<bool> GetDesktopSearchWidgetEnabledAsync();
+    Task<bool> SetDesktopSearchWidgetEnabledAsync(bool enabled);
+    Task<bool> GetDesktopTerminalWidgetEnabledAsync();
+    Task<bool> SetDesktopTerminalWidgetEnabledAsync(bool enabled);
 }

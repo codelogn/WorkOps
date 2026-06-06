@@ -17,6 +17,9 @@ public class ToDoViewModel : ViewModelBase
     private string _selectedFilter = "All";
     private string _selectedStatusFilter = "All Status";
     private string _searchText = string.Empty;
+    private string _newTaskTitle = string.Empty;
+    private DateTime? _newTaskDueDate;
+    private string _newTaskStatus = "Not Started";
     private ICollectionView? _filteredToDoItems;
     private bool _isLoading;
     private int _totalCount;
@@ -108,6 +111,7 @@ public class ToDoViewModel : ViewModelBase
     public ICommand MarkCompletedCommand { get; }
     public ICommand MarkActiveCommand { get; }
     public ICommand NewToDoCommand { get; }
+    public ICommand AddQuickToDoCommand { get; }
     public ICommand MarkAllCompleteCommand { get; }
     public ICommand ClearCompletedCommand { get; }
 
@@ -130,10 +134,59 @@ public class ToDoViewModel : ViewModelBase
         MarkCompletedCommand = new AsyncRelayCommand<ToDoItemViewModel>(MarkAsCompletedAsync);
         MarkActiveCommand = new AsyncRelayCommand<ToDoItemViewModel>(MarkAsActiveAsync);
         NewToDoCommand = new RelayCommand(() => NewToDoRequested?.Invoke(this, EventArgs.Empty));
+        AddQuickToDoCommand = new AsyncRelayCommand(AddQuickToDoAsync);
         MarkAllCompleteCommand = new AsyncRelayCommand(MarkAllCompleteAsync);
         ClearCompletedCommand = new AsyncRelayCommand(ClearCompletedAsync);
 
         _ = LoadToDoItemsAsync();
+    }
+
+    public string NewTaskTitle
+    {
+        get => _newTaskTitle;
+        set => SetProperty(ref _newTaskTitle, value);
+    }
+
+    public DateTime? NewTaskDueDate
+    {
+        get => _newTaskDueDate;
+        set => SetProperty(ref _newTaskDueDate, value);
+    }
+
+    public string NewTaskStatus
+    {
+        get => _newTaskStatus;
+        set => SetProperty(ref _newTaskStatus, value);
+    }
+
+    private async Task AddQuickToDoAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewTaskTitle))
+            return;
+
+        try
+        {
+            var link = new Link
+            {
+                Name = NewTaskTitle.Trim(),
+                Type = LinkType.ToDo,
+                Status = NewTaskStatus ?? "Not Started",
+                StartAt = NewTaskDueDate,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+                EnableReminder = false
+            };
+
+            await _linkService.CreateLinkAsync(link);
+            NewTaskTitle = string.Empty;
+            NewTaskDueDate = null;
+            NewTaskStatus = "Not Started";
+            await LoadToDoItemsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error creating task: {ex.Message}");
+        }
     }
 
     public async Task LoadToDoItemsAsync()
@@ -190,7 +243,9 @@ public class ToDoViewModel : ViewModelBase
             var searchLower = SearchText.ToLowerInvariant();
             if (!todoItem.Name.ToLowerInvariant().Contains(searchLower) &&
                 !(todoItem.Description?.ToLowerInvariant().Contains(searchLower) ?? false) &&
-                !todoItem.Status.ToLowerInvariant().Contains(searchLower))
+                !todoItem.Status.ToLowerInvariant().Contains(searchLower) &&
+                !todoItem.DueIn.ToLowerInvariant().Contains(searchLower) &&
+                !todoItem.DueDateDisplay.ToLowerInvariant().Contains(searchLower))
             {
                 return false;
             }
@@ -307,7 +362,30 @@ public class ToDoItemViewModel : ViewModelBase
     public DateTime CreatedAt { get; }
     public bool EnableReminder { get; }
     public int MinutesInterval { get; }
+    public DateTime? DueDate { get; }
     public bool IsCompleted => Status == "Completed";
+    public bool IsOverdue => DueDate.HasValue && !IsCompleted && DueDate.Value < DateTime.Now;
+    public bool IsUrgent => DueDate.HasValue && !IsCompleted && !IsOverdue && DueDate.Value <= DateTime.Now.AddHours(24);
+    public string DueDateDisplay => DueDate.HasValue ? DueDate.Value.ToLocalTime().ToString("MMM d HH:mm") : "No due date";
+    public string DueIn
+    {
+        get
+        {
+            if (!DueDate.HasValue)
+                return "No due date";
+
+            var timeUntil = DueDate.Value - DateTime.Now;
+            if (IsOverdue)
+                return "Overdue";
+            if (timeUntil.TotalMinutes < 60)
+                return $"Due in {Math.Max(1, (int)timeUntil.TotalMinutes)}m";
+            if (timeUntil.TotalHours < 24)
+                return $"Due in {Math.Max(1, (int)timeUntil.TotalHours)}h";
+            if (timeUntil.TotalDays < 7)
+                return $"Due in {Math.Ceiling(timeUntil.TotalDays)}d";
+            return DueDateDisplay;
+        }
+    }
     public string StatusIcon => Status switch
     {
         "Completed" => "✅",

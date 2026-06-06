@@ -108,9 +108,31 @@
                 </StackPanel>
             </Border>
 
-            <!-- WebView2 Area - React Workflow Designer -->
+            <!-- Workflow Designer -->
             <Border Grid.Row="2" Background="Transparent" CornerRadius="0,0,12,12">
-                <wv2:WebView2 Name="WorkflowDesignerWebView" Source="about:blank"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="280"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="#1A1A1A" BorderBrush="#33FFFFFF" BorderThickness="0,0,1,0" Padding="12">
+                        <StackPanel>
+                            <TextBlock Text="Components" Foreground="White" FontSize="14" Margin="0,0,0,8"/>
+                            <ListBox x:Name="ComponentPalette"
+                                     Background="#1E1E1E"
+                                     Foreground="White"
+                                     BorderThickness="0"
+                                     MouseDoubleClick="ComponentPalette_MouseDoubleClick"
+                                     DisplayMemberPath="DisplayName"
+                                     SelectedValuePath="Name"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Background="Transparent" CornerRadius="0,0,12,12">
+                        <wv2:WebView2 Name="WorkflowDesignerWebView" Source="about:blank"/>
+                    </Border>
+                </Grid>
             </Border>
         </Grid>
     </Border>

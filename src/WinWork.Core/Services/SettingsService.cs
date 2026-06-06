@@ -23,7 +23,9 @@ public class SettingsService : ISettingsService
         { "AutoBackup", "true" },
         { "AutoBackupInterval", "7" },
         { "BackgroundColor", "#FF2B2D30" },
-        { "BackgroundOpacity", "95" }
+        { "BackgroundOpacity", "95" },
+        { "DesktopSearchWidgetEnabled", "false" },
+        { "DesktopTerminalWidgetEnabled", "false" }
     };
     
     // Convenience accessors for terminal settings
@@ -75,6 +77,29 @@ public class SettingsService : ISettingsService
         if (!valid.Contains(terminal, StringComparer.OrdinalIgnoreCase)) return false;
         return await SetSettingAsync("Terminal.Default", terminal);
     }
+
+    public async Task<bool> GetDesktopSearchWidgetEnabledAsync()
+    {
+        var value = await GetSettingAsync<bool>("DesktopSearchWidgetEnabled");
+        return value ?? false;
+    }
+
+    public async Task<bool> SetDesktopSearchWidgetEnabledAsync(bool enabled)
+    {
+        return await SetSettingAsync("DesktopSearchWidgetEnabled", enabled);
+    }
+
+    public async Task<bool> GetDesktopTerminalWidgetEnabledAsync()
+    {
+        var value = await GetSettingAsync<bool>("DesktopTerminalWidgetEnabled");
+        return value ?? false;
+    }
+
+    public async Task<bool> SetDesktopTerminalWidgetEnabledAsync(bool enabled)
+    {
+        return await SetSettingAsync("DesktopTerminalWidgetEnabled", enabled);
+    }
+
     public async Task<bool> GetShowNotificationsAsync()
     {
         var value = await GetSettingAsync<bool>("ShowNotifications");

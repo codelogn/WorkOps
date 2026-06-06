@@ -1,0 +1,319 @@
+using Moq;
+using WinWork.Core.Services;
+using WinWork.Core.Tests.Helpers;
+using WinWork.Data.Repositories;
+using WinWork.Models;
+
+namespace WinWork.Core.Tests.Services;
+
+public class LinkServiceTests
+{
+    private readonly Mock<ILinkRepository> _repo = new(MockBehavior.Strict);
+    private readonly Mock<ILinkOpenerService> _opener = new(MockBehavior.Strict);
+    private readonly LinkService _sut;
+
+    public LinkServiceTests() => _sut = new LinkService(_repo.Object, _opener.Object);
+
+    // ── SearchLinksAsync ───────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task SearchLinksAsync_EmptyTerm_ReturnsEmptyWithoutCallingRepo()
+    {
+        var result = await _sut.SearchLinksAsync("");
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task SearchLinksAsync_WhitespaceTerm_ReturnsEmptyWithoutCallingRepo()
+    {
+        var result = await _sut.SearchLinksAsync("   ");
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task SearchLinksAsync_ValidTerm_CallsRepoWithTrimmedTerm()
+    {
+        _repo.Setup(r => r.SearchAsync("hello")).ReturnsAsync(Array.Empty<Link>());
+        await _sut.SearchLinksAsync("  hello  ");
+        _repo.Verify(r => r.SearchAsync("hello"), Times.Once);
+    }
+
+    // ── ValidateLinkAsync ──────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ValidateLinkAsync_NullLink_ReturnsFalse()
+    {
+        Assert.False(await _sut.ValidateLinkAsync(null!));
+    }
+
+    [Fact]
+    public async Task ValidateLinkAsync_EmptyName_ReturnsFalse()
+    {
+        var link = new LinkBuilder().WithName("").Build();
+        Assert.False(await _sut.ValidateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task ValidateLinkAsync_FolderType_NoUrlRequired_ReturnsTrue()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Folder).WithName("MyFolder").WithUrl(null).Build();
+        Assert.True(await _sut.ValidateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task ValidateLinkAsync_TerminalType_WithCommand_ReturnsTrue()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Terminal).WithName("MyTerminal").WithCommand("dir").Build();
+        Assert.True(await _sut.ValidateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task ValidateLinkAsync_TerminalType_EmptyCommand_ReturnsFalse()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Terminal).WithName("MyTerminal").WithCommand(null).Build();
+        Assert.False(await _sut.ValidateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task ValidateLinkAsync_WebUrlType_EmptyUrl_ReturnsFalse()
+    {
+        var link = new LinkBuilder().WithType(LinkType.WebUrl).WithName("MyUrl").WithUrl("").Build();
+        Assert.False(await _sut.ValidateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task ValidateLinkAsync_WebUrlType_ValidUrl_CallsOpenerValidate()
+    {
+        _opener.Setup(o => o.ValidateLink("https://example.com", LinkType.WebUrl)).Returns(true);
+        var link = new LinkBuilder().WithType(LinkType.WebUrl).WithName("MyUrl").WithUrl("https://example.com").Build();
+        Assert.True(await _sut.ValidateLinkAsync(link));
+        _opener.Verify(o => o.ValidateLink("https://example.com", LinkType.WebUrl), Times.Once);
+    }
+
+    [Fact]
+    public async Task ValidateLinkAsync_NotesType_NoUrlRequired_ReturnsTrue()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Notes).WithName("MyNote").WithUrl(null).Build();
+        Assert.True(await _sut.ValidateLinkAsync(link));
+    }
+
+    // ── CreateLinkAsync ────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateLinkAsync_InvalidLink_ThrowsArgumentException()
+    {
+        var link = new LinkBuilder().WithName("").Build();
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.CreateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_WebUrlWithoutUrl_ThrowsArgumentException()
+    {
+        var link = new LinkBuilder().WithType(LinkType.WebUrl).WithName("Test").WithUrl("").Build();
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.CreateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_TerminalWithoutCommand_ThrowsArgumentException()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Terminal).WithName("Test").WithCommand(null).Build();
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.CreateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_FolderLink_CreatesSuccessfully()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Folder).WithName("MyFolder").WithUrl(null).Build();
+        _repo.Setup(r => r.CreateAsync(link)).ReturnsAsync(link);
+        var result = await _sut.CreateLinkAsync(link);
+        Assert.Equal("MyFolder", result.Name);
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_TerminalWithCommand_CreatesSuccessfully()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Terminal).WithName("MyTerminal").WithCommand("ls").Build();
+        _repo.Setup(r => r.CreateAsync(link)).ReturnsAsync(link);
+        var result = await _sut.CreateLinkAsync(link);
+        Assert.Equal("MyTerminal", result.Name);
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_WebUrlWithValidUrl_CreatesSuccessfully()
+    {
+        _opener.Setup(o => o.ValidateLink("https://example.com", LinkType.WebUrl)).Returns(true);
+        var link = new LinkBuilder().WithType(LinkType.WebUrl).WithName("TestUrl").WithUrl("https://example.com").Build();
+        _repo.Setup(r => r.CreateAsync(link)).ReturnsAsync(link);
+        var result = await _sut.CreateLinkAsync(link);
+        Assert.Equal("TestUrl", result.Name);
+    }
+
+    // ── UpdateLinkAsync ────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task UpdateLinkAsync_NonExistentId_ThrowsInvalidOperationException()
+    {
+        _opener.Setup(o => o.ValidateLink("https://example.com", LinkType.WebUrl)).Returns(true);
+        var link = new LinkBuilder().WithId(99).WithType(LinkType.WebUrl).WithName("Test").WithUrl("https://example.com").Build();
+        _repo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Link?)null);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.UpdateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task UpdateLinkAsync_ExistingLink_CallsRepoUpdate()
+    {
+        var link = new LinkBuilder().WithId(1).WithType(LinkType.Folder).WithName("Updated").WithUrl(null).Build();
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(link);
+        _repo.Setup(r => r.UpdateAsync(link)).ReturnsAsync(link);
+        var result = await _sut.UpdateLinkAsync(link);
+        Assert.Equal("Updated", result.Name);
+        _repo.Verify(r => r.UpdateAsync(link), Times.Once);
+    }
+
+    // ── DeleteLinkRecursiveAsync ───────────────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteLinkRecursiveAsync_NonExistentLink_ReturnsEmptyList()
+    {
+        _repo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Link?)null);
+        var result = await _sut.DeleteLinkRecursiveAsync(99);
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task DeleteLinkRecursiveAsync_LeafLink_ReturnsOneItem()
+    {
+        var link = new LinkBuilder().WithId(1).WithName("Leaf").WithType(LinkType.WebUrl).Build();
+        link.Children = new List<Link>();
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(link);
+        _repo.Setup(r => r.DeleteAsync(1)).ReturnsAsync(true);
+
+        var result = await _sut.DeleteLinkRecursiveAsync(1);
+        Assert.Single(result);
+        Assert.Equal("Leaf", result[0].Name);
+    }
+
+    [Fact]
+    public async Task DeleteLinkRecursiveAsync_FolderWithChildren_RecursivelyDeletesAll()
+    {
+        var child = new LinkBuilder().WithId(2).WithName("Child").WithType(LinkType.WebUrl).Build();
+        child.Children = new List<Link>();
+
+        var parent = new LinkBuilder().WithId(1).WithName("Parent").WithType(LinkType.Folder).Build();
+        parent.Children = new List<Link> { child };
+
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(parent);
+        _repo.Setup(r => r.GetByIdAsync(2)).ReturnsAsync(child);
+        _repo.Setup(r => r.DeleteAsync(It.IsAny<int>())).ReturnsAsync(true);
+
+        var result = await _sut.DeleteLinkRecursiveAsync(1);
+        Assert.Equal(2, result.Count);
+    }
+
+    // ── MoveLinkAsync ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task MoveLinkAsync_NonExistentParent_ThrowsArgumentException()
+    {
+        _repo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Link?)null);
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.MoveLinkAsync(1, 99, 0));
+    }
+
+    [Fact]
+    public async Task MoveLinkAsync_FolderIntoDescendant_ThrowsInvalidOperationException()
+    {
+        var folder = new LinkBuilder().WithId(1).WithType(LinkType.Folder).Build();
+        var child = new LinkBuilder().WithId(2).WithType(LinkType.Folder).WithParentId(1).Build();
+
+        _repo.Setup(r => r.GetByIdAsync(2)).ReturnsAsync(child);
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(folder);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.MoveLinkAsync(1, 2, 0));
+    }
+
+    [Fact]
+    public async Task MoveLinkAsync_ToValidParent_Succeeds()
+    {
+        var link = new LinkBuilder().WithId(1).WithType(LinkType.WebUrl).Build();
+        var newParent = new LinkBuilder().WithId(3).WithType(LinkType.Folder).Build();
+
+        _repo.Setup(r => r.GetByIdAsync(3)).ReturnsAsync(newParent);
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(link);
+        _repo.Setup(r => r.MoveAsync(1, 3, 0)).ReturnsAsync(true);
+
+        var result = await _sut.MoveLinkAsync(1, 3, 0);
+        Assert.True(result);
+    }
+
+    // ── OpenLinkAsync ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task OpenLinkAsync_NonExistentId_ThrowsArgumentException()
+    {
+        _repo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Link?)null);
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.OpenLinkAsync(99));
+    }
+
+    [Fact]
+    public async Task OpenLinkAsync_FolderLink_ThrowsInvalidOperationException()
+    {
+        var link = new LinkBuilder().WithId(1).WithType(LinkType.Folder).Build();
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(link);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.OpenLinkAsync(1));
+    }
+
+    [Fact]
+    public async Task OpenLinkAsync_SuccessfulOpen_UpdatesAccessInfo()
+    {
+        var link = new LinkBuilder().WithId(1).WithType(LinkType.WebUrl).Build();
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(link);
+        _opener.Setup(o => o.OpenAsync(link)).ReturnsAsync(true);
+        _repo.Setup(r => r.UpdateAccessInfoAsync(1)).Returns(Task.CompletedTask);
+
+        await _sut.OpenLinkAsync(1);
+        _repo.Verify(r => r.UpdateAccessInfoAsync(1), Times.Once);
+    }
+
+    [Fact]
+    public async Task OpenLinkAsync_FailedOpen_DoesNotUpdateAccessInfo()
+    {
+        var link = new LinkBuilder().WithId(1).WithType(LinkType.WebUrl).Build();
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(link);
+        _opener.Setup(o => o.OpenAsync(link)).ReturnsAsync(false);
+
+        await _sut.OpenLinkAsync(1);
+        _repo.Verify(r => r.UpdateAccessInfoAsync(It.IsAny<int>()), Times.Never);
+    }
+
+    // ── GetStartupEnabledLinksAsync ────────────────────────────────────────────
+
+    [Fact]
+    public async Task GetStartupEnabledLinksAsync_ExcludesFolders()
+    {
+        var folder = new LinkBuilder().WithType(LinkType.Folder).WithId(1).Build();
+        folder.IsWinStartEnabled = true;
+        var webUrl = new LinkBuilder().WithType(LinkType.WebUrl).WithId(2).Build();
+        webUrl.IsWinStartEnabled = true;
+
+        _repo.Setup(r => r.GetAllAsync()).ReturnsAsync(new[] { folder, webUrl });
+
+        var result = (await _sut.GetStartupEnabledLinksAsync()).ToList();
+        Assert.Single(result);
+        Assert.Equal(2, result[0].Id);
+    }
+
+    [Fact]
+    public async Task GetStartupEnabledLinksAsync_OnlyReturnsEnabled()
+    {
+        var enabled = new LinkBuilder().WithType(LinkType.WebUrl).WithId(1).Build();
+        enabled.IsWinStartEnabled = true;
+        var disabled = new LinkBuilder().WithType(LinkType.WebUrl).WithId(2).Build();
+        disabled.IsWinStartEnabled = false;
+
+        _repo.Setup(r => r.GetAllAsync()).ReturnsAsync(new[] { enabled, disabled });
+
+        var result = (await _sut.GetStartupEnabledLinksAsync()).ToList();
+        Assert.Single(result);
+        Assert.Equal(1, result[0].Id);
+    }
+}
