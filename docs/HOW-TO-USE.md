@@ -178,11 +178,44 @@ For File Path, Folder Path, and Application types, use the **Browse** button to 
 
 ## Settings
 
+- **Search bar**: type in the search box at the top of the left panel to find any setting by
+  name or keyword. Click a result (or press **Enter** for the first match) to jump straight to
+  that page — the matching control is scrolled into view and briefly highlighted. Press **Esc**
+  or the **✕** to clear.
 - **Storage Mode**: Local Only, Remote Only, or Local with Sync
 - **Sync**: Configure API URL, credentials, auto-sync interval
 - **MCP Server**: Enable/disable, set host/port/API key, HTTPS
 - **Theme**: Dark / Light mode
 - **Startup**: Start with Windows option
+
+### Window colours & transparency
+
+- **Use common style for all windows** (Interface page): when on, one background colour and
+  transparency apply to every window. Turn it off to set the main window and dropdown/popup
+  colours independently.
+- Pick a colour with the colour button or type a hex value, then **Save Interface Settings** —
+  the colour applies immediately and persists.
+
+---
+
+## Desktop Widgets & Docks
+
+WinWork has several optional always-available surfaces. Enable each on **Settings → Interface →
+Desktop Widgets**, and choose a **display mode** for each: *Topmost* (floats above windows),
+*Normal* (regular window), or *Desktop* (pinned behind desktop icons).
+
+- **Edge dock** — a thin strip on the left screen edge that expands on hover into a vertical
+  menu (Home, Hotclicks, HotNavs, Times, To Do, Apps, Tools, Add New, Settings). Click the
+  **📌 pin** button in its header to keep it open until you unpin it; the pinned state is
+  remembered across restarts.
+- **Dock bar** — a floating **horizontal toolbar** with the same menu actions as the edge dock.
+  **Drag it anywhere** by its handle (☰) and WinWork remembers its position. Enable it with
+  *Enable WinWork dock bar (horizontal, draggable)*.
+- **Widget control bar** — a compact "soundbar" with toggle buttons to show/hide the Search
+  widget, Terminal workspace, Edge dock, and Dock bar. Active widgets are highlighted.
+- **Desktop search widget** and **Desktop terminal workspace** — standalone floating widgets.
+
+All of these can run independently — enable any combination you like.
 
 ---
 

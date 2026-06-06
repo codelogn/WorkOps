@@ -29,6 +29,12 @@ public class SettingsService : ISettingsService
         { "Widget.SearchBar.Mode", "Topmost" },
         { "Widget.TerminalWorkspace.Mode", "Topmost" },
         { "Widget.EdgeDock.Mode", "Topmost" },
+        { "Widget.DockBar.Mode", "Topmost" },
+        { "WidgetControlBarEnabled", "false" },
+        { "BrowserBodySearchEnabled", "false" },
+        { "UseCommonWindowStyle", "true" },
+        { "EdgeDockPinned", "false" },
+        { "HorizontalDockEnabled", "false" },
     };
 
     private static readonly HashSet<string> ValidWidgetModes =
@@ -95,6 +101,50 @@ public class SettingsService : ISettingsService
         var valid = new[] { "PowerShell", "Git Bash", "CMD" };
         if (!valid.Contains(terminal, StringComparer.OrdinalIgnoreCase)) return false;
         return await SetSettingAsync("Terminal.Default", terminal);
+    }
+
+    public async Task<bool> GetWidgetControlBarEnabledAsync()
+    {
+        var value = await GetSettingAsync<bool>("WidgetControlBarEnabled");
+        return value ?? false;
+    }
+
+    public async Task<bool> SetWidgetControlBarEnabledAsync(bool enabled)
+    {
+        return await SetSettingAsync("WidgetControlBarEnabled", enabled);
+    }
+
+    public async Task<bool> GetBrowserBodySearchEnabledAsync()
+    {
+        var value = await GetSettingAsync<bool>("BrowserBodySearchEnabled");
+        return value ?? false;
+    }
+
+    public async Task<bool> SetBrowserBodySearchEnabledAsync(bool enabled)
+    {
+        return await SetSettingAsync("BrowserBodySearchEnabled", enabled);
+    }
+
+    public async Task<bool> GetUseCommonWindowStyleAsync()
+    {
+        var value = await GetSettingAsync<bool>("UseCommonWindowStyle");
+        return value ?? true;
+    }
+
+    public async Task<bool> SetUseCommonWindowStyleAsync(bool value)
+    {
+        return await SetSettingAsync("UseCommonWindowStyle", value);
+    }
+
+    public async Task<bool> GetHorizontalDockEnabledAsync()
+    {
+        var value = await GetSettingAsync<bool>("HorizontalDockEnabled");
+        return value ?? false;
+    }
+
+    public async Task<bool> SetHorizontalDockEnabledAsync(bool enabled)
+    {
+        return await SetSettingAsync("HorizontalDockEnabled", enabled);
     }
 
     public async Task<bool> GetDesktopSearchWidgetEnabledAsync()

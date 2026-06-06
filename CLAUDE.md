@@ -61,3 +61,44 @@ business logic — see "what we don't test" in the test README.
 - Create EF Core migrations.
 - Hard-code paths — use `Environment.GetFolderPath` or app base directory helpers.
 - Add `Topmost="True"` to widget XAML — widget display mode is driven by `WidgetDisplayMode.Apply`.
+
+## End-of-task checklist — display every time
+
+After completing **any** task, print a checklist block in this exact format before your final
+summary. Never skip it, even for tiny changes.
+
+```
+## Session checklist
+| # | Check | Result |
+|---|-------|--------|
+| 1 | Tests | ✅ 647 passed, 0 failed  OR  ❌ N failed — <one-line reason> |
+| 2 | Published | ✅ scripts/run_and_publish.ps1 ran  OR  ⏭ skipped — <reason> |
+| 3 | Docs | ✅ docs/ updated  OR  ⏭ no user-visible change |
+| 4 | Suggestions | see below |
+
+### Improvement suggestions
+- **Scalability**: <one sentence or "none spotted">
+- **Modernisation**: <one sentence or "none spotted">
+- **Performance**: <one sentence or "none spotted">
+- **Productivity**: <one sentence or "none spotted">
+```
+
+**Rules for each row:**
+
+1. **Tests** — Run `dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj` whenever
+   business logic in `WinWork.Core`, `WinWork.Data`, or a utility class was touched. Report the
+   exact passed/failed count from the runner output. If nothing testable changed (pure XAML
+   layout, P/Invoke wrappers, UI-only code-behind) write ⏭ and state why.
+
+2. **Published** — Run `.\scripts\run_and_publish.ps1` when the task adds or changes runtime
+   behaviour the user would want to test in the installed app (new feature, significant bug fix).
+   Skip for: test-only changes, documentation, settings-file edits, or when the user has not
+   asked for a publish. Always give a one-phrase reason when skipping.
+
+3. **Docs** — Check whether any user-visible feature, setting, or API changed. If yes, update
+   the relevant file(s) in `docs/` and mark ✅. If the change is internal-only (refactor,
+   test, infrastructure) mark ⏭ and say so.
+
+4. **Suggestions** — After every task, scan the code you touched for one concrete opportunity in
+   each of the four categories. "None spotted" is acceptable only when genuinely nothing applies.
+   Keep each suggestion to one sentence; include the file/class name where relevant.

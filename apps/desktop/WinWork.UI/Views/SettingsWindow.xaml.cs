@@ -417,6 +417,314 @@ public partial class SettingsWindow : Window
         }
     }
 
+    #endregion
+
+    #region Settings Search
+
+    /// <summary>One searchable setting: where it lives and how to locate the control.</summary>
+    private sealed record SettingSearchEntry(string Label, string Keywords, string CategoryTag, string CategoryName, string Anchor);
+
+    // Curated index of the most useful settings. Anchor = the label/content text used to
+    // locate (scroll to + highlight) the actual control on its page.
+    private static readonly SettingSearchEntry[] _searchIndex =
+    {
+        // Interface — Appearance & Theme
+        new("Theme", "dark light auto appearance color scheme", "Interface", "Interface", "Theme:"),
+        new("Glassmorphism effects", "blur transparency acrylic glass", "Interface", "Interface", "Enable glassmorphism effects"),
+        new("Show tree view icons", "icons tree sidebar", "Interface", "Interface", "Show tree view icons"),
+        new("Auto-save changes", "autosave save automatically", "Interface", "Interface", "Auto-save changes"),
+        // Interface — Window Colours & Transparency
+        new("Use common style for all windows", "common color theme all windows shared", "Interface", "Interface", "Use common style for all windows"),
+        new("Application background color", "background colour hex window", "Interface", "Interface", "Application background color (CSS/Hex):"),
+        new("Window transparency", "opacity transparent see through", "Interface", "Interface", "Window transparency (%):"),
+        new("Dropdown background color", "popup dropdown colour menu", "Interface", "Interface", "Dropdown/popup background color (Hex):"),
+        // Interface — System Tray
+        new("Tray menu background color", "system tray notification area colour", "Interface", "Interface", "Pick tray menu background color"),
+        new("Tray menu transparency", "system tray opacity", "Interface", "Interface", "Tray menu transparency (%):"),
+        // Interface — Web View
+        new("Web view transparency", "browser webview opacity", "Interface", "Interface", "Web view transparency (%):"),
+        // Interface — Desktop Widgets
+        new("Desktop search widget", "search bar widget desktop taskbar", "Interface", "Interface", "Enable desktop search widget"),
+        new("Desktop terminal workspace", "terminal console widget workspace", "Interface", "Interface", "Enable desktop terminal workspace"),
+        new("Edge dock display mode", "dock sidebar topmost normal desktop", "Interface", "Interface", "Edge dock display mode:"),
+        new("WinWork dock bar (horizontal)", "dock bar horizontal toolbar floating draggable", "Interface", "Interface", "Enable WinWork dock bar (horizontal, draggable)"),
+        new("Dock bar display mode", "dock bar topmost normal desktop layer", "Interface", "Interface", "Dock bar display mode:"),
+        new("Widget control bar (soundbar)", "control bar soundbar widgets toggle", "Interface", "Interface", "Enable widget control bar (horizontal soundbar)"),
+        new("Search Chrome tab page content", "browser chrome body html search tabs", "Interface", "Interface", "Search Chrome tab page content (slower, opt-in)"),
+        // Application
+        new("Application name", "app name title", "Application", "Application", "Application Name:"),
+        new("Confirm before deleting", "delete confirmation prompt", "Application", "Application", "Confirm before deleting items"),
+        new("Auto-backup interval", "backup interval frequency", "Application", "Application", "Auto-backup interval (minutes):"),
+        // Terminal
+        new("PowerShell path", "terminal shell powershell pwsh", "Terminal", "Terminal", "PowerShell path:"),
+        new("Git Bash path", "terminal git bash shell", "Terminal", "Terminal", "Git Bash path:"),
+        new("CMD path", "terminal command prompt cmd", "Terminal", "Terminal", "CMD path:"),
+        new("Default terminal", "terminal shell default", "Terminal", "Terminal", "Default terminal:"),
+        // Startup
+        new("Start with Windows", "startup boot launch login autostart", "Startup", "Startup", "Start with Windows"),
+        new("Restore last window position", "window position remember startup", "Startup", "Startup", "Restore last window position"),
+        new("Load last opened database", "database startup last open", "Startup", "Startup", "Load last opened database"),
+        new("Default database path", "database path file location", "Startup", "Startup", "Default database path:"),
+        // Data & storage
+        new("Database settings", "database sqlite file optimize", "Database", "Database", "Database file path:"),
+        new("Remote API", "remote server sync api cloud connect", "RemoteApi", "Remote API", ""),
+        new("Sync & conflicts", "sync conflict merge remote", "SyncConflicts", "Sync & Conflicts", ""),
+        new("Backup folder", "backup folder location retention", "Backup", "Backup", "Backup folder:"),
+        new("Backup interval", "backup frequency hours", "Backup", "Backup", "Backup interval (hours):"),
+        new("Import / Export data", "import export json csv html backup", "ImportExport", "Import/Export", ""),
+        // Advanced
+        new("Performance", "performance speed optimization", "Performance", "Performance", ""),
+        new("Security", "security password encryption", "Security", "Security", ""),
+        new("Logging", "logs logging diagnostics troubleshoot", "Logging", "Logging", ""),
+        new("MCP Server", "mcp server api integration model context protocol", "McpServer", "MCP Server", ""),
+        new("About WinWork", "about version info credits", "About", "About", ""),
+    };
+
+    // Restore-highlight bookkeeping
+    private System.Windows.Controls.Control? _highlightedControl;
+    private System.Windows.Media.Brush? _highlightOriginalBrush;
+    private System.Windows.Threading.DispatcherTimer? _highlightTimer;
+    private bool _suppressSearchEvents;
+
+    private void SettingsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var raw = SettingsSearchBox.Text ?? string.Empty;
+        var query = raw.Trim();
+
+        if (SearchPlaceholder != null)
+            SearchPlaceholder.Visibility = string.IsNullOrEmpty(raw) ? Visibility.Visible : Visibility.Collapsed;
+        if (SearchClearButton != null)
+            SearchClearButton.Visibility = string.IsNullOrEmpty(query) ? Visibility.Collapsed : Visibility.Visible;
+
+        if (string.IsNullOrEmpty(query))
+        {
+            ShowTreeView();
+            return;
+        }
+
+        var matches = _searchIndex
+            .Where(en => en.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                      || en.Keywords.Contains(query, StringComparison.OrdinalIgnoreCase)
+                      || en.CategoryName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        SearchResultsList.ItemsSource = matches;
+        SearchResultsList.Visibility = Visibility.Visible;
+        SettingsTreeView.Visibility = Visibility.Collapsed;
+        SearchNoResults.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowTreeView()
+    {
+        SearchResultsList.Visibility = Visibility.Collapsed;
+        SearchNoResults.Visibility = Visibility.Collapsed;
+        SettingsTreeView.Visibility = Visibility.Visible;
+    }
+
+    private void SettingsSearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            SettingsSearchBox.Text = string.Empty;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            if (SearchResultsList.Items.Count > 0)
+            {
+                var first = SearchResultsList.Items[0] as SettingSearchEntry;
+                if (first != null) NavigateToSearchEntry(first);
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void SearchClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsSearchBox.Text = string.Empty;
+        SettingsSearchBox.Focus();
+    }
+
+    private void SearchResultsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSearchEvents) return;
+        if (SearchResultsList.SelectedItem is not SettingSearchEntry entry) return;
+        NavigateToSearchEntry(entry);
+    }
+
+    private void NavigateToSearchEntry(SettingSearchEntry entry)
+    {
+        _suppressSearchEvents = true;
+        try
+        {
+            // Dismiss the search UI and restore the tree.
+            SettingsSearchBox.Text = string.Empty;   // fires TextChanged -> ShowTreeView()
+
+            // Navigate (selecting the node triggers LoadSettingsContent via SelectedItemChanged).
+            if (!SelectTreeNodeByTag(SettingsTreeView.Items, entry.CategoryTag))
+                LoadSettingsContent(entry.CategoryTag);
+
+            if (!string.IsNullOrWhiteSpace(entry.Anchor))
+                ScrollToSettingWithRetry(entry.Anchor);
+        }
+        finally
+        {
+            _suppressSearchEvents = false;
+        }
+    }
+
+    private bool SelectTreeNodeByTag(System.Windows.Controls.ItemCollection items, string tag)
+    {
+        foreach (var obj in items)
+        {
+            if (obj is not TreeViewItem tvi) continue;
+
+            if ((tvi.Tag as string) == tag)
+            {
+                tvi.IsSelected = true;
+                tvi.BringIntoView();
+                return true;
+            }
+
+            if (tvi.Items.Count > 0 && SelectTreeNodeByTag(tvi.Items, tag))
+            {
+                tvi.IsExpanded = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void ScrollToSettingWithRetry(string anchor, int attemptsLeft = 12)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var el = FindSettingControl(SettingsContentPanel, anchor);
+            if (el != null)
+            {
+                el.BringIntoView();
+                HighlightSetting(el);
+                return;
+            }
+
+            if (attemptsLeft > 0)
+            {
+                var timer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(120)
+                };
+                timer.Tick += (s, e2) =>
+                {
+                    timer.Stop();
+                    ScrollToSettingWithRetry(anchor, attemptsLeft - 1);
+                };
+                timer.Start();
+            }
+        }), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private static bool AnchorMatches(string? text, string anchor)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        var t = text.Trim();
+        return t.Equals(anchor, StringComparison.OrdinalIgnoreCase)
+            || t.StartsWith(anchor, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private FrameworkElement? FindSettingControl(DependencyObject node, string anchor)
+    {
+        switch (node)
+        {
+            case CheckBox cb when AnchorMatches(cb.Content?.ToString(), anchor):
+                return cb;
+            case Button btn when AnchorMatches(btn.Content as string, anchor):
+                return btn;
+            case TextBlock tbk when AnchorMatches(tbk.Text, anchor):
+                return tbk;
+        }
+
+        int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);
+        if (count > 0)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var result = FindSettingControl(System.Windows.Media.VisualTreeHelper.GetChild(node, i), anchor);
+                if (result != null) return result;
+            }
+        }
+        else
+        {
+            // Visual tree not realised yet — fall back to the logical tree.
+            foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(node))
+            {
+                if (child is DependencyObject d)
+                {
+                    var result = FindSettingControl(d, anchor);
+                    if (result != null) return result;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Briefly highlights the located setting so the eye can find it after a jump.</summary>
+    private void HighlightSetting(FrameworkElement element)
+    {
+        // Highlight the control itself (CheckBox/Button) or, for a label match, the TextBlock.
+        System.Windows.Controls.Control? target = element as System.Windows.Controls.Control;
+
+        // Restore any previous highlight first.
+        RestoreHighlight();
+
+        var highlightBrush = new System.Windows.Media.SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(90, 0, 122, 255));
+
+        if (target != null)
+        {
+            _highlightedControl = target;
+            _highlightOriginalBrush = target.Background;
+            target.Background = highlightBrush;
+        }
+        else if (element is TextBlock tb)
+        {
+            tb.Background = highlightBrush;
+            // Track via a lightweight wrapper using the timer closure below.
+            _highlightedTextBlock = tb;
+            _highlightTextBlockOriginal = System.Windows.Media.Brushes.Transparent;
+        }
+
+        _highlightTimer?.Stop();
+        _highlightTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(1600)
+        };
+        _highlightTimer.Tick += (s, e) =>
+        {
+            _highlightTimer?.Stop();
+            RestoreHighlight();
+        };
+        _highlightTimer.Start();
+    }
+
+    private TextBlock? _highlightedTextBlock;
+    private System.Windows.Media.Brush? _highlightTextBlockOriginal;
+
+    private void RestoreHighlight()
+    {
+        if (_highlightedControl != null)
+        {
+            _highlightedControl.Background = _highlightOriginalBrush;
+            _highlightedControl = null;
+            _highlightOriginalBrush = null;
+        }
+        if (_highlightedTextBlock != null)
+        {
+            _highlightedTextBlock.Background = _highlightTextBlockOriginal;
+            _highlightedTextBlock = null;
+            _highlightTextBlockOriginal = null;
+        }
+    }
+
     private void LoadSettingsContent(string settingsCategory)
     {
         SettingsContentPanel.Children.Clear();
@@ -567,21 +875,18 @@ public partial class SettingsWindow : Window
     {
         AddSectionHeader("Interface Settings");
         AddDescription("Customize the user interface appearance and behavior.");
-        
+
         var mainWindow = Application.Current.MainWindow as MainWindow;
         var settingsService = mainWindow?.ViewModel?.SettingsService;
-        
-        // Load actual values from settings service
+
+        // Load all settings upfront
         string currentTheme = settingsService != null ? await settingsService.GetThemeAsync() : "Dark";
-        // Background opacity is stored via SettingsService as an integer (BackgroundOpacity).
-        // For backward compatibility, read any existing 'WindowTransparency' key and migrate it to BackgroundOpacity.
         double currentTransparency;
         if (settingsService != null)
         {
             var oldVal = await settingsService.GetSettingAsync<double>("WindowTransparency");
             if (oldVal.HasValue)
             {
-                // Migrate to BackgroundOpacity (int)
                 var migrated = (int)Math.Round(oldVal.Value);
                 await settingsService.SetBackgroundOpacityAsync(migrated);
                 currentTransparency = oldVal.Value;
@@ -599,20 +904,199 @@ public partial class SettingsWindow : Window
         var autoSave = settingsService != null ? (await settingsService.GetSettingAsync<bool>("AutoSave") ?? true) : true;
         var showTreeIcons = settingsService != null ? (await settingsService.GetSettingAsync<bool>("ShowTreeViewIcons") ?? true) : true;
         var glassmorphism = settingsService != null ? (await settingsService.GetSettingAsync<bool>("GlassmorphismEffects") ?? true) : true;
+        var useCommonStyle = settingsService != null ? await settingsService.GetUseCommonWindowStyleAsync() : true;
         var desktopSearchWidgetEnabled = settingsService != null ? await settingsService.GetDesktopSearchWidgetEnabledAsync() : false;
         var desktopTerminalWidgetEnabled = settingsService != null ? await settingsService.GetDesktopTerminalWidgetEnabledAsync() : false;
         var searchBarMode      = settingsService != null ? await settingsService.GetWidgetModeAsync("SearchBar")        : "Topmost";
         var terminalWidgetMode = settingsService != null ? await settingsService.GetWidgetModeAsync("TerminalWorkspace") : "Topmost";
         var edgeDockMode       = settingsService != null ? await settingsService.GetWidgetModeAsync("EdgeDock")         : "Topmost";
+        var dockBarMode        = settingsService != null ? await settingsService.GetWidgetModeAsync("DockBar")          : "Topmost";
+        var widgetControlBarEnabled  = settingsService != null ? await settingsService.GetWidgetControlBarEnabledAsync()  : false;
+        var browserBodySearchEnabled = settingsService != null ? await settingsService.GetBrowserBodySearchEnabledAsync() : false;
+        var horizontalDockEnabled    = settingsService != null ? await settingsService.GetHorizontalDockEnabledAsync()    : false;
+        string currentBg = settingsService != null ? (await settingsService.GetSettingAsync("BackgroundColor") ?? "") : "";
+        string currentDropdownBg = settingsService != null ? await settingsService.GetDropdownBackgroundColorAsync() : "#E6000000";
+        string currentTrayBg = settingsService != null ? await settingsService.GetTrayMenuBackgroundColorAsync() : "#1E1E1E";
+        int currentTrayOpacity = settingsService != null ? await settingsService.GetTrayMenuOpacityAsync() : 100;
+        int currentWebViewOpacity = settingsService != null ? await settingsService.GetWebViewOpacityAsync() : 100;
 
-        // Window Appearance section
+        // ── Group 1: Appearance & Theme ─────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Window Appearance");
+        AddSectionSubHeader("Appearance & Theme");
         AddThemeComboBox("Theme:", new[] { "Dark", "Light", "Auto" }, currentTheme);
-        AddCheckBox("Show tree view icons", showTreeIcons);
         AddCheckBox("Enable glassmorphism effects", glassmorphism);
+        AddCheckBox("Show tree view icons", showTreeIcons);
+        AddCheckBox("Auto-save changes", autoSave);
+
+        // ── Group 2: Window Colors & Transparency ────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Window Colors & Transparency");
+        AddDescription("Enable 'common style' to apply one color and transparency to all windows. Uncheck to configure each window independently.");
+
+        AddCheckBox("Use common style for all windows", useCommonStyle, async val =>
+        {
+            if (settingsService != null) await settingsService.SetUseCommonWindowStyleAsync(val);
+            SettingsContentPanel.Children.Clear();
+            LoadInterfaceSettings();
+        });
+
+        if (useCommonStyle)
+        {
+            var bgTextBox = AddTextSetting("Application background color (CSS/Hex):", currentBg);
+            AddButton("Pick background color", async () =>
+            {
+                try
+                {
+                    var cd = new System.Windows.Forms.ColorDialog();
+                    var seed = bgTextBox.Text;
+                    if (!string.IsNullOrWhiteSpace(seed))
+                    {
+                        try
+                        {
+                            var sc = System.Windows.Media.ColorConverter.ConvertFromString(seed) as System.Windows.Media.Color?;
+                            if (sc.HasValue) { var c = sc.Value; cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B); }
+                        }
+                        catch { }
+                    }
+                    var res = cd.ShowDialog();
+                    if (res == System.Windows.Forms.DialogResult.OK)
+                    {
+                        var sel = cd.Color;
+                        var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
+                        // Keep the textbox in sync so the Save button persists the picked value
+                        // (not the stale original) — this was the cause of the "color resets on Save" bug.
+                        bgTextBox.Text = hex;
+                        if (settingsService != null) await settingsService.SetBackgroundColorAsync(hex);
+                        var mw = Application.Current.MainWindow as MainWindow;
+                        if (mw != null)
+                        {
+                            var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(sel.A, sel.R, sel.G, sel.B));
+                            ApplyBackgroundToMainWindow(mw, brush);
+                            ApplyBackgroundToSettingsWindow(brush);
+                            RefreshAllWindowBackgrounds(brush);
+                        }
+                        System.Windows.MessageBox.Show($"Background color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                catch (Exception ex) { System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+            });
+            AddTransparencySlider("Window transparency (%):", currentTransparency);
+        }
+        else
+        {
+            AddDescription("Main window");
+            var bgTextBox = AddTextSetting("Application background color (CSS/Hex):", currentBg);
+            AddButton("Pick background color (main window)", async () =>
+            {
+                try
+                {
+                    var cd = new System.Windows.Forms.ColorDialog();
+                    var seed = bgTextBox.Text;
+                    if (!string.IsNullOrWhiteSpace(seed))
+                    {
+                        try
+                        {
+                            var sc = System.Windows.Media.ColorConverter.ConvertFromString(seed) as System.Windows.Media.Color?;
+                            if (sc.HasValue) { var c = sc.Value; cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B); }
+                        }
+                        catch { }
+                    }
+                    var res = cd.ShowDialog();
+                    if (res == System.Windows.Forms.DialogResult.OK)
+                    {
+                        var sel = cd.Color;
+                        var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
+                        bgTextBox.Text = hex;
+                        if (settingsService != null) await settingsService.SetBackgroundColorAsync(hex);
+                        var mw = Application.Current.MainWindow as MainWindow;
+                        if (mw != null)
+                        {
+                            var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(sel.A, sel.R, sel.G, sel.B));
+                            ApplyBackgroundToMainWindow(mw, brush);
+                            ApplyBackgroundToSettingsWindow(brush);
+                        }
+                        System.Windows.MessageBox.Show($"Main window color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                catch (Exception ex) { System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+            });
+            AddTransparencySlider("Window transparency (%):", currentTransparency);
+
+            AddDescription("Dropdown & popup windows");
+            var dropdownTextBox = AddTextSetting("Dropdown/popup background color (Hex):", currentDropdownBg);
+            AddButton("Pick dropdown background color", async () =>
+            {
+                try
+                {
+                    var cd = new System.Windows.Forms.ColorDialog();
+                    var seed = dropdownTextBox.Text;
+                    if (!string.IsNullOrWhiteSpace(seed))
+                    {
+                        try
+                        {
+                            var sc = System.Windows.Media.ColorConverter.ConvertFromString(seed) as System.Windows.Media.Color?;
+                            if (sc.HasValue) { var c = sc.Value; cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B); }
+                        }
+                        catch { }
+                    }
+                    var res = cd.ShowDialog();
+                    if (res == System.Windows.Forms.DialogResult.OK)
+                    {
+                        var sel = cd.Color;
+                        var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
+                        dropdownTextBox.Text = hex;
+                        if (settingsService != null) await settingsService.SetDropdownBackgroundColorAsync(hex);
+                        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(sel.A, sel.R, sel.G, sel.B));
+                        Application.Current.Resources["DropdownBackgroundBrush"] = brush;
+                        System.Windows.MessageBox.Show($"Dropdown background color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                catch (Exception ex) { System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+            });
+        }
+
+        // ── Group 3: System Tray ─────────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("System Tray");
+        AddButton("Pick tray menu background color", async () =>
+        {
+            try
+            {
+                var cd = new System.Windows.Forms.ColorDialog();
+                if (!string.IsNullOrWhiteSpace(currentTrayBg))
+                {
+                    try
+                    {
+                        var sc = System.Windows.Media.ColorConverter.ConvertFromString(currentTrayBg) as System.Windows.Media.Color?;
+                        if (sc.HasValue) { var c = sc.Value; cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B); }
+                    }
+                    catch { }
+                }
+                var res = cd.ShowDialog();
+                if (res == System.Windows.Forms.DialogResult.OK)
+                {
+                    var sel = cd.Color;
+                    var hex = $"#{sel.R:X2}{sel.G:X2}{sel.B:X2}";
+                    if (settingsService != null) await settingsService.SetTrayMenuBackgroundColorAsync(hex);
+                    System.Windows.MessageBox.Show($"Tray menu color saved: {hex}\nReopen the tray menu to see changes.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex) { System.Windows.MessageBox.Show($"Failed to pick tray menu color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+        });
+        AddTrayMenuTransparencySlider(currentTrayOpacity, settingsService);
+
+        // ── Group 4: Web View ────────────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Web View Windows");
+        AddWebViewTransparencySlider(currentWebViewOpacity, settingsService);
+
+        // ── Group 5: Desktop Widgets ─────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Desktop Widgets");
+        AddDescription("Enable each widget and choose how it layers over other windows.");
+
         AddCheckBox("Enable desktop search widget", desktopSearchWidgetEnabled);
-        AddComboBoxSetting("Search widget display mode:", new[] { "Topmost", "Normal", "Desktop" }, searchBarMode, async mode =>
+        AddComboBoxSetting("  Search widget display mode:", new[] { "Topmost", "Normal", "Desktop" }, searchBarMode, async mode =>
         {
             if (settingsService != null) await settingsService.SetWidgetModeAsync("SearchBar", mode);
             var app = App.Current as App;
@@ -620,7 +1104,7 @@ public partial class SettingsWindow : Window
                 WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveSearchBar, mode);
         });
         AddCheckBox("Enable desktop terminal workspace", desktopTerminalWidgetEnabled);
-        AddComboBoxSetting("Terminal widget display mode:", new[] { "Topmost", "Normal", "Desktop" }, terminalWidgetMode, async mode =>
+        AddComboBoxSetting("  Terminal widget display mode:", new[] { "Topmost", "Normal", "Desktop" }, terminalWidgetMode, async mode =>
         {
             if (settingsService != null) await settingsService.SetWidgetModeAsync("TerminalWorkspace", mode);
             var app = App.Current as App;
@@ -634,166 +1118,19 @@ public partial class SettingsWindow : Window
             if (app?.ActiveEdgeDock != null)
                 WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveEdgeDock, mode);
         });
-        AddTransparencySlider("Window transparency (%):", currentTransparency);
-        AddCheckBox("Auto-save changes", autoSave);
-        AddDescription("Terminal settings were moved to the dedicated Terminal page in the left navigation panel.");
-        AddSeparator();
-        AddSectionSubHeader("Appearance");
-        string currentBg = settingsService != null ? (await settingsService.GetSettingAsync("BackgroundColor") ?? "") : "";
-        AddTextSetting("Application background color (CSS/Hex):", currentBg);
-        AddButton("Pick background color", async () =>
+        AddCheckBox("Enable WinWork dock bar (horizontal, draggable)", horizontalDockEnabled);
+        AddComboBoxSetting("  Dock bar display mode:", new[] { "Topmost", "Normal", "Desktop" }, dockBarMode, async mode =>
         {
-            try
-            {
-                // Use standard Win32 color dialog via Forms
-                var cd = new System.Windows.Forms.ColorDialog();
-                if (!string.IsNullOrWhiteSpace(currentBg))
-                {
-                    try
-                    {
-                        var sc = System.Windows.Media.ColorConverter.ConvertFromString(currentBg) as System.Windows.Media.Color?;
-                        if (sc.HasValue)
-                        {
-                            var c = sc.Value;
-                            cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
-                        }
-                    }
-                    catch { }
-                }
-
-                var res = cd.ShowDialog();
-                if (res == System.Windows.Forms.DialogResult.OK)
-                {
-                    var sel = cd.Color;
-                    var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
-                    if (settingsService != null)
-                    {
-                        // Use typed API which performs validation and default handling
-                        await settingsService.SetBackgroundColorAsync(hex);
-                    }
-
-                    // Apply immediately to main window
-                    var mainWindow = Application.Current.MainWindow as MainWindow;
-                    if (mainWindow != null)
-                    {
-                        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(sel.A, sel.R, sel.G, sel.B));
-                        // Apply to the main border of the main window
-                        ApplyBackgroundToMainWindow(mainWindow, brush);
-                        
-                        // Also apply to this settings window's main border
-                        ApplyBackgroundToSettingsWindow(brush);
-                        
-                        // Apply to any other open windows
-                        RefreshAllWindowBackgrounds(brush);
-                    }
-
-                    System.Windows.MessageBox.Show($"Background color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            if (settingsService != null) await settingsService.SetWidgetModeAsync("DockBar", mode);
+            var app = App.Current as App;
+            if (app?.ActiveDockBar != null)
+                WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveDockBar, mode);
         });
+        AddCheckBox("Enable widget control bar (horizontal soundbar)", widgetControlBarEnabled);
+        AddCheckBox("Search Chrome tab page content (slower, opt-in)", browserBodySearchEnabled);
 
-        // Dropdown/popup background color
-        string currentDropdownBg = settingsService != null ? (await settingsService.GetDropdownBackgroundColorAsync()) : "#E6000000";
-        AddTextSetting("Dropdown/popup background color (Hex):", currentDropdownBg);
-        AddButton("Pick dropdown background color", async () =>
-        {
-            try
-            {
-                var cd = new System.Windows.Forms.ColorDialog();
-                if (!string.IsNullOrWhiteSpace(currentDropdownBg))
-                {
-                    try
-                    {
-                        var sc = System.Windows.Media.ColorConverter.ConvertFromString(currentDropdownBg) as System.Windows.Media.Color?;
-                        if (sc.HasValue)
-                        {
-                            var c = sc.Value;
-                            cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
-                        }
-                    }
-                    catch { }
-                }
-
-                var res = cd.ShowDialog();
-                if (res == System.Windows.Forms.DialogResult.OK)
-                {
-                    var sel = cd.Color;
-                    var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
-                    if (settingsService != null)
-                    {
-                        await settingsService.SetDropdownBackgroundColorAsync(hex);
-                    }
-
-                    // Update the centralized DynamicResource so all dropdowns update immediately
-                    var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(sel.A, sel.R, sel.G, sel.B));
-                    Application.Current.Resources["DropdownBackgroundBrush"] = brush;
-
-                    System.Windows.MessageBox.Show($"Dropdown background color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        });
-
-        // System Tray Menu Customization
-        AddSeparator();
-        AddSectionSubHeader("System Tray Menu");
-        string currentTrayBg = settingsService != null ? (await settingsService.GetTrayMenuBackgroundColorAsync()) : "#1E1E1E";
-        int currentTrayOpacity = settingsService != null ? (await settingsService.GetTrayMenuOpacityAsync()) : 100;
-        
-        AddButton("Pick tray menu background color", async () =>
-        {
-            try
-            {
-                var cd = new System.Windows.Forms.ColorDialog();
-                if (!string.IsNullOrWhiteSpace(currentTrayBg))
-                {
-                    try
-                    {
-                        var sc = System.Windows.Media.ColorConverter.ConvertFromString(currentTrayBg) as System.Windows.Media.Color?;
-                        if (sc.HasValue)
-                        {
-                            var c = sc.Value;
-                            cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
-                        }
-                    }
-                    catch { }
-                }
-
-                var res = cd.ShowDialog();
-                if (res == System.Windows.Forms.DialogResult.OK)
-                {
-                    var sel = cd.Color;
-                    var hex = $"#{sel.R:X2}{sel.G:X2}{sel.B:X2}"; // No alpha for base color
-                    if (settingsService != null)
-                    {
-                        await settingsService.SetTrayMenuBackgroundColorAsync(hex);
-                    }
-                    System.Windows.MessageBox.Show($"Tray menu color saved: {hex}\\nReopen the tray menu to see changes.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"Failed to pick tray menu color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        });
-        
-        AddTrayMenuTransparencySlider(currentTrayOpacity, settingsService);
-
-        // WebView Window Transparency
-        AddSeparator();
-        AddSectionSubHeader("Web View Window");
-        int currentWebViewOpacity = settingsService != null ? (await settingsService.GetWebViewOpacityAsync()) : 100;
-        AddWebViewTransparencySlider(currentWebViewOpacity, settingsService);
-
-        AddDescription("Click Save Interface Settings to persist appearance and widget options below.");
-        // ── Save Interface Settings button ──
+        // ── Group 6: Save ────────────────────────────────────────────────────
+        AddDescription("Click Save Interface Settings to persist appearance and widget options.");
         AddSeparator();
         AddButton("💾 Save Interface Settings", async () =>
         {
@@ -812,13 +1149,6 @@ public partial class SettingsWindow : Window
                     return;
                 }
 
-                // Persist all standard interface checkboxes.
-                // NOTE: use the persist-only path (not HandleGeneralSettingChanged) so the Save
-                // button does NOT re-trigger UI side-effects (widget windows, glassmorphism, etc).
-                // Those already fired live when each checkbox was toggled; re-running them here is
-                // redundant and one failing side-effect previously aborted the whole save with a
-                // misleading "Object reference not set" NRE. Each setting is isolated so one
-                // failure can't abort the batch.
                 int failureCount = 0;
                 foreach (var child in contentPanel.Children)
                 {
@@ -838,7 +1168,6 @@ public partial class SettingsWindow : Window
                     }
                 }
 
-                // Persist theme selection explicitly (HandleThemeChanged guards its own side-effects)
                 var themeValue = GetComboBoxValue(contentPanel, "Theme:");
                 if (!string.IsNullOrWhiteSpace(themeValue))
                 {
@@ -851,11 +1180,25 @@ public partial class SettingsWindow : Window
                     }
                 }
 
-                // Persist specific text settings
+                // Persist specific text settings. Also APPLY them live so a typed-in hex (not
+                // just a colour picked via the dialog) takes effect immediately on Save.
                 var backgroundColor = GetTextBoxValue(contentPanel, "Application background color (CSS/Hex):");
                 if (!string.IsNullOrWhiteSpace(backgroundColor))
                 {
-                    try { await settingsService.SetBackgroundColorAsync(backgroundColor); }
+                    try
+                    {
+                        await settingsService.SetBackgroundColorAsync(backgroundColor);
+                        var conv = System.Windows.Media.ColorConverter.ConvertFromString(backgroundColor) as System.Windows.Media.Color?;
+                        if (conv.HasValue)
+                        {
+                            var brush = new System.Windows.Media.SolidColorBrush(conv.Value);
+                            var mw = Application.Current.MainWindow as MainWindow;
+                            if (mw != null) ApplyBackgroundToMainWindow(mw, brush);
+                            ApplyBackgroundToSettingsWindow(brush);
+                            // Common mode → all windows share the colour; per-window mode → main window only.
+                            if (useCommonStyle) RefreshAllWindowBackgrounds(brush);
+                        }
+                    }
                     catch (Exception ex)
                     {
                         failureCount++;
@@ -867,7 +1210,13 @@ public partial class SettingsWindow : Window
                 var dropdownBackgroundColor = GetTextBoxValue(contentPanel, "Dropdown/popup background color (Hex):");
                 if (!string.IsNullOrWhiteSpace(dropdownBackgroundColor))
                 {
-                    try { await settingsService.SetDropdownBackgroundColorAsync(dropdownBackgroundColor); }
+                    try
+                    {
+                        await settingsService.SetDropdownBackgroundColorAsync(dropdownBackgroundColor);
+                        var conv = System.Windows.Media.ColorConverter.ConvertFromString(dropdownBackgroundColor) as System.Windows.Media.Color?;
+                        if (conv.HasValue)
+                            Application.Current.Resources["DropdownBackgroundBrush"] = new System.Windows.Media.SolidColorBrush(conv.Value);
+                    }
                     catch (Exception ex)
                     {
                         failureCount++;
@@ -2979,6 +3328,18 @@ public partial class SettingsWindow : Window
             case "Enable edge dock":
                 await settingsService.SetSettingAsync("EdgeDockEnabled", value);
                 break;
+            case "Enable widget control bar (horizontal soundbar)":
+                await settingsService.SetWidgetControlBarEnabledAsync(value);
+                break;
+            case "Search Chrome tab page content (slower, opt-in)":
+                await settingsService.SetBrowserBodySearchEnabledAsync(value);
+                break;
+            case "Use common style for all windows":
+                await settingsService.SetUseCommonWindowStyleAsync(value);
+                break;
+            case "Enable WinWork dock bar (horizontal, draggable)":
+                await settingsService.SetHorizontalDockEnabledAsync(value);
+                break;
         }
     }
 
@@ -3041,8 +3402,22 @@ public partial class SettingsWindow : Window
                 break;
             case "Enable edge dock":
                 await settingsService.SetSettingAsync("EdgeDockEnabled", value);
-                // Toggle the edge dock window
                 ToggleEdgeDock(value);
+                break;
+            case "Enable widget control bar (horizontal soundbar)":
+                await settingsService.SetWidgetControlBarEnabledAsync(value);
+                ToggleWidgetControlBar(value);
+                break;
+            case "Search Chrome tab page content (slower, opt-in)":
+                await settingsService.SetBrowserBodySearchEnabledAsync(value);
+                ApplyBrowserBodySearchSetting(value);
+                break;
+            case "Use common style for all windows":
+                await settingsService.SetUseCommonWindowStyleAsync(value);
+                break;
+            case "Enable WinWork dock bar (horizontal, draggable)":
+                await settingsService.SetHorizontalDockEnabledAsync(value);
+                ToggleDockBar(value);
                 break;
         }
         }
@@ -3092,13 +3467,43 @@ public partial class SettingsWindow : Window
         if (app == null) return;
 
         if (enabled)
-        {
             app.ShowEdgeDock();
-        }
         else
-        {
             app.HideEdgeDock();
+    }
+
+    private void ToggleWidgetControlBar(bool enabled)
+    {
+        var app = Application.Current as App;
+        if (app == null) return;
+
+        if (enabled)
+            app.ShowWidgetControlBar();
+        else
+            app.HideWidgetControlBar();
+    }
+
+    private void ToggleDockBar(bool enabled)
+    {
+        var app = Application.Current as App;
+        if (app == null) return;
+
+        if (enabled)
+            app.ShowDockBar();
+        else
+            app.HideDockBar();
+    }
+
+    private void ApplyBrowserBodySearchSetting(bool enabled)
+    {
+        try
+        {
+            var browserTabService = (Application.Current as App)?.Services?
+                .GetService(typeof(WinWork.UI.Services.IBrowserTabService)) as WinWork.UI.Services.BrowserTabService;
+            if (browserTabService != null)
+                browserTabService.BodySearchEnabled = enabled;
         }
+        catch { }
     }
 
     private async Task HandleThemeChanged(string theme)
@@ -3509,10 +3914,10 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void AddTextSetting(string label, string value)
+    private TextBox AddTextSetting(string label, string value)
     {
         var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
-        
+
         var labelBlock = new TextBlock
         {
             Text = label,
@@ -3520,7 +3925,7 @@ public partial class SettingsWindow : Window
             FontSize = 14,
             Margin = new Thickness(0, 0, 0, 4)
         };
-        
+
         var textBox = new TextBox
         {
             Text = value,
@@ -3532,13 +3937,14 @@ public partial class SettingsWindow : Window
             Width = 200,
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        
+
         // Add event handler for text changes
         textBox.TextChanged += async (sender, e) => await HandleTextSettingChanged(label, textBox.Text);
-        
+
         panel.Children.Add(labelBlock);
         panel.Children.Add(textBox);
     SettingsContentPanel.Children.Add(panel);
+        return textBox;
     }
 
     private void AddPasswordSetting(string label, string value)

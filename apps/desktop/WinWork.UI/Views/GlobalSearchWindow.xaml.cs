@@ -142,20 +142,34 @@ namespace WinWork.UI.Views
             }
         }
 
-        public void ShowSearchWindow()
+        public void ShowSearchWindow() => ShowSearchWindow(null);
+
+        /// <summary>
+        /// Shows the global search overlay, optionally seeded with an initial query
+        /// (e.g. typed in the widget control bar's quick-search field).
+        /// </summary>
+        public void ShowSearchWindow(string? initialQuery)
         {
             try
             {
-                // Clear previous search
-                ViewModel.SearchText = string.Empty;
-                
+                // Seed (or clear) the query — setting SearchText runs the search.
+                ViewModel.SearchText = initialQuery ?? string.Empty;
+
                 // Show and activate window
                 Show();
                 Activate();
-                
+
                 // Focus search box
                 SearchTextBox.Focus();
-                SearchTextBox.SelectAll();
+                if (string.IsNullOrEmpty(initialQuery))
+                {
+                    SearchTextBox.SelectAll();
+                }
+                else
+                {
+                    // Put the caret at the end so the user can keep typing.
+                    SearchTextBox.CaretIndex = SearchTextBox.Text?.Length ?? 0;
+                }
             }
             catch (System.Exception ex)
             {
