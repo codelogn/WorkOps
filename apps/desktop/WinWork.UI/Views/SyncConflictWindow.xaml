@@ -1,0 +1,129 @@
+<Window x:Class="WinWork.UI.Views.SyncConflictWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="Sync Conflicts - WinWork"
+        Height="650" Width="900"
+        MinHeight="450" MinWidth="700"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize"
+        AllowsTransparency="True"
+        WindowStyle="None"
+        Background="Transparent">
+    
+    <Border x:Name="MainBorder"
+            Background="#E6000000"
+            CornerRadius="12"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1"
+            Padding="10">
+        
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="Black" Opacity="0.3"/>
+        </Border.Effect>
+        
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>   <!-- Title Bar -->
+                <RowDefinition Height="Auto"/> <!-- Header -->
+                <RowDefinition Height="*"/>    <!-- Conflict List -->
+                <RowDefinition Height="Auto"/> <!-- Footer -->
+            </Grid.RowDefinitions>
+            
+            <!-- Custom Title Bar -->
+            <Border Grid.Row="0"
+                    Background="#33FFFFFF"
+                    CornerRadius="12,12,0,0"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <TextBlock Grid.Column="0"
+                               Text="⚠️ Sync Conflicts"
+                               Foreground="White"
+                               FontSize="14"
+                               FontWeight="Medium"
+                               VerticalAlignment="Center"
+                               Margin="16,0,0,0"/>
+                    
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="✕"
+                                Style="{StaticResource WindowControlButtonStyle}"
+                                Click="CloseButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            
+            <!-- Header with conflict summary -->
+            <Border Grid.Row="1"
+                    Background="#19FFFFFF"
+                    BorderBrush="#33FFFFFF"
+                    BorderThickness="0,1,0,1"
+                    Padding="16,12">
+                <StackPanel>
+                    <TextBlock x:Name="ConflictSummaryText"
+                               Text="Loading conflicts..."
+                               Foreground="White"
+                               FontSize="15"
+                               FontWeight="SemiBold"/>
+                    <TextBlock Text="Choose how to resolve each conflict. Your choice is applied immediately."
+                               Foreground="#AAFFFFFF"
+                               FontSize="12"
+                               Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+            
+            <!-- Conflict Items -->
+            <ScrollViewer Grid.Row="2"
+                          VerticalScrollBarVisibility="Auto"
+                          Margin="8">
+                <StackPanel x:Name="ConflictListPanel"
+                            Margin="8"/>
+            </ScrollViewer>
+            
+            <!-- Footer -->
+            <Border Grid.Row="3"
+                    Background="#19FFFFFF"
+                    BorderBrush="#33FFFFFF"
+                    BorderThickness="0,1,0,0"
+                    Padding="16,10"
+                    CornerRadius="0,0,12,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <TextBlock x:Name="StatusText"
+                               Grid.Column="0"
+                               Foreground="#AAFFFFFF"
+                               FontSize="12"
+                               VerticalAlignment="Center"/>
+                    
+                    <Button x:Name="ResolveAllServerButton"
+                            Grid.Column="1"
+                            Content="Accept All Server"
+                            Style="{StaticResource ModernButtonStyle}"
+                            Padding="14,7"
+                            FontSize="13"
+                            Margin="0,0,8,0"
+                            Click="ResolveAllServer_Click"/>
+                    
+                    <Button x:Name="CloseFooterButton"
+                            Grid.Column="2"
+                            Content="Close"
+                            Style="{StaticResource ModernButtonStyle}"
+                            Padding="14,7"
+                            FontSize="13"
+                            Click="CloseButton_Click"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

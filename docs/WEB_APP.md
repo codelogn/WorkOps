@@ -45,7 +45,7 @@ The WinWork Web App is a React single-page application that provides browser-bas
 ## Directory Structure
 
 ```
-backend/frontend/
+apps/web/frontend/
 ├── index.html                  # HTML shell (loads Inter font, root div)
 ├── vite.config.js              # Dev server port 3000, /api proxy → :5000
 ├── package.json                # Dependencies and scripts
@@ -280,7 +280,7 @@ The app uses a custom dark theme defined in `index.css`:
 
 ```bash
 # 1. Start MySQL
-cd backend
+cd apps/web
 docker-compose up -d db
 
 # 2. Start Flask API
@@ -310,11 +310,11 @@ Or use the convenience scripts:
 ### Build for Production
 
 ```bash
-cd backend/frontend
+cd apps/web/frontend
 npm run build
 ```
 
-Output goes to `backend/frontend/dist/` — can be served by Flask or nginx.
+Output goes to `apps/web/frontend/dist/` — can be served by Flask or nginx.
 
 ### Available npm Scripts
 

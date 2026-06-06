@@ -3,6 +3,10 @@ bin/
 obj/
 out/
 
+# Test / coverage output
+TestResults/
+**/TestResults/
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/

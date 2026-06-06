@@ -29,6 +29,16 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Local Only, Remote Only, Local + Sync (hybrid)
   - Setup, conflict resolution, auto-sync
 
+- **[Terminals](TERMINALS.md)** — Terminal workspaces (link type 16)
+  - Group multiple local shells + SSH sessions into one named workspace
+  - In-app tabbed terminal window (ConPTY), Windows Credential Manager for secrets
+  - Explorer right-click integration
+
+- **Desktop Widgets** — Always-available helpers (toggle in **Settings → Interface**)
+  - Desktop search widget (taskbar-adjacent quick search)
+  - Desktop terminal workspace widget (launch terminal workspaces from the desktop)
+  - Edge dock (screen-edge launcher). All restored on startup when enabled.
+
 ## For Developers
 
 - **[Architecture](ARCHITECTURE.md)** — System design
@@ -97,5 +107,6 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 ---
 
-**Last Updated:** January 2026  
-**Platform:** .NET 9 / WPF / SQLite
+**Last Updated:** June 2026  
+**Platform:** .NET 9 / WPF / SQLite  
+**Repository layout:** `apps/desktop` (WPF app), `apps/web` (Flask + React), `docs/`, `scripts/`, `tests/`, `tools/`

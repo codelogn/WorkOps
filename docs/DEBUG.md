@@ -6,7 +6,7 @@ This app supports an optional debug console window for troubleshooting. You can 
 Run the app with the `--debugconsole` argument:
 
 ```
-dotnet run --project "src/WinWork.UI/WinWork.UI.csproj" --no-build -- --debugconsole
+dotnet run --project "apps/desktop/WinWork.UI/WinWork.UI.csproj" --no-build -- --debugconsole
 ```
 Or, for the built executable:
 ```

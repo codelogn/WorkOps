@@ -51,7 +51,7 @@ dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj --filter "Name=Sw
 Run the helper script from the repo root:
 
 ```powershell
-pwsh ./run-coverage.ps1
+pwsh ./scripts/run-coverage.ps1
 ```
 
 It collects coverage with Coverlet and prints a per-module summary.
@@ -194,6 +194,6 @@ public class MyComponentTests
 }
 ```
 
-Before writing assertions, open the component's source (`src/WinWork.Core/Components/`) and
+Before writing assertions, open the component's source (`apps/desktop/WinWork.Core/Components/`) and
 confirm the exact **input keys**, the **config property names**, and the **output keys** — these
 vary per component and are the most common cause of a red test.

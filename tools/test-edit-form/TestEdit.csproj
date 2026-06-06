@@ -6,9 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\WinWork.Data\WinWork.Data.csproj" />
-    <ProjectReference Include="..\..\src\WinWork.Models\WinWork.Models.csproj" />
-    <ProjectReference Include="..\..\src\WinWork.UI\WinWork.UI.csproj" />
+    <ProjectReference Include="..\..\apps\desktop\WinWork.Data\WinWork.Data.csproj" />
+    <ProjectReference Include="..\..\apps\desktop\WinWork.Models\WinWork.Models.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.9" />
