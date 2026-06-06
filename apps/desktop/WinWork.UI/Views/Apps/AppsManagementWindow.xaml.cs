@@ -32,6 +32,7 @@ public partial class AppsManagementWindow : Window, INotifyPropertyChanged
         _appService = appService;
         _serviceProvider = serviceProvider;
         InitializeComponent();
+        WindowTracking.Track(this, "AppsManagement");
         DataContext = this;
 
         // Apply consistent styling

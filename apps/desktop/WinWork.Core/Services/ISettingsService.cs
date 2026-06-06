@@ -58,4 +58,8 @@ public interface ISettingsService
     Task<bool> SetDesktopSearchWidgetEnabledAsync(bool enabled);
     Task<bool> GetDesktopTerminalWidgetEnabledAsync();
     Task<bool> SetDesktopTerminalWidgetEnabledAsync(bool enabled);
+
+    // Widget display modes: "Desktop" | "Normal" | "Topmost"
+    Task<string> GetWidgetModeAsync(string widgetKey);
+    Task<bool> SetWidgetModeAsync(string widgetKey, string mode);
 }

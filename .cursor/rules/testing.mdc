@@ -1,0 +1,31 @@
+---
+description: Always write unit tests when adding or changing business logic in WinWork.Core or WinWork.Data
+alwaysApply: true
+---
+
+# Testing rule for WinWork
+
+When you add or change **business logic** in `WinWork.Core` or `WinWork.Data`:
+
+1. Add or extend xUnit tests in `tests/WinWork.Core.Tests/`.
+2. Follow the conventions in `tests/WinWork.Core.Tests/README.md`.
+3. Run `dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj` and ensure all tests pass.
+4. Pure helpers (parsers, normalizers, calculators) need full branch coverage.
+5. When fixing a bug in core logic, add a regression test that would have caught it.
+
+**Exemptions** — no tests needed for:
+- WPF code-behind (`.xaml.cs`) with no business logic
+- P/Invoke interop wrappers
+- UI-only ViewModels that only delegate to services
+- See "what we don't test" section in `tests/WinWork.Core.Tests/README.md`
+
+## Test project structure
+
+```
+tests/WinWork.Core.Tests/
+  Components/    Component executor tests
+  Services/      Service layer tests
+  Utils/         Pure helper tests (ToDoStatus, WindowPlacement, etc.)
+  Data/          Repository tests (uses EF InMemory)
+  README.md      Full conventions — read this before writing tests
+```

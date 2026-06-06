@@ -15,7 +15,8 @@ public static class ServiceCollectionExtensions
         // Register UI services and ViewModels
         services.AddSingleton<ViewModels.GlobalSearchViewModel>();
         services.AddSingleton<Views.GlobalSearchWindow>();
-        
+        services.AddSingleton<WindowStateService>();
+
         return services;
     }
 }

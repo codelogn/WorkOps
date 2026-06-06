@@ -6,7 +6,6 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
-        Topmost="True"
         ShowInTaskbar="False"
         ResizeMode="NoResize"
         MouseEnter="Window_MouseEnter"

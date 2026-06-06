@@ -10,8 +10,9 @@ namespace WinWork.UI.Views
         public TimesWindow(TimesViewModel viewModel)
         {
             InitializeComponent();
+            WindowTracking.Track(this, "Times");
             DataContext = viewModel;
-            
+
             // Apply consistent styling to match other windows
             ApplyConsistentStyling();
         }

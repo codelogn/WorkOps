@@ -36,6 +36,7 @@ public partial class EdgeDockWindow : Window
     public EdgeDockWindow()
     {
         InitializeComponent();
+        WindowTracking.Track(this, "EdgeDock");
         ApplyConsistentStyling();
         PositionOnScreenEdge();
         Loaded += EdgeDockWindow_Loaded;

@@ -21,6 +21,7 @@ public partial class NotificationsWindow : Window
         Resources.Add("NotNullToVisibilityConverter", new NotNullToVisibilityConverter());
         
         InitializeComponent();
+        WindowTracking.Track(this, "Notifications");
         DataContext = viewModel;
 
         viewModel.MarkAllReadRequested += (s, e) => MarkAllReadRequested?.Invoke(this, EventArgs.Empty);

@@ -134,6 +134,13 @@ Theme behavior
 - Provide both creation-time defaults (when building controls) and runtime-update logic so switching themes updates existing controls.
 - Persist theme selection via the app's SettingsService and apply the saved theme on window load; if SettingsService is asynchronous, apply default theme first and reapply once settings are loaded.
 
+Testing
+- **Always write unit tests** when adding or changing business logic in `WinWork.Core` or `WinWork.Data`. Place tests in `tests/WinWork.Core.Tests/` following the conventions in `tests/WinWork.Core.Tests/README.md`.
+- Run `dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj` before finishing any task that touches core logic, and ensure all tests pass.
+- Pure helpers (e.g., parsers, normalizers, calculators) must have full branch coverage in tests.
+- **Exemptions** (no tests required): WPF code-behind, P/Invoke interop, UI-only ViewModels with no business logic, anything listed in "what we don't test" in the test README.
+- When fixing a bug in business logic, add a regression test that would have caught it.
+
 Commits and tests
 - When implementing bug fixes, include a short test plan in the PR description explaining how to verify the fix manually.
 - If changes are larger than a single file, run the project's tests (if present) and include `dotnet build` results in the PR description.

@@ -19,6 +19,7 @@ public partial class HotNavsWindow : Window
     public HotNavsWindow(IHotNavService hotNavService)
     {
         InitializeComponent();
+        WindowTracking.Track(this, "HotNavs");
         _hotNavService = hotNavService;
         Loaded += HotNavsWindow_Loaded;
         

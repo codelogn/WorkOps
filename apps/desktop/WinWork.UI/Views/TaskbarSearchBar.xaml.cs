@@ -61,6 +61,7 @@ namespace WinWork.UI.Views
         public TaskbarSearchBar(GlobalSearchViewModel viewModel)
         {
             InitializeComponent();
+            WindowTracking.Track(this, "SearchBar");
             _viewModel = viewModel;
             DataContext = _viewModel;
             
@@ -85,10 +86,7 @@ namespace WinWork.UI.Views
         private void TaskbarSearchBar_Loaded(object sender, RoutedEventArgs e)
         {
             PositionNearTaskbar();
-            
-            // Make window always on top
-            var hwnd = new WindowInteropHelper(this).Handle;
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            // Display mode (Topmost/Normal/Desktop) is applied by WidgetDisplayMode.Apply in App.ShowDesktopSearchWidget.
         }
         
         private void PositionNearTaskbar()

@@ -601,7 +601,10 @@ public partial class SettingsWindow : Window
         var glassmorphism = settingsService != null ? (await settingsService.GetSettingAsync<bool>("GlassmorphismEffects") ?? true) : true;
         var desktopSearchWidgetEnabled = settingsService != null ? await settingsService.GetDesktopSearchWidgetEnabledAsync() : false;
         var desktopTerminalWidgetEnabled = settingsService != null ? await settingsService.GetDesktopTerminalWidgetEnabledAsync() : false;
-        
+        var searchBarMode      = settingsService != null ? await settingsService.GetWidgetModeAsync("SearchBar")        : "Topmost";
+        var terminalWidgetMode = settingsService != null ? await settingsService.GetWidgetModeAsync("TerminalWorkspace") : "Topmost";
+        var edgeDockMode       = settingsService != null ? await settingsService.GetWidgetModeAsync("EdgeDock")         : "Topmost";
+
         // Window Appearance section
         AddSeparator();
         AddSectionSubHeader("Window Appearance");
@@ -609,7 +612,28 @@ public partial class SettingsWindow : Window
         AddCheckBox("Show tree view icons", showTreeIcons);
         AddCheckBox("Enable glassmorphism effects", glassmorphism);
         AddCheckBox("Enable desktop search widget", desktopSearchWidgetEnabled);
+        AddComboBoxSetting("Search widget display mode:", new[] { "Topmost", "Normal", "Desktop" }, searchBarMode, async mode =>
+        {
+            if (settingsService != null) await settingsService.SetWidgetModeAsync("SearchBar", mode);
+            var app = App.Current as App;
+            if (app?.ActiveSearchBar != null)
+                WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveSearchBar, mode);
+        });
         AddCheckBox("Enable desktop terminal workspace", desktopTerminalWidgetEnabled);
+        AddComboBoxSetting("Terminal widget display mode:", new[] { "Topmost", "Normal", "Desktop" }, terminalWidgetMode, async mode =>
+        {
+            if (settingsService != null) await settingsService.SetWidgetModeAsync("TerminalWorkspace", mode);
+            var app = App.Current as App;
+            if (app?.ActiveTerminalWidget != null)
+                WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveTerminalWidget, mode);
+        });
+        AddComboBoxSetting("Edge dock display mode:", new[] { "Topmost", "Normal", "Desktop" }, edgeDockMode, async mode =>
+        {
+            if (settingsService != null) await settingsService.SetWidgetModeAsync("EdgeDock", mode);
+            var app = App.Current as App;
+            if (app?.ActiveEdgeDock != null)
+                WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveEdgeDock, mode);
+        });
         AddTransparencySlider("Window transparency (%):", currentTransparency);
         AddCheckBox("Auto-save changes", autoSave);
         AddDescription("Terminal settings were moved to the dedicated Terminal page in the left navigation panel.");

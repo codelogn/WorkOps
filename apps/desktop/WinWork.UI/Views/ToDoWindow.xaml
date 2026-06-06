@@ -422,6 +422,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="2*"/>
                             <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="80"/>
                             <ColumnDefinition Width="1*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
@@ -429,36 +430,57 @@
                         <TextBox Grid.Column="0"
                                  Text="{Binding NewTaskTitle, UpdateSourceTrigger=PropertyChanged}"
                                  Padding="10,8"
-                                 Background="#33FFFFFF"
+                                 Background="#1AFFFFFF"
                                  Foreground="White"
-                                 BorderThickness="0"
+                                 BorderBrush="#55FFFFFF"
+                                 BorderThickness="1"
                                  FontSize="13"
-                                 VerticalContentAlignment="Center"/>
+                                 VerticalContentAlignment="Center">
+                            <TextBox.Resources>
+                                <Style TargetType="{x:Type Border}">
+                                    <Setter Property="CornerRadius" Value="4"/>
+                                </Style>
+                            </TextBox.Resources>
+                        </TextBox>
 
                         <DatePicker Grid.Column="1"
                                     SelectedDate="{Binding NewTaskDueDate, Mode=TwoWay}"
-                                    Background="#33FFFFFF"
+                                    Background="#1AFFFFFF"
                                     Foreground="White"
-                                    BorderBrush="#66FFFFFF"
+                                    BorderBrush="#55FFFFFF"
                                     BorderThickness="1"
                                     Padding="8,5"
-                                    Margin="10,0,0,0"/>
+                                    Margin="8,0,0,0"/>
 
+                        <!-- Time picker: editable ComboBox with 30-min slots -->
                         <ComboBox Grid.Column="2"
-                                  SelectedValue="{Binding NewTaskStatus, Mode=TwoWay}"
-                                  Background="#33FFFFFF"
+                                  IsEditable="True"
+                                  Text="{Binding NewTaskDueTimeStr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                  ItemsSource="{Binding TimeSlots}"
+                                  Background="#1AFFFFFF"
                                   Foreground="White"
-                                  BorderBrush="#66FFFFFF"
+                                  BorderBrush="#55FFFFFF"
+                                  BorderThickness="1"
+                                  Padding="6,5"
+                                  Margin="4,0,0,0"
+                                  FontSize="12"/>
+
+                        <ComboBox Grid.Column="3"
+                                  SelectedValue="{Binding NewTaskStatus, Mode=TwoWay}"
+                                  SelectedValuePath="Content"
+                                  Background="#1AFFFFFF"
+                                  Foreground="White"
+                                  BorderBrush="#55FFFFFF"
                                   BorderThickness="1"
                                   Padding="8,5"
-                                  Margin="10,0,0,0">
+                                  Margin="8,0,0,0">
                             <ComboBoxItem Content="Not Started" IsSelected="True"/>
                             <ComboBoxItem Content="In Progress"/>
                             <ComboBoxItem Content="On Hold"/>
                             <ComboBoxItem Content="Completed"/>
                         </ComboBox>
 
-                        <Button Grid.Column="3"
+                        <Button Grid.Column="4"
                                 Content="➕ Add"
                                 Padding="14,8"
                                 Margin="10,0,0,0"
@@ -505,12 +527,12 @@
                                    Margin="5,0,10,0"/>
                         <ComboBox x:Name="StatusFilterComboBox"
                                   Width="150"
-                                  Background="#33FFFFFF"
+                                  Background="#1AFFFFFF"
                                   Foreground="White"
-                                  BorderBrush="#66FFFFFF"
+                                  BorderBrush="#55FFFFFF"
                                   Padding="8,5"
-                                  SelectedValue="{Binding SelectedStatusFilter}"
-                                  SelectionChanged="StatusFilterComboBox_SelectionChanged">
+                                  SelectedValue="{Binding SelectedStatusFilter, Mode=TwoWay}"
+                                  SelectedValuePath="Content">
                             <ComboBoxItem Content="All Status" IsSelected="True"/>
                             <ComboBoxItem Content="Not Started"/>
                             <ComboBoxItem Content="In Progress"/>
