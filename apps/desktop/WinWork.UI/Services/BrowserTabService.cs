@@ -64,11 +64,14 @@ namespace WinWork.UI.Services
 
             try
             {
-                // Restore if minimized first, then bring to foreground.
-                // Don't gate on IsWindowVisible — minimized windows still exist and can be restored.
-                ShowWindow(tab.WindowHandle, ShowWindowCommands.Restore);
-                var result = SetForegroundWindow(tab.WindowHandle);
-                return Task.FromResult(result);
+                var hwnd = tab.WindowHandle;
+                // SwitchToThisWindow works across virtual desktops and handles
+                // minimized / background / other-desktop windows more reliably than
+                // SetForegroundWindow alone.
+                SwitchToThisWindow(hwnd, true);
+                ShowWindow(hwnd, ShowWindowCommands.Restore);
+                SetForegroundWindow(hwnd);
+                return Task.FromResult(true);
             }
             catch
             {
@@ -132,9 +135,10 @@ namespace WinWork.UI.Services
 
             EnumWindows((hWnd, _) =>
             {
-                // Accept both visible and minimized windows (IsIconic = minimized)
-                if (!IsWindowVisible(hWnd) && !IsIconic(hWnd))
-                    return true;
+                // No visibility pre-filter: windows on other virtual desktops, background
+                // Chrome windows, and long-running tabs are all reported as IsWindowVisible=false
+                // AND IsIconic=false — filtering them out here is what makes "old tabs" disappear.
+                // Class name + non-empty title is sufficient to identify real Chrome windows.
 
                 var classNameBuilder = new StringBuilder(256);
                 GetClassName(hWnd, classNameBuilder, classNameBuilder.Capacity);
@@ -199,11 +203,11 @@ namespace WinWork.UI.Services
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
 
-        [DllImport("user32.dll")]
-        private static extern bool IsIconic(IntPtr hWnd);
-
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool ShowWindow(IntPtr hWnd, ShowWindowCommands nCmdShow);
