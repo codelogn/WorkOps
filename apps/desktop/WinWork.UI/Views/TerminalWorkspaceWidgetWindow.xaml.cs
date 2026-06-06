@@ -113,6 +113,11 @@ public partial class TerminalWorkspaceWidgetWindow : Window
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        // TextChanged can fire while InitializeComponent() is still building the visual tree
+        // (the SearchBox is parsed before WorkspaceList), so the named fields aren't assigned yet.
+        // Bail out until the window is fully constructed to avoid a NullReferenceException that
+        // would throw out of the constructor and prevent the widget from ever showing.
+        if (WorkspaceList == null || SearchBox == null) return;
         ApplyWorkspaceFilter(SearchBox.Text);
     }
 

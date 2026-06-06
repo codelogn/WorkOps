@@ -106,11 +106,25 @@ namespace WinWork.UI.Views
                 var taskbarRect = taskbarData.rc;
                 var screenWidth = SystemParameters.PrimaryScreenWidth;
                 var screenHeight = SystemParameters.PrimaryScreenHeight;
-                
-                // Position search bar in bottom-right corner, above taskbar
+
+                // Position search bar in bottom-right corner, above the taskbar.
                 var margin = 10;
                 this.Left = screenWidth - this.Width - margin;
-                this.Top = taskbarRect.Top - this.Height - margin;
+
+                // Only trust the taskbar rect when it reports a real bottom-edge taskbar; otherwise
+                // (API returned nothing / taskbar is top/left/right) fall back to the bottom of the
+                // screen. Without this, a zero rect produces a negative Top and the bar lands
+                // off-screen — which looks like "the widget never appeared".
+                if (taskbarRect.Top > screenHeight / 2)
+                    this.Top = taskbarRect.Top - this.Height - margin;
+                else
+                    this.Top = screenHeight - this.Height - 50;
+
+                // Final clamp so the bar can never be positioned off the visible screen.
+                if (this.Top < 0 || this.Top > screenHeight - this.Height)
+                    this.Top = screenHeight - this.Height - 50;
+                if (this.Left < 0 || this.Left > screenWidth - this.Width)
+                    this.Left = screenWidth - this.Width - margin;
             }
             catch
             {
