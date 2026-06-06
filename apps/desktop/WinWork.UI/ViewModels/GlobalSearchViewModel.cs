@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using WinWork.Core.Interfaces;
@@ -25,6 +26,10 @@ namespace WinWork.UI.ViewModels
         private bool _isLoading;
         private SearchResultItemViewModel? _selectedResult;
 
+        // Debounce so we don't run a full search (incl. the Chrome UIA tab walk) on every keystroke.
+        private const int SearchDebounceMs = 250;
+        private CancellationTokenSource? _searchCts;
+
         public ObservableCollection<SearchResultItemViewModel> SearchResults { get; }
 
         public string SearchText
@@ -34,8 +39,38 @@ namespace WinWork.UI.ViewModels
             {
                 if (SetProperty(ref _searchText, value))
                 {
-                    _ = PerformSearchAsync(value);
+                    DebouncedSearch(value);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Cancels any pending/in-flight search and schedules a new one after a short delay,
+        /// so a burst of keystrokes results in a single search of the final term.
+        /// </summary>
+        private async void DebouncedSearch(string term)
+        {
+            _searchCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _searchCts = cts;
+            var token = cts.Token;
+
+            try
+            {
+                // Empty term clears immediately; otherwise wait for typing to settle.
+                if (!string.IsNullOrWhiteSpace(term))
+                    await Task.Delay(SearchDebounceMs, token);
+
+                if (token.IsCancellationRequested) return;
+                await PerformSearchAsync(term, token);
+            }
+            catch (TaskCanceledException)
+            {
+                // Superseded by a newer keystroke — ignore.
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Search debounce error: {ex.Message}");
             }
         }
 
@@ -78,29 +113,38 @@ namespace WinWork.UI.ViewModels
             return SearchResults.FirstOrDefault(item => item.IsActionable);
         }
 
-        private async Task PerformSearchAsync(string searchTerm)
+        private async Task PerformSearchAsync(string searchTerm, CancellationToken token = default)
         {
+            if (string.IsNullOrWhiteSpace(searchTerm))
+            {
+                SearchResults.Clear();
+                SelectedResult = null;
+                IsLoading = false;
+                OnPropertyChanged(nameof(ShowNoResults));
+                OnPropertyChanged(nameof(SearchResults));
+                return;
+            }
+
             IsLoading = true;
 
             try
             {
-                SearchResults.Clear();
-                SelectedResult = null;
-
-                if (string.IsNullOrWhiteSpace(searchTerm))
-                {
-                    return;
-                }
-
                 var linkSearchTask = _linkService.SearchLinksAsync(searchTerm);
                 var toolSearchTask = _toolService.SearchToolsAsync(searchTerm);
                 var browserTabsTask = _browserTabService.SearchBrowserTabsAsync(searchTerm);
 
                 await Task.WhenAll(linkSearchTask, toolSearchTask, browserTabsTask);
 
+                // A newer keystroke superseded this search — discard its (now stale) results.
+                if (token.IsCancellationRequested)
+                    return;
+
                 var linkResults = (await linkSearchTask).Select(SearchResultItemViewModel.FromLink).ToList();
                 var toolResults = (await toolSearchTask).Select(SearchResultItemViewModel.FromTool).ToList();
                 var browserTabResults = (await browserTabsTask).Select(SearchResultItemViewModel.FromBrowserTab).ToList();
+
+                SearchResults.Clear();
+                SelectedResult = null;
 
                 AppendSection("Links", linkResults);
                 AppendSection("Tools", toolResults);
@@ -114,9 +158,12 @@ namespace WinWork.UI.ViewModels
             }
             finally
             {
-                IsLoading = false;
-                OnPropertyChanged(nameof(ShowNoResults));
-                OnPropertyChanged(nameof(SearchResults));
+                if (!token.IsCancellationRequested)
+                {
+                    IsLoading = false;
+                    OnPropertyChanged(nameof(ShowNoResults));
+                    OnPropertyChanged(nameof(SearchResults));
+                }
             }
         }
 
@@ -184,11 +231,11 @@ namespace WinWork.UI.ViewModels
 
         public string Description => IsSectionHeader
             ? string.Empty
-            : Tool?.Description ?? (BrowserTab != null ? BrowserTab.BrowserName : Link?.Description) ?? string.Empty;
+            : Tool?.Description ?? (BrowserTab != null ? ExtractDomain(BrowserTab.Url, BrowserTab.BrowserName) : Link?.Description) ?? string.Empty;
 
         public string Url => IsSectionHeader
             ? string.Empty
-            : Tool != null ? $"Built-in {Tool.Category} tool" : BrowserTab?.Title ?? Link?.Url ?? string.Empty;
+            : Tool != null ? $"Built-in {Tool.Category} tool" : (BrowserTab?.Url is { Length: > 0 } u ? u : BrowserTab?.Title) ?? Link?.Url ?? string.Empty;
 
         public string IconText => IsSectionHeader
             ? string.Empty
@@ -255,6 +302,18 @@ namespace WinWork.UI.ViewModels
             {
                 await browserTabService.ActivateBrowserTabAsync(BrowserTab);
             }
+        }
+
+        private static string ExtractDomain(string? url, string fallback)
+        {
+            if (!string.IsNullOrEmpty(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            {
+                var host = uri.Host;
+                if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+                    host = host[4..];
+                return host;
+            }
+            return fallback;
         }
 
         private static string ParseName(string name)

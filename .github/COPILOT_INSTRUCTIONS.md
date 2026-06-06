@@ -148,3 +148,54 @@ Commits and tests
 
 Contact
 - If unsure about a design decision, open an issue or ask in a PR discussion before making large changes.
+
+---
+
+## End-of-task checklist — mandatory every session
+
+After completing **any** task, output the following checklist **before** your closing summary.
+Never omit it, even for a one-line change.
+
+```
+## Session checklist
+| # | Check | Result |
+|---|-------|--------|
+| 1 | Tests | ✅ N passed, 0 failed  OR  ❌ N failed — <reason>  OR  ⏭ skipped — <reason> |
+| 2 | Published | ✅ scripts/run_and_publish.ps1 ran  OR  ⏭ skipped — <reason> |
+| 3 | Docs | ✅ docs/<file> updated  OR  ⏭ no user-visible change |
+| 4 | Suggestions | see below |
+
+### Improvement suggestions
+- **Scalability**: <one sentence — e.g. caching, pagination, background queuing>
+- **Modernisation**: <one sentence — e.g. newer API, pattern, library>
+- **Performance**: <one sentence — e.g. batching, lazy loading, avoid redundant work>
+- **Productivity**: <one sentence — e.g. DX improvement, tooling, code-gen>
+```
+
+### Checklist rules
+
+**1 — Tests**
+Run `dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj` whenever any file in
+`WinWork.Core`, `WinWork.Data`, or a utility class is changed. Paste the exact count from the
+test runner ("Passed: N, Failed: M"). Skip with ⏭ only for pure XAML layout edits, P/Invoke
+wrappers, or UI-only code-behind — and state which applies.
+
+**2 — Published**
+Run `.\scripts\run_and_publish.ps1` (publishes to `C:\bin\WinWork`) when the task delivers a
+new feature, meaningful bug fix, or UI change the user will want to verify in the installed app.
+Skip with ⏭ for test-only changes, doc changes, or internal refactors. Always give a reason.
+
+**3 — Docs**
+Open `docs/` and check whether any user-visible feature, setting key, or workflow changed. If
+yes, update or create the relevant markdown file and mark ✅ with the filename. Mark ⏭ only
+for purely internal changes (refactors, tests, infrastructure).
+
+**4 — Suggestions**
+After every task, report one concrete improvement per category based on the code you touched.
+Include the specific file or class name. Write "None spotted" only when truly nothing applies.
+Examples of what to look for:
+- **Scalability**: unbounded in-memory collections, N+1 DB queries, missing pagination
+- **Modernisation**: older .NET patterns that have better equivalents in .NET 9, obsolete APIs
+- **Performance**: synchronous calls that could be async, missing caching, redundant enumeration
+- **Productivity**: repeated code blocks that could be a shared helper, missing keyboard shortcuts,
+  slow build steps

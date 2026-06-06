@@ -29,3 +29,6 @@ tests/WinWork.Core.Tests/
   Data/          Repository tests (uses EF InMemory)
   README.md      Full conventions — read this before writing tests
 ```
+
+> After running tests, report the result in the **Session checklist** defined in
+> `.cursor/rules/session-checklist.mdc` (always applied).

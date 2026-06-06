@@ -1,0 +1,79 @@
+---
+description: Mandatory end-of-task checklist — tests, publish, docs, and improvement suggestions
+alwaysApply: true
+---
+
+# Session checklist — print after every task
+
+After completing **any** task (feature, fix, refactor, docs) output the block below **before**
+your closing message. Never skip it.
+
+```
+## Session checklist
+| # | Check | Result |
+|---|-------|--------|
+| 1 | Tests | ✅ N passed, 0 failed  OR  ❌ N failed — <reason>  OR  ⏭ skipped — <reason> |
+| 2 | Published | ✅ scripts/run_and_publish.ps1 ran  OR  ⏭ skipped — <reason> |
+| 3 | Docs | ✅ docs/<file> updated  OR  ⏭ no user-visible change |
+| 4 | Suggestions | see below |
+
+### Improvement suggestions
+- **Scalability**: <one sentence>
+- **Modernisation**: <one sentence>
+- **Performance**: <one sentence>
+- **Productivity**: <one sentence>
+```
+
+## Row-by-row rules
+
+### 1 · Tests
+
+Run `dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj` whenever any of the
+following was modified:
+
+- Any file under `WinWork.Core/` or `WinWork.Data/`
+- Any utility/helper class (e.g. `Utils/`, `Components/`)
+- Any service that contains business logic
+
+Paste the **exact** pass/fail count from the test runner output.
+
+Skip with ⏭ only when the change is:
+- Pure XAML layout (no code-behind logic)
+- P/Invoke declarations
+- UI-only ViewModels that only delegate to services
+- Documentation or script files
+
+Always state which exemption applies.
+
+### 2 · Published
+
+Run `.\scripts\run_and_publish.ps1` (publishes the self-contained desktop app to `C:\bin\WinWork`)
+when the task introduces or changes something the user should verify in the installed binary:
+new UI, new feature, bug fix in behaviour, new setting.
+
+Skip with ⏭ for:
+- Test-only changes
+- Documentation updates
+- Pure infrastructure / DI wiring with no behaviour change
+
+Always give a one-phrase reason for skipping.
+
+### 3 · Docs
+
+Check `docs/` for any file that describes the feature or setting you changed. If a user-visible
+behaviour changed (new setting key, new widget, new command), update or create the matching
+markdown file and mark ✅ with the path.
+
+Mark ⏭ only for purely internal changes (refactors, test additions, private API changes).
+
+### 4 · Improvement suggestions
+
+Scan the files you touched and surface **one concrete opportunity per category**. Include the
+specific file or class name. "None spotted" is acceptable only when truly nothing applies.
+
+| Category | What to look for |
+|----------|-----------------|
+| **Scalability** | Unbounded in-memory collections, N+1 DB queries, missing pagination, single-threaded bottlenecks |
+| **Modernisation** | Older .NET patterns superseded in .NET 9, obsolete NuGet packages, verbose LINQ that could be simplified |
+| **Performance** | Sync calls that could be async, missing caching for repeated queries, redundant enumeration, large allocations in hot paths |
+| **Productivity** | Repeated code blocks that belong in a shared helper, missing keyboard shortcuts or tray actions, slow build targets, test gaps on critical paths |

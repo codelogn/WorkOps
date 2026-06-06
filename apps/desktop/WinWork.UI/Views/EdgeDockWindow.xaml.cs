@@ -24,6 +24,7 @@ namespace WinWork.UI.Views;
 public partial class EdgeDockWindow : Window
 {
     private bool _isExpanded;
+    private bool _isPinned;
     private readonly double _collapsedWidth = 10;
     private readonly double _expandedWidth = 240;
     private readonly TimeSpan _animationDuration = TimeSpan.FromMilliseconds(200);
@@ -63,8 +64,19 @@ public partial class EdgeDockWindow : Window
 
     private async void EdgeDockWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        // Start collapsed
         DockPanel.Width = 0;
+
+        var svc = (App.Current as App)?.Services?.GetService<WinWork.Core.Services.ISettingsService>();
+        if (svc != null)
+            _isPinned = await svc.GetSettingAsync<bool>("EdgeDockPinned") ?? false;
+
+        if (_isPinned)
+        {
+            _isExpanded = true;
+            DockPanel.Width = _expandedWidth;
+            SetDockLabelsVisibility(Visibility.Visible);
+        }
+
         await LoadFavoritesAndRecent();
     }
 
@@ -93,6 +105,7 @@ public partial class EdgeDockWindow : Window
 
     private async void Dock_MouseLeave(object sender, MouseEventArgs e)
     {
+        if (_isPinned) return;
         if (!_isExpanded) return;
 
         // If search results or filter window is visible, delay collapse to allow mouse travel
@@ -143,9 +156,29 @@ public partial class EdgeDockWindow : Window
         HideFilterWindow();
     }
 
+    private async void PinButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isPinned = !_isPinned;
+        PinButton.Content = _isPinned ? "📍" : "📌";
+        PinButton.ToolTip = _isPinned ? "Unpin dock" : "Pin dock open";
+
+        var svc = (App.Current as App)?.Services?.GetService<WinWork.Core.Services.ISettingsService>();
+        if (svc != null)
+            await svc.SetSettingAsync("EdgeDockPinned", _isPinned);
+
+        if (!_isPinned && !IsMouseOver)
+            CollapseDock();
+    }
+
     private void SetDockLabelsVisibility(Visibility visibility)
     {
         DockTitle.Visibility = visibility;
+        PinButton.Visibility = visibility;
+        if (visibility == Visibility.Visible)
+        {
+            PinButton.Content = _isPinned ? "📍" : "📌";
+            PinButton.ToolTip = _isPinned ? "Unpin dock" : "Pin dock open";
+        }
         DockSearchBorder.Visibility = visibility;
         DockHomeLbl.Visibility = visibility;
         DockHotclicksLbl.Visibility = visibility;

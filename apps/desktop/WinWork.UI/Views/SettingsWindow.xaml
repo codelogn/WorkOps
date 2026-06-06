@@ -209,51 +209,137 @@
                 </Grid.ColumnDefinitions>
                 
                 <!-- Left Panel - Settings Categories -->
-                <Border Grid.Column="0" 
-                        Background="#0CFFFFFF" 
-                        CornerRadius="8" 
-                        BorderBrush="#33FFFFFF" 
+                <Border Grid.Column="0"
+                        Background="#0CFFFFFF"
+                        CornerRadius="8"
+                        BorderBrush="#33FFFFFF"
                         BorderThickness="1"
                         Margin="8,8,4,8">
-                    
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <TreeView x:Name="SettingsTreeView"
-                                  Background="Transparent"
-                                  BorderThickness="0"
-                                  Margin="8"
-                                  SelectedItemChanged="SettingsTreeView_SelectedItemChanged">
-                            
-                            <TreeViewItem Header="General Settings" 
-                                          IsExpanded="True"
-                                          Tag="General">
-                                <TreeViewItem Header="Application" Tag="Application"/>
-                                <TreeViewItem Header="Interface" Tag="Interface"/>
-                                <TreeViewItem Header="Terminal" Tag="Terminal"/>
-                                <TreeViewItem Header="Startup" Tag="Startup"/>
-                            </TreeViewItem>
-                            
-                            <TreeViewItem Header="Data &amp; Storage" 
-                                          IsExpanded="False"
-                                          Tag="Data">
-                                <TreeViewItem Header="Database" Tag="Database"/>
-                                <TreeViewItem Header="Remote API" Tag="RemoteApi"/>
-                                <TreeViewItem Header="Sync &amp; Conflicts" Tag="SyncConflicts"/>
-                                <TreeViewItem Header="Backup" Tag="Backup"/>
-                                <TreeViewItem Header="Import/Export" Tag="ImportExport"/>
-                            </TreeViewItem>
-                            
-                            <TreeViewItem Header="Advanced" 
-                                          IsExpanded="False"
-                                          Tag="Advanced">
-                                <TreeViewItem Header="Performance" Tag="Performance"/>
-                                <TreeViewItem Header="Security" Tag="Security"/>
-                                <TreeViewItem Header="Logging" Tag="Logging"/>
-                                <TreeViewItem Header="MCP Server" Tag="McpServer"/>
-                            </TreeViewItem>
-                            
-                            <TreeViewItem Header="About" Tag="About"/>
-                        </TreeView>
-                    </ScrollViewer>
+
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/> <!-- Search box -->
+                            <RowDefinition Height="*"/>    <!-- Tree / results -->
+                        </Grid.RowDefinitions>
+
+                        <!-- Settings search box -->
+                        <Border Grid.Row="0" CornerRadius="6" Background="#22FFFFFF"
+                                BorderBrush="#33FFFFFF" BorderThickness="1"
+                                Padding="6,2" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="22"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="&#x1F50D;" FontSize="13"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="#CCFFFFFF"/>
+                                <TextBox x:Name="SettingsSearchBox" Grid.Column="1"
+                                         Background="Transparent" BorderThickness="0"
+                                         Foreground="White" FontSize="13" CaretBrush="White"
+                                         VerticalAlignment="Center" Padding="4,4"
+                                         TextChanged="SettingsSearchBox_TextChanged"
+                                         KeyDown="SettingsSearchBox_KeyDown"/>
+                                <TextBlock x:Name="SearchPlaceholder" Grid.Column="1"
+                                           Text="Search settings…" Foreground="#77FFFFFF"
+                                           FontSize="13" VerticalAlignment="Center"
+                                           Margin="4,0,0,0" IsHitTestVisible="False"/>
+                                <Button x:Name="SearchClearButton" Grid.Column="2"
+                                        Content="&#x2715;" FontSize="11" Foreground="#AAFFFFFF"
+                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                        Padding="6,0" Visibility="Collapsed"
+                                        Click="SearchClearButton_Click"/>
+                            </Grid>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <Grid>
+                                <TreeView x:Name="SettingsTreeView"
+                                          Background="Transparent"
+                                          BorderThickness="0"
+                                          SelectedItemChanged="SettingsTreeView_SelectedItemChanged">
+
+                                    <TreeViewItem Header="General Settings"
+                                                  IsExpanded="True"
+                                                  Tag="General">
+                                        <TreeViewItem Header="Application" Tag="Application"/>
+                                        <TreeViewItem Header="Interface" Tag="Interface"/>
+                                        <TreeViewItem Header="Terminal" Tag="Terminal"/>
+                                        <TreeViewItem Header="Startup" Tag="Startup"/>
+                                    </TreeViewItem>
+
+                                    <TreeViewItem Header="Data &amp; Storage"
+                                                  IsExpanded="False"
+                                                  Tag="Data">
+                                        <TreeViewItem Header="Database" Tag="Database"/>
+                                        <TreeViewItem Header="Remote API" Tag="RemoteApi"/>
+                                        <TreeViewItem Header="Sync &amp; Conflicts" Tag="SyncConflicts"/>
+                                        <TreeViewItem Header="Backup" Tag="Backup"/>
+                                        <TreeViewItem Header="Import/Export" Tag="ImportExport"/>
+                                    </TreeViewItem>
+
+                                    <TreeViewItem Header="Advanced"
+                                                  IsExpanded="False"
+                                                  Tag="Advanced">
+                                        <TreeViewItem Header="Performance" Tag="Performance"/>
+                                        <TreeViewItem Header="Security" Tag="Security"/>
+                                        <TreeViewItem Header="Logging" Tag="Logging"/>
+                                        <TreeViewItem Header="MCP Server" Tag="McpServer"/>
+                                    </TreeViewItem>
+
+                                    <TreeViewItem Header="About" Tag="About"/>
+                                </TreeView>
+
+                                <!-- Search results overlay (shown only while searching) -->
+                                <ListBox x:Name="SearchResultsList"
+                                         Background="Transparent" BorderThickness="0"
+                                         Foreground="White" Visibility="Collapsed"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         SelectionChanged="SearchResultsList_SelectionChanged">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Padding" Value="6,5"/>
+                                            <Setter Property="Margin" Value="0,1"/>
+                                            <Setter Property="Foreground" Value="White"/>
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="#22FFFFFF"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Label}" FontSize="13" Foreground="White"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding CategoryName}" FontSize="10" Foreground="#88FFFFFF"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <TextBlock x:Name="SearchNoResults" Text="No matching settings"
+                                           Foreground="#88FFFFFF" FontSize="12"
+                                           Margin="6,8,0,0" Visibility="Collapsed"/>
+                            </Grid>
+                        </ScrollViewer>
+                    </Grid>
                 </Border>
                 
                 <!-- Splitter -->

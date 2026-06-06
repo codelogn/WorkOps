@@ -62,4 +62,15 @@ public interface ISettingsService
     // Widget display modes: "Desktop" | "Normal" | "Topmost"
     Task<string> GetWidgetModeAsync(string widgetKey);
     Task<bool> SetWidgetModeAsync(string widgetKey, string mode);
+
+    Task<bool> GetWidgetControlBarEnabledAsync();
+    Task<bool> SetWidgetControlBarEnabledAsync(bool enabled);
+    Task<bool> GetBrowserBodySearchEnabledAsync();
+    Task<bool> SetBrowserBodySearchEnabledAsync(bool enabled);
+
+    Task<bool> GetUseCommonWindowStyleAsync();
+    Task<bool> SetUseCommonWindowStyleAsync(bool value);
+
+    Task<bool> GetHorizontalDockEnabledAsync();
+    Task<bool> SetHorizontalDockEnabledAsync(bool enabled);
 }

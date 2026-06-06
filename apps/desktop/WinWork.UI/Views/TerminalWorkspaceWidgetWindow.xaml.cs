@@ -161,7 +161,10 @@ public partial class TerminalWorkspaceWidgetWindow : Window
             var config = TerminalsConfig.FromJson(item.Link.TerminalsConfigJson) ?? TerminalsConfig.CreateDefault();
             var profiles = config.Profiles.OrderBy(p => p.Order).Take(Math.Max(1, config.MaxAutoOpenTabs)).ToList();
             WinWork.Core.Services.ExternalTerminalLauncher.LaunchWorkspace(profiles, null);
-            Close();
+            // Hide (not Close) so the singleton widget stays alive and the control-bar /
+            // settings toggle can re-show it. Close() would destroy the window, leaving a
+            // dangling reference that makes the Terminal toggle silently fail.
+            Hide();
         }
         catch (Exception ex)
         {

@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Windows.Automation;
+using WinWork.Core.Utils;
 
 namespace WinWork.UI.Services
 {
-    public record BrowserTabInfo(IntPtr WindowHandle, string Title, int ProcessId, string BrowserName = "Chrome");
+    public record BrowserTabInfo(IntPtr WindowHandle, string Title, int ProcessId, string BrowserName = "Chrome", string Url = "");
 
     public interface IBrowserTabService
     {
@@ -18,43 +21,115 @@ namespace WinWork.UI.Services
 
     public class BrowserTabService : IBrowserTabService
     {
-        // Class names used by Chrome and Chromium-based browsers (Edge, Brave, etc.)
         private static readonly HashSet<string> ChromiumClassNames = new(StringComparer.OrdinalIgnoreCase)
         {
             "Chrome_WidgetWin_1",
             "Chrome_WidgetWin_0",
         };
 
-        public Task<IReadOnlyCollection<BrowserTabInfo>> GetOpenBrowserTabsAsync()
+        private readonly System.Net.Http.HttpClient _httpClient = new()
         {
-            var tabs = EnumerateBrowserWindows().ToList().AsReadOnly();
-            return Task.FromResult((IReadOnlyCollection<BrowserTabInfo>)tabs);
+            Timeout = TimeSpan.FromSeconds(3)
+        };
+
+        // Enumerating Chrome tabs via UI Automation walks the whole accessibility tree of every
+        // Chrome window — hundreds of ms to seconds. We cache the result briefly so rapid
+        // keystrokes reuse one enumeration instead of re-walking the tree on every character.
+        private static readonly TimeSpan TabsCacheTtl = TimeSpan.FromSeconds(2.5);
+        private readonly object _tabsCacheLock = new();
+        private List<BrowserTabInfo>? _cachedTabs;
+        private DateTime _tabsCacheTimeUtc;
+
+        // Body text is fetched over HTTP — cache per URL so we don't refetch on every keystroke.
+        private static readonly TimeSpan BodyCacheTtl = TimeSpan.FromSeconds(60);
+        private const int MaxBodyFetches = 10;
+        private readonly object _bodyCacheLock = new();
+        private readonly Dictionary<string, (string text, DateTime timeUtc)> _bodyCache = new();
+
+        public bool BodySearchEnabled { get; set; }
+
+        /// <summary>
+        /// Returns the open browser tabs, enumerating on a background thread and reusing a
+        /// short-lived cache so the UI thread is never blocked by the UIA tree walk.
+        /// </summary>
+        private async Task<List<BrowserTabInfo>> GetTabsAsync()
+        {
+            lock (_tabsCacheLock)
+            {
+                if (_cachedTabs != null && DateTime.UtcNow - _tabsCacheTimeUtc < TabsCacheTtl)
+                    return _cachedTabs;
+            }
+
+            // Heavy UIA work off the UI thread.
+            var tabs = await Task.Run(() => EnumerateBrowserWindows().ToList());
+
+            lock (_tabsCacheLock)
+            {
+                _cachedTabs = tabs;
+                _tabsCacheTimeUtc = DateTime.UtcNow;
+            }
+            return tabs;
         }
 
-        public Task<IReadOnlyCollection<BrowserTabInfo>> SearchBrowserTabsAsync(string searchText)
+        public async Task<IReadOnlyCollection<BrowserTabInfo>> GetOpenBrowserTabsAsync()
+        {
+            var tabs = await GetTabsAsync();
+            return tabs.AsReadOnly();
+        }
+
+        public async Task<IReadOnlyCollection<BrowserTabInfo>> SearchBrowserTabsAsync(string searchText)
         {
             var query = searchText?.Trim() ?? string.Empty;
-            var all = EnumerateBrowserWindows().ToList();
+            var all = await GetTabsAsync();
 
-            IReadOnlyCollection<BrowserTabInfo> results;
             if (string.IsNullOrWhiteSpace(query))
+                return all.AsReadOnly();
+
+            var scored = new List<(BrowserTabInfo tab, int score)>();
+            foreach (var tab in all)
             {
-                results = all.AsReadOnly();
-            }
-            else
-            {
-                // Score each tab: exact substring match scores highest, then fuzzy match.
-                var scored = all
-                    .Select(tab => (tab, score: ScoreMatch(tab.Title, query)))
-                    .Where(x => x.score > 0)
-                    .OrderByDescending(x => x.score)
-                    .ThenBy(x => x.tab.Title, StringComparer.OrdinalIgnoreCase)
-                    .Select(x => x.tab)
-                    .ToList();
-                results = scored.AsReadOnly();
+                var score = ScoreMatch(tab.Title, tab.Url, query);
+                if (score > 0)
+                    scored.Add((tab, score));
             }
 
-            return Task.FromResult((IReadOnlyCollection<BrowserTabInfo>)results);
+            // Optional body search: only the top candidates, fetched in parallel and cached,
+            // so latency is bounded instead of (3s timeout × every matching tab) serially.
+            if (BodySearchEnabled && scored.Count > 0)
+            {
+                var topForBody = scored
+                    .OrderByDescending(x => x.score)
+                    .Take(MaxBodyFetches)
+                    .Where(x => x.tab.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                             || x.tab.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                var fetches = topForBody.Select(async x =>
+                {
+                    var body = await TryFetchBodyTextAsync(x.tab.Url);
+                    var hit = body != null && body.Contains(query, StringComparison.OrdinalIgnoreCase);
+                    return (x.tab, hit);
+                });
+
+                var fetchResults = await Task.WhenAll(fetches);
+                var boosted = fetchResults.Where(r => r.hit).Select(r => r.tab).ToHashSet();
+
+                if (boosted.Count > 0)
+                {
+                    for (int i = 0; i < scored.Count; i++)
+                    {
+                        if (boosted.Contains(scored[i].tab))
+                            scored[i] = (scored[i].tab, scored[i].score + 1000);
+                    }
+                }
+            }
+
+            return scored
+                .OrderByDescending(x => x.score)
+                .ThenBy(x => x.tab.Title, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.tab)
+                .ToList()
+                .AsReadOnly();
         }
 
         public Task<bool> ActivateBrowserTabAsync(BrowserTabInfo tab)
@@ -65,9 +140,6 @@ namespace WinWork.UI.Services
             try
             {
                 var hwnd = tab.WindowHandle;
-                // SwitchToThisWindow works across virtual desktops and handles
-                // minimized / background / other-desktop windows more reliably than
-                // SetForegroundWindow alone.
                 SwitchToThisWindow(hwnd, true);
                 ShowWindow(hwnd, ShowWindowCommands.Restore);
                 SetForegroundWindow(hwnd);
@@ -79,67 +151,177 @@ namespace WinWork.UI.Services
             }
         }
 
-        /// <summary>
-        /// Scores how well <paramref name="title"/> matches <paramref name="query"/>.
-        /// Returns 0 if no match. Higher = better match.
-        /// </summary>
-        internal static int ScoreMatch(string title, string query)
-        {
-            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(query))
-                return 0;
+        internal static int ScoreMatch(string title, string url, string query) =>
+            BrowserSearchScorer.ScoreMatch(title, url, query);
 
-            // Exact substring match: highest score (base 10000, penalised by start position)
-            var idx = title.IndexOf(query, StringComparison.OrdinalIgnoreCase);
-            if (idx >= 0)
-                return 10000 - idx;
-
-            // Fuzzy: every character of the query must appear in order in the title.
-            // Score is: 1000 * (consecutive-run bonus) scaled by query coverage.
-            return FuzzyScore(title.ToLowerInvariant(), query.ToLowerInvariant());
-        }
-
-        private static int FuzzyScore(string title, string query)
-        {
-            int qi = 0;           // position in query
-            int consecutive = 0;
-            int bonus = 0;
-            int ti = 0;
-
-            while (ti < title.Length && qi < query.Length)
-            {
-                if (title[ti] == query[qi])
-                {
-                    consecutive++;
-                    // Reward consecutive character runs heavily
-                    bonus += consecutive * consecutive;
-                    qi++;
-                }
-                else
-                {
-                    consecutive = 0;
-                }
-                ti++;
-            }
-
-            // All query characters must be found for a match
-            if (qi < query.Length)
-                return 0;
-
-            // Scale: maximum 9999 (below exact-substring floor of 10000)
-            return Math.Min(9999, 100 + bonus);
-        }
+        // Backwards-compat overload (title-only search, no URL).
+        internal static int ScoreMatch(string title, string query) =>
+            BrowserSearchScorer.ScoreMatch(title, string.Empty, query);
 
         private static IEnumerable<BrowserTabInfo> EnumerateBrowserWindows()
         {
+            // Try UIA first to get all tabs (not just active tab per window).
+            // Fall back to EnumWindows if UIA returns nothing.
+            var uiaTabs = TryEnumerateTabsViaUia();
+            if (uiaTabs.Count > 0)
+                return uiaTabs.OrderBy(w => w.Title, StringComparer.OrdinalIgnoreCase);
+
+            return EnumerateBrowserWindowsViaWin32();
+        }
+
+        /// <summary>
+        /// Uses Windows UI Automation to enumerate all Chrome tabs across all windows.
+        /// Returns all TabItem elements — one per open tab — with their title and URL.
+        /// Falls back gracefully: any exception returns an empty list.
+        /// </summary>
+        private static List<BrowserTabInfo> TryEnumerateTabsViaUia()
+        {
+            var result = new List<BrowserTabInfo>();
+            try
+            {
+                // Collect real-browser HWNDs first via EnumWindows (fast). Skip Electron/CEF apps
+                // (VS Code, Slack, …) here so we never walk their accessibility trees below.
+                // pid→procName is cached within the pass: a multi-window browser reuses the same
+                // PID, so we avoid repeated Process.GetProcessById calls.
+                var chromeHwnds = new List<(IntPtr hwnd, int pid, string procName)>();
+                var pidCache = new Dictionary<int, string?>();
+                EnumWindows((hWnd, _) =>
+                {
+                    var cb = new StringBuilder(256);
+                    GetClassName(hWnd, cb, cb.Capacity);
+                    if (!ChromiumClassNames.Contains(cb.ToString()))
+                        return true;
+
+                    GetWindowThreadProcessId(hWnd, out var pid);
+                    if (!pidCache.TryGetValue(pid, out var procName))
+                    {
+                        procName = TryGetProcessName(pid);
+                        pidCache[pid] = procName;
+                    }
+                    if (!BrowserProcessHelper.IsBrowserProcess(procName))
+                        return true;
+
+                    chromeHwnds.Add((hWnd, pid, procName!));
+                    return true;
+                }, IntPtr.Zero);
+
+                foreach (var (hwnd, processId, procName) in chromeHwnds)
+                {
+                    try
+                    {
+                        var windowElement = AutomationElement.FromHandle(hwnd);
+                        if (windowElement == null) continue;
+
+                        var browserName = BrowserProcessHelper.MapBrowserName(procName);
+
+                        // Find all TabItem descendants = one per tab in the tab strip.
+                        var tabCondition = new PropertyCondition(
+                            AutomationElement.ControlTypeProperty, ControlType.TabItem);
+                        var tabs = windowElement.FindAll(TreeScope.Descendants, tabCondition);
+
+                        // Try to get the URL from the address bar (active tab only).
+                        var activeUrl = TryGetActiveTabUrl(windowElement);
+
+                        if (tabs.Count == 0)
+                        {
+                            // No tab strip found — add the window title as a single entry.
+                            var titleLen = GetWindowTextLength(hwnd);
+                            if (titleLen > 0)
+                            {
+                                var tb = new StringBuilder(titleLen + 2);
+                                GetWindowText(hwnd, tb, tb.Capacity);
+                                var t = tb.ToString().Trim();
+                                if (!string.IsNullOrEmpty(t))
+                                    result.Add(new BrowserTabInfo(hwnd, t, processId, browserName, activeUrl));
+                            }
+                            continue;
+                        }
+
+                        // Identify which tab is active (selected) so we can attach the URL to it.
+                        int? activeIndex = null;
+                        for (int i = 0; i < tabs.Count; i++)
+                        {
+                            try
+                            {
+                                if (tabs[i] is AutomationElement tab)
+                                {
+                                    var selPat = tab.GetCurrentPattern(SelectionItemPattern.Pattern) as SelectionItemPattern;
+                                    if (selPat?.Current.IsSelected == true)
+                                    {
+                                        activeIndex = i;
+                                        break;
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+
+                        for (int i = 0; i < tabs.Count; i++)
+                        {
+                            try
+                            {
+                                if (tabs[i] is not AutomationElement tab) continue;
+                                var tabTitle = tab.Current.Name?.Trim() ?? string.Empty;
+                                if (string.IsNullOrEmpty(tabTitle)) continue;
+                                var tabUrl = (i == activeIndex) ? activeUrl : string.Empty;
+                                result.Add(new BrowserTabInfo(hwnd, tabTitle, processId, browserName, tabUrl));
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        private static string TryGetActiveTabUrl(AutomationElement windowElement)
+        {
+            try
+            {
+                // The address bar is an Edit control inside a toolbar/combobox.
+                var editCondition = new AndCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                    new PropertyCondition(AutomationElement.IsValuePatternAvailableProperty, true));
+                var edit = windowElement.FindFirst(TreeScope.Descendants, editCondition);
+                if (edit == null) return string.Empty;
+
+                var valPat = edit.GetCurrentPattern(ValuePattern.Pattern) as ValuePattern;
+                var raw = valPat?.Current.Value?.Trim() ?? string.Empty;
+
+                // Chrome's address bar shows the URL when the bar is not focused.
+                // If it looks like a URL, keep it; otherwise discard.
+                if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                    raw.StartsWith("chrome://", StringComparison.OrdinalIgnoreCase) ||
+                    raw.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+                {
+                    return raw;
+                }
+
+                // Could be a bare domain (e.g. "github.com/user/repo") — return as-is.
+                if (raw.Contains('.') && !raw.Contains(' '))
+                    return raw;
+
+                return string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static IEnumerable<BrowserTabInfo> EnumerateBrowserWindowsViaWin32()
+        {
             var windows = new List<BrowserTabInfo>();
+            var pidCache = new Dictionary<int, string?>();
 
             EnumWindows((hWnd, _) =>
             {
                 // No visibility pre-filter: windows on other virtual desktops, background
                 // Chrome windows, and long-running tabs are all reported as IsWindowVisible=false
                 // AND IsIconic=false — filtering them out here is what makes "old tabs" disappear.
-                // Class name + non-empty title is sufficient to identify real Chrome windows.
-
                 var classNameBuilder = new StringBuilder(256);
                 GetClassName(hWnd, classNameBuilder, classNameBuilder.Capacity);
                 var className = classNameBuilder.ToString();
@@ -147,7 +329,16 @@ namespace WinWork.UI.Services
                 if (!ChromiumClassNames.Contains(className))
                     return true;
 
-                // Skip windows with no title
+                GetWindowThreadProcessId(hWnd, out var processId);
+                if (!pidCache.TryGetValue(processId, out var procName))
+                {
+                    procName = TryGetProcessName(processId);
+                    pidCache[processId] = procName;
+                }
+                // Skip Electron/CEF apps that share the Chromium window class.
+                if (!BrowserProcessHelper.IsBrowserProcess(procName))
+                    return true;
+
                 var titleLen = GetWindowTextLength(hWnd);
                 if (titleLen == 0)
                     return true;
@@ -158,10 +349,7 @@ namespace WinWork.UI.Services
                 if (string.IsNullOrWhiteSpace(title))
                     return true;
 
-                GetWindowThreadProcessId(hWnd, out var processId);
-
-                // Detect browser brand from process name for display
-                var browserName = DetectBrowserName(processId);
+                var browserName = BrowserProcessHelper.MapBrowserName(procName);
                 windows.Add(new BrowserTabInfo(hWnd, title, processId, browserName));
                 return true;
             }, IntPtr.Zero);
@@ -169,23 +357,40 @@ namespace WinWork.UI.Services
             return windows.OrderBy(w => w.Title, StringComparer.OrdinalIgnoreCase);
         }
 
-        private static string DetectBrowserName(int processId)
+        private async Task<string?> TryFetchBodyTextAsync(string url)
         {
+            lock (_bodyCacheLock)
+            {
+                if (_bodyCache.TryGetValue(url, out var cached) &&
+                    DateTime.UtcNow - cached.timeUtc < BodyCacheTtl)
+                {
+                    return cached.text;
+                }
+            }
+
             try
             {
-                var proc = System.Diagnostics.Process.GetProcessById(processId);
-                return proc.ProcessName.ToLowerInvariant() switch
+                var html = await _httpClient.GetStringAsync(url);
+                // Strip tags with a simple regex and collapse whitespace.
+                var text = Regex.Replace(html, "<[^>]+>", " ");
+                text = Regex.Replace(text, @"\s+", " ");
+
+                lock (_bodyCacheLock)
                 {
-                    "msedge" => "Edge",
-                    "brave" => "Brave",
-                    "opera" => "Opera",
-                    _ => "Chrome"
-                };
+                    _bodyCache[url] = (text, DateTime.UtcNow);
+                }
+                return text;
             }
             catch
             {
-                return "Chrome";
+                return null;
             }
+        }
+
+        private static string? TryGetProcessName(int processId)
+        {
+            try { return System.Diagnostics.Process.GetProcessById(processId).ProcessName; }
+            catch { return null; }
         }
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -199,9 +404,6 @@ namespace WinWork.UI.Services
 
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern int GetWindowTextLength(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        private static extern bool IsWindowVisible(IntPtr hWnd);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetForegroundWindow(IntPtr hWnd);

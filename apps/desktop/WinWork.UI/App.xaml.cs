@@ -29,11 +29,15 @@ public partial class App : Application
     private WinWork.UI.Views.ToolDockWindow? _toolDockWindow;
     private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
+    private WinWork.UI.Views.WidgetControlBar? _widgetControlBar;
+    private WinWork.UI.Views.DockBarWindow? _dockBarWindow;
 
     // Exposed so Settings UI can apply display mode changes live.
     internal WinWork.UI.Views.TaskbarSearchBar?              ActiveSearchBar         => _desktopSearchBar;
     internal WinWork.UI.Views.TerminalWorkspaceWidgetWindow? ActiveTerminalWidget     => _desktopTerminalWorkspaceWidget;
     internal WinWork.UI.Views.EdgeDockWindow?                ActiveEdgeDock           => _edgeDockWindow;
+    internal WinWork.UI.Views.WidgetControlBar?              ActiveWidgetControlBar   => _widgetControlBar;
+    internal WinWork.UI.Views.DockBarWindow?                ActiveDockBar            => _dockBarWindow;
 
     // Windows API declarations for single instance functionality
     [DllImport("user32.dll")]
@@ -849,6 +853,27 @@ public partial class App : Application
                     if (desktopTerminalWidgetEnabled)
                     {
                         ShowDesktopTerminalWorkspaceWidget();
+                    }
+
+                    bool widgetControlBarEnabled = await widgetSettingsService.GetWidgetControlBarEnabledAsync();
+                    if (widgetControlBarEnabled)
+                    {
+                        ShowWidgetControlBar();
+                    }
+
+                    bool horizontalDockEnabled = await widgetSettingsService.GetHorizontalDockEnabledAsync();
+                    if (horizontalDockEnabled)
+                    {
+                        ShowDockBar();
+                    }
+
+                    bool browserBodySearchEnabled = await widgetSettingsService.GetBrowserBodySearchEnabledAsync();
+                    if (browserBodySearchEnabled)
+                    {
+                        var svc = Services?.GetService(typeof(WinWork.UI.Services.IBrowserTabService))
+                            as WinWork.UI.Services.BrowserTabService;
+                        if (svc != null)
+                            svc.BodySearchEnabled = true;
                     }
                 }
             }
@@ -2308,6 +2333,9 @@ public partial class App : Application
                 if (_desktopTerminalWorkspaceWidget == null)
                 {
                     _desktopTerminalWorkspaceWidget = new WinWork.UI.Views.TerminalWorkspaceWidgetWindow();
+                    // If the window is ever closed (not just hidden), drop the reference so the
+                    // next show recreates it instead of throwing on a closed window.
+                    _desktopTerminalWorkspaceWidget.Closed += (_, _) => _desktopTerminalWorkspaceWidget = null;
                 }
                 _desktopTerminalWorkspaceWidget.RefreshWorkspaces();
                 _desktopTerminalWorkspaceWidget.Show();
@@ -2334,6 +2362,105 @@ public partial class App : Application
         {
             try { _desktopTerminalWorkspaceWidget?.Hide(); }
             catch (Exception ex) { FileLogger.LogException(ex, "App.HideDesktopTerminalWorkspaceWidget"); }
+        });
+    }
+
+    /// <summary>
+    /// Show the horizontal widget control bar.
+    /// </summary>
+    public void ShowWidgetControlBar()
+    {
+        Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                if (_widgetControlBar == null)
+                {
+                    _widgetControlBar = new WinWork.UI.Views.WidgetControlBar();
+                }
+                _widgetControlBar.Show();
+                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
+                if (settingsSvc != null)
+                {
+                    var mode = await settingsSvc.GetWidgetModeAsync("WidgetControlBar");
+                    WinWork.UI.Utils.WidgetDisplayMode.Apply(_widgetControlBar, mode);
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "App.ShowWidgetControlBar");
+            }
+        });
+    }
+
+    /// <summary>
+    /// Hide the horizontal widget control bar.
+    /// </summary>
+    public void HideWidgetControlBar()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try { _widgetControlBar?.Hide(); }
+            catch (Exception ex) { FileLogger.LogException(ex, "App.HideWidgetControlBar"); }
+        });
+    }
+
+    /// <summary>
+    /// Show the global search overlay, optionally seeded with an initial query.
+    /// </summary>
+    public void ShowGlobalSearch(string? initialQuery = null)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try
+            {
+                var win = Services?.GetService<WinWork.UI.Views.GlobalSearchWindow>();
+                win?.ShowSearchWindow(initialQuery);
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "App.ShowGlobalSearch");
+            }
+        });
+    }
+
+    /// <summary>
+    /// Show the floating horizontal dock bar (a toolbar-style alternative to the edge dock).
+    /// </summary>
+    public void ShowDockBar()
+    {
+        Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                if (_dockBarWindow == null)
+                {
+                    _dockBarWindow = new WinWork.UI.Views.DockBarWindow();
+                }
+                _dockBarWindow.Show();
+                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
+                if (settingsSvc != null)
+                {
+                    var mode = await settingsSvc.GetWidgetModeAsync("DockBar");
+                    WinWork.UI.Utils.WidgetDisplayMode.Apply(_dockBarWindow, mode);
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "App.ShowDockBar");
+            }
+        });
+    }
+
+    /// <summary>
+    /// Hide the floating horizontal dock bar.
+    /// </summary>
+    public void HideDockBar()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try { _dockBarWindow?.Hide(); }
+            catch (Exception ex) { FileLogger.LogException(ex, "App.HideDockBar"); }
         });
     }
 
