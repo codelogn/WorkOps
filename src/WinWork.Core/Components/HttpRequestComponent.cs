@@ -16,10 +16,7 @@ namespace WinWork.Core.Components;
 /// </summary>
 public class HttpRequestComponent : IAppComponent
 {
-    private static readonly HttpClient _httpClient = new HttpClient
-    {
-        Timeout = TimeSpan.FromSeconds(30) // Default 30-second timeout
-    };
+    private static readonly HttpClient _httpClient = new HttpClient();
     private readonly ILogger<HttpRequestComponent> _logger;
 
     public HttpRequestComponent(ILogger<HttpRequestComponent> logger)
@@ -52,21 +49,12 @@ public class HttpRequestComponent : IAppComponent
 
         HttpResponseMessage response;
         
-        // Create timeout token if custom timeout is specified
-        using var timeoutCts = config.Timeout.HasValue 
-            ? new CancellationTokenSource(TimeSpan.FromMilliseconds(config.Timeout.Value))
-            : null;
-        using var linkedCts = timeoutCts != null
-            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token)
-            : null;
-        var effectiveToken = linkedCts?.Token ?? cancellationToken;
-        
         try
         {
             switch (config.Method.ToUpper())
             {
                 case "GET":
-                    response = await _httpClient.GetAsync(url, effectiveToken);
+                    response = await _httpClient.GetAsync(url, cancellationToken);
                     break;
                     
                 case "POST":
@@ -74,7 +62,7 @@ public class HttpRequestComponent : IAppComponent
                         body ?? string.Empty, 
                         Encoding.UTF8, 
                         config.ContentType ?? "application/json");
-                    response = await _httpClient.PostAsync(url, postContent, effectiveToken);
+                    response = await _httpClient.PostAsync(url, postContent, cancellationToken);
                     break;
                     
                 case "PUT":
@@ -82,73 +70,31 @@ public class HttpRequestComponent : IAppComponent
                         body ?? string.Empty, 
                         Encoding.UTF8, 
                         config.ContentType ?? "application/json");
-                    response = await _httpClient.PutAsync(url, putContent, effectiveToken);
+                    response = await _httpClient.PutAsync(url, putContent, cancellationToken);
                     break;
                     
                 case "DELETE":
-                    response = await _httpClient.DeleteAsync(url, effectiveToken);
+                    response = await _httpClient.DeleteAsync(url, cancellationToken);
                     break;
                     
                 default:
                     throw new NotSupportedException($"HTTP method {config.Method} is not supported");
             }
 
-            var responseBody = await response.Content.ReadAsStringAsync(effectiveToken);
+            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
             
             _logger.LogInformation("HttpRequestComponent: Response StatusCode={StatusCode}, IsSuccess={IsSuccess}, BodyLength={BodyLength}", 
                 (int)response.StatusCode, response.IsSuccessStatusCode, responseBody?.Length ?? 0);
             _logger.LogDebug("HttpRequestComponent: Response body={ResponseBody}", 
                 responseBody?.Length > 500 ? responseBody.Substring(0, 500) + "..." : responseBody);
             
-            var outputs = new Dictionary<string, object>
+            return new Dictionary<string, object>
             {
                 { "StatusCode", (int)response.StatusCode },
                 { "IsSuccess", response.IsSuccessStatusCode },
                 { "Body", responseBody },
                 { "Headers", response.Headers.ToString() }
             };
-            
-            // Try to parse JSON response and add individual fields
-            if (!string.IsNullOrWhiteSpace(responseBody) && 
-                (config.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) ?? false || 
-                 responseBody.TrimStart().StartsWith("{") || 
-                 responseBody.TrimStart().StartsWith("[")))
-            {
-                try
-                {
-                    using var jsonDoc = JsonDocument.Parse(responseBody);
-                    var root = jsonDoc.RootElement;
-                    
-                    // If it's a JSON object, add each property as an output
-                    if (root.ValueKind == JsonValueKind.Object)
-                    {
-                        foreach (var property in root.EnumerateObject())
-                        {
-                            // Skip if key already exists
-                            if (!outputs.ContainsKey(property.Name))
-                            {
-                                object? value = property.Value.ValueKind switch
-                                {
-                                    JsonValueKind.String => property.Value.GetString(),
-                                    JsonValueKind.Number => property.Value.GetDouble(),
-                                    JsonValueKind.True => true,
-                                    JsonValueKind.False => false,
-                                    JsonValueKind.Null => null,
-                                    _ => property.Value.ToString()
-                                };
-                                outputs[property.Name] = value ?? string.Empty;
-                                _logger.LogDebug("HttpRequestComponent: Parsed JSON field {Name}={Value}", property.Name, value);
-                            }
-                        }
-                    }
-                }
-                catch (JsonException ex)
-                {
-                    _logger.LogDebug("HttpRequestComponent: Could not parse response as JSON: {Error}", ex.Message);
-                }
-            }
-            
-            return outputs;
         }
         catch (Exception ex)
         {

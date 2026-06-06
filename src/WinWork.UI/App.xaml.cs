@@ -27,6 +27,8 @@ public partial class App : Application
     private static bool _toastRegistrationAttempted;
     private WinWork.UI.Views.EdgeDockWindow? _edgeDockWindow;
     private WinWork.UI.Views.ToolDockWindow? _toolDockWindow;
+    private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
+    private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
 
     // Windows API declarations for single instance functionality
     [DllImport("user32.dll")]
@@ -825,6 +827,29 @@ public partial class App : Application
             catch (Exception ex)
             {
                 FileLogger.Log($"Failed to check edge dock setting: {ex.Message}");
+            }
+
+            try
+            {
+                var widgetSettingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                if (widgetSettingsService != null)
+                {
+                    bool desktopSearchWidgetEnabled = await widgetSettingsService.GetDesktopSearchWidgetEnabledAsync();
+                    if (desktopSearchWidgetEnabled)
+                    {
+                        ShowDesktopSearchWidget();
+                    }
+
+                    bool desktopTerminalWidgetEnabled = await widgetSettingsService.GetDesktopTerminalWidgetEnabledAsync();
+                    if (desktopTerminalWidgetEnabled)
+                    {
+                        ShowDesktopTerminalWorkspaceWidget();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"Failed to check desktop widget settings: {ex.Message}");
             }
 
             // Set up custom notification handler for ToastService to use NotificationOverlayWindow
@@ -2181,12 +2206,19 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
-            if (_edgeDockWindow == null)
+            try
             {
-                _edgeDockWindow = new WinWork.UI.Views.EdgeDockWindow();
+                if (_edgeDockWindow == null)
+                {
+                    _edgeDockWindow = new WinWork.UI.Views.EdgeDockWindow();
+                }
+                _edgeDockWindow.Show();
+                _edgeDockWindow.RefreshData();
             }
-            _edgeDockWindow.Show();
-            _edgeDockWindow.RefreshData();
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "App.ShowEdgeDock");
+            }
         });
     }
 
@@ -2197,7 +2229,83 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
-            _edgeDockWindow?.Hide();
+            try { _edgeDockWindow?.Hide(); }
+            catch (Exception ex) { FileLogger.LogException(ex, "App.HideEdgeDock"); }
+        });
+    }
+
+    /// <summary>
+    /// Show the desktop search widget.
+    /// </summary>
+    public void ShowDesktopSearchWidget()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try
+            {
+                if (_desktopSearchBar == null)
+                {
+                    var viewModel = Services?.GetService(typeof(WinWork.UI.ViewModels.GlobalSearchViewModel)) as WinWork.UI.ViewModels.GlobalSearchViewModel;
+                    if (viewModel == null)
+                    {
+                        FileLogger.Log("Desktop search widget could not be created because GlobalSearchViewModel dependency is missing.");
+                        return;
+                    }
+                    _desktopSearchBar = new WinWork.UI.Views.TaskbarSearchBar(viewModel);
+                }
+                _desktopSearchBar.Show();
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "App.ShowDesktopSearchWidget");
+            }
+        });
+    }
+
+    /// <summary>
+    /// Hide the desktop search widget.
+    /// </summary>
+    public void HideDesktopSearchWidget()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try { _desktopSearchBar?.Hide(); }
+            catch (Exception ex) { FileLogger.LogException(ex, "App.HideDesktopSearchWidget"); }
+        });
+    }
+
+    /// <summary>
+    /// Show the desktop terminal workspace widget.
+    /// </summary>
+    public void ShowDesktopTerminalWorkspaceWidget()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try
+            {
+                if (_desktopTerminalWorkspaceWidget == null)
+                {
+                    _desktopTerminalWorkspaceWidget = new WinWork.UI.Views.TerminalWorkspaceWidgetWindow();
+                }
+                _desktopTerminalWorkspaceWidget.RefreshWorkspaces();
+                _desktopTerminalWorkspaceWidget.Show();
+            }
+            catch (Exception ex)
+            {
+                FileLogger.LogException(ex, "App.ShowDesktopTerminalWorkspaceWidget");
+            }
+        });
+    }
+
+    /// <summary>
+    /// Hide the desktop terminal workspace widget.
+    /// </summary>
+    public void HideDesktopTerminalWorkspaceWidget()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try { _desktopTerminalWorkspaceWidget?.Hide(); }
+            catch (Exception ex) { FileLogger.LogException(ex, "App.HideDesktopTerminalWorkspaceWidget"); }
         });
     }
 

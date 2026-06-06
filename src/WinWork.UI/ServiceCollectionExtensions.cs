@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGlobalHotkeyService, GlobalHotkeyService>();
         services.AddSingleton<IModalService, ModalService>();
         services.AddSingleton<IToolService, ToolService>();
+        services.AddSingleton<IBrowserTabService, BrowserTabService>();
         
         // Register ViewModels
         services.AddTransient<GlobalSearchViewModel>();

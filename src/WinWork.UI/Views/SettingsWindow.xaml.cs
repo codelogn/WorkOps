@@ -432,6 +432,9 @@ public partial class SettingsWindow : Window
             case "Interface":
                 LoadInterfaceSettings();
                 break;
+            case "Terminal":
+                LoadTerminalSettings();
+                break;
             case "Startup":
                 LoadStartupSettings();
                 break;
@@ -596,6 +599,8 @@ public partial class SettingsWindow : Window
         var autoSave = settingsService != null ? (await settingsService.GetSettingAsync<bool>("AutoSave") ?? true) : true;
         var showTreeIcons = settingsService != null ? (await settingsService.GetSettingAsync<bool>("ShowTreeViewIcons") ?? true) : true;
         var glassmorphism = settingsService != null ? (await settingsService.GetSettingAsync<bool>("GlassmorphismEffects") ?? true) : true;
+        var desktopSearchWidgetEnabled = settingsService != null ? await settingsService.GetDesktopSearchWidgetEnabledAsync() : false;
+        var desktopTerminalWidgetEnabled = settingsService != null ? await settingsService.GetDesktopTerminalWidgetEnabledAsync() : false;
         
         // Window Appearance section
         AddSeparator();
@@ -603,217 +608,11 @@ public partial class SettingsWindow : Window
         AddThemeComboBox("Theme:", new[] { "Dark", "Light", "Auto" }, currentTheme);
         AddCheckBox("Show tree view icons", showTreeIcons);
         AddCheckBox("Enable glassmorphism effects", glassmorphism);
+        AddCheckBox("Enable desktop search widget", desktopSearchWidgetEnabled);
+        AddCheckBox("Enable desktop terminal workspace", desktopTerminalWidgetEnabled);
         AddTransparencySlider("Window transparency (%):", currentTransparency);
         AddCheckBox("Auto-save changes", autoSave);
-        // Terminal settings UI
-        var psPath = settingsService != null ? await settingsService.GetTerminalPowerShellPathAsync() : "powershell.exe";
-        var gitPath = settingsService != null ? await settingsService.GetTerminalGitBashPathAsync() : string.Empty;
-        var cmdPath = settingsService != null ? await settingsService.GetTerminalCmdPathAsync() : "cmd.exe";
-        var defaultTerminal = settingsService != null ? await settingsService.GetDefaultTerminalAsync() : "PowerShell";
-
-        // If the stored Git Bash path is empty, try to auto-detect common Git for Windows locations
-        if (string.IsNullOrWhiteSpace(gitPath))
-        {
-            var candidates = new[]
-            {
-                "C:\\Program Files\\Git\\git-bash.exe",
-                "C:\\Program Files (x86)\\Git\\git-bash.exe",
-                "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
-                "C:\\Program Files (x86)\\Git\\usr\\bin\\bash.exe"
-            };
-
-            foreach (var c in candidates)
-            {
-                try
-                {
-                    if (System.IO.File.Exists(c))
-                    {
-                        gitPath = c;
-                        break;
-                    }
-                }
-                catch { }
-            }
-        }
-
-    AddSeparator();
-    AddSectionSubHeader("Terminal Settings");
-    AddFilePathSetting("PowerShell path:", psPath);
-    AddFilePathSetting("Git Bash path:", gitPath);
-    AddFilePathSetting("CMD path:", cmdPath);
-    AddComboBoxSetting("Default terminal:", new[] { "PowerShell", "Git Bash", "CMD" }, defaultTerminal);
-
-    // Local helpers to read the current UI values for the terminal settings
-    string FindTextBoxValue(string label)
-    {
-        foreach (var child in SettingsContentPanel.Children)
-        {
-            if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
-            {
-                // The TextBox may be directly the second child or nested inside another panel (e.g., a horizontal pathPanel)
-                var target = FindNestedTextBox(sp.Children[1]);
-                if (target != null) return target.Text ?? string.Empty;
-            }
-        }
-        return string.Empty;
-    }
-
-    string FindComboBoxValue(string label)
-    {
-        foreach (var child in SettingsContentPanel.Children)
-        {
-            if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
-            {
-                var cb = FindNestedComboBox(sp.Children[1]);
-                if (cb != null && cb.SelectedItem != null) return cb.SelectedItem.ToString() ?? string.Empty;
-            }
-        }
-        return string.Empty;
-    }
-
-    // Recursive helpers to find nested controls inside a container
-    System.Windows.Controls.TextBox? FindNestedTextBox(object? obj)
-    {
-        if (obj == null) return null;
-        if (obj is System.Windows.Controls.TextBox tb) return tb;
-        if (obj is System.Windows.DependencyObject dobj)
-        {
-            // If it's a Panel, iterate children
-            if (dobj is System.Windows.Controls.Panel panel)
-            {
-                foreach (var child in panel.Children)
-                {
-                    var found = FindNestedTextBox(child);
-                    if (found != null) return found;
-                }
-            }
-            // If it's a ContentControl, check Content
-            if (dobj is System.Windows.Controls.ContentControl cc && cc.Content != null)
-            {
-                var found = FindNestedTextBox(cc.Content);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
-
-    System.Windows.Controls.ComboBox? FindNestedComboBox(object? obj)
-    {
-        if (obj == null) return null;
-        if (obj is System.Windows.Controls.ComboBox cb) return cb;
-        if (obj is System.Windows.DependencyObject dobj)
-        {
-            if (dobj is System.Windows.Controls.Panel panel)
-            {
-                foreach (var child in panel.Children)
-                {
-                    var found = FindNestedComboBox(child);
-                    if (found != null) return found;
-                }
-            }
-            if (dobj is System.Windows.Controls.ContentControl cc && cc.Content != null)
-            {
-                var found = FindNestedComboBox(cc.Content);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
-
-    // Save button for terminal settings
-    AddButton("💾 Save Terminal Settings", async () =>
-    {
-        try
-        {
-            if (settingsService == null)
-            {
-                System.Windows.MessageBox.Show("Settings service unavailable. Cannot save.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-
-            var newPs = FindTextBoxValue("PowerShell path:");
-            var newGit = FindTextBoxValue("Git Bash path:");
-            var newCmd = FindTextBoxValue("CMD path:");
-            var newDefault = FindComboBoxValue("Default terminal:");
-
-            // Only update non-empty values to avoid accidentally clearing existing configured paths
-            if (!string.IsNullOrWhiteSpace(newPs)) await settingsService.SetTerminalPowerShellPathAsync(newPs);
-            if (!string.IsNullOrWhiteSpace(newGit)) await settingsService.SetTerminalGitBashPathAsync(newGit);
-            if (!string.IsNullOrWhiteSpace(newCmd)) await settingsService.SetTerminalCmdPathAsync(newCmd);
-            if (!string.IsNullOrWhiteSpace(newDefault)) await settingsService.SetDefaultTerminalAsync(newDefault);
-
-            System.Windows.MessageBox.Show("Terminal settings saved.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show($"Failed to save settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    });
-
-    // Test button to launch the configured/default terminal with a harmless test command
-    AddButton("🔬 Test Terminal", () =>
-    {
-        try
-        {
-            var selDefault = FindComboBoxValue("Default terminal:");
-            var ps = FindTextBoxValue("PowerShell path:");
-            var git = FindTextBoxValue("Git Bash path:");
-            var cmd = FindTextBoxValue("CMD path:");
-
-            string shellPath = selDefault switch
-            {
-                "PowerShell" => string.IsNullOrWhiteSpace(ps) ? "powershell.exe" : ps,
-                "Git Bash" => string.IsNullOrWhiteSpace(git) ? git : git,
-                "CMD" => string.IsNullOrWhiteSpace(cmd) ? "cmd.exe" : cmd,
-                _ => string.IsNullOrWhiteSpace(ps) ? "powershell.exe" : ps
-            };
-
-            if (string.IsNullOrWhiteSpace(shellPath))
-            {
-                System.Windows.MessageBox.Show("No terminal executable path configured for the selected terminal.", "Test Terminal", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            string args = string.Empty;
-            if (selDefault == "PowerShell")
-            {
-                args = "-NoExit -Command \"Write-Host 'WinWork terminal test'\"";
-            }
-            else if (selDefault == "CMD")
-            {
-                args = "/k echo WinWork terminal test";
-            }
-            else if (selDefault == "Git Bash")
-            {
-                // If the configured path points to git-bash.exe, launching it without args opens a terminal
-                if (shellPath.EndsWith("git-bash.exe", System.StringComparison.OrdinalIgnoreCase))
-                {
-                    args = string.Empty;
-                }
-                else
-                {
-                    // Assume a bash.exe style shell
-                    args = "--login -i -c \"echo 'WinWork terminal test'; read -p 'Press Enter to close'\"";
-                }
-            }
-
-            var psi = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = shellPath,
-                UseShellExecute = true,
-                Arguments = args
-            };
-
-            System.Diagnostics.Process.Start(psi);
-            System.Windows.MessageBox.Show("Test terminal launched. Check the terminal window for the test output.", "Test Terminal", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (System.Exception ex)
-        {
-            System.Windows.MessageBox.Show($"Failed to launch test terminal: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    });
-    
-        // Background color picker: allow user to set app background color
+        AddDescription("Terminal settings were moved to the dedicated Terminal page in the left navigation panel.");
         AddSeparator();
         AddSectionSubHeader("Appearance");
         string currentBg = settingsService != null ? (await settingsService.GetSettingAsync("BackgroundColor") ?? "") : "";
@@ -969,9 +768,10 @@ public partial class SettingsWindow : Window
         int currentWebViewOpacity = settingsService != null ? (await settingsService.GetWebViewOpacityAsync()) : 100;
         AddWebViewTransparencySlider(currentWebViewOpacity, settingsService);
 
-        // ── Save All Interface Settings button ──
+        AddDescription("Click Save Interface Settings to persist appearance and widget options below.");
+        // ── Save Interface Settings button ──
         AddSeparator();
-        AddButton("💾 Save All Interface Settings", async () =>
+        AddButton("💾 Save Interface Settings", async () =>
         {
             try
             {
@@ -981,60 +781,212 @@ public partial class SettingsWindow : Window
                     return;
                 }
 
-                // Walk the settings panel to read current values for all controls
-                foreach (var child in SettingsContentPanel.Children)
+                var contentPanel = GetSettingsContentPanel();
+                if (contentPanel == null)
+                {
+                    System.Windows.MessageBox.Show("Settings content panel is unavailable.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                // Persist all standard interface checkboxes.
+                // NOTE: use the persist-only path (not HandleGeneralSettingChanged) so the Save
+                // button does NOT re-trigger UI side-effects (widget windows, glassmorphism, etc).
+                // Those already fired live when each checkbox was toggled; re-running them here is
+                // redundant and one failing side-effect previously aborted the whole save with a
+                // misleading "Object reference not set" NRE. Each setting is isolated so one
+                // failure can't abort the batch.
+                int failureCount = 0;
+                foreach (var child in contentPanel.Children)
                 {
                     if (child is CheckBox cb)
                     {
-                        await HandleGeneralSettingChanged(cb.Content?.ToString() ?? "", cb.IsChecked == true);
-                    }
-                    else if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb)
-                    {
-                        var label = tb.Text;
-
-                        // ComboBox settings (Theme, Default terminal)
-                        var combo = FindNestedComboBox(sp.Children[1]);
-                        if (combo != null)
+                        var label = cb.Content?.ToString() ?? string.Empty;
+                        try
                         {
-                            var val = combo.SelectedItem?.ToString() ?? "";
-                            if (label == "Theme:")
-                                await HandleThemeChanged(val);
-                            else if (label == "Default terminal:")
-                                await settingsService.SetDefaultTerminalAsync(val);
+                            await PersistGeneralSettingAsync(label, cb.IsChecked == true);
                         }
-
-                        // TextBox / file-path settings
-                        var textBox = FindNestedTextBox(sp.Children[1]);
-                        if (textBox != null)
+                        catch (Exception ex)
                         {
-                            var val = textBox.Text ?? "";
-                            switch (label)
-                            {
-                                case "PowerShell path:":
-                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetTerminalPowerShellPathAsync(val);
-                                    break;
-                                case "Git Bash path:":
-                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetTerminalGitBashPathAsync(val);
-                                    break;
-                                case "CMD path:":
-                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetTerminalCmdPathAsync(val);
-                                    break;
-                                case "Application background color (CSS/Hex):":
-                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetBackgroundColorAsync(val);
-                                    break;
-                                case "Dropdown/popup background color (Hex):":
-                                    if (!string.IsNullOrWhiteSpace(val)) await settingsService.SetDropdownBackgroundColorAsync(val);
-                                    break;
-                            }
+                            failureCount++;
+                            FileLogger.LogException(ex, $"SaveInterfaceSettings:{label}",
+                                Microsoft.Extensions.Logging.LogLevel.Error);
                         }
                     }
                 }
 
-                System.Windows.MessageBox.Show("All interface settings saved.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                // Persist theme selection explicitly (HandleThemeChanged guards its own side-effects)
+                var themeValue = GetComboBoxValue(contentPanel, "Theme:");
+                if (!string.IsNullOrWhiteSpace(themeValue))
+                {
+                    try { await HandleThemeChanged(themeValue); }
+                    catch (Exception ex)
+                    {
+                        failureCount++;
+                        FileLogger.LogException(ex, "SaveInterfaceSettings:Theme",
+                            Microsoft.Extensions.Logging.LogLevel.Error);
+                    }
+                }
+
+                // Persist specific text settings
+                var backgroundColor = GetTextBoxValue(contentPanel, "Application background color (CSS/Hex):");
+                if (!string.IsNullOrWhiteSpace(backgroundColor))
+                {
+                    try { await settingsService.SetBackgroundColorAsync(backgroundColor); }
+                    catch (Exception ex)
+                    {
+                        failureCount++;
+                        FileLogger.LogException(ex, "SaveInterfaceSettings:BackgroundColor",
+                            Microsoft.Extensions.Logging.LogLevel.Error);
+                    }
+                }
+
+                var dropdownBackgroundColor = GetTextBoxValue(contentPanel, "Dropdown/popup background color (Hex):");
+                if (!string.IsNullOrWhiteSpace(dropdownBackgroundColor))
+                {
+                    try { await settingsService.SetDropdownBackgroundColorAsync(dropdownBackgroundColor); }
+                    catch (Exception ex)
+                    {
+                        failureCount++;
+                        FileLogger.LogException(ex, "SaveInterfaceSettings:DropdownBackgroundColor",
+                            Microsoft.Extensions.Logging.LogLevel.Error);
+                    }
+                }
+
+                if (failureCount == 0)
+                {
+                    System.Windows.MessageBox.Show("Interface settings saved.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    System.Windows.MessageBox.Show(
+                        $"Interface settings saved with {failureCount} issue(s). See the log for details.",
+                        "Saved", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show($"Failed to save: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+    }
+
+    private async void LoadTerminalSettings()
+    {
+        AddSectionHeader("Terminal Settings");
+        AddDescription("Configure terminal executable paths and the default shell used by WinWork.");
+
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var settingsService = mainWindow?.ViewModel?.SettingsService;
+
+        var psPath = settingsService != null ? await settingsService.GetTerminalPowerShellPathAsync() : "powershell.exe";
+        var gitPath = settingsService != null ? await settingsService.GetTerminalGitBashPathAsync() : string.Empty;
+        var cmdPath = settingsService != null ? await settingsService.GetTerminalCmdPathAsync() : "cmd.exe";
+        var defaultTerminal = settingsService != null ? await settingsService.GetDefaultTerminalAsync() : "PowerShell";
+
+        if (string.IsNullOrWhiteSpace(gitPath))
+        {
+            var candidates = new[]
+            {
+                "C:\\Program Files\\Git\\git-bash.exe",
+                "C:\\Program Files (x86)\\Git\\git-bash.exe",
+                "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+                "C:\\Program Files (x86)\\Git\\usr\\bin\\bash.exe"
+            };
+
+            foreach (var candidate in candidates)
+            {
+                try
+                {
+                    if (System.IO.File.Exists(candidate))
+                    {
+                        gitPath = candidate;
+                        break;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        AddFilePathSetting("PowerShell path:", psPath);
+        AddFilePathSetting("Git Bash path:", gitPath);
+        AddFilePathSetting("CMD path:", cmdPath);
+        AddComboBoxSetting("Default terminal:", new[] { "PowerShell", "Git Bash", "CMD" }, defaultTerminal);
+
+        AddSeparator();
+        AddButton("💾 Save Terminal Settings", async () =>
+        {
+            try
+            {
+                if (settingsService == null)
+                {
+                    System.Windows.MessageBox.Show("Settings service unavailable. Cannot save.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                var newPs = GetTextBoxValue("PowerShell path:");
+                var newGit = GetTextBoxValue("Git Bash path:");
+                var newCmd = GetTextBoxValue("CMD path:");
+                var newDefault = GetComboBoxValue("Default terminal:");
+
+                if (!string.IsNullOrWhiteSpace(newPs)) await settingsService.SetTerminalPowerShellPathAsync(newPs);
+                if (!string.IsNullOrWhiteSpace(newGit)) await settingsService.SetTerminalGitBashPathAsync(newGit);
+                if (!string.IsNullOrWhiteSpace(newCmd)) await settingsService.SetTerminalCmdPathAsync(newCmd);
+                if (!string.IsNullOrWhiteSpace(newDefault)) await settingsService.SetDefaultTerminalAsync(newDefault);
+
+                System.Windows.MessageBox.Show("Terminal settings saved.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Failed to save settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
+
+        AddButton("🔬 Test Terminal", () =>
+        {
+            try
+            {
+                var selDefault = GetComboBoxValue("Default terminal:");
+                var ps = GetTextBoxValue("PowerShell path:");
+                var git = GetTextBoxValue("Git Bash path:");
+                var cmd = GetTextBoxValue("CMD path:");
+
+                string shellPath = selDefault switch
+                {
+                    "PowerShell" => string.IsNullOrWhiteSpace(ps) ? "powershell.exe" : ps,
+                    "Git Bash" => string.IsNullOrWhiteSpace(git) ? "git-bash.exe" : git,
+                    "CMD" => string.IsNullOrWhiteSpace(cmd) ? "cmd.exe" : cmd,
+                    _ => string.IsNullOrWhiteSpace(ps) ? "powershell.exe" : ps
+                };
+
+                if (string.IsNullOrWhiteSpace(shellPath))
+                {
+                    System.Windows.MessageBox.Show("No terminal executable path configured for the selected terminal.", "Test Terminal", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                string args = selDefault switch
+                {
+                    "PowerShell" => "-NoExit -Command \"Write-Host 'WinWork terminal test'\"",
+                    "CMD" => "/k echo WinWork terminal test",
+                    "Git Bash" => shellPath.EndsWith("git-bash.exe", System.StringComparison.OrdinalIgnoreCase)
+                        ? string.Empty
+                        : "--login -i -c \"echo 'WinWork terminal test'; read -p 'Press Enter to close'\"",
+                    _ => string.Empty
+                };
+
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = shellPath,
+                    UseShellExecute = true,
+                    Arguments = args
+                };
+
+                System.Diagnostics.Process.Start(psi);
+                System.Windows.MessageBox.Show("Test terminal launched. Check the terminal window for the test output.", "Test Terminal", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (System.Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Failed to launch test terminal: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         });
     }
@@ -2691,12 +2643,14 @@ public partial class SettingsWindow : Window
         }
     }
 
-    // Class-level helpers to find form values by label in SettingsContentPanel
-    private string GetTextBoxValue(string label)
+    // Class-level helpers to find form values by label in a specific settings panel
+    private string GetTextBoxValue(System.Windows.Controls.Panel? root, string label)
     {
+        if (root == null) return string.Empty;
+
         try
         {
-            foreach (var child in SettingsContentPanel.Children)
+            foreach (var child in root.Children)
             {
                 if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
                 {
@@ -2709,11 +2663,18 @@ public partial class SettingsWindow : Window
         return string.Empty;
     }
 
-    private string GetPasswordBoxValue(string label)
+    private string GetTextBoxValue(string label)
     {
+        return GetTextBoxValue(GetSettingsContentPanel(), label);
+    }
+
+    private string GetPasswordBoxValue(System.Windows.Controls.Panel? root, string label)
+    {
+        if (root == null) return string.Empty;
+
         try
         {
-            foreach (var child in SettingsContentPanel.Children)
+            foreach (var child in root.Children)
             {
                 if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
                 {
@@ -2726,11 +2687,18 @@ public partial class SettingsWindow : Window
         return string.Empty;
     }
 
-    private string GetComboBoxValue(string label)
+    private string GetPasswordBoxValue(string label)
     {
+        return GetPasswordBoxValue(GetSettingsContentPanel(), label);
+    }
+
+    private string GetComboBoxValue(System.Windows.Controls.Panel? root, string label)
+    {
+        if (root == null) return string.Empty;
+
         try
         {
-            foreach (var child in SettingsContentPanel.Children)
+            foreach (var child in root.Children)
             {
                 if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
                 {
@@ -2743,11 +2711,18 @@ public partial class SettingsWindow : Window
         return string.Empty;
     }
 
-    private bool GetCheckBoxValue(string label)
+    private string GetComboBoxValue(string label)
     {
+        return GetComboBoxValue(GetSettingsContentPanel(), label);
+    }
+
+    private bool GetCheckBoxValue(System.Windows.Controls.Panel? root, string label)
+    {
+        if (root == null) return false;
+
         try
         {
-            foreach (var child in SettingsContentPanel.Children)
+            foreach (var child in root.Children)
             {
                 if (child is StackPanel sp && sp.Children.Count >= 2 && sp.Children[0] is TextBlock tb && tb.Text == label)
                 {
@@ -2760,6 +2735,11 @@ public partial class SettingsWindow : Window
         }
         catch { }
         return false;
+    }
+
+    private bool GetCheckBoxValue(string label)
+    {
+        return GetCheckBoxValue(GetSettingsContentPanel(), label);
     }
 
     // Class-level recursive search helpers (used by GetTextBoxValue/GetComboBoxValue)
@@ -2918,6 +2898,66 @@ public partial class SettingsWindow : Window
         SettingsContentPanel.Children.Add(checkBox);
     }
 
+    /// <summary>
+    /// Persists a general (checkbox) interface setting WITHOUT applying any UI side-effects.
+    /// Used by the "Save Interface Settings" button so a bulk save never re-creates widget
+    /// windows or re-applies visual effects (which can throw and abort the whole save). The
+    /// live side-effects already run via <see cref="HandleGeneralSettingChanged"/> when the
+    /// user toggles each checkbox.
+    /// </summary>
+    private async Task PersistGeneralSettingAsync(string label, bool value)
+    {
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var settingsService = mainWindow?.ViewModel?.SettingsService;
+        if (settingsService == null) return;
+
+        switch (label)
+        {
+            case "Enable system tray integration":
+                // System tray integration is always enabled in this app; nothing to persist.
+                break;
+            case "Start minimized to tray":
+                await settingsService.SetMinimizeToTrayAsync(value);
+                break;
+            case "Show notifications":
+                await settingsService.SetShowNotificationsAsync(value);
+                break;
+            case "Start with Windows":
+                await settingsService.SetStartWithWindowsAsync(value);
+                break;
+            case "Auto-save changes":
+                await settingsService.SetSettingAsync("AutoSave", value);
+                break;
+            case "Show tree view icons":
+                await settingsService.SetSettingAsync("ShowTreeViewIcons", value);
+                break;
+            case "Enable glassmorphism effects":
+                await settingsService.SetSettingAsync("GlassmorphismEffects", value);
+                break;
+            case "Confirm before deleting items":
+                await settingsService.SetSettingAsync("ConfirmBeforeDelete", value);
+                break;
+            case "Restore last window position":
+                await settingsService.SetSettingAsync("RestoreWindowPosition", value);
+                break;
+            case "Load last opened database":
+                await settingsService.SetSettingAsync("LoadLastDatabase", value);
+                break;
+            case "Enable automatic backups":
+                await settingsService.SetSettingAsync("AutoBackup", value);
+                break;
+            case "Enable desktop search widget":
+                await settingsService.SetDesktopSearchWidgetEnabledAsync(value);
+                break;
+            case "Enable desktop terminal workspace":
+                await settingsService.SetDesktopTerminalWidgetEnabledAsync(value);
+                break;
+            case "Enable edge dock":
+                await settingsService.SetSettingAsync("EdgeDockEnabled", value);
+                break;
+        }
+    }
+
     private async Task HandleGeneralSettingChanged(string label, bool value)
     {
         var mainWindow = Application.Current.MainWindow as MainWindow;
@@ -2962,11 +3002,49 @@ public partial class SettingsWindow : Window
             case "Enable automatic backups":
                 await settingsService.SetSettingAsync("AutoBackup", value);
                 break;
+            case "Enable desktop search widget":
+                await settingsService.SetDesktopSearchWidgetEnabledAsync(value);
+                ToggleDesktopSearchWidget(value);
+                break;
+            case "Enable desktop terminal workspace":
+                await settingsService.SetDesktopTerminalWidgetEnabledAsync(value);
+                ToggleDesktopTerminalWorkspaceWidget(value);
+                break;
             case "Enable edge dock":
                 await settingsService.SetSettingAsync("EdgeDockEnabled", value);
                 // Toggle the edge dock window
                 ToggleEdgeDock(value);
                 break;
+        }
+    }
+
+    private void ToggleDesktopSearchWidget(bool enabled)
+    {
+        var app = Application.Current as App;
+        if (app == null) return;
+
+        if (enabled)
+        {
+            app.ShowDesktopSearchWidget();
+        }
+        else
+        {
+            app.HideDesktopSearchWidget();
+        }
+    }
+
+    private void ToggleDesktopTerminalWorkspaceWidget(bool enabled)
+    {
+        var app = Application.Current as App;
+        if (app == null) return;
+
+        if (enabled)
+        {
+            app.ShowDesktopTerminalWorkspaceWidget();
+        }
+        else
+        {
+            app.HideDesktopTerminalWorkspaceWidget();
         }
     }
 

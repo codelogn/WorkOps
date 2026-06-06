@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -38,101 +37,20 @@ public class DisplayModalComponent : IAppComponent
         _logger.LogDebug("DisplayModalComponent.ExecuteAsync: Deserialized config - Title='{Title}', Message='{Message}', Type='{Type}'", 
             config.Title ?? "(null)", config.Message ?? "(null)", config.Type ?? "(null)");
 
-        // Priority: 1. Direct input ports (title_var, message_var), 2. Template replacement {{var}}, 3. Static config
-        string title = config.Title ?? "Message";
-        string message = config.Message ?? "";
+        // Replace variables in message
+        var message = ReplaceVariables(config.Message, inputs);
+        var title = ReplaceVariables(config.Title, inputs);
 
-        // Check for direct input values (title_var, message_var inputs take priority)
-        if (inputs.TryGetValue("title_var", out var titleInput) && titleInput != null)
-        {
-            title = titleInput.ToString() ?? title;
-            _logger.LogDebug("Using title from title_var input: {Title}", title);
-        }
-        
-        if (inputs.TryGetValue("message_var", out var messageInput) && messageInput != null)
-        {
-            message = messageInput.ToString() ?? message;
-            _logger.LogDebug("Using message from message_var input: {Message}", message);
-        }
+        _logger.LogInformation("DisplayModalComponent: Showing dialog - Title='{Title}', Message='{Message}', Type='{Type}'", 
+            title, message, config.Type);
 
-        // Replace {{variable}} patterns with input values
-        message = ReplaceVariables(message, inputs);
-        title = ReplaceVariables(title, inputs);
+        // Show message box
+        await _modalService.ShowModalAsync(title, message);
 
-        // If showData is true, append formatted input data to message
-        if (config.ShowData && inputs.Any())
-        {
-            var dataText = "\n\n" + string.Join("\n", inputs.Select(kvp => 
-            {
-                // Skip the special input variables we already handled
-                if (kvp.Key == "title_var" || kvp.Key == "message_var")
-                    return null;
-                    
-                var value = kvp.Value;
-                // Format JSON objects nicely
-                if (value is JsonElement jsonElement)
-                {
-                    return $"{kvp.Key}: {JsonSerializer.Serialize(jsonElement, new JsonSerializerOptions { WriteIndented = true })}";
-                }
-                return $"{kvp.Key}: {value}";
-            }).Where(s => s != null));
-            message += dataText;
-        }
-
-        _logger.LogInformation("DisplayModalComponent: Showing dialog - Title='{Title}', Message='{Message}', Type='{Type}', Buttons='{Buttons}'", 
-            title, message, config.Type, config.Buttons);
-
-        // Parse button type
-        var buttons = config.Buttons?.ToLowerInvariant() switch
-        {
-            "okcancel" or "ok_cancel" => ModalButtons.OkCancel,
-            "yesno" or "yes_no" => ModalButtons.YesNo,
-            "yesnocancel" or "yes_no_cancel" => ModalButtons.YesNoCancel,
-            _ => ModalButtons.Ok
-        };
-
-        // Parse icon type
-        var icon = config.Type?.ToLowerInvariant() switch
-        {
-            "warning" or "warn" => ModalIcon.Warning,
-            "error" or "danger" => ModalIcon.Error,
-            "question" or "confirm" => ModalIcon.Question,
-            "success" => ModalIcon.Information,
-            _ => ModalIcon.Information
-        };
-
-        // Show the modal with proper buttons and icon
-        ModalResult result;
-        if (buttons == ModalButtons.Ok)
-        {
-            await _modalService.ShowModalAsync(title, message);
-            result = ModalResult.Ok;
-        }
-        else
-        {
-            result = await _modalService.ShowModalAsync(title, message, buttons, icon);
-        }
-
-        // Build rich output
         var outputs = new Dictionary<string, object>
         {
-            ["clicked"] = true,
-            ["result"] = result.ToString().ToLowerInvariant(),
-            ["confirmed"] = result == ModalResult.Ok || result == ModalResult.Yes,
-            ["cancelled"] = result == ModalResult.Cancel || result == ModalResult.No,
-            ["title"] = title,
-            ["message"] = message,
-            ["buttonClicked"] = result switch
-            {
-                ModalResult.Ok => "ok",
-                ModalResult.Cancel => "cancel",
-                ModalResult.Yes => "yes",
-                ModalResult.No => "no",
-                _ => "none"
-            }
+            ["clicked"] = true
         };
-
-        _logger.LogInformation("DisplayModalComponent: Dialog closed with result={Result}", result);
 
         return outputs;
     }
@@ -159,8 +77,5 @@ public class DisplayModalComponent : IAppComponent
         
         [JsonPropertyName("buttons")]
         public string? Buttons { get; set; } = "ok";
-        
-        [JsonPropertyName("showData")]
-        public bool ShowData { get; set; } = false;
     }
 }
