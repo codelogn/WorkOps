@@ -76,11 +76,8 @@ summary. Never skip it, even for tiny changes.
 | 3 | Docs | ✅ docs/ updated  OR  ⏭ no user-visible change |
 | 4 | Suggestions | see below |
 
-### Improvement suggestions
-- **Scalability**: <one sentence or "none spotted">
-- **Modernisation**: <one sentence or "none spotted">
-- **Performance**: <one sentence or "none spotted">
-- **Productivity**: <one sentence or "none spotted">
+### Productivity suggestion
+- <one sentence from the user's perspective, or "none spotted">
 ```
 
 **Rules for each row:**
@@ -99,6 +96,8 @@ summary. Never skip it, even for tiny changes.
    the relevant file(s) in `docs/` and mark ✅. If the change is internal-only (refactor,
    test, infrastructure) mark ⏭ and say so.
 
-4. **Suggestions** — After every task, scan the code you touched for one concrete opportunity in
-   each of the four categories. "None spotted" is acceptable only when genuinely nothing applies.
-   Keep each suggestion to one sentence; include the file/class name where relevant.
+4. **Suggestions** — After every task, suggest one concrete productivity feature a user of
+   WinWork could benefit from, based on what was just built or changed. Think like a power user:
+   what shortcut, automation, workflow, or integration would save time or reduce friction in
+   daily use? "None spotted" is acceptable only when genuinely nothing applies. Keep it to one
+   sentence framed from the user's perspective (e.g. "You could…" / "Consider adding…").

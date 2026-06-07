@@ -11,7 +11,8 @@
         MouseLeftButtonDown="Window_MouseLeftButtonDown">
 
     <Grid>
-        <Border Background="#E6000000"
+        <Border x:Name="MainBorder"
+                Background="#E6000000"
                 CornerRadius="20"
                 BorderBrush="#33FFFFFF"
                 BorderThickness="1"
