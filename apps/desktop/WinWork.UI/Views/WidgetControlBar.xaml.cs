@@ -1,8 +1,12 @@
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.Services;
 using WinWork.UI.Utils;
+using WinWork.UI.ViewModels;
 
 namespace WinWork.UI.Views
 {
@@ -27,11 +31,20 @@ namespace WinWork.UI.Views
 
         private const uint ABM_GETTASKBARPOS = 0x00000005;
 
-        public WidgetControlBar()
+        private GlobalSearchViewModel? _viewModel;
+
+        public WidgetControlBar(GlobalSearchViewModel? viewModel = null)
         {
             InitializeComponent();
+            if (viewModel != null)
+            {
+                _viewModel = viewModel;
+                DataContext = viewModel;
+                viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            }
             WindowTracking.Track(this, "WidgetControlBar");
             Loaded += OnLoaded;
+            Deactivated += OnDeactivated;
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
@@ -39,6 +52,43 @@ namespace WinWork.UI.Views
             PositionAboveTaskbar();
             SyncButtonStates();
             SubscribeToWidgetChanges();
+            ApplyStyling();
+        }
+
+        private void ApplyStyling()
+        {
+            try
+            {
+                var svc = (App.Current as App)?.Services?.GetService<ISettingsService>();
+                WindowStylingHelper.ApplyConsistentStyling(this, svc);
+            }
+            catch { }
+        }
+
+        private void OnDeactivated(object? sender, EventArgs e)
+        {
+            // WM_ACTIVATE (this window deactivated) arrives before WM_LBUTTONDOWN reaches the
+            // popup HWND. Deferring to Background priority lets pending Input-priority mouse
+            // events (a click on a result row) fire and open the item first.
+            Dispatcher.BeginInvoke(
+                () => { if (!IsActive) QuickSearchPopup.IsOpen = false; },
+                System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(GlobalSearchViewModel.SearchResults))
+            {
+                QuickSearchPopup.IsOpen =
+                    _viewModel != null &&
+                    _viewModel.SearchResults.Count > 0 &&
+                    !string.IsNullOrWhiteSpace(_viewModel.SearchText);
+            }
+            else if (e.PropertyName == nameof(GlobalSearchViewModel.SelectedResult) &&
+                     _viewModel?.SelectedResult != null)
+            {
+                QuickSearchList.ScrollIntoView(_viewModel.SelectedResult);
+            }
         }
 
         private void PositionAboveTaskbar()
@@ -83,7 +133,6 @@ namespace WinWork.UI.Views
             var app = App.Current as App;
             if (app == null) return;
 
-            SearchToggle.Tag  = app.ActiveSearchBar?.IsVisible  == true ? "active" : null;
             TerminalToggle.Tag = app.ActiveTerminalWidget?.IsVisible == true ? "active" : null;
             EdgeDockToggle.Tag = app.ActiveEdgeDock?.IsVisible  == true ? "active" : null;
             DockBarToggle.Tag = app.ActiveDockBar?.IsVisible   == true ? "active" : null;
@@ -100,7 +149,6 @@ namespace WinWork.UI.Views
                 w.IsVisibleChanged += (_, _) => SyncButtonStates();
             }
 
-            Subscribe(app.ActiveSearchBar);
             Subscribe(app.ActiveTerminalWidget);
             Subscribe(app.ActiveEdgeDock);
             Subscribe(app.ActiveDockBar);
@@ -108,47 +156,101 @@ namespace WinWork.UI.Views
 
         private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            // Don't start a window drag when the click lands in the quick-search field —
-            // otherwise the TextBox can never receive focus / caret placement.
-            if (e.OriginalSource is DependencyObject src && FindAncestor<System.Windows.Controls.TextBox>(src) != null)
+            // Don't drag when the click is anywhere inside the quick-search container
+            // (icon, text area, or padding).  Walking ancestors for a TextBox alone misses
+            // clicks on the magnifying-glass icon, which prevented the TextBox from gaining focus.
+            if (e.OriginalSource is DependencyObject src && IsDescendantOf(QuickSearchBorder, src))
+            {
+                QuickSearchBox.Focus();
                 return;
+            }
 
             if (e.ButtonState == MouseButtonState.Pressed)
                 DragMove();
         }
 
-        private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
+        private static bool IsDescendantOf(DependencyObject ancestor, DependencyObject? node)
         {
             while (node != null)
             {
-                if (node is T match) return match;
+                if (node == ancestor) return true;
                 node = System.Windows.Media.VisualTreeHelper.GetParent(node)
                        ?? System.Windows.LogicalTreeHelper.GetParent(node);
             }
-            return null;
-        }
-
-        private void QuickSearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
-        {
-            if (QuickSearchPlaceholder != null)
-                QuickSearchPlaceholder.Visibility =
-                    string.IsNullOrEmpty(QuickSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            return false;
         }
 
         private void QuickSearchBox_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter)
+            switch (e.Key)
             {
-                var query = QuickSearchBox.Text?.Trim() ?? string.Empty;
-                (App.Current as App)?.ShowGlobalSearch(query);
-                QuickSearchBox.Clear();
-                e.Handled = true;
+                case Key.Enter:
+                    var toOpen = _viewModel?.SelectedResult ?? _viewModel?.GetFirstActionableResult();
+                    if (toOpen != null)
+                        _viewModel?.OpenItemCommand.Execute(toOpen);
+                    else
+                    {
+                        var query = QuickSearchBox.Text?.Trim() ?? string.Empty;
+                        if (!string.IsNullOrEmpty(query))
+                            (App.Current as App)?.ShowGlobalSearch(query);
+                    }
+                    ClearSearch();
+                    e.Handled = true;
+                    break;
+                case Key.Down:
+                    MoveSelection(+1);
+                    e.Handled = true;
+                    break;
+                case Key.Up:
+                    MoveSelection(-1);
+                    e.Handled = true;
+                    break;
+                case Key.Escape:
+                    ClearSearch();
+                    e.Handled = true;
+                    break;
             }
-            else if (e.Key == Key.Escape)
+        }
+
+        private void MoveSelection(int direction)
+        {
+            if (_viewModel == null || _viewModel.SearchResults.Count == 0) return;
+
+            var results = _viewModel.SearchResults;
+            int currentIndex = _viewModel.SelectedResult != null
+                ? results.IndexOf(_viewModel.SelectedResult)
+                : -1;
+
+            int next = currentIndex + direction;
+            while (next >= 0 && next < results.Count)
             {
-                QuickSearchBox.Clear();
-                e.Handled = true;
+                if (results[next].IsActionable)
+                {
+                    _viewModel.SelectedResult = results[next];
+                    return;
+                }
+                next += direction;
             }
+        }
+
+        private void QuickSearchItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement fe &&
+                fe.DataContext is SearchResultItemViewModel item &&
+                item.IsActionable)
+            {
+                _viewModel?.OpenItemCommand.Execute(item);
+                ClearSearch();
+            }
+        }
+
+        private void ClearSearch()
+        {
+            if (_viewModel != null)
+                _viewModel.SearchText = string.Empty;
+            else
+                QuickSearchBox.Clear();
+            QuickSearchPopup.IsOpen = false;
         }
 
         private void WinWorkButton_Click(object sender, RoutedEventArgs e)
@@ -168,18 +270,6 @@ namespace WinWork.UI.Views
                 }
             }
             catch { }
-        }
-
-        private void SearchToggle_Click(object sender, RoutedEventArgs e)
-        {
-            var app = App.Current as App;
-            if (app == null) return;
-            if (app.ActiveSearchBar?.IsVisible == true)
-                app.HideDesktopSearchWidget();
-            else
-                app.ShowDesktopSearchWidget();
-
-            Dispatcher.BeginInvoke(SyncButtonStates, System.Windows.Threading.DispatcherPriority.Background);
         }
 
         private void TerminalToggle_Click(object sender, RoutedEventArgs e)

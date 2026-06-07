@@ -17,9 +17,9 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Width" Value="38"/>
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Margin" Value="1,0"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -44,9 +44,9 @@
         </Style>
     </Window.Resources>
 
-    <Border x:Name="BarBorder"
+    <Border x:Name="MainBorder"
             Background="#E6000000"
-            CornerRadius="10"
+            CornerRadius="6"
             BorderBrush="#33FFFFFF"
             BorderThickness="1"
             Padding="6,4"
@@ -61,6 +61,161 @@
                     VerticalAlignment="Stretch" Padding="4,0,6,0">
                 <TextBlock Text="&#x2630;" FontSize="14" Foreground="#88FFFFFF"
                            VerticalAlignment="Center"/>
+            </Border>
+
+            <Rectangle Width="1" Margin="2,4" Fill="#33FFFFFF"/>
+
+            <!-- Search field with live results popup -->
+            <Border x:Name="DockSearchBorder"
+                    CornerRadius="5" Background="#22FFFFFF"
+                    BorderBrush="#33FFFFFF" BorderThickness="1"
+                    Padding="6,2" Margin="3,2" VerticalAlignment="Center">
+                <Grid Width="220">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="🔍" FontSize="11" Foreground="#CCFFFFFF"
+                               VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <TextBox x:Name="DockSearchBox" Grid.Column="1"
+                             BorderThickness="0"
+                             Foreground="White" CaretBrush="White" FontSize="12"
+                             VerticalAlignment="Center" Padding="3,2"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             KeyDown="DockSearchBox_KeyDown">
+                        <TextBox.Style>
+                            <Style TargetType="TextBox">
+                                <Style.Resources>
+                                    <VisualBrush x:Key="CueBannerBrush"
+                                                 AlignmentX="Left" AlignmentY="Center" Stretch="None">
+                                        <VisualBrush.Visual>
+                                            <Label Content="Search WinWork…" Foreground="#77FFFFFF"
+                                                   FontSize="12" Padding="3,2"/>
+                                        </VisualBrush.Visual>
+                                    </VisualBrush>
+                                </Style.Resources>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Background" Value="{StaticResource CueBannerBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="Text" Value="{x:Null}">
+                                        <Setter Property="Background" Value="{StaticResource CueBannerBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsFocused" Value="True">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBox.Style>
+                    </TextBox>
+
+                    <Popup x:Name="DockSearchPopup"
+                           PlacementTarget="{Binding ElementName=DockSearchBorder}"
+                           Placement="Bottom"
+                           AllowsTransparency="True"
+                           PopupAnimation="Slide"
+                           StaysOpen="True"
+                           Grid.Column="0" Grid.ColumnSpan="2">
+                        <Border Background="#F0000000"
+                                BorderBrush="#44FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                MinWidth="230"
+                                MaxHeight="320">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Color="Black" Opacity="0.5"/>
+                            </Border.Effect>
+                            <ListBox x:Name="DockSearchList"
+                                     ItemsSource="{Binding SearchResults}"
+                                     SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Focusable="False"
+                                     KeyboardNavigation.TabNavigation="None"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     MaxHeight="300"
+                                     Padding="4,4">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,1"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="ItemBorder"
+                                                            Background="Transparent"
+                                                            CornerRadius="4">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#33FFFFFF"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#440078D4"/>
+                                                        </Trigger>
+                                                        <MultiTrigger>
+                                                            <MultiTrigger.Conditions>
+                                                                <Condition Property="IsSelected" Value="True"/>
+                                                                <Condition Property="IsMouseOver" Value="True"/>
+                                                            </MultiTrigger.Conditions>
+                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#660078D4"/>
+                                                        </MultiTrigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
+                                                <Setter Property="IsHitTestVisible" Value="False"/>
+                                                <Setter Property="Cursor" Value="Arrow"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="8,5"
+                                              PreviewMouseLeftButtonDown="DockSearchItem_PreviewMouseLeftButtonDown">
+                                            <TextBlock x:Name="SectionHeaderText"
+                                                       Text="{Binding SectionTitle}"
+                                                       Foreground="#88FFFFFF"
+                                                       FontSize="10" FontWeight="SemiBold"
+                                                       Visibility="Collapsed"/>
+                                            <StackPanel x:Name="ResultContent" Orientation="Horizontal">
+                                                <TextBlock Text="{Binding TypeIcon}"
+                                                           FontSize="13"
+                                                           Foreground="{DynamicResource SearchResultIconBrush}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}"
+                                                               Foreground="White" FontSize="11"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               MaxWidth="180"/>
+                                                    <TextBlock Text="{Binding Url}"
+                                                               Foreground="#AAFFFFFF" FontSize="9"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               MaxWidth="180"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
+                                                <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
+                                                <Setter TargetName="ResultContent" Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </Popup>
+                </Grid>
             </Border>
 
             <Rectangle Width="1" Margin="2,4" Fill="#33FFFFFF"/>

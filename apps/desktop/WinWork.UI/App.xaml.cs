@@ -843,9 +843,14 @@ public partial class App : Application
                 var widgetSettingsService = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
                 if (widgetSettingsService != null)
                 {
+                    bool widgetControlBarEnabled = await widgetSettingsService.GetWidgetControlBarEnabledAsync();
+                    bool horizontalDockEnabled = await widgetSettingsService.GetHorizontalDockEnabledAsync();
+
                     bool desktopSearchWidgetEnabled = await widgetSettingsService.GetDesktopSearchWidgetEnabledAsync();
-                    if (desktopSearchWidgetEnabled)
+                    if (desktopSearchWidgetEnabled && !widgetControlBarEnabled && !horizontalDockEnabled)
                     {
+                        // Search is integrated into the WidgetControlBar and DockBarWindow;
+                        // only show the standalone TaskbarSearchBar when neither is active.
                         ShowDesktopSearchWidget();
                     }
 
@@ -855,13 +860,11 @@ public partial class App : Application
                         ShowDesktopTerminalWorkspaceWidget();
                     }
 
-                    bool widgetControlBarEnabled = await widgetSettingsService.GetWidgetControlBarEnabledAsync();
                     if (widgetControlBarEnabled)
                     {
                         ShowWidgetControlBar();
                     }
 
-                    bool horizontalDockEnabled = await widgetSettingsService.GetHorizontalDockEnabledAsync();
                     if (horizontalDockEnabled)
                     {
                         ShowDockBar();
@@ -2376,7 +2379,8 @@ public partial class App : Application
             {
                 if (_widgetControlBar == null)
                 {
-                    _widgetControlBar = new WinWork.UI.Views.WidgetControlBar();
+                    var vm = Services?.GetService<WinWork.UI.ViewModels.GlobalSearchViewModel>();
+                    _widgetControlBar = new WinWork.UI.Views.WidgetControlBar(vm);
                 }
                 _widgetControlBar.Show();
                 var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
@@ -2433,12 +2437,25 @@ public partial class App : Application
         {
             try
             {
+                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
                 if (_dockBarWindow == null)
                 {
-                    _dockBarWindow = new WinWork.UI.Views.DockBarWindow();
+                    // One-time migration: wipe stale position + any stored "Normal" mode so
+                    // the bar defaults to bottom-right and stays Topmost on first run after update.
+                    if (settingsSvc != null)
+                    {
+                        var migDone = await settingsSvc.GetSettingAsync("DockBar.Migration.BottomRight.v1");
+                        if (string.IsNullOrEmpty(migDone))
+                        {
+                            await settingsSvc.SetSettingAsync("WindowState.DockBar", "{}");
+                            await settingsSvc.SetSettingAsync("Widget.DockBar.Mode", "");
+                            await settingsSvc.SetSettingAsync("DockBar.Migration.BottomRight.v1", "done");
+                        }
+                    }
+                    var vm = Services?.GetService<WinWork.UI.ViewModels.GlobalSearchViewModel>();
+                    _dockBarWindow = new WinWork.UI.Views.DockBarWindow(vm);
                 }
                 _dockBarWindow.Show();
-                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
                 if (settingsSvc != null)
                 {
                     var mode = await settingsSvc.GetWidgetModeAsync("DockBar");

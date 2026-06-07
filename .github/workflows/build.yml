@@ -1,0 +1,103 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*.*.*' ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: write   # required to create GitHub Releases
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── .NET ────────────────────────────────────────────────────────────────
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      # ── Node / React workflow-designer ──────────────────────────────────────
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: apps/desktop/WinWork.UI/wwwroot/workflow-designer/package-lock.json
+
+      - name: Build React workflow designer
+        working-directory: apps/desktop/WinWork.UI/wwwroot/workflow-designer
+        run: |
+          npm ci
+          npm run build
+
+      # ── .NET restore + test ─────────────────────────────────────────────────
+      - name: Restore .NET packages
+        run: dotnet restore WinWork.sln
+
+      - name: Run tests
+        run: dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj --no-restore --verbosity minimal
+
+      # ── Build metadata ───────────────────────────────────────────────────────
+      - name: Get build metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $commit = git rev-parse --short=8 HEAD
+          $date   = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " UTC"
+          "commit=$commit" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "date=$date"     | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      # ── Publish ──────────────────────────────────────────────────────────────
+      - name: Publish
+        shell: pwsh
+        run: |
+          $commit = "${{ steps.meta.outputs.commit }}"
+          $date   = "${{ steps.meta.outputs.date }}"
+          dotnet publish apps/desktop/WinWork.UI/WinWork.UI.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            --no-restore `
+            -p:PublishSingleFile=true `
+            -p:PublishTrimmed=false `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            "-p:GitCommitHash=$commit" `
+            "-p:BuildDate=$date" `
+            -o publish
+
+      # Remove PDB files to keep artifact lean
+      - name: Strip debug symbols
+        shell: pwsh
+        run: Remove-Item publish\*.pdb -ErrorAction SilentlyContinue
+
+      # ── Upload artifact (every build) ────────────────────────────────────────
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinWork-${{ github.sha }}
+          path: publish/WinWork.UI.exe
+          retention-days: 30
+
+      # ── GitHub Release (tag builds only) ─────────────────────────────────────
+      - name: Create release archive
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish\WinWork.UI.exe `
+            -DestinationPath "WinWork-${{ github.ref_name }}-win-x64.zip"
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: WinWork-${{ github.ref_name }}-win-x64.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true

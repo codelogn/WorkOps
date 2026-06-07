@@ -6,7 +6,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
 
@@ -36,6 +38,12 @@ public partial class TerminalWorkspaceWidgetWindow : Window
     {
         PositionWindow();
         RefreshWorkspaces();
+        try
+        {
+            var svc = (App.Current as App)?.Services?.GetService<ISettingsService>();
+            WindowStylingHelper.ApplyConsistentStyling(this, svc);
+        }
+        catch { }
     }
 
     public async void RefreshWorkspaces()
