@@ -25,8 +25,27 @@ public class SettingsService : ISettingsService
         { "BackgroundColor", "#FF2B2D30" },
         { "BackgroundOpacity", "95" },
         { "DesktopSearchWidgetEnabled", "false" },
-        { "DesktopTerminalWidgetEnabled", "false" }
+        { "DesktopTerminalWidgetEnabled", "false" },
+        { "Widget.SearchBar.Mode", "Topmost" },
+        { "Widget.TerminalWorkspace.Mode", "Topmost" },
+        { "Widget.EdgeDock.Mode", "Topmost" },
     };
+
+    private static readonly HashSet<string> ValidWidgetModes =
+        new(StringComparer.OrdinalIgnoreCase) { "Desktop", "Normal", "Topmost" };
+
+    public async Task<string> GetWidgetModeAsync(string widgetKey)
+    {
+        var key = $"Widget.{widgetKey}.Mode";
+        var value = await GetSettingAsync(key);
+        return ValidWidgetModes.Contains(value ?? "") ? value! : "Topmost";
+    }
+
+    public async Task<bool> SetWidgetModeAsync(string widgetKey, string mode)
+    {
+        if (!ValidWidgetModes.Contains(mode)) return false;
+        return await SetSettingAsync($"Widget.{widgetKey}.Mode", mode);
+    }
     
     // Convenience accessors for terminal settings
     public async Task<string> GetTerminalPowerShellPathAsync()

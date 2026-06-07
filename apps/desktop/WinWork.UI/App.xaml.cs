@@ -30,6 +30,11 @@ public partial class App : Application
     private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
 
+    // Exposed so Settings UI can apply display mode changes live.
+    internal WinWork.UI.Views.TaskbarSearchBar?              ActiveSearchBar         => _desktopSearchBar;
+    internal WinWork.UI.Views.TerminalWorkspaceWidgetWindow? ActiveTerminalWidget     => _desktopTerminalWorkspaceWidget;
+    internal WinWork.UI.Views.EdgeDockWindow?                ActiveEdgeDock           => _edgeDockWindow;
+
     // Windows API declarations for single instance functionality
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -2209,7 +2214,7 @@ public partial class App : Application
     /// </summary>
     public void ShowEdgeDock()
     {
-        Dispatcher.Invoke(() =>
+        Dispatcher.InvokeAsync(async () =>
         {
             try
             {
@@ -2219,6 +2224,12 @@ public partial class App : Application
                 }
                 _edgeDockWindow.Show();
                 _edgeDockWindow.RefreshData();
+                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
+                if (settingsSvc != null)
+                {
+                    var mode = await settingsSvc.GetWidgetModeAsync("EdgeDock");
+                    WinWork.UI.Utils.WidgetDisplayMode.Apply(_edgeDockWindow, mode);
+                }
             }
             catch (Exception ex)
             {
@@ -2244,7 +2255,7 @@ public partial class App : Application
     /// </summary>
     public void ShowDesktopSearchWidget()
     {
-        Dispatcher.Invoke(() =>
+        Dispatcher.InvokeAsync(async () =>
         {
             try
             {
@@ -2259,6 +2270,12 @@ public partial class App : Application
                     _desktopSearchBar = new WinWork.UI.Views.TaskbarSearchBar(viewModel);
                 }
                 _desktopSearchBar.Show();
+                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
+                if (settingsSvc != null)
+                {
+                    var mode = await settingsSvc.GetWidgetModeAsync("SearchBar");
+                    WinWork.UI.Utils.WidgetDisplayMode.Apply(_desktopSearchBar, mode);
+                }
             }
             catch (Exception ex)
             {
@@ -2284,7 +2301,7 @@ public partial class App : Application
     /// </summary>
     public void ShowDesktopTerminalWorkspaceWidget()
     {
-        Dispatcher.Invoke(() =>
+        Dispatcher.InvokeAsync(async () =>
         {
             try
             {
@@ -2294,6 +2311,12 @@ public partial class App : Application
                 }
                 _desktopTerminalWorkspaceWidget.RefreshWorkspaces();
                 _desktopTerminalWorkspaceWidget.Show();
+                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
+                if (settingsSvc != null)
+                {
+                    var mode = await settingsSvc.GetWidgetModeAsync("TerminalWorkspace");
+                    WinWork.UI.Utils.WidgetDisplayMode.Apply(_desktopTerminalWorkspaceWidget, mode);
+                }
             }
             catch (Exception ex)
             {

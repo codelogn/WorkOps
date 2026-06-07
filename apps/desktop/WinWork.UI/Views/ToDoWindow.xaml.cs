@@ -25,7 +25,8 @@ public partial class ToDoWindow : Window
             
             InitializeComponent();
             System.Diagnostics.Debug.WriteLine("ToDoWindow: InitializeComponent completed");
-            
+            WindowTracking.Track(this, "ToDo");
+
             _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
             System.Diagnostics.Debug.WriteLine("ToDoWindow: ViewModel assigned");
             
@@ -123,17 +124,6 @@ public partial class ToDoWindow : Window
         {
             var filterTag = selectedItem.Tag?.ToString() ?? "All";
             _viewModel.SelectedFilter = filterTag;
-        }
-    }
-
-    private void StatusFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_viewModel == null) return; // Guard against initialization events
-        
-        if (StatusFilterComboBox.SelectedItem is ComboBoxItem selectedItem)
-        {
-            var status = selectedItem.Content?.ToString() ?? "All Status";
-            _viewModel.SelectedStatusFilter = status;
         }
     }
 

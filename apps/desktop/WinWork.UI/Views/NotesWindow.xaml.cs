@@ -18,6 +18,7 @@ public partial class NotesWindow : Window
     public NotesWindow(ILinkService linkService, Link link)
     {
         InitializeComponent();
+        WindowTracking.Track(this, "Notes");
 
         // Apply consistent styling to match other windows (background + opacity)
         ApplyConsistentStyling();

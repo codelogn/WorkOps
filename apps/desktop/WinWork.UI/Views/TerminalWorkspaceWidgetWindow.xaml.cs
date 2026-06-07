@@ -26,6 +26,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
     public TerminalWorkspaceWidgetWindow()
     {
         InitializeComponent();
+        WinWork.UI.Utils.WindowTracking.Track(this, "TerminalWidget");
         WorkspaceList.ItemsSource = _workspaceItems;
         SearchBox.Text = SearchPlaceholderText;
         SearchBox.Foreground = System.Windows.Media.Brushes.LightGray;

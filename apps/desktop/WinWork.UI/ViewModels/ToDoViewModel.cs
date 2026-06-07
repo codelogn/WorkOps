@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Utils;
 
 namespace WinWork.UI.ViewModels;
 
@@ -19,6 +20,7 @@ public class ToDoViewModel : ViewModelBase
     private string _searchText = string.Empty;
     private string _newTaskTitle = string.Empty;
     private DateTime? _newTaskDueDate;
+    private string _newTaskDueTimeStr = "09:00";
     private string _newTaskStatus = "Not Started";
     private ICollectionView? _filteredToDoItems;
     private bool _isLoading;
@@ -153,6 +155,18 @@ public class ToDoViewModel : ViewModelBase
         set => SetProperty(ref _newTaskDueDate, value);
     }
 
+    public string NewTaskDueTimeStr
+    {
+        get => _newTaskDueTimeStr;
+        set => SetProperty(ref _newTaskDueTimeStr, value);
+    }
+
+    // Pre-built half-hour time slots for the time picker ComboBox.
+    public static IReadOnlyList<string> TimeSlots { get; } = Enumerable
+        .Range(0, 48)
+        .Select(i => $"{i / 2:D2}:{(i % 2 == 0 ? "00" : "30")}")
+        .ToList();
+
     public string NewTaskStatus
     {
         get => _newTaskStatus;
@@ -166,12 +180,23 @@ public class ToDoViewModel : ViewModelBase
 
         try
         {
+            // Combine date + time and store as UTC
+            DateTime? startAt = null;
+            if (NewTaskDueDate.HasValue)
+            {
+                var time = TimeSpan.Zero;
+                if (TimeSpan.TryParse(NewTaskDueTimeStr, out var parsed))
+                    time = parsed;
+                var localDt = NewTaskDueDate.Value.Date + time;
+                startAt = DateTime.SpecifyKind(localDt, DateTimeKind.Local).ToUniversalTime();
+            }
+
             var link = new Link
             {
                 Name = NewTaskTitle.Trim(),
                 Type = LinkType.ToDo,
-                Status = NewTaskStatus ?? "Not Started",
-                StartAt = NewTaskDueDate,
+                Status = ToDoStatus.Normalize(NewTaskStatus),
+                StartAt = startAt,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow,
                 EnableReminder = false
@@ -180,6 +205,7 @@ public class ToDoViewModel : ViewModelBase
             await _linkService.CreateLinkAsync(link);
             NewTaskTitle = string.Empty;
             NewTaskDueDate = null;
+            NewTaskDueTimeStr = "09:00";
             NewTaskStatus = "Not Started";
             await LoadToDoItemsAsync();
         }
@@ -202,6 +228,13 @@ public class ToDoViewModel : ViewModelBase
             AllToDoItems.Clear();
             foreach (var link in todoLinks)
             {
+                // Self-heal corrupted status values from old ComboBoxItem binding bug
+                var normalized = ToDoStatus.Normalize(link.Status);
+                if (!string.Equals(link.Status, normalized, StringComparison.Ordinal))
+                {
+                    link.Status = normalized;
+                    try { await _linkService.UpdateLinkAsync(link); } catch { }
+                }
                 AllToDoItems.Add(new ToDoItemViewModel(link));
             }
 
@@ -400,11 +433,12 @@ public class ToDoItemViewModel : ViewModelBase
         Id = link.Id;
         Name = ParseName(link.Name);
         Description = link.Description;
-        Status = link.Status ?? "Not Started";
+        Status = ToDoStatus.Normalize(link.Status);
         UpdatedAt = link.UpdatedAt;
         CreatedAt = link.CreatedAt;
         EnableReminder = link.EnableReminder;
         MinutesInterval = link.MinutesInterval;
+        DueDate = link.StartAt;
     }
 
     private static string ParseName(string name)
