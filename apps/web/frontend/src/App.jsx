@@ -8,6 +8,10 @@ import TagsPage from './pages/TagsPage';
 import AppsPage from './pages/AppsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import HotNavsPage from './pages/HotNavsPage';
+import HotclicksPage from './pages/HotclicksPage';
+import RemindersPage from './pages/RemindersPage';
+import NotesPage from './pages/NotesPage';
+import SyncPage from './pages/SyncPage';
 import SettingsPage from './pages/SettingsPage';
 import ActivityPage from './pages/ActivityPage';
 import ProfilePage from './pages/ProfilePage';
@@ -28,6 +32,10 @@ export default function App() {
         <Route path="apps" element={<AppsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="hotnavs" element={<HotNavsPage />} />
+        <Route path="hotclicks" element={<HotclicksPage />} />
+        <Route path="reminders" element={<RemindersPage />} />
+        <Route path="notes" element={<NotesPage />} />
+        <Route path="sync" element={<SyncPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="profile" element={<ProfilePage />} />

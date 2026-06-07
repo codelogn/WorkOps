@@ -27,18 +27,34 @@ def get_links_tree():
 @links_bp.route('', methods=['GET'])
 @jwt_required()
 def get_links():
-    """Get all links for current user. Query params: root_only, parent_id, search."""
+    """Get all links for current user.
+    Query params: root_only, parent_id, search, favorites,
+                  link_type (int), is_hotclick (bool), has_reminder (bool).
+    """
     uid = get_user_id()
-    
+
     root_only = request.args.get('root_only', 'false').lower() == 'true'
     parent_id = request.args.get('parent_id', type=int)
     search = request.args.get('search', '')
     favorites = request.args.get('favorites', 'false').lower() == 'true'
-    
+    link_type = request.args.get('link_type', type=int)
+    is_hotclick = request.args.get('is_hotclick', 'false').lower() == 'true'
+    has_reminder = request.args.get('has_reminder', 'false').lower() == 'true'
+
     query = Link.query.filter_by(user_id=uid)
-    
+
+    # Additive filters — applied before the mutually-exclusive block below
+    if link_type is not None:
+        query = query.filter(Link.type == link_type)
+    if is_hotclick:
+        query = query.filter(Link.is_hotclick == True)
+    if has_reminder:
+        # Time-type links OR any link with reminder enabled
+        query = query.filter(db.or_(Link.type == 9, Link.enable_reminder == True))
+
+    # Mutually-exclusive structural / text filters
     if favorites:
-        query = query.filter_by(is_favorite=True)
+        query = query.filter(Link.is_favorite == True)
     elif search:
         query = query.filter(
             db.or_(
@@ -52,7 +68,7 @@ def get_links():
         query = query.filter(Link.parent_id.is_(None))
     elif parent_id is not None:
         query = query.filter_by(parent_id=parent_id)
-    
+
     links = query.order_by(Link.sort_order).all()
     return jsonify({'links': [l.to_dict(include_children=root_only) for l in links]}), 200
 
