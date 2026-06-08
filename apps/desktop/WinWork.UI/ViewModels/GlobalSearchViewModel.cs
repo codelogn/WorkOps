@@ -129,24 +129,52 @@ namespace WinWork.UI.ViewModels
 
             try
             {
-                var linkSearchTask = _linkService.SearchLinksAsync(searchTerm);
-                var toolSearchTask = _toolService.SearchToolsAsync(searchTerm);
-                var browserTabsTask = _browserTabService.SearchBrowserTabsAsync(searchTerm);
+                var term = searchTerm.Trim();
+                var linkSearchTask = _linkService.SearchLinksAsync(term);
+                var toolSearchTask = _toolService.SearchToolsAsync(term);
+                var browserTabsTask = _browserTabService.SearchBrowserTabsAsync(term);
 
                 await Task.WhenAll(linkSearchTask, toolSearchTask, browserTabsTask);
 
-                // A newer keystroke superseded this search — discard its (now stale) results.
                 if (token.IsCancellationRequested)
                     return;
 
-                var linkResults = (await linkSearchTask).Select(SearchResultItemViewModel.FromLink).ToList();
+                var substringLinks = (await linkSearchTask).ToList();
+
+                // Fuzzy pass: if term is a short single word, also search all links for
+                // subsequence matches (e.g. "ghub" matches "GitHub") and merge.
+                var isSingleWord = !term.Contains(' ');
+                if (isSingleWord && term.Length >= 2)
+                {
+                    var allLinks = await _linkService.GetAllLinksAsync();
+                    if (!token.IsCancellationRequested)
+                    {
+                        var existingIds = substringLinks.Select(l => l.Id).ToHashSet();
+                        var fuzzyExtras = allLinks
+                            .Where(l => !existingIds.Contains(l.Id) && FuzzyScore(l.Name, term) > 0)
+                            .OrderByDescending(l => FuzzyScore(l.Name, term))
+                            .ThenByDescending(l => l.AccessCount);
+                        substringLinks.AddRange(fuzzyExtras);
+                    }
+                }
+
+                // Sort combined link results: exact-name-start first, then substring, then fuzzy score.
+                var sortedLinks = substringLinks
+                    .OrderByDescending(l => l.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase) ? 2
+                                         : l.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1
+                                         : 0)
+                    .ThenByDescending(l => FuzzyScore(l.Name, term))
+                    .ThenByDescending(l => l.AccessCount)
+                    .Select(SearchResultItemViewModel.FromLink)
+                    .ToList();
+
                 var toolResults = (await toolSearchTask).Select(SearchResultItemViewModel.FromTool).ToList();
                 var browserTabResults = (await browserTabsTask).Select(SearchResultItemViewModel.FromBrowserTab).ToList();
 
                 SearchResults.Clear();
                 SelectedResult = null;
 
-                AppendSection("Links", linkResults);
+                AppendSection("Links", sortedLinks);
                 AppendSection("Tools", toolResults);
                 AppendSection("Browser Tabs", browserTabResults);
 
@@ -165,6 +193,31 @@ namespace WinWork.UI.ViewModels
                     OnPropertyChanged(nameof(SearchResults));
                 }
             }
+        }
+
+        /// <summary>
+        /// Subsequence fuzzy score. Returns the number of matched characters if every
+        /// character in <paramref name="term"/> appears in order inside
+        /// <paramref name="candidate"/>; returns 0 when there is no fuzzy match.
+        /// Higher score = tighter / earlier match.
+        /// </summary>
+        internal static int FuzzyScore(string candidate, string term)
+        {
+            if (string.IsNullOrEmpty(term)) return 0;
+            var c = candidate.AsSpan();
+            var t = term.AsSpan();
+            int ti = 0, score = 0, lastMatchPos = -1;
+            for (int ci = 0; ci < c.Length && ti < t.Length; ci++)
+            {
+                if (char.ToLowerInvariant(c[ci]) == char.ToLowerInvariant(t[ti]))
+                {
+                    // Bonus for consecutive or adjacent matches
+                    score += (lastMatchPos == ci - 1) ? 2 : 1;
+                    lastMatchPos = ci;
+                    ti++;
+                }
+            }
+            return ti == t.Length ? score : 0;
         }
 
         private void AppendSection(string title, IReadOnlyCollection<SearchResultItemViewModel> items)
@@ -279,13 +332,16 @@ namespace WinWork.UI.ViewModels
                 return Tool.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                        Tool.Description.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                        Tool.Category.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                       Tool.Keywords.Any(keyword => keyword.Contains(term, StringComparison.OrdinalIgnoreCase));
+                       Tool.Keywords.Any(keyword => keyword.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                       GlobalSearchViewModel.FuzzyScore(Tool.Name, term) > 0;
             }
 
+            // Substring match first, then fuzzy subsequence fallback
             return Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                    Description.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                    Url.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                   TypeDisplayName.Contains(term, StringComparison.OrdinalIgnoreCase);
+                   TypeDisplayName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                   GlobalSearchViewModel.FuzzyScore(Name, term) > 0;
         }
 
         public async Task ExecuteAsync(ILinkOpenerService linkOpenerService, IToolService toolService, IBrowserTabService? browserTabService = null)
