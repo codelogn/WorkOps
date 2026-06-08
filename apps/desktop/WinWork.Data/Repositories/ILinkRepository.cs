@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using WinWork.Models;
 
 namespace WinWork.Data.Repositories;
@@ -12,6 +13,8 @@ public interface ILinkRepository
     Task<IEnumerable<Link>> GetRootLinksAsync();
     Task<IEnumerable<Link>> GetChildrenAsync(int parentId);
     Task<IEnumerable<Link>> SearchAsync(string searchTerm);
+    Task<IEnumerable<Link>> SearchByNameAsync(string searchTerm);
+    Task<IEnumerable<Link>> SearchByUrlAsync(string searchTerm, HashSet<int>? excludeIds = null);
     Task<IEnumerable<Link>> GetByTagAsync(int tagId);
     Task<IEnumerable<Link>> GetMostAccessedAsync(int count = 10);
     Task<IEnumerable<Link>> GetRecentlyAccessedAsync(int count = 10);

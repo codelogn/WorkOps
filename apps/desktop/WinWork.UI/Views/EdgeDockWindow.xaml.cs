@@ -701,7 +701,7 @@ public partial class EdgeDockWindow : Window
             if (token.IsCancellationRequested) return;
 
             var resultViewModels = new List<SearchResultItemViewModel>();
-            var linkResults = (await linkTask).Select(SearchResultItemViewModel.FromLink).ToList();
+            var linkResults = (await linkTask).Select(l => SearchResultItemViewModel.FromLink(l)).ToList();
             var toolResults = (await toolTask).Select(SearchResultItemViewModel.FromTool).ToList();
 
             if (linkResults.Count > 0)

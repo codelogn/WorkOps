@@ -106,6 +106,30 @@ public class LinkRepository : ILinkRepository
             .ToListAsync();
     }
 
+    public async Task<IEnumerable<Link>> SearchByNameAsync(string searchTerm)
+    {
+        var term = searchTerm.ToLower();
+        return await _context.Links
+            .Where(l => l.Name.ToLower().Contains(term) ||
+                       (l.Description != null && l.Description.ToLower().Contains(term)) ||
+                       (l.Notes != null && l.Notes.ToLower().Contains(term)))
+            .OrderByDescending(l => l.AccessCount)
+            .ThenByDescending(l => l.LastAccessedAt)
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<Link>> SearchByUrlAsync(string searchTerm, HashSet<int>? excludeIds = null)
+    {
+        var term = searchTerm.ToLower();
+        var query = _context.Links.Where(l => l.Url != null && l.Url.ToLower().Contains(term));
+        if (excludeIds?.Count > 0)
+            query = query.Where(l => !excludeIds.Contains(l.Id));
+        return await query
+            .OrderByDescending(l => l.AccessCount)
+            .ThenByDescending(l => l.LastAccessedAt)
+            .ToListAsync();
+    }
+
     public async Task<IEnumerable<Link>> GetByTagAsync(int tagId)
     {
         return await _context.Links

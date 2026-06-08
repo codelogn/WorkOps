@@ -113,12 +113,19 @@ namespace WinWork.UI.ViewModels
             return SearchResults.FirstOrDefault(item => item.IsActionable);
         }
 
+        internal void SelectItem(SearchResultItemViewModel? item)
+        {
+            if (SelectedResult != null) SelectedResult.IsKeyboardSelected = false;
+            SelectedResult = item;
+            if (SelectedResult != null) SelectedResult.IsKeyboardSelected = true;
+        }
+
         private async Task PerformSearchAsync(string searchTerm, CancellationToken token = default)
         {
             if (string.IsNullOrWhiteSpace(searchTerm))
             {
                 SearchResults.Clear();
-                SelectedResult = null;
+                SelectItem(null);
                 IsLoading = false;
                 OnPropertyChanged(nameof(ShowNoResults));
                 OnPropertyChanged(nameof(SearchResults));
@@ -126,59 +133,99 @@ namespace WinWork.UI.ViewModels
             }
 
             IsLoading = true;
+            SearchResults.Clear();
+            SelectItem(null);
 
             try
             {
                 var term = searchTerm.Trim();
-                var linkSearchTask = _linkService.SearchLinksAsync(term);
-                var toolSearchTask = _toolService.SearchToolsAsync(term);
+                var isSingleWord = !term.Contains(' ') && term.Length >= 2;
+
+                // Start slow sources immediately so they run in parallel with the fast link phases.
                 var browserTabsTask = _browserTabService.SearchBrowserTabsAsync(term);
+                var toolsTask = _toolService.SearchToolsAsync(term);
 
-                await Task.WhenAll(linkSearchTask, toolSearchTask, browserTabsTask);
+                var shownIds = new HashSet<int>();
+                bool linksHeaderAdded = false;
 
-                if (token.IsCancellationRequested)
-                    return;
+                // Phase 1: name/description/notes match — fastest DB query, show immediately.
+                var nameLinks = await _linkService.SearchByNameAsync(term);
+                if (token.IsCancellationRequested) return;
 
-                var substringLinks = (await linkSearchTask).ToList();
+                var phase1 = SortLinks(nameLinks, term)
+                    .Select(l => SearchResultItemViewModel.FromLink(l))
+                    .ToList();
 
-                // Fuzzy pass: if term is a short single word, also search all links for
-                // subsequence matches (e.g. "ghub" matches "GitHub") and merge.
-                var isSingleWord = !term.Contains(' ');
-                if (isSingleWord && term.Length >= 2)
+                if (phase1.Count > 0)
+                {
+                    SearchResults.Add(SearchResultItemViewModel.CreateSection("Links"));
+                    linksHeaderAdded = true;
+                    foreach (var item in phase1)
+                    {
+                        SearchResults.Add(item);
+                        if (item.Link != null) shownIds.Add(item.Link.Id);
+                    }
+                    if (SelectedResult == null) SelectItem(GetFirstActionableResult());
+                }
+
+                // Phase 2: URL match — append anything not already shown from Phase 1.
+                var urlLinks = await _linkService.SearchByUrlAsync(term, shownIds);
+                if (token.IsCancellationRequested) return;
+
+                var phase2 = SortLinks(urlLinks, term)
+                    .Select(l => SearchResultItemViewModel.FromLink(l))
+                    .ToList();
+
+                if (phase2.Count > 0)
+                {
+                    if (!linksHeaderAdded)
+                    {
+                        SearchResults.Add(SearchResultItemViewModel.CreateSection("Links"));
+                        linksHeaderAdded = true;
+                    }
+                    foreach (var item in phase2)
+                    {
+                        SearchResults.Add(item);
+                        if (item.Link != null) shownIds.Add(item.Link.Id);
+                    }
+                    if (SelectedResult == null) SelectItem(GetFirstActionableResult());
+                }
+
+                // Phase 3: fuzzy match — load all links, append those not yet shown.
+                if (isSingleWord)
                 {
                     var allLinks = await _linkService.GetAllLinksAsync();
-                    if (!token.IsCancellationRequested)
+                    if (token.IsCancellationRequested) return;
+
+                    var phase3 = allLinks
+                        .Where(l => !shownIds.Contains(l.Id) && FuzzyScore(l.Name, term) > 0)
+                        .OrderByDescending(l => FuzzyScore(l.Name, term))
+                        .ThenByDescending(l => l.AccessCount)
+                        .Select(l => SearchResultItemViewModel.FromLink(l, isFuzzyMatch: true))
+                        .ToList();
+
+                    if (phase3.Count > 0)
                     {
-                        var existingIds = substringLinks.Select(l => l.Id).ToHashSet();
-                        var fuzzyExtras = allLinks
-                            .Where(l => !existingIds.Contains(l.Id) && FuzzyScore(l.Name, term) > 0)
-                            .OrderByDescending(l => FuzzyScore(l.Name, term))
-                            .ThenByDescending(l => l.AccessCount);
-                        substringLinks.AddRange(fuzzyExtras);
+                        if (!linksHeaderAdded)
+                        {
+                            SearchResults.Add(SearchResultItemViewModel.CreateSection("Links"));
+                            linksHeaderAdded = true;
+                        }
+                        foreach (var item in phase3)
+                            SearchResults.Add(item);
+                        if (SelectedResult == null) SelectItem(GetFirstActionableResult());
                     }
                 }
 
-                // Sort combined link results: exact-name-start first, then substring, then fuzzy score.
-                var sortedLinks = substringLinks
-                    .OrderByDescending(l => l.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase) ? 2
-                                         : l.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1
-                                         : 0)
-                    .ThenByDescending(l => FuzzyScore(l.Name, term))
-                    .ThenByDescending(l => l.AccessCount)
-                    .Select(SearchResultItemViewModel.FromLink)
-                    .ToList();
-
-                var toolResults = (await toolSearchTask).Select(SearchResultItemViewModel.FromTool).ToList();
-                var browserTabResults = (await browserTabsTask).Select(SearchResultItemViewModel.FromBrowserTab).ToList();
-
-                SearchResults.Clear();
-                SelectedResult = null;
-
-                AppendSection("Links", sortedLinks);
+                // Tools (usually already done).
+                if (token.IsCancellationRequested) return;
+                var toolResults = (await toolsTask).Select(SearchResultItemViewModel.FromTool).ToList();
                 AppendSection("Tools", toolResults);
-                AppendSection("Browser Tabs", browserTabResults);
 
-                SelectedResult = GetFirstActionableResult();
+                // Browser tabs (may still be running — wait for it last).
+                if (token.IsCancellationRequested) return;
+                var browserTabResults = (await browserTabsTask).Select(SearchResultItemViewModel.FromBrowserTab).ToList();
+                AppendSection("Browser Tabs", browserTabResults);
             }
             catch (Exception ex)
             {
@@ -194,6 +241,13 @@ namespace WinWork.UI.ViewModels
                 }
             }
         }
+
+        private static IEnumerable<Link> SortLinks(IEnumerable<Link> links, string term) =>
+            links.OrderByDescending(l => l.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase) ? 2
+                                       : l.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1
+                                       : 0)
+                 .ThenByDescending(l => FuzzyScore(l.Name, term))
+                 .ThenByDescending(l => l.AccessCount);
 
         /// <summary>
         /// Subsequence fuzzy score. Returns the number of matched characters if every
@@ -300,15 +354,25 @@ namespace WinWork.UI.ViewModels
             ? string.Empty
             : Tool != null ? Tool.Category : BrowserTab != null ? "Browser Tab" : GetDisplayNameForLinkType(Link?.Type ?? LinkType.WebUrl);
 
-        private SearchResultItemViewModel(Link? link = null, ToolDefinition? tool = null, BrowserTabInfo? browserTab = null, string sectionTitle = "")
+        public bool IsFuzzyMatch { get; }
+
+        private bool _isKeyboardSelected;
+        public bool IsKeyboardSelected
+        {
+            get => _isKeyboardSelected;
+            set => SetProperty(ref _isKeyboardSelected, value);
+        }
+
+        private SearchResultItemViewModel(Link? link = null, ToolDefinition? tool = null, BrowserTabInfo? browserTab = null, string sectionTitle = "", bool isFuzzyMatch = false)
         {
             Link = link;
             Tool = tool;
             BrowserTab = browserTab;
             SectionTitle = sectionTitle;
+            IsFuzzyMatch = isFuzzyMatch;
         }
 
-        public static SearchResultItemViewModel FromLink(Link link) => new(link: link);
+        public static SearchResultItemViewModel FromLink(Link link, bool isFuzzyMatch = false) => new(link: link, isFuzzyMatch: isFuzzyMatch);
         public static SearchResultItemViewModel FromTool(ToolDefinition tool) => new(tool: tool);
         public static SearchResultItemViewModel FromBrowserTab(BrowserTabInfo browserTab) => new(browserTab: browserTab);
         public static SearchResultItemViewModel CreateSection(string title) => new(sectionTitle: title);

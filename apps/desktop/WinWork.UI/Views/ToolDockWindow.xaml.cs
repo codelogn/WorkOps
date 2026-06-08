@@ -116,7 +116,7 @@ public partial class ToolDockWindow : Window
             var customTools = (await linkService.GetByMenuPlacementAsync("ToolDock")).ToList();
 
             _builtInTools = tools.Select(SearchResultItemViewModel.FromTool).ToList();
-            _customTools = customTools.Select(SearchResultItemViewModel.FromLink).ToList();
+            _customTools = customTools.Select(l => SearchResultItemViewModel.FromLink(l)).ToList();
 
             ApplySearchFilter(ToolSearchBox.Text);
         }

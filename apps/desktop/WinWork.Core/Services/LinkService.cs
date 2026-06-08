@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using WinWork.Models;
 using WinWork.Data.Repositories;
 
@@ -49,6 +50,22 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
             return Enumerable.Empty<Link>();
 
         return await _linkRepository.SearchAsync(searchTerm.Trim());
+    }
+
+    public async Task<IEnumerable<Link>> SearchByNameAsync(string searchTerm)
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+            return Enumerable.Empty<Link>();
+
+        return await _linkRepository.SearchByNameAsync(searchTerm.Trim());
+    }
+
+    public async Task<IEnumerable<Link>> SearchByUrlAsync(string searchTerm, HashSet<int>? excludeIds = null)
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+            return Enumerable.Empty<Link>();
+
+        return await _linkRepository.SearchByUrlAsync(searchTerm.Trim(), excludeIds);
     }
 
     public async Task<IEnumerable<Link>> GetLinksByTagAsync(int tagId)

@@ -54,7 +54,7 @@
                          VerticalAlignment="Center"
                          Padding="4,0"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                         KeyDown="SearchBox_KeyDown">
+                         PreviewKeyDown="SearchBox_KeyDown">
                     <TextBox.Style>
                         <Style TargetType="TextBox">
                             <Style.Resources>
@@ -84,16 +84,46 @@
                     </TextBox.Style>
                 </TextBox>
                 
-                <!-- Search Button -->
-                <Button Grid.Column="2" 
-                        Content="🔍" 
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Foreground="White"
-                        FontSize="12"
-                        Width="30"
-                        Cursor="Hand"
-                        Click="SearchButton_Click"/>
+                <!-- Search button / spinner (swaps based on IsLoading) -->
+                <Grid Grid.Column="2" Width="30" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Button Content="🔍"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="White"
+                            FontSize="12"
+                            Width="30"
+                            Cursor="Hand"
+                            Click="SearchButton_Click"
+                            Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                    <Grid Width="18" Height="18"
+                          Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <!-- Track ring -->
+                        <Ellipse Stroke="#33FFFFFF" StrokeThickness="2"/>
+                        <!-- Spinning arc -->
+                        <Ellipse x:Name="SpinnerArc"
+                                 StrokeThickness="2"
+                                 Stroke="White"
+                                 StrokeDashArray="3 9"
+                                 RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform x:Name="SpinnerRotation"/>
+                            </Ellipse.RenderTransform>
+                            <Ellipse.Triggers>
+                                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation
+                                                Storyboard.TargetName="SpinnerRotation"
+                                                Storyboard.TargetProperty="Angle"
+                                                From="0" To="360"
+                                                Duration="0:0:0.8"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Ellipse.Triggers>
+                        </Ellipse>
+                    </Grid>
+                </Grid>
             </Grid>
         </Border>
             
@@ -141,7 +171,9 @@
                                                 <Setter TargetName="ItemBorder" Property="Background" Value="#33FFFFFF"/>
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="ItemBorder" Property="Background" Value="#440078D4"/>
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="#660078D4"/>
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#CC0078D4"/>
+                                                <Setter TargetName="ItemBorder" Property="BorderThickness" Value="2,0,0,0"/>
                                             </Trigger>
                                             <MultiTrigger>
                                                 <MultiTrigger.Conditions>
@@ -164,6 +196,7 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
+                            <Border x:Name="HighlightBorder" Background="Transparent" CornerRadius="4">
                             <Grid Margin="8,8"
                                   MouseLeftButtonDown="SearchResultItem_MouseLeftButtonDown">
                                 <Grid.ToolTip>
@@ -203,6 +236,19 @@
                                                            Foreground="#66AAFFCC" FontSize="10"
                                                            VerticalAlignment="Center"
                                                            Visibility="Collapsed"/>
+                                                <Border x:Name="FuzzyBadge"
+                                                        Background="#22FFCC66"
+                                                        BorderBrush="#44FFCC66"
+                                                        BorderThickness="1"
+                                                        CornerRadius="3"
+                                                        Padding="4,1"
+                                                        Margin="5,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="Collapsed">
+                                                    <TextBlock Text="~fuzzy"
+                                                               Foreground="#AAFFCC66"
+                                                               FontSize="9"/>
+                                                </Border>
                                             </StackPanel>
                                             <TextBlock Text="{Binding Description}"
                                                        Foreground="#AAFFFFFF" FontSize="10"
@@ -215,7 +261,13 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+                            </Border>
                             <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsKeyboardSelected}" Value="True">
+                                    <Setter TargetName="HighlightBorder" Property="Background" Value="#660078D4"/>
+                                    <Setter TargetName="HighlightBorder" Property="BorderBrush" Value="#CC0078D4"/>
+                                    <Setter TargetName="HighlightBorder" Property="BorderThickness" Value="2,0,0,0"/>
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
                                     <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
                                     <Setter TargetName="ResultBorder" Property="Visibility" Value="Collapsed"/>
@@ -224,6 +276,9 @@
                                     <Setter TargetName="ResultBorder" Property="BorderBrush" Value="#4466AAFF"/>
                                     <Setter TargetName="ResultBorder" Property="BorderThickness" Value="0,0,0,1"/>
                                     <Setter TargetName="ExternalBadge" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsFuzzyMatch}" Value="True">
+                                    <Setter TargetName="FuzzyBadge" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

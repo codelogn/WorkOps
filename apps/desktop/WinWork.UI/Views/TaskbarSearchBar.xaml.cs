@@ -207,8 +207,8 @@ namespace WinWork.UI.Views
             {
                 if (results[next].IsActionable)
                 {
-                    _viewModel.SelectedResult = results[next];
-                    SearchResultsList.ScrollIntoView(_viewModel.SelectedResult);
+                    _viewModel.SelectItem(results[next]);
+                    SearchResultsList.ScrollIntoView(results[next]);
                     return;
                 }
                 next += direction;

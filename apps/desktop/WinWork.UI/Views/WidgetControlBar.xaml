@@ -95,7 +95,7 @@
                              Foreground="White" CaretBrush="White" FontSize="12"
                              VerticalAlignment="Center" Padding="3,2"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             KeyDown="QuickSearchBox_KeyDown">
+                             PreviewKeyDown="QuickSearchBox_KeyDown">
                         <TextBox.Style>
                             <Style TargetType="TextBox">
                                 <Style.Resources>
@@ -193,6 +193,7 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
+                                        <Border x:Name="HighlightBorder" Background="Transparent" CornerRadius="4">
                                         <Grid Margin="8,5"
                                               PreviewMouseLeftButtonDown="QuickSearchItem_PreviewMouseLeftButtonDown">
                                             <TextBlock x:Name="SectionHeaderText"
@@ -218,7 +219,13 @@
                                                 </StackPanel>
                                             </StackPanel>
                                         </Grid>
+                                        </Border>
                                         <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsKeyboardSelected}" Value="True">
+                                                <Setter TargetName="HighlightBorder" Property="Background" Value="#660078D4"/>
+                                                <Setter TargetName="HighlightBorder" Property="BorderBrush" Value="#CC0078D4"/>
+                                                <Setter TargetName="HighlightBorder" Property="BorderThickness" Value="2,0,0,0"/>
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
                                                 <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
                                                 <Setter TargetName="ResultContent" Property="Visibility" Value="Collapsed"/>

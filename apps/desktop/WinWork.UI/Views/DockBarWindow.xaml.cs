@@ -126,7 +126,8 @@ public partial class DockBarWindow : Window
         {
             if (results[next].IsActionable)
             {
-                _searchViewModel.SelectedResult = results[next];
+                _searchViewModel.SelectItem(results[next]);
+                DockSearchList.ScrollIntoView(results[next]);
                 return;
             }
             next += direction;

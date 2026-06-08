@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json;
 using WinWork.Core.Interfaces;
 using WinWork.Data.Repositories;
@@ -43,6 +44,22 @@ public class RemoteLinkRepository : ILinkRepository
     {
         var resp = await _api.GetJsonAsync($"api/links?search={Uri.EscapeDataString(searchTerm)}");
         return resp.Success ? DeserializeLinks(resp.Data!.GetProperty("links")) : Enumerable.Empty<Link>();
+    }
+
+    public async Task<IEnumerable<Link>> SearchByNameAsync(string searchTerm)
+    {
+        var resp = await _api.GetJsonAsync($"api/links?search={Uri.EscapeDataString(searchTerm)}");
+        return resp.Success ? DeserializeLinks(resp.Data!.GetProperty("links")) : Enumerable.Empty<Link>();
+    }
+
+    public async Task<IEnumerable<Link>> SearchByUrlAsync(string searchTerm, HashSet<int>? excludeIds = null)
+    {
+        var all = await GetAllAsync();
+        var term = searchTerm.ToLower();
+        var results = all.Where(l => l.Url != null && l.Url.Contains(term, StringComparison.OrdinalIgnoreCase));
+        if (excludeIds?.Count > 0)
+            results = results.Where(l => !excludeIds.Contains(l.Id));
+        return results;
     }
 
     public async Task<IEnumerable<Link>> GetByTagAsync(int tagId)

@@ -1,6 +1,6 @@
-using WinWork.Models;
-using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.Threading.Tasks;
+using WinWork.Models;
 
 namespace WinWork.Core.Interfaces
 {
@@ -18,6 +18,8 @@ namespace WinWork.Core.Interfaces
     Task<bool> ValidateLinkAsync(Link link);
     Task OpenLinkAsync(int linkId);
     Task<IEnumerable<Link>> SearchLinksAsync(string searchTerm);
+    Task<IEnumerable<Link>> SearchByNameAsync(string searchTerm);
+    Task<IEnumerable<Link>> SearchByUrlAsync(string searchTerm, HashSet<int>? excludeIds = null);
     Task<bool> DeleteLinkAsync(int id);
     Task<IEnumerable<Link>> GetStartupEnabledLinksAsync();
     Task<IEnumerable<Link>> GetFavoritesAsync();

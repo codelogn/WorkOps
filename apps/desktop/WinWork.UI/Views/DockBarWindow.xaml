@@ -82,7 +82,7 @@
                              Foreground="White" CaretBrush="White" FontSize="12"
                              VerticalAlignment="Center" Padding="3,2"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             KeyDown="DockSearchBox_KeyDown">
+                             PreviewKeyDown="DockSearchBox_KeyDown">
                         <TextBox.Style>
                             <Style TargetType="TextBox">
                                 <Style.Resources>
@@ -179,6 +179,7 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
+                                        <Border x:Name="HighlightBorder" Background="Transparent" CornerRadius="4">
                                         <Grid Margin="8,7"
                                               PreviewMouseLeftButtonDown="DockSearchItem_PreviewMouseLeftButtonDown">
                                             <Grid.ToolTip>
@@ -233,7 +234,13 @@
                                                 </StackPanel>
                                             </Border>
                                         </Grid>
+                                        </Border>
                                         <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsKeyboardSelected}" Value="True">
+                                                <Setter TargetName="HighlightBorder" Property="Background" Value="#660078D4"/>
+                                                <Setter TargetName="HighlightBorder" Property="BorderBrush" Value="#CC0078D4"/>
+                                                <Setter TargetName="HighlightBorder" Property="BorderThickness" Value="2,0,0,0"/>
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
                                                 <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
                                                 <Setter TargetName="ResultBorder" Property="Visibility" Value="Collapsed"/>
