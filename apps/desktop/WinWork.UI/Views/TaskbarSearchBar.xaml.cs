@@ -136,9 +136,13 @@ namespace WinWork.UI.Views
         {
             if (e.PropertyName == nameof(GlobalSearchViewModel.SearchResults))
             {
-                // Show popup if there are results and search text is not empty
                 SearchResultsPopup.IsOpen = _viewModel.SearchResults.Count > 0 && 
                                            !string.IsNullOrWhiteSpace(_viewModel.SearchText);
+            }
+            else if (e.PropertyName == nameof(GlobalSearchViewModel.SelectedResult) &&
+                     _viewModel.SelectedResult != null)
+            {
+                SearchResultsList.ScrollIntoView(_viewModel.SelectedResult);
             }
         }
         
@@ -166,16 +170,60 @@ namespace WinWork.UI.Views
         {
             if (e.Key == Key.Enter)
             {
-                var firstResult = _viewModel.GetFirstActionableResult();
-                if (firstResult != null)
+                var toOpen = _viewModel.SelectedResult ?? _viewModel.GetFirstActionableResult();
+                if (toOpen != null)
                 {
-                    _viewModel.OpenItemCommand.Execute(firstResult);
+                    _viewModel.OpenItemCommand.Execute(toOpen);
                     ClearAndCollapse();
                 }
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Down)
+            {
+                MoveSelection(+1);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Up)
+            {
+                MoveSelection(-1);
+                e.Handled = true;
             }
             else if (e.Key == Key.Escape)
             {
                 ClearAndCollapse();
+                e.Handled = true;
+            }
+        }
+
+        private void MoveSelection(int direction)
+        {
+            if (_viewModel.SearchResults.Count == 0) return;
+            var results = _viewModel.SearchResults;
+            int current = _viewModel.SelectedResult != null
+                ? results.IndexOf(_viewModel.SelectedResult)
+                : -1;
+            int next = current + direction;
+            while (next >= 0 && next < results.Count)
+            {
+                if (results[next].IsActionable)
+                {
+                    _viewModel.SelectedResult = results[next];
+                    SearchResultsList.ScrollIntoView(_viewModel.SelectedResult);
+                    return;
+                }
+                next += direction;
+            }
+        }
+
+        internal void SearchResultItem_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement fe &&
+                fe.DataContext is SearchResultItemViewModel item &&
+                item.IsActionable)
+            {
+                _viewModel.OpenItemCommand.Execute(item);
+                ClearAndCollapse();
+                e.Handled = true;
             }
         }
         
