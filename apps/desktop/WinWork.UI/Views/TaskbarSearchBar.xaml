@@ -187,30 +187,43 @@
                                            Foreground="#88FFFFFF"
                                            FontSize="10" FontWeight="SemiBold"
                                            Visibility="Collapsed"/>
-                                <StackPanel x:Name="ResultContent" Orientation="Horizontal">
-                                    <TextBlock Text="{Binding TypeIcon}"
-                                               FontSize="14"
-                                               Foreground="{DynamicResource SearchResultIconBrush}"
-                                               VerticalAlignment="Top"
-                                               Margin="0,1,8,0"/>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Name}"
-                                                   Foreground="White" FontSize="12" FontWeight="Medium"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Description}"
-                                                   Foreground="#AAFFFFFF" FontSize="10"
-                                                   TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
-                                                   Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
-                                        <TextBlock Text="{Binding Url}"
-                                                   Foreground="#77FFFFFF" FontSize="9"
-                                                   TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <Border x:Name="ResultBorder" BorderThickness="0" CornerRadius="3" Padding="0">
+                                    <StackPanel x:Name="ResultContent" Orientation="Horizontal">
+                                        <TextBlock Text="{Binding TypeIcon}"
+                                                   FontSize="14"
+                                                   Foreground="{DynamicResource SearchResultIconBrush}"
+                                                   VerticalAlignment="Top"
+                                                   Margin="0,1,8,0"/>
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}"
+                                                           Foreground="White" FontSize="12" FontWeight="Medium"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="ExternalBadge" Text=" ↗"
+                                                           Foreground="#66AAFFCC" FontSize="10"
+                                                           VerticalAlignment="Center"
+                                                           Visibility="Collapsed"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Description}"
+                                                       Foreground="#AAFFFFFF" FontSize="10"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
+                                                       Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
+                                            <TextBlock Text="{Binding Url}"
+                                                       Foreground="#77FFFFFF" FontSize="9"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        </StackPanel>
                                     </StackPanel>
-                                </StackPanel>
+                                </Border>
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
                                     <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="ResultContent" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="ResultBorder" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsBrowserTab}" Value="True">
+                                    <Setter TargetName="ResultBorder" Property="BorderBrush" Value="#4466AAFF"/>
+                                    <Setter TargetName="ResultBorder" Property="BorderThickness" Value="0,0,0,1"/>
+                                    <Setter TargetName="ExternalBadge" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
