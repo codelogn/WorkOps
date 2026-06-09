@@ -27,7 +27,7 @@ public class SettingsService : ISettingsService
         { "DesktopSearchWidgetEnabled", "false" },
         { "DesktopTerminalWidgetEnabled", "false" },
         { "Widget.SearchBar.Mode", "Topmost" },
-        { "Widget.TerminalWorkspace.Mode", "Topmost" },
+        { "Widget.TerminalWorkspace.Mode", "Normal" },
         { "Widget.EdgeDock.Mode", "Topmost" },
         { "Widget.DockBar.Mode", "Topmost" },
         { "WidgetControlBarEnabled", "false" },

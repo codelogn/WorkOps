@@ -309,6 +309,70 @@ namespace WinWork.UI.Views
             Dispatcher.BeginInvoke(SyncButtonStates, System.Windows.Threading.DispatcherPriority.Background);
         }
 
+        private void HomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var mainWindow = Application.Current.MainWindow;
+                if (mainWindow == null) return;
+                if (mainWindow.IsVisible)
+                {
+                    mainWindow.Activate();
+                    mainWindow.Focus();
+                }
+                else
+                {
+                    mainWindow.Show();
+                }
+            }
+            catch { }
+        }
+
+        private void ToDoButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var services = (App.Current as App)?.Services;
+                if (services != null)
+                {
+                    var scope = services.CreateScope();
+                    var win = scope.ServiceProvider.GetService<ToDoWindow>();
+                    if (win != null)
+                    {
+                        win.Topmost = true;
+                        win.Closed += (s, args) => scope.Dispose();
+                        win.Show();
+                    }
+                    else
+                    {
+                        scope.Dispose();
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void AddButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var mainWindow = Application.Current.MainWindow as MainWindow;
+                if (mainWindow?.ViewModel is MainWindowViewModel vm)
+                    _ = vm.AddLinkAsync(null);
+            }
+            catch { }
+        }
+
+        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var win = new SettingsWindow { Topmost = true };
+                win.Show();
+            }
+            catch { }
+        }
+
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
             Hide();
