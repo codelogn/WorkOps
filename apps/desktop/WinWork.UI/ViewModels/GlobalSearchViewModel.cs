@@ -348,6 +348,35 @@ namespace WinWork.UI.ViewModels
         {
             if (Link != null)
             {
+                // If the link is a web URL, check if it's already open in a browser tab
+                if (Link.Type == LinkType.WebUrl && browserTabService != null && !string.IsNullOrWhiteSpace(Link.Url))
+                {
+                    var openTabs = await browserTabService.GetOpenBrowserTabsAsync();
+                    
+                    // Try exact URL match first
+                    var normalizedUrl = Link.Url.TrimEnd('/');
+                    var matchingTab = openTabs.FirstOrDefault(t =>
+                        !string.IsNullOrWhiteSpace(t.Url) &&
+                        (string.Equals(t.Url.TrimEnd('/'), normalizedUrl, StringComparison.OrdinalIgnoreCase) ||
+                         t.Url.TrimEnd('/').EndsWith(normalizedUrl, StringComparison.OrdinalIgnoreCase) ||
+                         normalizedUrl.EndsWith(t.Url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)));
+
+                    // Fallback: try matching by link name against tab title
+                    if (matchingTab == null && !string.IsNullOrWhiteSpace(Link.Name))
+                    {
+                        var linkName = Link.Name.Trim();
+                        matchingTab = openTabs.FirstOrDefault(t =>
+                            !string.IsNullOrWhiteSpace(t.Title) &&
+                            (t.Title.Contains(linkName, StringComparison.OrdinalIgnoreCase) ||
+                             linkName.Contains(t.Title, StringComparison.OrdinalIgnoreCase)));
+                    }
+
+                    if (matchingTab != null)
+                    {
+                        await browserTabService.ActivateBrowserTabAsync(matchingTab);
+                        return;
+                    }
+                }
                 await linkOpenerService.OpenAsync(Link);
             }
             else if (Tool != null)
