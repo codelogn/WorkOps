@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Automation;
@@ -46,11 +47,19 @@ namespace WinWork.UI.Services
         private readonly object _bodyCacheLock = new();
         private readonly Dictionary<string, (string text, DateTime timeUtc)> _bodyCache = new();
 
+        // Chrome DevTools Protocol support for full URL enumeration and tab switching.
+        private static readonly int[] CdpPorts = { 9222, 9229 };
+        private static readonly TimeSpan CdpCacheTtl = TimeSpan.FromSeconds(3);
+        private readonly object _cdpCacheLock = new();
+        private List<CdpTabInfo>? _cdpCachedTabs;
+        private DateTime _cdpCacheTimeUtc;
+
         public bool BodySearchEnabled { get; set; }
 
         /// <summary>
         /// Returns the open browser tabs, enumerating on a background thread and reusing a
         /// short-lived cache so the UI thread is never blocked by the UIA tree walk.
+        /// Also enriches with Chrome DevTools Protocol data for full URL coverage.
         /// </summary>
         private async Task<List<BrowserTabInfo>> GetTabsAsync()
         {
@@ -61,14 +70,44 @@ namespace WinWork.UI.Services
             }
 
             // Heavy UIA work off the UI thread.
-            var tabs = await Task.Run(() => EnumerateBrowserWindows().ToList());
+            var uiaTabs = await Task.Run(() => EnumerateBrowserWindows().ToList());
+
+            // Try CDP enrichment for full URLs
+            var cdpTabs = await GetCdpTabsAsync();
+            if (cdpTabs.Count > 0)
+            {
+                // Enrich UIA tabs with CDP URLs where title matches
+                for (int i = 0; i < uiaTabs.Count; i++)
+                {
+                    if (string.IsNullOrWhiteSpace(uiaTabs[i].Url))
+                    {
+                        var cdpMatch = cdpTabs.FirstOrDefault(c =>
+                            !string.IsNullOrWhiteSpace(c.Title) &&
+                            uiaTabs[i].Title.Contains(c.Title, StringComparison.OrdinalIgnoreCase));
+                        if (cdpMatch != null && !string.IsNullOrWhiteSpace(cdpMatch.Url))
+                        {
+                            uiaTabs[i] = uiaTabs[i] with { Url = cdpMatch.Url };
+                        }
+                    }
+                }
+
+                // Add CDP-only tabs that aren't in UIA results (background tabs)
+                var uiaTitles = new HashSet<string>(uiaTabs.Select(t => t.Title), StringComparer.OrdinalIgnoreCase);
+                foreach (var cdp in cdpTabs)
+                {
+                    if (!string.IsNullOrWhiteSpace(cdp.Title) && !uiaTitles.Contains(cdp.Title) && cdp.Type == "page")
+                    {
+                        uiaTabs.Add(new BrowserTabInfo(IntPtr.Zero, cdp.Title, 0, "Chrome", cdp.Url ?? ""));
+                    }
+                }
+            }
 
             lock (_tabsCacheLock)
             {
-                _cachedTabs = tabs;
+                _cachedTabs = uiaTabs;
                 _tabsCacheTimeUtc = DateTime.UtcNow;
             }
-            return tabs;
+            return uiaTabs;
         }
 
         public async Task<IReadOnlyCollection<BrowserTabInfo>> GetOpenBrowserTabsAsync()
@@ -88,9 +127,18 @@ namespace WinWork.UI.Services
             var scored = new List<(BrowserTabInfo tab, int score)>();
             foreach (var tab in all)
             {
-                var score = ScoreMatch(tab.Title, tab.Url, query);
-                if (score > 0)
-                    scored.Add((tab, score));
+                // Score against both title and URL
+                var titleScore = ScoreMatch(tab.Title, tab.Url, query);
+                // Additional URL-specific scoring
+                var urlScore = 0;
+                if (!string.IsNullOrWhiteSpace(tab.Url) &&
+                    tab.Url.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    urlScore = 500; // Strong URL match boost
+                }
+                var totalScore = titleScore + urlScore;
+                if (totalScore > 0)
+                    scored.Add((tab, totalScore));
             }
 
             // Optional body search: only the top candidates, fetched in parallel and cached,
@@ -132,23 +180,143 @@ namespace WinWork.UI.Services
                 .AsReadOnly();
         }
 
-        public Task<bool> ActivateBrowserTabAsync(BrowserTabInfo tab)
+        public async Task<bool> ActivateBrowserTabAsync(BrowserTabInfo tab)
         {
             if (tab == null)
-                return Task.FromResult(false);
+                return Task.FromResult(false).Result;
 
             try
             {
-                var hwnd = tab.WindowHandle;
-                SwitchToThisWindow(hwnd, true);
-                ShowWindow(hwnd, ShowWindowCommands.Restore);
-                SetForegroundWindow(hwnd);
-                return Task.FromResult(true);
+                // First try CDP to activate the tab (most reliable for switching tabs)
+                if (!string.IsNullOrWhiteSpace(tab.Url))
+                {
+                    var activated = await TryActivateTabViaCdpAsync(tab.Url, tab.Title);
+                    if (activated)
+                        return true;
+                }
+
+                // Fallback: Use UI Automation to select the correct tab
+                if (tab.WindowHandle != IntPtr.Zero)
+                {
+                    var uiaActivated = await Task.Run(() => TryActivateTabViaUia(tab));
+                    if (uiaActivated)
+                        return true;
+
+                    // Last resort: just bring the window to front
+                    var hwnd = tab.WindowHandle;
+                    SwitchToThisWindow(hwnd, true);
+                    ShowWindow(hwnd, ShowWindowCommands.Restore);
+                    SetForegroundWindow(hwnd);
+                    return true;
+                }
+
+                return false;
             }
             catch
             {
-                return Task.FromResult(false);
+                return false;
             }
+        }
+
+        private static bool TryActivateTabViaUia(BrowserTabInfo tab)
+        {
+            try
+            {
+                var hwnd = tab.WindowHandle;
+                // Bring window to foreground first
+                SwitchToThisWindow(hwnd, true);
+                ShowWindow(hwnd, ShowWindowCommands.Restore);
+                SetForegroundWindow(hwnd);
+
+                var windowElement = AutomationElement.FromHandle(hwnd);
+                if (windowElement == null) return false;
+
+                // Find all TabItem elements
+                var tabCondition = new PropertyCondition(
+                    AutomationElement.ControlTypeProperty, ControlType.TabItem);
+                var tabs = windowElement.FindAll(TreeScope.Descendants, tabCondition);
+
+                for (int i = 0; i < tabs.Count; i++)
+                {
+                    if (tabs[i] is not AutomationElement tabElement) continue;
+                    var tabTitle = tabElement.Current.Name?.Trim() ?? string.Empty;
+
+                    // Match by title
+                    if (tabTitle.Equals(tab.Title, StringComparison.OrdinalIgnoreCase) ||
+                        tab.Title.Contains(tabTitle, StringComparison.OrdinalIgnoreCase) ||
+                        tabTitle.Contains(tab.Title, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            if (tabElement.GetCurrentPattern(SelectionItemPattern.Pattern) is SelectionItemPattern selPattern)
+                            {
+                                selPattern.Select();
+                                return true;
+                            }
+                        }
+                        catch { }
+
+                        // Fallback: try InvokePattern
+                        try
+                        {
+                            if (tabElement.GetCurrentPattern(InvokePattern.Pattern) is InvokePattern invokePattern)
+                            {
+                                invokePattern.Invoke();
+                                return true;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private async Task<bool> TryActivateTabViaCdpAsync(string url, string title)
+        {
+            var cdpTabs = await GetCdpTabsAsync();
+            if (cdpTabs.Count == 0) return false;
+
+            // Find the matching tab by URL or title
+            var match = cdpTabs.FirstOrDefault(t =>
+                (!string.IsNullOrWhiteSpace(t.Url) &&
+                 string.Equals(t.Url.TrimEnd('/'), url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(t.Title) &&
+                 string.Equals(t.Title, title, StringComparison.OrdinalIgnoreCase)));
+
+            if (match == null) return false;
+
+            // Activate via CDP
+            foreach (var port in CdpPorts)
+            {
+                try
+                {
+                    var activateUrl = $"http://localhost:{port}/json/activate/{match.Id}";
+                    var response = await _httpClient.GetAsync(activateUrl);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        // Also bring the browser window to foreground
+                        await Task.Delay(100);
+                        var tabs = await GetTabsAsync();
+                        var windowTab = tabs.FirstOrDefault(t => t.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
+                        if (windowTab != null && windowTab.WindowHandle != IntPtr.Zero)
+                        {
+                            SwitchToThisWindow(windowTab.WindowHandle, true);
+                            ShowWindow(windowTab.WindowHandle, ShowWindowCommands.Restore);
+                            SetForegroundWindow(windowTab.WindowHandle);
+                        }
+                        return true;
+                    }
+                }
+                catch { }
+            }
+
+            return false;
         }
 
         internal static int ScoreMatch(string title, string url, string query) =>
@@ -393,6 +561,46 @@ namespace WinWork.UI.Services
             catch { return null; }
         }
 
+        /// <summary>
+        /// Gets open Chrome tabs via Chrome DevTools Protocol (CDP).
+        /// Chrome must be running with --remote-debugging-port=9222 for this to work.
+        /// Falls back gracefully if CDP is not available.
+        /// </summary>
+        private async Task<List<CdpTabInfo>> GetCdpTabsAsync()
+        {
+            lock (_cdpCacheLock)
+            {
+                if (_cdpCachedTabs != null && DateTime.UtcNow - _cdpCacheTimeUtc < CdpCacheTtl)
+                    return _cdpCachedTabs;
+            }
+
+            var tabs = new List<CdpTabInfo>();
+            foreach (var port in CdpPorts)
+            {
+                try
+                {
+                    var json = await _httpClient.GetStringAsync($"http://localhost:{port}/json");
+                    var parsed = JsonSerializer.Deserialize<List<CdpTabInfo>>(json, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    });
+                    if (parsed != null && parsed.Count > 0)
+                    {
+                        tabs = parsed;
+                        break;
+                    }
+                }
+                catch { }
+            }
+
+            lock (_cdpCacheLock)
+            {
+                _cdpCachedTabs = tabs;
+                _cdpCacheTimeUtc = DateTime.UtcNow;
+            }
+            return tabs;
+        }
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
@@ -427,5 +635,17 @@ namespace WinWork.UI.Services
             ShowMaximized = 3,
             Restore = 9
         }
+    }
+
+    /// <summary>
+    /// Represents a tab as reported by Chrome DevTools Protocol (/json endpoint).
+    /// </summary>
+    internal class CdpTabInfo
+    {
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Url { get; set; } = "";
+        public string Type { get; set; } = "";
+        public string WebSocketDebuggerUrl { get; set; } = "";
     }
 }

@@ -501,6 +501,23 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (EnableCronSchedule): {ex.Message}");
             }
 
+            // Add TerminalsConfigJson column for terminal workspace configurations
+            try
+            {
+                Console.WriteLine("Attempting to add TerminalsConfigJson column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN TerminalsConfigJson TEXT NULL");
+                Console.WriteLine("TerminalsConfigJson column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("TerminalsConfigJson column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (TerminalsConfigJson): {ex.Message}");
+            }
+
             // Create ComponentInstances table if it doesn't exist
             try
             {

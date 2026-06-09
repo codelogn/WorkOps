@@ -11,6 +11,10 @@
         MouseEnter="Window_MouseEnter"
         MouseLeave="Window_MouseLeave">
     
+    <Window.Resources>
+        <!-- no local resources needed; StringToVisibilityConverter comes from App.xaml -->
+    </Window.Resources>
+    
     <Grid>
         <Border x:Name="MainBorder" Background="#E6000000" 
                 CornerRadius="20" 
@@ -98,91 +102,133 @@
                PlacementTarget="{Binding ElementName=SearchBox}"
                Placement="Bottom"
                AllowsTransparency="True"
-               PopupAnimation="Slide">
+               PopupAnimation="Slide"
+               StaysOpen="True">
             
             <Border Background="#E6000000" 
                     BorderBrush="#33FFFFFF" 
                     BorderThickness="1"
                     CornerRadius="8"
-                    MinWidth="280"
-                    MaxHeight="300">
+                    MinWidth="300"
+                    MaxHeight="420">
                 
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="15" 
-                                      ShadowDepth="3" 
-                                      Color="Black" 
-                                      Opacity="0.4"/>
+                    <DropShadowEffect BlurRadius="15" ShadowDepth="3" Color="Black" Opacity="0.4"/>
                 </Border.Effect>
                 
-                <ScrollViewer MaxHeight="280" 
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    
-                    <ItemsControl ItemsSource="{Binding SearchResults}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="Transparent"
-                                        Cursor="Hand"
-                                        Margin="2">
-                                    <Border.InputBindings>
-                                        <MouseBinding Gesture="LeftClick" 
-                                                      Command="{Binding DataContext.OpenItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                      CommandParameter="{Binding}"/>
-                                    </Border.InputBindings>
-
-                                    <Grid Margin="8,6">
-                                        <TextBlock x:Name="SectionHeaderText"
-                                                   Text="{Binding SectionTitle}"
-                                                   Foreground="#88FFFFFF"
-                                                   FontSize="10"
-                                                   FontWeight="SemiBold"
-                                                   Visibility="Collapsed"/>
-
-                                        <StackPanel x:Name="ResultContent"
-                                                    Orientation="Horizontal">
-
-                                            <TextBlock Text="{Binding TypeIcon}" 
-                                                       FontSize="14" 
-                                                       Foreground="{DynamicResource SearchResultIconBrush}" 
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,8,0"/>
-
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Name}" 
-                                                           Foreground="White" 
-                                                           FontSize="12" 
-                                                           FontWeight="Medium"/>
-                                                <TextBlock Text="{Binding Url}" 
-                                                           Foreground="#AAFFFFFF" 
-                                                           FontSize="10" 
-                                                           TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
+                <ListBox x:Name="SearchResultsList"
+                         ItemsSource="{Binding SearchResults}"
+                         SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0"
+                         Focusable="False"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         Padding="4,4">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0,1"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="ItemBorder" Background="Transparent" CornerRadius="4">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="#33FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="#440078D4"/>
+                                            </Trigger>
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsSelected" Value="True"/>
+                                                    <Condition Property="IsMouseOver" Value="True"/>
+                                                </MultiTrigger.Conditions>
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="#660078D4"/>
+                                            </MultiTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
+                                    <Setter Property="IsHitTestVisible" Value="False"/>
+                                    <Setter Property="Cursor" Value="Arrow"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="8,8"
+                                  MouseLeftButtonDown="SearchResultItem_MouseLeftButtonDown">
+                                <Grid.ToolTip>
+                                    <ToolTip Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                             ToolTipService.ShowDuration="8000">
+                                        <StackPanel Margin="8,6" MaxWidth="340">
+                                            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Bold"
+                                                       Foreground="White" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                            <TextBlock Text="{Binding Description}" FontSize="11"
+                                                       Foreground="#DDFFFFFF" TextWrapping="Wrap" Margin="0,0,0,4"
+                                                       Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
+                                            <TextBlock Text="{Binding Url}" FontSize="10"
+                                                       Foreground="#AAFFFFFF" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                            <TextBlock Text="{Binding TypeDisplayName}" FontSize="10"
+                                                       Foreground="#88FFFFFF" FontStyle="Italic"/>
                                         </StackPanel>
-                                    </Grid>
-
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter Property="Background" Value="#33FFFFFF"/>
-                                                </Trigger>
-                                                <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
-                                                    <Setter Property="Cursor" Value="Arrow"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
+                                    </ToolTip>
+                                </Grid.ToolTip>
+                                <TextBlock x:Name="SectionHeaderText"
+                                           Text="{Binding SectionTitle}"
+                                           Foreground="#88FFFFFF"
+                                           FontSize="10" FontWeight="SemiBold"
+                                           Visibility="Collapsed"/>
+                                <Border x:Name="ResultBorder" BorderThickness="0" CornerRadius="3" Padding="0">
+                                    <StackPanel x:Name="ResultContent" Orientation="Horizontal">
+                                        <TextBlock Text="{Binding TypeIcon}"
+                                                   FontSize="14"
+                                                   Foreground="{DynamicResource SearchResultIconBrush}"
+                                                   VerticalAlignment="Top"
+                                                   Margin="0,1,8,0"/>
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}"
+                                                           Foreground="White" FontSize="12" FontWeight="Medium"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="ExternalBadge" Text=" ↗"
+                                                           Foreground="#66AAFFCC" FontSize="10"
+                                                           VerticalAlignment="Center"
+                                                           Visibility="Collapsed"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Description}"
+                                                       Foreground="#AAFFFFFF" FontSize="10"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
+                                                       Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
+                                            <TextBlock Text="{Binding Url}"
+                                                       Foreground="#77FFFFFF" FontSize="9"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
                                 </Border>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
-                                        <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
-                                        <Setter TargetName="ResultContent" Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsSectionHeader}" Value="True">
+                                    <Setter TargetName="SectionHeaderText" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="ResultBorder" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsBrowserTab}" Value="True">
+                                    <Setter TargetName="ResultBorder" Property="BorderBrush" Value="#4466AAFF"/>
+                                    <Setter TargetName="ResultBorder" Property="BorderThickness" Value="0,0,0,1"/>
+                                    <Setter TargetName="ExternalBadge" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </Border>
         </Popup>
     </Grid>

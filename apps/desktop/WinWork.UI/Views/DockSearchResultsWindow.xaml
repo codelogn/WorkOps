@@ -12,9 +12,10 @@
         Width="380" Height="460">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         <Style x:Key="SearchResultItemStyle" TargetType="ListBoxItem">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Padding" Value="12,12"/>
             <Setter Property="Margin" Value="2,1"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -109,6 +110,11 @@
                                     <TextBlock Text="{Binding Name}" FontSize="13" 
                                                FontWeight="Medium" Foreground="White"
                                                TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Description}" FontSize="11" 
+                                               Foreground="#AAFFFFFF" 
+                                               TextTrimming="CharacterEllipsis"
+                                               Margin="0,1,0,0"
+                                               Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
                                     <TextBlock Text="{Binding Url}" FontSize="10" 
                                                Foreground="#88FFFFFF" 
                                                TextTrimming="CharacterEllipsis"
@@ -120,6 +126,22 @@
                                     <TextBlock Text="{Binding TypeDisplayName}" 
                                                FontSize="9" Foreground="#AAFFFFFF"/>
                                 </Border>
+                        <Grid.ToolTip>
+                            <ToolTip Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                     ToolTipService.ShowDuration="8000">
+                                <StackPanel Margin="8,6" MaxWidth="340">
+                                    <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Bold"
+                                               Foreground="White" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{Binding Description}" FontSize="11"
+                                               Foreground="#DDFFFFFF" TextWrapping="Wrap" Margin="0,0,0,4"
+                                               Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
+                                    <TextBlock Text="{Binding Url}" FontSize="10"
+                                               Foreground="#AAFFFFFF" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{Binding TypeDisplayName}" FontSize="10"
+                                               Foreground="#88FFFFFF" FontStyle="Italic"/>
+                                </StackPanel>
+                            </ToolTip>
+                        </Grid.ToolTip>
                             </Grid>
                         </Grid>
                         <DataTemplate.Triggers>
