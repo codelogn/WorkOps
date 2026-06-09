@@ -179,8 +179,24 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="8,5"
+                                        <Grid Margin="8,7"
                                               PreviewMouseLeftButtonDown="DockSearchItem_PreviewMouseLeftButtonDown">
+                                            <Grid.ToolTip>
+                                                <ToolTip Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                                 ToolTipService.ShowDuration="8000">
+                                                    <StackPanel Margin="8,6" MaxWidth="320">
+                                                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Bold"
+                                                                   Foreground="White" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                        <TextBlock Text="{Binding Description}" FontSize="11"
+                                                                   Foreground="#DDFFFFFF" TextWrapping="Wrap" Margin="0,0,0,4"
+                                                                   Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
+                                                        <TextBlock Text="{Binding Url}" FontSize="10"
+                                                                   Foreground="#AAFFFFFF" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                        <TextBlock Text="{Binding TypeDisplayName}" FontSize="10"
+                                                                   Foreground="#88FFFFFF" FontStyle="Italic"/>
+                                                    </StackPanel>
+                                                </ToolTip>
+                                            </Grid.ToolTip>
                                             <TextBlock x:Name="SectionHeaderText"
                                                        Text="{Binding SectionTitle}"
                                                        Foreground="#88FFFFFF"
@@ -190,17 +206,22 @@
                                                 <TextBlock Text="{Binding TypeIcon}"
                                                            FontSize="13"
                                                            Foreground="{DynamicResource SearchResultIconBrush}"
-                                                           VerticalAlignment="Center"
-                                                           Margin="0,0,6,0"/>
+                                                           VerticalAlignment="Top"
+                                                           Margin="0,1,6,0"/>
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Name}"
                                                                Foreground="White" FontSize="11"
                                                                TextTrimming="CharacterEllipsis"
                                                                MaxWidth="180"/>
-                                                    <TextBlock Text="{Binding Url}"
-                                                               Foreground="#AAFFFFFF" FontSize="9"
+                                                    <TextBlock Text="{Binding Description}"
+                                                               Foreground="#AAFFFFFF" FontSize="10"
                                                                TextTrimming="CharacterEllipsis"
-                                                               MaxWidth="180"/>
+                                                               MaxWidth="180" Margin="0,1,0,0"
+                                                               Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
+                                                    <TextBlock Text="{Binding Url}"
+                                                               Foreground="#77FFFFFF" FontSize="9"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               MaxWidth="180" Margin="0,1,0,0"/>
                                                 </StackPanel>
                                             </StackPanel>
                                         </Grid>

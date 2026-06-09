@@ -26,7 +26,7 @@
         <!-- Modern Search Result Item Style -->
         <Style x:Key="SearchResultItemStyle" TargetType="ListViewItem">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Padding" Value="14,12"/>
             <Setter Property="Margin" Value="2,1"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -104,6 +104,23 @@
                                    FontSize="10" 
                                    Foreground="#CCFFFFFF"/>
                     </Border>
+                    
+                    <Grid.ToolTip>
+                        <ToolTip Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                 ToolTipService.ShowDuration="8000">
+                            <StackPanel Margin="10,8" MaxWidth="400">
+                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold"
+                                           Foreground="White" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <TextBlock Text="{Binding Description}" FontSize="12"
+                                           Foreground="#DDFFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"
+                                           Visibility="{Binding Description, Converter={StaticResource StringToVisibilityConverter}}"/>
+                                <TextBlock Text="{Binding Url}" FontSize="11"
+                                           Foreground="#AAFFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <TextBlock Text="{Binding TypeDisplayName}" FontSize="11"
+                                           Foreground="#88FFFFFF" FontStyle="Italic"/>
+                            </StackPanel>
+                        </ToolTip>
+                    </Grid.ToolTip>
                 </Grid>
             </Grid>
             <DataTemplate.Triggers>
