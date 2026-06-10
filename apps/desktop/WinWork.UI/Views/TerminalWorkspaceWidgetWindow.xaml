@@ -70,6 +70,21 @@
         <!-- Context menu for workspace header in tree view -->
         <ContextMenu x:Key="WorkspaceContextMenu">
             <MenuItem Header="Open All Terminals" Click="OpenWorkspaceFromContext_Click"/>
+            <Separator/>
+            <MenuItem Header="Add Terminal Profile" Click="AddProfileFromContext_Click"/>
+            <MenuItem Header="Edit Workspace" Click="EditWorkspaceFromContext_Click"/>
+            <Separator/>
+            <MenuItem Header="Delete Workspace" Click="DeleteWorkspaceFromContext_Click"/>
+        </ContextMenu>
+
+        <!-- Context menu for workspace items in workspace (group) view -->
+        <ContextMenu x:Key="WorkspaceItemContextMenu">
+            <MenuItem Header="Open All Terminals" Click="OpenWorkspaceItemFromContext_Click"/>
+            <Separator/>
+            <MenuItem Header="Add Terminal Profile" Click="AddProfileToWorkspaceItem_Click"/>
+            <MenuItem Header="Edit Workspace" Click="EditWorkspaceItem_Click"/>
+            <Separator/>
+            <MenuItem Header="Delete Workspace" Click="DeleteWorkspaceItem_Click"/>
         </ContextMenu>
     </Window.Resources>
 
@@ -94,20 +109,25 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Header with title, toggle, and close -->
+                <!-- Header with title, add, toggle, and close -->
                 <Grid Grid.Row="0" Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Terminal Workspace" FontSize="14" FontWeight="Bold" 
                                Foreground="White" VerticalAlignment="Center"/>
-                    <Button x:Name="ToggleViewButton" Grid.Column="1" 
+                    <Button x:Name="AddWorkspaceButton" Grid.Column="1"
+                            Content="+" ToolTip="Add new workspace"
+                            Style="{StaticResource ViewToggleButton}"
+                            Click="AddWorkspace_Click"/>
+                    <Button x:Name="ToggleViewButton" Grid.Column="2" 
                             Content="☰" ToolTip="Switch to tree view"
                             Style="{StaticResource ViewToggleButton}"
                             Click="ToggleView_Click"/>
-                    <Button Content="✕" Grid.Column="2" Width="28" Height="28" Margin="4,0,0,0"
+                    <Button Content="✕" Grid.Column="3" Width="28" Height="28" Margin="4,0,0,0"
                             Click="CloseButton_Click"
                             Background="Transparent"
                             BorderThickness="0"
@@ -169,7 +189,8 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="#0DFFFFFF" CornerRadius="6" Padding="10" Margin="2">
+                            <Border Background="#0DFFFFFF" CornerRadius="6" Padding="10" Margin="2"
+                                    ContextMenu="{StaticResource WorkspaceItemContextMenu}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Display}" FontWeight="SemiBold" Foreground="White"/>
                                     <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#CCFFFFFF" TextWrapping="Wrap"/>

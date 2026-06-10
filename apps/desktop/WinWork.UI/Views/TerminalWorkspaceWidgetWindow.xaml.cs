@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,6 +12,7 @@ using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
 using WinWork.Models;
 using WinWork.UI.Utils;
+using WinWork.UI.ViewModels;
 
 namespace WinWork.UI.Views;
 
@@ -95,7 +98,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        PositionWindow();
+        _ = RestoreStateAsync();
         Topmost = false;
         RefreshWorkspaces();
         try
@@ -178,6 +181,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
             }
 
             ApplyFilter(SearchBox.Text);
+            ApplyRestoredExpandedStates();
         }
         catch
         {
@@ -204,6 +208,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
             ToggleViewButton.Content = "☰";
             ToggleViewButton.ToolTip = "Switch to tree view";
         }
+        _ = SaveStateAsync();
     }
 
     #endregion
@@ -314,6 +319,89 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
     }
 
+    private async void AddProfileFromContext_Click(object sender, RoutedEventArgs e)
+    {
+        WorkspaceTreeItem? treeItem = null;
+        if (sender is MenuItem menuItem)
+        {
+            var contextMenu = menuItem.Parent as ContextMenu;
+            if (contextMenu?.PlacementTarget is FrameworkElement target)
+                treeItem = target.DataContext as WorkspaceTreeItem;
+        }
+        if (treeItem == null) return;
+
+        await AddProfileToWorkspace(treeItem.Link);
+    }
+
+    private async void AddWorkspace_Click(object sender, RoutedEventArgs e)
+    {
+        await CreateNewWorkspace();
+    }
+
+    private void EditWorkspaceFromContext_Click(object sender, RoutedEventArgs e)
+    {
+        var treeItem = GetTreeItemFromContextMenu(sender);
+        if (treeItem != null)
+            OpenEditForm(treeItem.Link);
+    }
+
+    private async void DeleteWorkspaceFromContext_Click(object sender, RoutedEventArgs e)
+    {
+        var treeItem = GetTreeItemFromContextMenu(sender);
+        if (treeItem != null)
+            await DeleteWorkspace(treeItem.Link);
+    }
+
+    private void OpenWorkspaceItemFromContext_Click(object sender, RoutedEventArgs e)
+    {
+        var item = GetWorkspaceItemFromContextMenu(sender);
+        if (item != null)
+            OpenWorkspace(item.Link);
+    }
+
+    private async void AddProfileToWorkspaceItem_Click(object sender, RoutedEventArgs e)
+    {
+        var item = GetWorkspaceItemFromContextMenu(sender);
+        if (item != null)
+            await AddProfileToWorkspace(item.Link);
+    }
+
+    private void EditWorkspaceItem_Click(object sender, RoutedEventArgs e)
+    {
+        var item = GetWorkspaceItemFromContextMenu(sender);
+        if (item != null)
+            OpenEditForm(item.Link);
+    }
+
+    private async void DeleteWorkspaceItem_Click(object sender, RoutedEventArgs e)
+    {
+        var item = GetWorkspaceItemFromContextMenu(sender);
+        if (item != null)
+            await DeleteWorkspace(item.Link);
+    }
+
+    private static WorkspaceTreeItem? GetTreeItemFromContextMenu(object sender)
+    {
+        if (sender is MenuItem menuItem)
+        {
+            var contextMenu = menuItem.Parent as ContextMenu;
+            if (contextMenu?.PlacementTarget is FrameworkElement target)
+                return target.DataContext as WorkspaceTreeItem;
+        }
+        return null;
+    }
+
+    private static WorkspaceWidgetItem? GetWorkspaceItemFromContextMenu(object sender)
+    {
+        if (sender is MenuItem menuItem)
+        {
+            var contextMenu = menuItem.Parent as ContextMenu;
+            if (contextMenu?.PlacementTarget is FrameworkElement target)
+                return target.DataContext as WorkspaceWidgetItem;
+        }
+        return null;
+    }
+
     private void ProfileItem_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2 && sender is FrameworkElement fe && fe.DataContext is ProfileTreeItem profileItem)
@@ -375,6 +463,116 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
     }
 
+    private async Task CreateNewWorkspace()
+    {
+        try
+        {
+            var linkService = ((App?)App.Current)?.Services?.GetService<ILinkService>();
+            if (linkService == null) return;
+
+            // Create a new Terminals link with a default config
+            var config = TerminalsConfig.CreateDefault();
+            config.Profiles.Add(new TerminalProfile
+            {
+                Name = "Default",
+                Mode = TerminalProfileMode.Local,
+                Order = 0,
+                Local = new LocalProfileConfig { Shell = LocalShell.PowerShell }
+            });
+
+            var newLink = new Link
+            {
+                Name = "New Terminal Workspace",
+                Type = LinkType.Terminals,
+                TerminalsConfigJson = config.ToJson(),
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            await linkService.CreateLinkAsync(newLink);
+            RefreshWorkspaces();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to create workspace:\n{ex.Message}", "WinWork Terminal",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task AddProfileToWorkspace(Link workspaceLink)
+    {
+        try
+        {
+            var linkService = ((App?)App.Current)?.Services?.GetService<ILinkService>();
+            if (linkService == null) return;
+
+            var config = TerminalsConfig.FromJson(workspaceLink.TerminalsConfigJson) ?? TerminalsConfig.CreateDefault();
+            var nextOrder = config.Profiles.Count > 0 ? config.Profiles.Max(p => p.Order) + 1 : 0;
+
+            config.Profiles.Add(new TerminalProfile
+            {
+                Name = $"Profile {config.Profiles.Count + 1}",
+                Mode = TerminalProfileMode.Local,
+                Order = nextOrder,
+                Local = new LocalProfileConfig { Shell = LocalShell.PowerShell }
+            });
+
+            workspaceLink.TerminalsConfigJson = config.ToJson();
+            workspaceLink.UpdatedAt = DateTime.UtcNow;
+            await linkService.UpdateLinkAsync(workspaceLink);
+            RefreshWorkspaces();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to add profile:\n{ex.Message}", "WinWork Terminal",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenEditForm(Link link)
+    {
+        try
+        {
+            var mainWindow = Application.Current.MainWindow as MainWindow;
+            if (mainWindow?.ViewModel is MainWindowViewModel vm)
+            {
+                mainWindow.Show();
+                mainWindow.Activate();
+                _ = vm.ShowLinkDialog(linkToEdit: link);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open edit form:\n{ex.Message}", "WinWork Terminal",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task DeleteWorkspace(Link link)
+    {
+        var result = MessageBox.Show(
+            $"Are you sure you want to delete \"{link.Name}\"?\nThis cannot be undone.",
+            "Delete Workspace",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (result != MessageBoxResult.Yes) return;
+
+        try
+        {
+            var linkService = ((App?)App.Current)?.Services?.GetService<ILinkService>();
+            if (linkService == null) return;
+
+            await linkService.DeleteLinkAsync(link.Id);
+            RefreshWorkspaces();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to delete workspace:\n{ex.Message}", "WinWork Terminal",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void PositionWindow()
     {
         var screenWidth = SystemParameters.PrimaryScreenWidth;
@@ -386,12 +584,137 @@ public partial class TerminalWorkspaceWidgetWindow : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
+        _ = SaveStateAsync();
         Hide();
     }
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         DragMove();
+    }
+
+    protected override void OnLocationChanged(EventArgs e)
+    {
+        base.OnLocationChanged(e);
+        // Debounce: save position after drag ends (deferred)
+        _positionSaveTimer?.Stop();
+        _positionSaveTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _positionSaveTimer.Tick += (s, args) =>
+        {
+            _positionSaveTimer.Stop();
+            _ = SaveStateAsync();
+        };
+        _positionSaveTimer.Start();
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _positionSaveTimer;
+
+    #endregion
+
+    #region State Persistence
+
+    private ISettingsService? GetSettingsService()
+        => ((App?)App.Current)?.Services?.GetService<ISettingsService>();
+
+    private async Task SaveStateAsync()
+    {
+        try
+        {
+            var svc = GetSettingsService();
+            if (svc == null) return;
+
+            await svc.SetSettingAsync("TerminalWidget.Left", Left.ToString());
+            await svc.SetSettingAsync("TerminalWidget.Top", Top.ToString());
+            await svc.SetSettingAsync("TerminalWidget.IsTreeView", _isTreeView.ToString());
+
+            // Save expanded workspace IDs
+            var expandedIds = _treeItems
+                .Where(t => t.IsExpanded)
+                .Select(t => t.Link.Id.ToString());
+            await svc.SetSettingAsync("TerminalWidget.ExpandedIds", string.Join(",", expandedIds));
+        }
+        catch { }
+    }
+
+    private async Task RestoreStateAsync()
+    {
+        try
+        {
+            var svc = GetSettingsService();
+            if (svc == null)
+            {
+                PositionWindow();
+                return;
+            }
+
+            // Restore position
+            var leftStr = await svc.GetSettingAsync("TerminalWidget.Left");
+            var topStr = await svc.GetSettingAsync("TerminalWidget.Top");
+
+            if (double.TryParse(leftStr, out var left) && double.TryParse(topStr, out var top))
+            {
+                // Validate on-screen
+                var screenWidth = SystemParameters.PrimaryScreenWidth;
+                var screenHeight = SystemParameters.PrimaryScreenHeight;
+                if (left >= 0 && left < screenWidth - 50 && top >= 0 && top < screenHeight - 50)
+                {
+                    Left = left;
+                    Top = top;
+                }
+                else
+                {
+                    PositionWindow();
+                }
+            }
+            else
+            {
+                PositionWindow();
+            }
+
+            // Restore view mode
+            var isTreeStr = await svc.GetSettingAsync("TerminalWidget.IsTreeView");
+            if (bool.TryParse(isTreeStr, out var isTree) && isTree)
+            {
+                _isTreeView = true;
+                WorkspaceList.Visibility = Visibility.Collapsed;
+                TreeViewPanel.Visibility = Visibility.Visible;
+                ToggleViewButton.Content = "▦";
+                ToggleViewButton.ToolTip = "Switch to workspace view";
+            }
+
+            // Restore expanded states (applied after RefreshWorkspaces populates _treeItems)
+            var expandedStr = await svc.GetSettingAsync("TerminalWidget.ExpandedIds");
+            if (!string.IsNullOrWhiteSpace(expandedStr))
+            {
+                _restoredExpandedIds = expandedStr.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => int.TryParse(s, out var id) ? id : -1)
+                    .Where(id => id >= 0)
+                    .ToHashSet();
+            }
+        }
+        catch
+        {
+            PositionWindow();
+        }
+    }
+
+    private HashSet<int>? _restoredExpandedIds;
+
+    /// <summary>
+    /// Called after RefreshWorkspaces populates tree items to restore expanded states.
+    /// </summary>
+    private void ApplyRestoredExpandedStates()
+    {
+        if (_restoredExpandedIds == null || _restoredExpandedIds.Count == 0) return;
+
+        foreach (var item in _treeItems)
+        {
+            item.IsExpanded = _restoredExpandedIds.Contains(item.Link.Id);
+        }
+        _restoredExpandedIds = null; // Only apply once
     }
 
     #endregion
