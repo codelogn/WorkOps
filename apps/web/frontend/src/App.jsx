@@ -15,6 +15,9 @@ import SyncPage from './pages/SyncPage';
 import SettingsPage from './pages/SettingsPage';
 import ActivityPage from './pages/ActivityPage';
 import ProfilePage from './pages/ProfilePage';
+import ComponentTypesPage from './pages/ComponentTypesPage';
+import ComponentInstancesPage from './pages/ComponentInstancesPage';
+import LinkRulesPage from './pages/LinkRulesPage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
 import AdminLogsPage from './pages/admin/AdminLogsPage';
@@ -39,6 +42,9 @@ export default function App() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="component-types" element={<ComponentTypesPage />} />
+        <Route path="component-instances" element={<ComponentInstancesPage />} />
+        <Route path="link-rules" element={<LinkRulesPage />} />
         <Route path="admin/dashboard" element={<ProtectedRoute requireAdmin><AdminDashboardPage /></ProtectedRoute>} />
         <Route path="admin/users" element={<ProtectedRoute requireAdmin><AdminUsersPage /></ProtectedRoute>} />
         <Route path="admin/logs" element={<ProtectedRoute requireAdmin><AdminLogsPage /></ProtectedRoute>} />

@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   LayoutDashboard, Link2, Tags, AppWindow, Bell, Navigation, Settings,
   Users, Activity, Server, FileText, User, LogOut,
-  Clock, Zap, StickyNote, RefreshCw,
+  Clock, Zap, StickyNote, RefreshCw, Cpu, Boxes, Workflow,
 } from 'lucide-react';
 
 export default function Layout() {
@@ -17,10 +17,13 @@ export default function Layout() {
     { to: '/links', icon: Link2, label: 'Links' },
     { to: '/tags', icon: Tags, label: 'Tags' },
     { to: '/apps', icon: AppWindow, label: 'Apps' },
+    { to: '/component-types', icon: Cpu, label: 'Component Types' },
+    { to: '/component-instances', icon: Boxes, label: 'Component Instances' },
     { to: '/reminders', icon: Clock, label: 'Reminders' },
     { to: '/notes', icon: StickyNote, label: 'Notes & Tasks' },
     { to: '/hotnavs', icon: Navigation, label: 'HotNavs' },
     { to: '/hotclicks', icon: Zap, label: 'Hotclicks' },
+    { to: '/link-rules', icon: Workflow, label: 'Link Rules' },
     { to: '/notifications', icon: Bell, label: 'Notifications' },
     { to: '/sync', icon: RefreshCw, label: 'Sync' },
     { to: '/settings', icon: Settings, label: 'Settings' },

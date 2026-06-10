@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { linksAPI } from '../api/client';
-import { Zap, Star, StarOff, ExternalLink, Link2 } from 'lucide-react';
+import { Zap, Star, StarOff, ExternalLink, Link2, Plus, Search } from 'lucide-react';
 import AppDataBanner from '../components/AppDataBanner';
 
 const LINK_TYPE_LABELS = {
@@ -18,6 +18,9 @@ const TYPE_ICONS = {
 export default function HotclicksPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchQ, setSearchQ] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [showSearch, setShowSearch] = useState(false);
 
   const fetch = () => {
     setLoading(true);
@@ -28,6 +31,28 @@ export default function HotclicksPage() {
   };
 
   useEffect(fetch, []);
+
+  useEffect(() => {
+    if (!searchQ.trim()) { setSearchResults([]); return; }
+    const t = setTimeout(async () => {
+      try {
+        const r = await linksAPI.search(searchQ);
+        const all = Array.isArray(r.data) ? r.data : r.data.links || [];
+        setSearchResults(all.filter(l => !l.is_hotclick).slice(0, 8));
+      } catch { setSearchResults([]); }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQ]);
+
+  const addHotclick = async (link) => {
+    try {
+      await linksAPI.update(link.id, { is_hotclick: true });
+      setSearchQ('');
+      setSearchResults([]);
+      setShowSearch(false);
+      fetch();
+    } catch { alert('Update failed'); }
+  };
 
   const removeHotclick = async (link) => {
     if (!confirm(`Remove "${link.name}" from Hotclicks?`)) return;
@@ -46,24 +71,42 @@ export default function HotclicksPage() {
       <div className="page-header flex justify-between items-center">
         <div>
           <h1>Hotclicks</h1>
-          <p>{items.length} quick-launch shortcuts — manage from the Links page to add more</p>
+          <p>{items.length} quick-launch shortcuts</p>
         </div>
+        <button className="btn btn-primary" onClick={() => setShowSearch(s => !s)}><Plus size={16} /> Add Link</button>
       </div>
+
+      {showSearch && (
+        <div className="card" style={{ marginBottom: 16, padding: 16 }}>
+          <div style={{ position: 'relative' }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#71717a' }} />
+            <input className="form-input" style={{ paddingLeft: 32 }} placeholder="Search links to add as hotclick…"
+              value={searchQ} onChange={e => setSearchQ(e.target.value)} autoFocus />
+          </div>
+          {searchResults.length > 0 && (
+            <div style={{ marginTop: 8, border: '1px solid #3f3f46', borderRadius: 6, overflow: 'hidden' }}>
+              {searchResults.map(l => (
+                <div key={l.id} style={{ padding: '8px 12px', cursor: 'pointer', borderBottom: '1px solid #27272a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  onClick={() => addHotclick(l)}>
+                  <span>{l.name}</span>
+                  <span className="badge gray" style={{ fontSize: 10 }}>{LINK_TYPE_LABELS[l.type] || `Type ${l.type}`}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {searchQ && searchResults.length === 0 && <div className="text-sm text-muted" style={{ marginTop: 8 }}>No non-hotclick links match</div>}
+        </div>
+      )}
 
       <AppDataBanner />
 
-      {/* Info banner */}
       <div style={{
         background: '#1c1c2e', border: '1px solid #3f3f5a',
         borderRadius: 8, padding: '12px 16px', marginBottom: 16,
         display: 'flex', gap: 10, alignItems: 'flex-start', color: '#a1a1aa', fontSize: 13,
       }}>
         <Zap size={16} style={{ color: '#a78bfa', flexShrink: 0, marginTop: 1 }} />
-        <span>
-          Hotclicks appear in the WinWork desktop tray menu for one-click access.
-          To add a link here, open <strong style={{ color: '#e4e4e7' }}>Links</strong> and
-          toggle the <strong style={{ color: '#e4e4e7' }}>Hotclick</strong> flag on any link.
-        </span>
+        <span>Hotclicks appear in the WinWork desktop tray menu for one-click access.</span>
       </div>
 
       <div className="card">

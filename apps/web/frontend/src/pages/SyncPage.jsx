@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { syncAPI } from '../api/client';
-import { RefreshCw, AlertCircle, Trash2, CheckCircle, Clock, Database, Users, Activity } from 'lucide-react';
+import { RefreshCw, AlertCircle, Trash2, CheckCircle, Clock, Database, Users, Activity, X } from 'lucide-react';
 import AppDataBanner from '../components/AppDataBanner';
 
 const ENTITY_LABELS = {
@@ -16,6 +16,56 @@ const ENTITY_LABELS = {
 function formatDate(iso) {
   if (!iso) return '—';
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+}
+
+function ConflictModal({ conflict, onClose, onResolved }) {
+  const [resolving, setResolving] = useState(false);
+  const serverData = (() => { try { return JSON.parse(conflict.conflict_data || '{}'); } catch { return {}; } })();
+
+  const resolve = async (resolution) => {
+    setResolving(true);
+    try {
+      await syncAPI.resolveConflict({
+        entity_type: conflict.entity_type,
+        entity_id: conflict.entity_id,
+        resolution,
+      });
+      onResolved();
+    } catch { alert('Failed to resolve conflict'); } finally { setResolving(false); }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" style={{ maxWidth: 700 }} onClick={e => e.stopPropagation()}>
+        <div className="flex justify-between items-center" style={{ marginBottom: 20 }}>
+          <h2 className="modal-title" style={{ margin: 0 }}>Resolve Conflict</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><X size={16} /></button>
+        </div>
+        <div className="text-sm text-muted" style={{ marginBottom: 12 }}>
+          Entity: <strong>{ENTITY_LABELS[conflict.entity_type] || conflict.entity_type}</strong> #{conflict.entity_id} · Client: {conflict.client_id || '—'}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 8, color: '#3b82f6' }}>Server Version (current)</div>
+            <pre style={{ background: '#0f0f10', border: '1px solid #27272a', borderRadius: 6, padding: 12, fontSize: 11, overflowX: 'auto', maxHeight: 300 }}>
+              {JSON.stringify(serverData, null, 2)}
+            </pre>
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 8, color: '#f59e0b' }}>Client Version (incoming)</div>
+            <pre style={{ background: '#0f0f10', border: '1px solid #27272a', borderRadius: 6, padding: 12, fontSize: 11, overflowX: 'auto', maxHeight: 300 }}>
+              {conflict.conflict_data || '(no data)'}
+            </pre>
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <button className="btn btn-primary" onClick={() => resolve('keep_server')} disabled={resolving}>Keep Server</button>
+          <button className="btn btn-ghost" style={{ borderColor: '#f59e0b', color: '#f59e0b' }} onClick={() => resolve('keep_client')} disabled={resolving}>Keep Client</button>
+          <button className="btn btn-ghost" onClick={onClose} disabled={resolving}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function StatCard({ icon: Icon, label, value, color }) {
@@ -45,6 +95,7 @@ export default function SyncPage() {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [clearingErrors, setClearingErrors] = useState(false);
+  const [conflictModal, setConflictModal] = useState(null);
 
   const fetchAll = () => {
     setLoading(true);
@@ -205,6 +256,41 @@ export default function SyncPage() {
             </div>
           </div>
 
+          {/* Conflicts */}
+          {entries.filter(e => e.has_conflict && !e.conflict_resolved).length > 0 && (
+            <div className="card" style={{ padding: 0, marginBottom: 16, border: '1px solid #92400e' }}>
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid #27272a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertCircle size={16} style={{ color: '#f59e0b' }} />
+                <span style={{ fontWeight: 600, fontSize: 14, color: '#f59e0b' }}>Unresolved Conflicts</span>
+                <span style={{ fontSize: 12, padding: '1px 8px', borderRadius: 10, background: '#451a03', color: '#fde68a' }}>
+                  {entries.filter(e => e.has_conflict && !e.conflict_resolved).length}
+                </span>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Entity</th><th>ID</th><th>Client</th><th>Time</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    {entries.filter(e => e.has_conflict && !e.conflict_resolved).map((e, i) => (
+                      <tr key={i}>
+                        <td>{ENTITY_LABELS[e.entity_type] || e.entity_type}</td>
+                        <td className="text-sm">#{e.entity_id}</td>
+                        <td className="text-sm text-muted" style={{ fontFamily: 'monospace' }}>{e.client_id || '—'}</td>
+                        <td className="text-sm text-muted">{formatDate(e.changed_at)}</td>
+                        <td>
+                          <button className="btn btn-ghost btn-sm" style={{ color: '#f59e0b' }} onClick={() => setConflictModal(e)}>
+                            Resolve
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* Error logs */}
           <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid #27272a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -247,6 +333,14 @@ export default function SyncPage() {
             </div>
           </div>
         </>
+      )}
+
+      {conflictModal && (
+        <ConflictModal
+          conflict={conflictModal}
+          onClose={() => setConflictModal(null)}
+          onResolved={() => { setConflictModal(null); fetchAll(); }}
+        />
       )}
     </>
   );

@@ -82,6 +82,154 @@ function TreeNode({ link, selectedId, onSelect, onToggle, expandedIds, depth = 0
   );
 }
 
+// ── Terminals Config Editor ──
+const LOCAL_SHELLS = ['PowerShell', 'Cmd', 'Pwsh', 'Wsl'];
+
+function TerminalsConfigEditor({ value, onChange }) {
+  const parse = (v) => { try { return v ? JSON.parse(v) : { profiles: [] }; } catch { return { profiles: [] }; } };
+  const [cfg, setCfg] = useState(() => parse(value));
+
+  const update = (newCfg) => { setCfg(newCfg); onChange(JSON.stringify(newCfg)); };
+
+  const addProfile = () => update({ ...cfg, profiles: [...(cfg.profiles || []), { id: crypto.randomUUID(), name: 'New Profile', mode: 'Local', order: (cfg.profiles || []).length }] });
+  const removeProfile = (i) => update({ ...cfg, profiles: cfg.profiles.filter((_, j) => j !== i) });
+  const updateProfile = (i, key, val) => {
+    const profiles = [...(cfg.profiles || [])];
+    profiles[i] = { ...profiles[i], [key]: val };
+    update({ ...cfg, profiles });
+  };
+
+  return (
+    <div className="form-group">
+      <div className="flex justify-between items-center" style={{ marginBottom: 8 }}>
+        <label className="form-label" style={{ margin: 0 }}>Terminal Profiles</label>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={addProfile}>+ Add Profile</button>
+      </div>
+      {(cfg.profiles || []).map((p, i) => (
+        <div key={i} style={{ border: '1px solid #27272a', borderRadius: 8, padding: 12, marginBottom: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 8, alignItems: 'end' }}>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Name</label>
+              <input className="form-input" value={p.name} onChange={e => updateProfile(i, 'name', e.target.value)} />
+            </div>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Mode</label>
+              <select className="form-input" value={p.mode || 'Local'} onChange={e => updateProfile(i, 'mode', e.target.value)}>
+                <option value="Local">Local</option>
+                <option value="SSH">SSH</option>
+              </select>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#ef4444', marginBottom: 0 }} onClick={() => removeProfile(i)}>✕</button>
+          </div>
+          {(p.mode || 'Local') === 'Local' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Shell</label>
+                <select className="form-input" value={p.shell || 'PowerShell'} onChange={e => updateProfile(i, 'shell', e.target.value)}>
+                  {LOCAL_SHELLS.map(s => <option key={s}>{s}</option>)}
+                </select>
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Startup Directory</label>
+                <input className="form-input" value={p.startup_directory || ''} onChange={e => updateProfile(i, 'startup_directory', e.target.value)} placeholder="C:\Users\..." />
+              </div>
+            </div>
+          )}
+          {p.mode === 'SSH' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8, marginTop: 8 }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Host</label>
+                <input className="form-input" value={p.host || ''} onChange={e => updateProfile(i, 'host', e.target.value)} />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Port</label>
+                <input className="form-input" type="number" value={p.port || 22} onChange={e => updateProfile(i, 'port', parseInt(e.target.value))} />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Username</label>
+                <input className="form-input" value={p.username || ''} onChange={e => updateProfile(i, 'username', e.target.value)} />
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+      {!cfg.profiles?.length && <div className="text-sm text-muted">No profiles. Click "+ Add Profile" to create one.</div>}
+    </div>
+  );
+}
+
+// ── Slideshow Config Editor ──
+const LAYOUTS = [
+  { value: 0, label: 'Full Screen' },
+  { value: 1, label: '2 Columns' },
+  { value: 2, label: '2 Rows' },
+  { value: 3, label: '4 Squares' },
+];
+const PANEL_COUNT = [1, 2, 2, 4];
+
+function SlideshowConfigEditor({ value, onChange }) {
+  const parse = (v) => { try { return v ? JSON.parse(v) : { layout: 0, panels: [{ urls: [], refresh_interval_seconds: 30 }] }; } catch { return { layout: 0, panels: [] }; } };
+  const [cfg, setCfg] = useState(() => parse(value));
+
+  const update = (newCfg) => { setCfg(newCfg); onChange(JSON.stringify(newCfg)); };
+
+  const setLayout = (layout) => {
+    const count = PANEL_COUNT[layout] || 1;
+    const panels = Array.from({ length: count }, (_, i) => cfg.panels[i] || { urls: [''], refresh_interval_seconds: 30 });
+    update({ ...cfg, layout: parseInt(layout), panels });
+  };
+
+  const updatePanel = (pi, key, val) => {
+    const panels = [...cfg.panels];
+    panels[pi] = { ...panels[pi], [key]: val };
+    update({ ...cfg, panels });
+  };
+
+  const updateUrl = (pi, ui, val) => {
+    const urls = [...(cfg.panels[pi]?.urls || [])];
+    urls[ui] = val;
+    updatePanel(pi, 'urls', urls);
+  };
+
+  const addUrl = (pi) => updatePanel(pi, 'urls', [...(cfg.panels[pi]?.urls || []), '']);
+  const removeUrl = (pi, ui) => updatePanel(pi, 'urls', (cfg.panels[pi]?.urls || []).filter((_, j) => j !== ui));
+
+  return (
+    <div className="form-group">
+      <label className="form-label">Slideshow Configuration</label>
+      <div className="form-group">
+        <label className="form-label">Layout</label>
+        <select className="form-input" style={{ width: 'auto' }} value={cfg.layout ?? 0} onChange={e => setLayout(e.target.value)}>
+          {LAYOUTS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+        </select>
+      </div>
+      {(cfg.panels || []).map((panel, pi) => (
+        <div key={pi} style={{ border: '1px solid #27272a', borderRadius: 8, padding: 12, marginBottom: 8 }}>
+          <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 8, color: '#a1a1aa' }}>Panel {pi + 1}</div>
+          <div className="form-group" style={{ marginBottom: 8 }}>
+            <label className="form-label">Refresh Interval (seconds)</label>
+            <input className="form-input" type="number" value={panel.refresh_interval_seconds || 30}
+              onChange={e => updatePanel(pi, 'refresh_interval_seconds', parseInt(e.target.value))} style={{ width: 120 }} />
+          </div>
+          <div className="form-group" style={{ margin: 0 }}>
+            <div className="flex justify-between items-center" style={{ marginBottom: 4 }}>
+              <label className="form-label" style={{ margin: 0 }}>URLs</label>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => addUrl(pi)}>+ URL</button>
+            </div>
+            {(panel.urls || []).map((url, ui) => (
+              <div key={ui} style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+                <input className="form-input" value={url} onChange={e => updateUrl(pi, ui, e.target.value)} placeholder="https://..." style={{ flex: 1 }} />
+                <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#ef4444' }} onClick={() => removeUrl(pi, ui)}>✕</button>
+              </div>
+            ))}
+            {!panel.urls?.length && <div className="text-sm text-muted">No URLs. Click "+ URL" to add.</div>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ── Web Service Config Editor Component ──
 function WebServiceConfigEditor({ value, onChange }) {
   const defaultConfig = { method: 'GET', url: '', headers: [], body_type: 'none', body: '', form_fields: [], auth_type: 'none', auth_value: '', api_key_header: 'X-API-Key', timeout_seconds: 30, follow_redirects: true };
@@ -191,44 +339,46 @@ function WebServiceConfigEditor({ value, onChange }) {
 }
 
 // ── Edit Panel Component ──
+const buildForm = (link) => ({
+  name: link?.name || '',
+  description: link?.description || '',
+  notes: link?.notes || '',
+  url: link?.url || '',
+  type: link?.type ?? 0,
+  command: link?.command || '',
+  terminal_type: link?.terminal_type || '',
+  cron_schedule: link?.cron_schedule || '',
+  enable_cron_schedule: link?.enable_cron_schedule || false,
+  parent_id: link?.parent_id || '',
+  sort_order: link?.sort_order ?? 0,
+  icon_path: link?.icon_path || '',
+  is_hotclick: link?.is_hotclick || false,
+  is_win_start_enabled: link?.is_win_start_enabled || false,
+  enable_reminder: link?.enable_reminder || false,
+  minutes_interval: link?.minutes_interval ?? 0,
+  notification_type: link?.notification_type ?? 0,
+  status: link?.status || '',
+  tray_menu_placement: link?.tray_menu_placement || '',
+  sticky_note_color: link?.sticky_note_color || '#FFFACD',
+  sticky_note_font_family: link?.sticky_note_font_family || 'Segoe UI',
+  sticky_note_font_size: link?.sticky_note_font_size || 14,
+  web_service_config_json: link?.web_service_config_json || '',
+  terminals_config_json: link?.terminals_config_json || '',
+  slideshow_config_json: link?.slideshow_config_json || '',
+  event_automation_config_json: link?.event_automation_config_json || '',
+  tag_ids: link?.tags ? link.tags.map(t => t.id) : [],
+});
+
 function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
-  const [form, setForm] = useState({});
+  const [form, setForm] = useState(() => buildForm(link));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
-    if (link) {
-      setForm({
-        name: link.name || '',
-        description: link.description || '',
-        notes: link.notes || '',
-        url: link.url || '',
-        type: link.type ?? 0,
-        command: link.command || '',
-        terminal_type: link.terminal_type || '',
-        cron_schedule: link.cron_schedule || '',
-        enable_cron_schedule: link.enable_cron_schedule || false,
-        parent_id: link.parent_id || '',
-        sort_order: link.sort_order ?? 0,
-        icon_path: link.icon_path || '',
-        is_hotclick: link.is_hotclick || false,
-        is_win_start_enabled: link.is_win_start_enabled || false,
-        enable_reminder: link.enable_reminder || false,
-        minutes_interval: link.minutes_interval ?? 0,
-        notification_type: link.notification_type ?? 0,
-        status: link.status || '',
-        tray_menu_placement: link.tray_menu_placement || '',
-        sticky_note_color: link.sticky_note_color || '#FFFACD',
-        sticky_note_font_family: link.sticky_note_font_family || 'Segoe UI',
-        sticky_note_font_size: link.sticky_note_font_size || 14,
-        web_service_config_json: link.web_service_config_json || '',
-        terminals_config_json: link.terminals_config_json || '',
-        tag_ids: link.tags ? link.tags.map(t => t.id) : [],
-      });
-      setError('');
-      setSuccess('');
-    }
+    setForm(buildForm(link));
+    setError('');
+    setSuccess('');
   }, [link]);
 
   const handleChange = (field, value) => {
@@ -394,6 +544,36 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
             value={form.web_service_config_json}
             onChange={val => handleChange('web_service_config_json', val)}
           />
+        )}
+
+        {/* Terminals Config (type 8=Terminal, 16=Terminals) */}
+        {(form.type === 8 || form.type === 16) && (
+          <TerminalsConfigEditor
+            value={form.terminals_config_json}
+            onChange={val => handleChange('terminals_config_json', val)}
+          />
+        )}
+
+        {/* Slideshow Config (type 12=Slideshow) */}
+        {form.type === 12 && (
+          <SlideshowConfigEditor
+            value={form.slideshow_config_json}
+            onChange={val => handleChange('slideshow_config_json', val)}
+          />
+        )}
+
+        {/* Event Automation Config (type 14=EventAutomation) */}
+        {form.type === 14 && (
+          <div className="form-group">
+            <label className="form-label">Event Automation Config (JSON)</label>
+            <textarea className="form-input" rows={8} value={form.event_automation_config_json || ''}
+              onChange={e => handleChange('event_automation_config_json', e.target.value)}
+              style={{ fontFamily: 'monospace', fontSize: 12 }}
+              placeholder='{"sources": [], "conditions": [], "actions": []}' />
+            <div className="text-muted text-sm" style={{ marginTop: 4 }}>
+              Edit the event automation config as JSON. Use the WinWork desktop app for the full visual editor.
+            </div>
+          </div>
         )}
 
         {/* Cron Schedule */}
