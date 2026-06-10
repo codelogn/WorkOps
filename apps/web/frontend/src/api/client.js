@@ -77,6 +77,60 @@ export const appsAPI = {
   create: (data) => api.post('/apps', data),
   update: (id, data) => api.put(`/apps/${id}`, data),
   delete: (id) => api.delete(`/apps/${id}`),
+  publish: (id, data) => api.post(`/apps/${id}/publish`, data),
+  versions: (id) => api.get(`/apps/${id}/versions`),
+  restoreVersion: (id, ver) => api.post(`/apps/${id}/restore/${ver}`),
+  executions: (id, params) => api.get(`/apps/${id}/executions`, { params }),
+};
+
+// ── App Steps ──
+export const appStepsAPI = {
+  listForApp: (appId) => api.get(`/app-steps/app/${appId}`),
+  create: (data) => api.post('/app-steps', data),
+  update: (id, data) => api.put(`/app-steps/${id}`, data),
+  delete: (id) => api.delete(`/app-steps/${id}`),
+  listConnections: (appId) => api.get(`/app-steps/connections/app/${appId}`),
+  createConnection: (data) => api.post('/app-steps/connections', data),
+  deleteConnection: (id) => api.delete(`/app-steps/connections/${id}`),
+};
+
+// ── App Triggers ──
+export const appTriggersAPI = {
+  listForApp: (appId) => api.get(`/app-triggers/app/${appId}`),
+  create: (data) => api.post('/app-triggers', data),
+  update: (id, data) => api.put(`/app-triggers/${id}`, data),
+  delete: (id) => api.delete(`/app-triggers/${id}`),
+  toggle: (id) => api.post(`/app-triggers/${id}/enable`),
+};
+
+// ── Component Types ──
+export const componentTypesAPI = {
+  list: (params) => api.get('/component-types', { params }),
+  get: (id) => api.get(`/component-types/${id}`),
+  create: (data) => api.post('/component-types', data),
+  update: (id, data) => api.put(`/component-types/${id}`, data),
+  delete: (id) => api.delete(`/component-types/${id}`),
+};
+
+// ── Component Instances ──
+export const componentInstancesAPI = {
+  list: () => api.get('/component-instances'),
+  get: (id) => api.get(`/component-instances/${id}`),
+  create: (data) => api.post('/component-instances', data),
+  update: (id, data) => api.put(`/component-instances/${id}`, data),
+  delete: (id) => api.delete(`/component-instances/${id}`),
+  versions: (id) => api.get(`/component-instances/${id}/versions`),
+  rollback: (id, versionId) => api.post(`/component-instances/${id}/rollback/${versionId}`),
+};
+
+// ── Link Rules ──
+export const linkRulesAPI = {
+  list: (params) => api.get('/link-rules', { params }),
+  get: (id) => api.get(`/link-rules/${id}`),
+  create: (data) => api.post('/link-rules', data),
+  update: (id, data) => api.put(`/link-rules/${id}`, data),
+  delete: (id) => api.delete(`/link-rules/${id}`),
+  toggle: (id) => api.post(`/link-rules/${id}/toggle`),
 };
 
 // ── Notifications ──
@@ -135,4 +189,5 @@ export const syncAPI = {
   wipeAllData: () => api.delete('/sync/wipe-all-data'),
   exportData: () => api.get('/sync/full-export'),
   importData: (data) => api.post('/sync/web-import', data),
+  resolveConflict: (data) => api.post('/sync/resolve-conflict', data),
 };

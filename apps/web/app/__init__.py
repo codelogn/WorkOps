@@ -51,7 +51,8 @@ def create_app(config_class=None):
     from .routes.admin import admin_bp
     from .routes.health import health_bp
     from .routes.monitoring import monitoring_bp
-    
+    from .routes.link_rules import link_rules_bp
+
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
     app.register_blueprint(links_bp, url_prefix='/api/links')
     app.register_blueprint(tags_bp, url_prefix='/api/tags')
@@ -67,6 +68,7 @@ def create_app(config_class=None):
     app.register_blueprint(admin_bp, url_prefix='/api/admin')
     app.register_blueprint(health_bp, url_prefix='/api/health')
     app.register_blueprint(monitoring_bp, url_prefix='/api/monitoring')
+    app.register_blueprint(link_rules_bp, url_prefix='/api/link-rules')
     
     # Initialize access logging middleware
     from .middleware import init_access_logging

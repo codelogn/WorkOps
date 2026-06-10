@@ -89,9 +89,11 @@ export default function AdminDashboardPage() {
             <table>
               <thead><tr><th>Path</th><th>Requests</th></tr></thead>
               <tbody>
-                {(summary?.top_paths || []).slice(0, 10).map(([path, count]) => (
-                  <tr key={path}><td style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{path}</td><td>{count}</td></tr>
-                ))}
+                {(summary?.top_paths || []).slice(0, 10).map((row, i) => {
+                  const path = row?.path ?? row?.[0] ?? '';
+                  const count = row?.count ?? row?.[1] ?? 0;
+                  return <tr key={i}><td style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{path}</td><td>{count}</td></tr>;
+                })}
               </tbody>
             </table>
           </div>

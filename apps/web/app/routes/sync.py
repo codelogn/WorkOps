@@ -16,6 +16,7 @@ from app.models.app import App, AppVersion, AppExecutionLog
 from app.models.app_step import AppStep, StepConnection
 from app.models.app_trigger import AppTrigger
 from app.models.component import ComponentType, ComponentInstance, InstanceVersion
+from app.models.link_rule import LinkRule, LinkRuleAction
 
 sync_bp = Blueprint('sync', __name__)
 
@@ -38,6 +39,8 @@ ENTITY_MAP = {
     'component_type': ComponentType,
     'component_instance': ComponentInstance,
     'instance_version': InstanceVersion,
+    'link_rule': LinkRule,
+    'link_rule_action': LinkRuleAction,
 }
 
 
