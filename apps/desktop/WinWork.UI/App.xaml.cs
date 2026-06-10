@@ -2342,12 +2342,8 @@ public partial class App : Application
                 }
                 _desktopTerminalWorkspaceWidget.RefreshWorkspaces();
                 _desktopTerminalWorkspaceWidget.Show();
-                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
-                if (settingsSvc != null)
-                {
-                    var mode = await settingsSvc.GetWidgetModeAsync("TerminalWorkspace");
-                    WinWork.UI.Utils.WidgetDisplayMode.Apply(_desktopTerminalWorkspaceWidget, mode);
-                }
+                // Terminal widget should never be topmost — only the main bar needs to be on top
+                WinWork.UI.Utils.WidgetDisplayMode.Apply(_desktopTerminalWorkspaceWidget, "Normal");
             }
             catch (Exception ex)
             {

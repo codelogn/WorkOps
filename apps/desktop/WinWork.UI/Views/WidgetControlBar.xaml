@@ -83,7 +83,7 @@
                     CornerRadius="5" Background="#22FFFFFF"
                     BorderBrush="#33FFFFFF" BorderThickness="1"
                     Padding="6,2" Margin="4,2" VerticalAlignment="Center">
-                <Grid Width="150">
+                <Grid Width="220">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="16"/>
                         <ColumnDefinition Width="*"/>
@@ -242,6 +242,42 @@
             <!-- Divider -->
             <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,4"/>
 
+            <!-- Home -->
+            <Button x:Name="HomeButton"
+                    Style="{StaticResource BarButtonStyle}"
+                    ToolTip="Show WinWork (Home)"
+                    Click="HomeButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="🏠" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Home" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- Add New -->
+            <Button x:Name="AddButton"
+                    Style="{StaticResource BarButtonStyle}"
+                    ToolTip="Add New Link"
+                    Click="AddButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="➕" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Add" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- To Do -->
+            <Button x:Name="ToDoButton"
+                    Style="{StaticResource BarButtonStyle}"
+                    ToolTip="To Do"
+                    Click="ToDoButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="✅" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="To Do" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- Divider -->
+            <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,4"/>
+
             <!-- Terminal widget toggle -->
             <Button x:Name="TerminalToggle"
                     Style="{StaticResource BarButtonStyle}"
@@ -277,6 +313,17 @@
 
             <!-- Divider -->
             <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,4"/>
+
+            <!-- Settings -->
+            <Button x:Name="SettingsButton"
+                    Style="{StaticResource BarButtonStyle}"
+                    ToolTip="Settings"
+                    Click="SettingsButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="⚙️" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Settings" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
 
             <!-- Hide button -->
             <Button x:Name="CloseButton"
