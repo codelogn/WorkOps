@@ -184,24 +184,18 @@
             <Setter Property="Margin" Value="0,4,0,0"/>
         </Style>
 
-        <!-- Header filter ComboBox style -->
-        <Style x:Key="FilterComboStyle" TargetType="ComboBox">
-            <Setter Property="Background" Value="#22FFFFFF"/>
-            <Setter Property="Foreground" Value="#CCFFFFFF"/>
-            <Setter Property="BorderBrush" Value="#44FFFFFF"/>
-            <Setter Property="BorderThickness" Value="1"/>
+        <!-- Header filter ComboBox style — inherits the global dark ControlTemplate from App.xaml -->
+        <Style x:Key="FilterComboStyle" TargetType="ComboBox"
+               BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="Padding" Value="4,2"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
         </Style>
 
-        <!-- Cell ComboBox style -->
-        <Style x:Key="CellComboStyle" TargetType="ComboBox">
-            <Setter Property="Background" Value="#33FFFFFF"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#665B9BD5"/>
-            <Setter Property="BorderThickness" Value="1"/>
+        <!-- Cell ComboBox style — inherits the global dark ControlTemplate from App.xaml -->
+        <Style x:Key="CellComboStyle" TargetType="ComboBox"
+               BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="Padding" Value="6,4"/>
         </Style>
 
