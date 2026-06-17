@@ -426,6 +426,40 @@ public partial class MainWindow : Window
         }
     }
 
+    private void TodoList_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services == null) return;
+
+            var scope = services.CreateScope();
+            var win = scope.ServiceProvider.GetService<WinWork.UI.Views.BulkTodoWindow>();
+            if (win != null)
+            {
+                win.ViewModel.DataChanged += async (s, args) =>
+                {
+                    var mainVm = DataContext as MainWindowViewModel;
+                    if (mainVm != null)
+                    {
+                        await mainVm.LoadLinksAsync();
+                        await mainVm.LoadFavoritesAndRecentAsync();
+                    }
+                };
+                win.Closed += (s, args) => scope.Dispose();
+                win.Show();
+            }
+            else
+            {
+                scope.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open ToDo List:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void Apps_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -618,6 +652,7 @@ public partial class MainWindow : Window
         SidebarHotNavsLbl.Visibility = visibility;
         SidebarTimesLbl.Visibility = visibility;
         SidebarToDoLbl.Visibility = visibility;
+        SidebarTodoListLbl.Visibility = visibility;
         SidebarAppsLbl.Visibility = visibility;
         SidebarFavsLbl.Visibility = visibility;
         SidebarRecentLbl.Visibility = visibility;

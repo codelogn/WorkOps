@@ -266,6 +266,7 @@
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F4C1;" ToolTip="HotNavs" Click="DockHotNavs_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x23F0;" ToolTip="Times" Click="DockTimes_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x2705;" ToolTip="To Do" Click="DockToDo_Click"/>
+            <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F4CB;" ToolTip="ToDo List (spreadsheet view)" Click="DockTodoList_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F9E9;" ToolTip="Apps" Click="DockApps_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F6E0;" ToolTip="Tools" Click="DockTools_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x2795;" ToolTip="Add New Link" Click="DockAddNew_Click"/>

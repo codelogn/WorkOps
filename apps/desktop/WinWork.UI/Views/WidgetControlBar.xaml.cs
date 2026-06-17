@@ -352,6 +352,30 @@ namespace WinWork.UI.Views
             catch { }
         }
 
+        private void TodoListButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var services = (App.Current as App)?.Services;
+                if (services != null)
+                {
+                    var scope = services.CreateScope();
+                    var win = scope.ServiceProvider.GetService<BulkTodoWindow>();
+                    if (win != null)
+                    {
+                        win.Topmost = true;
+                        win.Closed += (s, args) => scope.Dispose();
+                        win.Show();
+                    }
+                    else
+                    {
+                        scope.Dispose();
+                    }
+                }
+            }
+            catch { }
+        }
+
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
             try

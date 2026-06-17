@@ -1718,6 +1718,8 @@ public partial class App : Application
                 services.AddTransient<WinWork.UI.ViewModels.NotificationsViewModel>();
                 services.AddTransient<WinWork.UI.Views.ToDoWindow>();
                 services.AddTransient<WinWork.UI.ViewModels.ToDoViewModel>();
+                services.AddTransient<WinWork.UI.Views.BulkTodoWindow>();
+                services.AddTransient<WinWork.UI.ViewModels.BulkTodoViewModel>();
                 // NotesWindow is not registered in DI since it requires specific Link parameter
             })
             .Build();
