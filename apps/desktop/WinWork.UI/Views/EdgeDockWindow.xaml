@@ -186,6 +186,15 @@
                         </Button>
 
                         <Button Style="{StaticResource DockButtonStyle}"
+                                ToolTip="ToDo List" Click="DockTodoList_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#x1F4CB;" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="DockTodoListLbl" Text="ToDo List" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource DockButtonStyle}"
                                 ToolTip="Apps" Click="DockApps_Click">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#x1F9E9;" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>

@@ -186,13 +186,19 @@
                         ToolTip="View Time Items and Real-time Countdowns"
                         Click="Times_Click"/>
 
-                    <Button Content="✅ ToDo" 
+                    <Button Content="✅ ToDo"
                         Style="{StaticResource ModernButtonStyle}"
                         Margin="4,0"
                         ToolTip="Manage To Do Items"
                         Click="ToDo_Click"/>
 
-                    <Button Content="🧩 Apps" 
+                    <Button Content="📋 ToDo List"
+                        Style="{StaticResource ModernButtonStyle}"
+                        Margin="4,0"
+                        ToolTip="Manage To Do Items in a spreadsheet view"
+                        Click="TodoList_Click"/>
+
+                    <Button Content="🧩 Apps"
                         Style="{StaticResource ModernButtonStyle}"
                         Margin="4,0"
                         ToolTip="Manage Apps and Workflows"
@@ -986,6 +992,17 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="✅" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="SidebarToDoLbl" Text="To Do" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SidebarTodoListBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="ToDo List" Click="TodoList_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📋" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarTodoListLbl" Text="ToDo List" Visibility="Collapsed"
                                            Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
                             </StackPanel>
                         </Button>

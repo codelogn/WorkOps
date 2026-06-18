@@ -291,6 +291,33 @@ public partial class DockBarWindow : Window
         }
     }
 
+    private void DockTodoList_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var services = (App.Current as App)?.Services;
+            if (services != null)
+            {
+                var scope = services.CreateScope();
+                var win = scope.ServiceProvider.GetService<BulkTodoWindow>();
+                if (win != null)
+                {
+                    win.Topmost = true;
+                    win.Closed += (s, args) => scope.Dispose();
+                    win.Show();
+                }
+                else
+                {
+                    scope.Dispose();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open ToDo List: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void DockApps_Click(object sender, RoutedEventArgs e)
     {
         try
