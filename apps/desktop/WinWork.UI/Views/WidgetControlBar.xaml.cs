@@ -67,12 +67,10 @@ namespace WinWork.UI.Views
 
         private void OnDeactivated(object? sender, EventArgs e)
         {
-            // WM_ACTIVATE (this window deactivated) arrives before WM_LBUTTONDOWN reaches the
-            // popup HWND. Deferring to Background priority lets pending Input-priority mouse
-            // events (a click on a result row) fire and open the item first.
+            // Delay popup close so click events on popup children (like Advanced Search) can fire first
             Dispatcher.BeginInvoke(
-                () => { if (!IsActive) QuickSearchPopup.IsOpen = false; },
-                System.Windows.Threading.DispatcherPriority.Background);
+                () => { if (!IsActive && !QuickSearchBox.IsFocused) QuickSearchPopup.IsOpen = false; },
+                System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -185,8 +183,8 @@ namespace WinWork.UI.Views
             switch (e.Key)
             {
                 case Key.Enter:
-                    var toOpen = _viewModel?.SelectedResult ?? _viewModel?.GetFirstActionableResult();
-                    if (toOpen != null)
+                    var toOpen = _viewModel?.SelectedResult;
+                    if (toOpen != null && toOpen.IsActionable)
                         _viewModel?.OpenItemCommand.Execute(toOpen);
                     else
                     {
@@ -252,6 +250,14 @@ namespace WinWork.UI.Views
             else
                 QuickSearchBox.Clear();
             QuickSearchPopup.IsOpen = false;
+        }
+
+        private void AdvancedSearch_Click(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            var query = QuickSearchBox.Text?.Trim() ?? string.Empty;
+            ClearSearch();
+            (App.Current as App)?.ShowGlobalSearch(query);
         }
 
         private void WinWorkButton_Click(object sender, RoutedEventArgs e)
