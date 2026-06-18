@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
 using WinWork.Core.Utils;
@@ -37,7 +39,14 @@ public class BulkTodoRowViewModel : ViewModelBase
     public int? Id
     {
         get => _id;
-        set => SetProperty(ref _id, value);
+        set
+        {
+            if (SetProperty(ref _id, value))
+            {
+                OnPropertyChanged(nameof(IsNew));
+                OnPropertyChanged(nameof(IsPendingSave));
+            }
+        }
     }
 
     public string Name
@@ -46,7 +55,10 @@ public class BulkTodoRowViewModel : ViewModelBase
         set
         {
             if (SetProperty(ref _name, value))
+            {
                 IsModified = true;
+                OnPropertyChanged(nameof(IsPendingSave));
+            }
         }
     }
 
@@ -92,11 +104,22 @@ public class BulkTodoRowViewModel : ViewModelBase
 
     public bool IsNew => _id == null;
 
+    // Carried from the source link so updates don't clobber the original creation date
+    public DateTime CreatedAt { get; set; }
+
     public bool IsModified
     {
         get => _isModified;
-        set => SetProperty(ref _isModified, value);
+        set
+        {
+            if (SetProperty(ref _isModified, value))
+                OnPropertyChanged(nameof(IsPendingSave));
+        }
     }
+
+    // True when this row has content that hasn't been persisted yet (drives the * indicator)
+    public bool IsPendingSave =>
+        !string.IsNullOrWhiteSpace(_name) && (IsNew || _isModified);
 }
 
 public class BulkTodoViewModel : ViewModelBase
@@ -110,6 +133,12 @@ public class BulkTodoViewModel : ViewModelBase
     private string _statusFilter = string.Empty;
     private string _statusMessage = string.Empty;
     private bool _isLoading;
+    private bool _isGrouped;
+
+    // Debounced on-change auto-save
+    private readonly DispatcherTimer _autoSaveTimer;
+    private readonly HashSet<BulkTodoRowViewModel> _pendingRows = new();
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
 
     public ObservableCollection<BulkTodoRowViewModel> AllRows { get; } = new();
     public ICollectionView Rows { get; }
@@ -119,7 +148,15 @@ public class BulkTodoViewModel : ViewModelBase
     public IReadOnlyList<string> StatusFilterOptions { get; } =
         new[] { "(All)" }.Concat(ToDoStatus.ValidStatuses).ToList();
 
+    // Any row with unsaved content; drives the * indicators
+    public bool HasPendingChanges => AllRows.Any(r => r.IsPendingSave);
+
+    public string TitleText => HasPendingChanges ? "📋 ToDo List *" : "📋 ToDo List";
+
     public event EventHandler? DataChanged;
+
+    // Raised after a new blank row is appended so the view can focus it for editing
+    public event EventHandler<BulkTodoRowViewModel>? RowAdded;
 
     public ICommand AddRowCommand { get; }
     public ICommand DeleteRowCommand { get; }
@@ -134,10 +171,65 @@ public class BulkTodoViewModel : ViewModelBase
         Rows = CollectionViewSource.GetDefaultView(AllRows);
         Rows.Filter = RowFilter;
 
+        // Enable live grouping so editing a row's Status re-buckets it immediately
+        if (Rows is ICollectionViewLiveShaping live)
+        {
+            live.IsLiveGrouping = true;
+            live.LiveGroupingProperties.Add(nameof(BulkTodoRowViewModel.Status));
+        }
+
         AddRowCommand = new RelayCommand(() => AddRow());
         DeleteRowCommand = new AsyncRelayCommand<BulkTodoRowViewModel>(DeleteRowAsync);
         SaveAllCommand = new AsyncRelayCommand(SaveAllAsync);
         RefreshCommand = new AsyncRelayCommand(LoadAsync);
+
+        _autoSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        _autoSaveTimer.Tick += async (s, e) => await FlushPendingRowsAsync();
+    }
+
+    // ── Row change tracking + debounced auto-save ──────────────────────────
+
+    private void Subscribe(BulkTodoRowViewModel row) => row.PropertyChanged += OnRowPropertyChanged;
+    private void Unsubscribe(BulkTodoRowViewModel row) => row.PropertyChanged -= OnRowPropertyChanged;
+
+    private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not BulkTodoRowViewModel row) return;
+
+        // A persisted value changed → schedule an auto-save (debounced)
+        if (e.PropertyName is nameof(BulkTodoRowViewModel.Name)
+            or nameof(BulkTodoRowViewModel.Status)
+            or nameof(BulkTodoRowViewModel.DueDate)
+            or nameof(BulkTodoRowViewModel.TagsString)
+            or nameof(BulkTodoRowViewModel.SelectedParent))
+        {
+            if (!_isLoading && row.IsPendingSave)
+            {
+                _pendingRows.Add(row);
+                _autoSaveTimer.Stop();
+                _autoSaveTimer.Start();
+            }
+        }
+
+        // Keep the * indicators in sync
+        if (e.PropertyName is nameof(BulkTodoRowViewModel.IsPendingSave)
+            or nameof(BulkTodoRowViewModel.Name)
+            or nameof(BulkTodoRowViewModel.IsModified))
+        {
+            OnPropertyChanged(nameof(HasPendingChanges));
+            OnPropertyChanged(nameof(TitleText));
+        }
+    }
+
+    private async Task FlushPendingRowsAsync()
+    {
+        _autoSaveTimer.Stop();
+        var rows = _pendingRows.ToList();
+        _pendingRows.Clear();
+        foreach (var row in rows)
+            await SaveRowAsync(row);
+        OnPropertyChanged(nameof(HasPendingChanges));
+        OnPropertyChanged(nameof(TitleText));
     }
 
     // ── Filter properties ──────────────────────────────────────────────────
@@ -172,6 +264,24 @@ public class BulkTodoViewModel : ViewModelBase
         set => SetProperty(ref _statusMessage, value);
     }
 
+    public bool IsGrouped
+    {
+        get => _isGrouped;
+        set
+        {
+            if (SetProperty(ref _isGrouped, value))
+                ApplyGrouping();
+        }
+    }
+
+    private void ApplyGrouping()
+    {
+        Rows.GroupDescriptions.Clear();
+        if (_isGrouped)
+            Rows.GroupDescriptions.Add(
+                new PropertyGroupDescription(nameof(BulkTodoRowViewModel.Status)));
+    }
+
     public bool IsLoading
     {
         get => _isLoading;
@@ -186,6 +296,11 @@ public class BulkTodoViewModel : ViewModelBase
         StatusMessage = "Loading…";
         try
         {
+            _autoSaveTimer.Stop();
+            _pendingRows.Clear();
+            foreach (var existing in AllRows)
+                Unsubscribe(existing);
+
             AllRows.Clear();
             AvailableParents.Clear();
 
@@ -207,12 +322,16 @@ public class BulkTodoViewModel : ViewModelBase
                     TagsString = string.Join(", ", tags.Select(t => t.Name)),
                     Status = ToDoStatus.Normalize(link.Status),
                     DueDate = link.StartAt,
+                    CreatedAt = link.CreatedAt,
                     IsModified = false
                 };
                 AllRows.Add(row);
+                Subscribe(row);
             }
 
             StatusMessage = $"{todos.Count} item(s) loaded";
+            OnPropertyChanged(nameof(HasPendingChanges));
+            OnPropertyChanged(nameof(TitleText));
         }
         catch (Exception ex)
         {
@@ -269,14 +388,66 @@ public class BulkTodoViewModel : ViewModelBase
         }
     }
 
+    // ── Auto-save a single row (Excel-style, on row commit) ────────────────
+
+    public async Task SaveRowAsync(BulkTodoRowViewModel? row)
+    {
+        if (row == null || _isLoading) return;
+        if (string.IsNullOrWhiteSpace(row.Name)) return; // skip blank rows
+
+        // Serialize saves so a debounce tick and a row-commit can't double-create the same row
+        await _saveLock.WaitAsync();
+        try
+        {
+            _pendingRows.Remove(row);
+
+            if (row.IsNew)
+            {
+                var link = BuildLink(row);
+                var created = await _linkService.CreateLinkAsync(link);
+                await UpdateTagsAsync(created.Id, row.TagsString);
+                row.Id = created.Id;
+                row.IsModified = false;
+            }
+            else if (row.IsModified)
+            {
+                var link = BuildLink(row);
+                await _linkService.UpdateLinkAsync(link);
+                await UpdateTagsAsync(row.Id!.Value, row.TagsString);
+                row.IsModified = false;
+            }
+            else
+            {
+                return; // nothing to persist
+            }
+
+            StatusMessage = $"Auto-saved \"{row.Name}\" at {DateTime.Now:HH:mm:ss}";
+            DataChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Auto-save failed: {ex.Message}";
+        }
+        finally
+        {
+            _saveLock.Release();
+            OnPropertyChanged(nameof(HasPendingChanges));
+            OnPropertyChanged(nameof(TitleText));
+        }
+    }
+
     // ── Row management ────────────────────────────────────────────────────
 
-    private void AddRow()
+    public BulkTodoRowViewModel AddRow()
     {
-        AllRows.Add(new BulkTodoRowViewModel
+        var row = new BulkTodoRowViewModel
         {
             Status = "Not Started"
-        });
+        };
+        AllRows.Add(row);
+        Subscribe(row);
+        RowAdded?.Invoke(this, row);
+        return row;
     }
 
     private async Task DeleteRowAsync(BulkTodoRowViewModel? row)
@@ -293,8 +464,12 @@ public class BulkTodoViewModel : ViewModelBase
             await _linkService.DeleteLinkAsync(row.Id!.Value);
             DataChanged?.Invoke(this, EventArgs.Empty);
         }
+        Unsubscribe(row);
+        _pendingRows.Remove(row);
         AllRows.Remove(row);
         StatusMessage = row.IsNew ? "Row removed" : $"\"{row.Name}\" deleted";
+        OnPropertyChanged(nameof(HasPendingChanges));
+        OnPropertyChanged(nameof(TitleText));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
@@ -309,7 +484,7 @@ public class BulkTodoViewModel : ViewModelBase
             ParentId = row.SelectedParent?.Id > 0 ? row.SelectedParent.Id : (int?)null,
             Status = row.Status,
             StartAt = row.DueDate,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = row.IsNew ? DateTime.UtcNow : row.CreatedAt,
             UpdatedAt = DateTime.UtcNow
         };
     }

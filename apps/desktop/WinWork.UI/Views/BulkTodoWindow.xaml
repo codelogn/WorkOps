@@ -85,6 +85,36 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Group-by-status toggle -->
+        <Style x:Key="GroupToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#55FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="#5B9BD5"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Delete button -->
         <Style x:Key="DeleteBtnStyle" TargetType="Button" BasedOn="{StaticResource ToolbarBtnStyle}">
             <Setter Property="Background" Value="Transparent"/>
@@ -227,12 +257,13 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Text="📋 ToDo List"
+                <TextBlock Text="{Binding TitleText}"
                            Grid.Column="0"
                            VerticalAlignment="Center"
                            Margin="15,0,0,0"
                            FontSize="14" FontWeight="SemiBold"
-                           Foreground="White"/>
+                           Foreground="White"
+                           ToolTip="An asterisk (*) means changes are still being saved"/>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button Content="—" Width="40" Height="40" Click="MinimizeButton_Click">
@@ -324,6 +355,12 @@
                     <Button Content="💾 Save All"
                             Style="{StaticResource SaveBtnStyle}"
                             Command="{Binding SaveAllCommand}"/>
+
+                    <!-- View toggle: flat list vs grouped by status -->
+                    <ToggleButton Content="🗂 Group by Status"
+                                  Style="{StaticResource GroupToggleStyle}"
+                                  IsChecked="{Binding IsGrouped, Mode=TwoWay}"
+                                  ToolTip="Toggle between flat list and grouped-by-status view"/>
                 </StackPanel>
 
                 <TextBlock DockPanel.Dock="Right"
@@ -338,7 +375,54 @@
         <DataGrid x:Name="TodoGrid"
                   Grid.Row="2"
                   ItemsSource="{Binding Rows}"
-                  Margin="0">
+                  Margin="0"
+                  PreviewKeyDown="TodoGrid_PreviewKeyDown"
+                  RowEditEnding="TodoGrid_RowEditEnding">
+
+            <DataGrid.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.ContainerStyle>
+                        <Style TargetType="GroupItem">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="GroupItem">
+                                        <Expander IsExpanded="True" Margin="0,2,0,0"
+                                                  Background="#0D0D1A" BorderThickness="0"
+                                                  Foreground="White">
+                                            <Expander.Header>
+                                                <Border x:Name="Accent" Padding="6,2"
+                                                        BorderThickness="4,0,0,0" BorderBrush="#888">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}"
+                                                                   FontWeight="Bold" Foreground="White" FontSize="13"/>
+                                                        <TextBlock Text="{Binding ItemCount, StringFormat=' ({0})'}"
+                                                                   Foreground="#AAFFFFFF" FontSize="13"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Expander.Header>
+                                            <ItemsPresenter/>
+                                        </Expander>
+                                        <ControlTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Name}" Value="Not Started">
+                                                <Setter TargetName="Accent" Property="BorderBrush" Value="#F39C12"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Name}" Value="In Progress">
+                                                <Setter TargetName="Accent" Property="BorderBrush" Value="#3498DB"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Name}" Value="On Hold">
+                                                <Setter TargetName="Accent" Property="BorderBrush" Value="#9B59B6"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Name}" Value="Completed">
+                                                <Setter TargetName="Accent" Property="BorderBrush" Value="#2ECC71"/>
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </GroupStyle.ContainerStyle>
+                </GroupStyle>
+            </DataGrid.GroupStyle>
 
             <DataGrid.Columns>
 
@@ -358,8 +442,15 @@
                     </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Name}" Padding="8,5" Foreground="White"
-                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="*" Foreground="#F39C12" FontWeight="Bold" FontSize="15"
+                                           Padding="6,5,0,5" VerticalAlignment="Center"
+                                           ToolTip="Unsaved — auto-save pending"
+                                           Visibility="{Binding IsPendingSave,
+                                                   Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                <TextBlock Text="{Binding Name}" Padding="6,5,8,5" Foreground="White"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                     <DataGridTemplateColumn.CellEditingTemplate>
