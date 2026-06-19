@@ -1759,6 +1759,25 @@ public partial class SettingsWindow : Window
         {
             AddInfoSection("Last Backup:", "Never");
         }
+
+        // Show total backup count
+        if (System.IO.Directory.Exists(backupFolder))
+        {
+            var backupFiles = System.IO.Directory.GetFiles(backupFolder, "*.db", System.IO.SearchOption.TopDirectoryOnly)
+                .Concat(System.IO.Directory.GetFiles(backupFolder, "*.bak", System.IO.SearchOption.TopDirectoryOnly))
+                .Concat(System.IO.Directory.GetFiles(backupFolder, "*.zip", System.IO.SearchOption.TopDirectoryOnly))
+                .Concat(System.IO.Directory.GetFiles(backupFolder, "*.json", System.IO.SearchOption.TopDirectoryOnly));
+            var count = backupFiles.Count();
+            var totalSize = backupFiles.Sum(f => new System.IO.FileInfo(f).Length);
+            var sizeStr = totalSize < 1024 * 1024
+                ? $"{totalSize / 1024.0:F1} KB"
+                : $"{totalSize / (1024.0 * 1024.0):F1} MB";
+            AddInfoSection("Available Backups:", $"{count} backup(s), {sizeStr} total");
+        }
+        else
+        {
+            AddInfoSection("Available Backups:", "0 (backup folder not found)");
+        }
     }
     catch { }
     }

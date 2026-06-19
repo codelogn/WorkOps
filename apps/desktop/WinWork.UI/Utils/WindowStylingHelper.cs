@@ -177,7 +177,7 @@ namespace WinWork.UI.Utils
                     ResizeBorderThickness = new Thickness(6),
                     CaptionHeight = 0,
                     GlassFrameThickness = new Thickness(0),
-                    CornerRadius = new CornerRadius(0),
+                    CornerRadius = new CornerRadius(8),
                     UseAeroCaptionButtons = false,
                     NonClientFrameEdges = System.Windows.Shell.NonClientFrameEdges.None
                 };

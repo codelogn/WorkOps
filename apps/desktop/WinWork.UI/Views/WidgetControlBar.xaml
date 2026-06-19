@@ -136,10 +136,11 @@
                                 BorderThickness="1"
                                 CornerRadius="8"
                                 MinWidth="230"
-                                MaxHeight="320">
+                                MaxHeight="360">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="16" ShadowDepth="3" Color="Black" Opacity="0.5"/>
                             </Border.Effect>
+                            <StackPanel>
                             <ListBox x:Name="QuickSearchList"
                                      ItemsSource="{Binding SearchResults}"
                                      SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
@@ -234,6 +235,15 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
+                            <Border Background="#22FFFFFF" CornerRadius="0,0,8,8" Padding="10,6"
+                                    Cursor="Hand" MouseLeftButtonUp="AdvancedSearch_Click"
+                                    IsHitTestVisible="True">
+                                <TextBlock Text="🔎 Advanced Search" 
+                                           Foreground="#CCFFFFFF" FontSize="11" 
+                                           HorizontalAlignment="Center"
+                                           IsHitTestVisible="False"/>
+                            </Border>
+                        </StackPanel>
                         </Border>
                     </Popup>
                 </Grid>

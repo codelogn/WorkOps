@@ -80,7 +80,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     
-              <StackPanel Grid.Column="0" Orientation="Vertical">
+              <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Center">
                <TextBlock
                    Text="{Binding DialogTitle}"
                    Foreground="White"
@@ -93,16 +93,16 @@
                <TextBlock Text="{Binding ValidationMessage}"
                     Foreground="#FFD32F2F"
                     FontSize="12"
-                    Margin="16,4,0,0"
+                    Margin="16,2,0,0"
                     TextWrapping="Wrap"
                     Visibility="{Binding ValidationMessage, Converter={StaticResource StringToVisibilityConverter}}"/>
               </StackPanel>
                     
-            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
             <Button Content="✕"
                 Style="{StaticResource WindowControlButtonStyle}"
                 Width="30" Height="30"
-                Margin="4,8,8,8"
+                Margin="4,0,8,0"
                 Click="CloseButton_Click"/>
             </StackPanel>
                 </Grid>

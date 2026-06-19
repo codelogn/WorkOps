@@ -7,10 +7,10 @@
         mc:Ignorable="d"
         Title="To Do Items"
         Height="600" Width="900"
-        Background="#E6000000"
+        Background="Transparent"
         WindowStyle="None"
         AllowsTransparency="True"
-        BorderThickness="1"
+        BorderThickness="0"
         BorderBrush="Transparent"
         ResizeMode="CanResize">
 
@@ -78,6 +78,7 @@
         </Style>
     </Window.Resources>
 
+    <Border x:Name="MainBorder" Background="#E6000000" CornerRadius="8" BorderBrush="#33FFFFFF" BorderThickness="1" ClipToBounds="True">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="40"/>
@@ -85,7 +86,7 @@
         </Grid.RowDefinitions>
 
         <!-- Title Bar -->
-        <Border Grid.Row="0" Background="#CC000000" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+        <Border Grid.Row="0" Background="#CC000000" CornerRadius="7,7,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -812,4 +813,5 @@
             </Grid>
         </Grid>
     </Grid>
+    </Border>
 </Window>
