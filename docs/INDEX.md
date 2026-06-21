@@ -30,9 +30,14 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Setup, conflict resolution, auto-sync
 
 - **[Terminals](TERMINALS.md)** — Terminal workspaces (link type 16)
-  - Group multiple local shells + SSH sessions into one named workspace
-  - In-app tabbed terminal window (ConPTY), Windows Credential Manager for secrets
+  - Group multiple local shells + SSH sessions (or saved Server items) into one named workspace
+  - In-app tabbed terminal window (ConPTY + VtNetCore VT100 rendering), Windows Credential Manager for secrets
   - Explorer right-click integration
+
+- **[Servers](SERVERS.md)** — Server connections (link type 17)
+  - SSH (Linux, default) or RDP (Windows) connection details with stored credentials
+  - Opening a Server auto-logs in (SSH passphrase/password injection, or RDP via a temporary Windows credential)
+  - Can be added to a Terminal Workspace as a "Saved Server" tab (live reference)
 
 - **Desktop Widgets** — Always-available helpers (toggle in **Settings → Interface**)
   - Desktop search widget (taskbar-adjacent quick search)

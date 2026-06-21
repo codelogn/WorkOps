@@ -95,7 +95,7 @@ public class NotesViewModel : INotifyPropertyChanged
                 var doc = GetCurrentDocument();
                 if (doc != null)
                 {
-                    _link.Notes = SerializeFlowDocumentToXaml(doc);
+                    _link.Notes = WinWork.UI.Utils.FlowDocumentSerializer.SerializeToXaml(doc);
                 }
                 else
                 {
@@ -230,31 +230,5 @@ public class NotesViewModel : INotifyPropertyChanged
         return true;
     }
 
-    private string SerializeFlowDocumentToXaml(FlowDocument doc)
-    {
-        var range = new TextRange(doc.ContentStart, doc.ContentEnd);
-        using var ms = new MemoryStream();
-        range.Save(ms, DataFormats.XamlPackage);
-        ms.Position = 0;
-        return Convert.ToBase64String(ms.ToArray());
-    }
-
-    public static FlowDocument? DeserializeFlowDocumentFromXaml(string? base64)
-    {
-        if (string.IsNullOrEmpty(base64)) return null;
-        try
-        {
-            var bytes = Convert.FromBase64String(base64);
-            using var ms = new MemoryStream(bytes);
-            var doc = new FlowDocument();
-            var range = new TextRange(doc.ContentStart, doc.ContentEnd);
-            range.Load(ms, DataFormats.XamlPackage);
-            return doc;
-        }
-        catch
-        {
-            return null;
-        }
-    }
 }
 

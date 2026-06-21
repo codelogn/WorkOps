@@ -72,6 +72,21 @@ public class TerminalsOpenRequestEventArgs : EventArgs
 }
 
 /// <summary>
+/// Event args for a Linux Server's SSH session opening request
+/// </summary>
+public class ServerSshOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+    public TerminalProfile Profile { get; }
+
+    public ServerSshOpenRequestEventArgs(Link link, TerminalProfile profile)
+    {
+        Link = link;
+        Profile = profile;
+    }
+}
+
+/// <summary>
 /// Service interface for opening various types of links
 /// </summary>
 public interface ILinkOpenerService
@@ -100,6 +115,11 @@ public interface ILinkOpenerService
     /// Event fired when a Terminals workspace needs to be opened (requires UI interaction)
     /// </summary>
     event EventHandler<TerminalsOpenRequestEventArgs>? TerminalsOpenRequested;
+
+    /// <summary>
+    /// Event fired when a Linux Server's SSH session needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<ServerSshOpenRequestEventArgs>? ServerSshOpenRequested;
 
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);

@@ -13,12 +13,14 @@ public class LinkOpenerService : ILinkOpenerService
     private readonly ISettingsService? _settingsService;
     private readonly ILinkRuleEngine? _ruleEngine;
     private readonly EventAutomationEvaluator? _eventAutomationEvaluator;
+    private readonly ISecretStorage? _secrets;
 
-    public LinkOpenerService(ISettingsService? settingsService = null, ILinkRuleEngine? ruleEngine = null, EventAutomationEvaluator? eventAutomationEvaluator = null)
+    public LinkOpenerService(ISettingsService? settingsService = null, ILinkRuleEngine? ruleEngine = null, EventAutomationEvaluator? eventAutomationEvaluator = null, ISecretStorage? secrets = null)
     {
         _settingsService = settingsService;
         _ruleEngine = ruleEngine;
         _eventAutomationEvaluator = eventAutomationEvaluator;
+        _secrets = secrets;
     }
 
     /// <summary>
@@ -45,6 +47,11 @@ public class LinkOpenerService : ILinkOpenerService
     /// Event fired when a Terminals workspace needs to be opened (requires UI interaction)
     /// </summary>
     public event EventHandler<TerminalsOpenRequestEventArgs>? TerminalsOpenRequested;
+
+    /// <summary>
+    /// Event fired when a Linux Server's SSH session needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<ServerSshOpenRequestEventArgs>? ServerSshOpenRequested;
 
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
@@ -124,6 +131,10 @@ public class LinkOpenerService : ILinkOpenerService
             TerminalsOpenRequested?.Invoke(this, new TerminalsOpenRequestEventArgs(link, config));
             success = true;
         }
+        else if (link.Type == LinkType.Server)
+        {
+            success = await OpenServerAsync(link);
+        }
         else if (!string.IsNullOrWhiteSpace(link.Url))
         {
             success = await OpenAsync(link.Url, link.Type);
@@ -188,6 +199,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.EventAutomation => true,
             LinkType.WebService => true,
             LinkType.Terminals => true,
+            LinkType.Server => true,
             _ => false
         };
     }
@@ -909,5 +921,42 @@ public class LinkOpenerService : ILinkOpenerService
             Console.WriteLine($"Web service execution failed: {ex.Message}");
             return false;
         }
+    }
+
+    private async Task<bool> OpenServerAsync(Link link)
+    {
+        var config = ServerConfig.FromJson(link.ServerConfigJson);
+        if (config == null || string.IsNullOrWhiteSpace(config.Host))
+            return false;
+
+        if (config.OS == ServerOS.Windows)
+        {
+            string? password = null;
+            if (config.CredentialKey != null && _secrets != null)
+                password = await _secrets.RetrieveAsync(config.CredentialKey);
+
+            await RdpLauncher.LaunchAsync(config.Host, config.Port, config.Username, password);
+            return true;
+        }
+
+        // Linux: open the same way Terminal Workspace opens an SSH tab — fire an event so the
+        // UI layer can open the in-app terminal window (this service has no UI dependency).
+        var profile = new TerminalProfile
+        {
+            Id = $"server-{link.Id}",
+            Name = link.Name,
+            Mode = TerminalProfileMode.SSH,
+            Ssh = new SshProfileConfig
+            {
+                Host = config.Host,
+                Port = config.Port,
+                Username = config.Username,
+                AuthType = config.AuthType,
+                KeyPath = config.KeyPath,
+                CredentialKey = config.CredentialKey
+            }
+        };
+        ServerSshOpenRequested?.Invoke(this, new ServerSshOpenRequestEventArgs(link, profile));
+        return true;
     }
 }

@@ -1,9 +1,11 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using WinWork.UI.Utils;
 using WinWork.UI.ViewModels;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
@@ -21,6 +23,8 @@ public partial class StickyNoteWindow : Window
 
         _viewModel = new StickyNoteViewModel(linkService, link);
         DataContext = _viewModel;
+        Topmost = _viewModel.IsPinned;
+        UpdatePinButtonVisual();
 
         // Subscribe to close request
         _viewModel.CloseRequested += OnCloseRequested;
@@ -45,8 +49,7 @@ public partial class StickyNoteWindow : Window
                 ApplyFontColor(_viewModel.FontColor);
             }
             // Restart auto-save timer on any property change
-            _autoSaveTimer.Stop();
-            _autoSaveTimer.Start();
+            RestartAutoSaveTimer();
         };
 
         // Set initial state from link data
@@ -58,6 +61,18 @@ public partial class StickyNoteWindow : Window
             SelectComboByContent(FontCombo, _viewModel.FontFamily);
             SelectComboByContent(FontSizeCombo, _viewModel.FontSize.ToString());
             SetStickyNoteIcon();
+
+            var doc = FlowDocumentSerializer.DeserializeFromXaml(link.Notes);
+            if (doc != null)
+            {
+                NoteRichTextBox.Document = doc;
+            }
+            else
+            {
+                NoteRichTextBox.Document.Blocks.Clear();
+                NoteRichTextBox.Document.Blocks.Add(new Paragraph(new Run(_viewModel.NoteContent ?? string.Empty)));
+            }
+            _viewModel.GetCurrentDocument = () => NoteRichTextBox.Document;
         };
     }
 
@@ -110,7 +125,7 @@ public partial class StickyNoteWindow : Window
         try
         {
             var color = (Color)ColorConverter.ConvertFromString(hexColor);
-            NoteContentTextBox.Foreground = new SolidColorBrush(color);
+            NoteRichTextBox.Foreground = new SolidColorBrush(color);
         }
         catch { }
     }
@@ -253,10 +268,235 @@ public partial class StickyNoteWindow : Window
     {
         // Auto-save on close
         _autoSaveTimer.Stop();
-        if (_viewModel.HasUnsavedChanges)
-        {
-            _viewModel.AutoSave();
-        }
+        _viewModel.AutoSave();
         base.OnClosing(e);
+    }
+
+    private void RestartAutoSaveTimer()
+    {
+        _autoSaveTimer.Stop();
+        _autoSaveTimer.Start();
+    }
+
+    // ── Pin (always-on-top) ─────────────────────────────────────────────────
+
+    private void PinButton_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.IsPinned = !_viewModel.IsPinned;
+        Topmost = _viewModel.IsPinned;
+        UpdatePinButtonVisual();
+    }
+
+    private void UpdatePinButtonVisual()
+    {
+        PinButton.Opacity = _viewModel.IsPinned ? 1.0 : 0.5;
+    }
+
+    // ── Formatting toolbar ───────────────────────────────────────────────────
+
+    private void NoteRichTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        RestartAutoSaveTimer();
+    }
+
+    private void BoldButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NoteRichTextBox.Selection;
+        if (selection == null) return;
+        var weight = selection.GetPropertyValue(TextElement.FontWeightProperty);
+        if (weight != DependencyProperty.UnsetValue && (FontWeight)weight == FontWeights.Bold)
+            selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Normal);
+        else
+            selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
+        RestartAutoSaveTimer();
+    }
+
+    private void ItalicButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NoteRichTextBox.Selection;
+        if (selection == null) return;
+        var style = selection.GetPropertyValue(TextElement.FontStyleProperty);
+        if (style != DependencyProperty.UnsetValue && (FontStyle)style == FontStyles.Italic)
+            selection.ApplyPropertyValue(TextElement.FontStyleProperty, FontStyles.Normal);
+        else
+            selection.ApplyPropertyValue(TextElement.FontStyleProperty, FontStyles.Italic);
+        RestartAutoSaveTimer();
+    }
+
+    private void UnderlineButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NoteRichTextBox.Selection;
+        if (selection == null) return;
+        var decorations = selection.GetPropertyValue(Inline.TextDecorationsProperty);
+        if (decorations != DependencyProperty.UnsetValue && decorations == TextDecorations.Underline)
+            selection.ApplyPropertyValue(Inline.TextDecorationsProperty, null);
+        else
+            selection.ApplyPropertyValue(Inline.TextDecorationsProperty, TextDecorations.Underline);
+        RestartAutoSaveTimer();
+    }
+
+    private void StrikethroughButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NoteRichTextBox.Selection;
+        if (selection == null) return;
+        var decorations = selection.GetPropertyValue(Inline.TextDecorationsProperty);
+        if (decorations != DependencyProperty.UnsetValue && decorations == TextDecorations.Strikethrough)
+            selection.ApplyPropertyValue(Inline.TextDecorationsProperty, null);
+        else
+            selection.ApplyPropertyValue(Inline.TextDecorationsProperty, TextDecorations.Strikethrough);
+        RestartAutoSaveTimer();
+    }
+
+    private static readonly SolidColorBrush HighlightBrush = new(Color.FromRgb(0xFF, 0xF0, 0x66));
+
+    private void HighlightButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selection = NoteRichTextBox.Selection;
+        if (selection == null) return;
+        var bg = selection.GetPropertyValue(TextElement.BackgroundProperty);
+        if (bg != DependencyProperty.UnsetValue && bg is SolidColorBrush existing && existing.Color == HighlightBrush.Color)
+            selection.ApplyPropertyValue(TextElement.BackgroundProperty, null);
+        else
+            selection.ApplyPropertyValue(TextElement.BackgroundProperty, HighlightBrush);
+        RestartAutoSaveTimer();
+    }
+
+    private void BulletsButton_Click(object sender, RoutedEventArgs e)
+    {
+        EditingCommands.ToggleBullets.Execute(null, NoteRichTextBox);
+        RestartAutoSaveTimer();
+    }
+
+    private void NumberingButton_Click(object sender, RoutedEventArgs e)
+    {
+        EditingCommands.ToggleNumbering.Execute(null, NoteRichTextBox);
+        RestartAutoSaveTimer();
+    }
+
+    // ── Checklist ────────────────────────────────────────────────────────────
+    //
+    // Checklist items are a plain text glyph ("☐ "/"☑ ") at the start of a paragraph, not an
+    // embedded CheckBox control. WPF's XamlPackage save format (used to persist NoteRichTextBox's
+    // FlowDocument) silently drops embedded UIElements on serialize — a live CheckBox renders and
+    // toggles fine while the note is open, but vanishes the moment it's saved and reloaded. Plain
+    // text + character formatting round-trips through XamlPackage natively, so the glyph approach
+    // is what actually survives autosave/reopen.
+
+    private const string UncheckedGlyph = "☐ ";
+    private const string CheckedGlyph = "☑ ";
+
+    private void ChecklistButton_Click(object sender, RoutedEventArgs e)
+    {
+        InsertChecklistItem();
+    }
+
+    private void NoteRichTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+
+        var paragraph = NoteRichTextBox.CaretPosition.Paragraph;
+        if (!IsChecklistParagraph(paragraph, out _)) return;
+
+        e.Handled = true;
+        InsertBlankChecklistItemAfter(paragraph!);
+    }
+
+    private void NoteRichTextBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var position = NoteRichTextBox.GetPositionFromPoint(e.GetPosition(NoteRichTextBox), snapToText: true);
+        if (position == null) return;
+        if (!IsChecklistParagraph(position.Paragraph, out var glyphRun)) return;
+
+        // Only toggle when the click actually landed on the glyph itself, not the item's text.
+        if (position.CompareTo(glyphRun!.ContentStart) < 0 || position.CompareTo(glyphRun.ContentEnd) > 0) return;
+
+        ToggleChecklistParagraph(position.Paragraph!, glyphRun);
+        e.Handled = true;
+    }
+
+    private static bool IsChecklistParagraph(Paragraph? paragraph, out Run? glyphRun)
+    {
+        glyphRun = paragraph?.Inlines.FirstInline as Run;
+        return glyphRun != null && (glyphRun.Text == UncheckedGlyph || glyphRun.Text == CheckedGlyph);
+    }
+
+    private void ToggleChecklistParagraph(Paragraph paragraph, Run glyphRun)
+    {
+        var isNowChecked = glyphRun.Text == UncheckedGlyph;
+        glyphRun.Text = isNowChecked ? CheckedGlyph : UncheckedGlyph;
+
+        foreach (var inline in paragraph.Inlines)
+        {
+            if (inline == glyphRun) continue;
+
+            if (isNowChecked)
+            {
+                inline.TextDecorations = TextDecorations.Strikethrough;
+                inline.Foreground = new SolidColorBrush(Color.FromArgb(140, 130, 130, 130));
+            }
+            else
+            {
+                inline.ClearValue(Inline.TextDecorationsProperty);
+                inline.ClearValue(TextElement.ForegroundProperty);
+            }
+        }
+
+        RestartAutoSaveTimer();
+    }
+
+    private void InsertChecklistItem()
+    {
+        // Toolbar button: convert the current line's existing text into a checklist item
+        // (stripping a leading "-"/"•" bullet so existing dash-style to-do lines convert cleanly).
+        var currentParagraph = NoteRichTextBox.CaretPosition.Paragraph;
+        var existingText = currentParagraph != null
+            ? StripBulletPrefix(new TextRange(currentParagraph.ContentStart, currentParagraph.ContentEnd).Text)
+            : string.Empty;
+
+        var newParagraph = BuildChecklistParagraph(existingText);
+        ReplaceParagraph(currentParagraph, newParagraph);
+
+        NoteRichTextBox.CaretPosition = newParagraph.ContentEnd;
+        NoteRichTextBox.Focus();
+        RestartAutoSaveTimer();
+    }
+
+    private void InsertBlankChecklistItemAfter(Paragraph current)
+    {
+        var newParagraph = BuildChecklistParagraph(string.Empty);
+        NoteRichTextBox.Document.Blocks.InsertAfter(current, newParagraph);
+        NoteRichTextBox.CaretPosition = newParagraph.ContentStart;
+        NoteRichTextBox.Focus();
+        RestartAutoSaveTimer();
+    }
+
+    private static Paragraph BuildChecklistParagraph(string text)
+    {
+        var paragraph = new Paragraph(new Run(UncheckedGlyph)) { Margin = new Thickness(0) };
+        if (!string.IsNullOrEmpty(text))
+            paragraph.Inlines.Add(new Run(text));
+        return paragraph;
+    }
+
+    private void ReplaceParagraph(Paragraph? current, Paragraph replacement)
+    {
+        if (current != null)
+        {
+            NoteRichTextBox.Document.Blocks.InsertAfter(current, replacement);
+            NoteRichTextBox.Document.Blocks.Remove(current);
+        }
+        else
+        {
+            NoteRichTextBox.Document.Blocks.Add(replacement);
+        }
+    }
+
+    private static string StripBulletPrefix(string text)
+    {
+        text = text.Trim();
+        if (text.StartsWith("- ")) return text[2..];
+        if (text.StartsWith("-")) return text[1..].TrimStart();
+        if (text.StartsWith("•")) return text[1..].TrimStart();
+        return text;
     }
 }

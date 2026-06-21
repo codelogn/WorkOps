@@ -61,7 +61,7 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="12" Background="#1E1E2E" BorderBrush="#333355" BorderThickness="1">
+    <Border x:Name="MainBorder" CornerRadius="12" Background="#1E1E2E" BorderBrush="#333355" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="40"/>
@@ -70,7 +70,7 @@
             </Grid.RowDefinitions>
 
             <!-- Title Bar -->
-            <Border Grid.Row="0" Background="#16162A" CornerRadius="12,12,0,0"
+            <Border Grid.Row="0" Background="#33FFFFFF" CornerRadius="12,12,0,0"
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid>
                     <TextBlock Text="⚙️ Configure Event Automation"

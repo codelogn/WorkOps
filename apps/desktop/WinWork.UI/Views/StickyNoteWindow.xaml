@@ -65,6 +65,32 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Formatting toolbar button (Bold / Italic / Underline / Strikethrough / Highlight / Lists / Checklist) -->
+        <Style x:Key="StickyToolbarButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#444422"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#33000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Border x:Name="MainBorder"
@@ -84,6 +110,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="32"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
@@ -106,6 +133,11 @@
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="PinButton"
+                                Content="📌"
+                                Click="PinButton_Click"
+                                Style="{StaticResource StickyControlButton}"
+                                ToolTip="Keep this note on top"/>
                         <Button Content="✏"
                                 Click="EditButton_Click"
                                 Style="{StaticResource StickyControlButton}"
@@ -209,21 +241,35 @@
                 </Border>
             </StackPanel>
 
+            <!-- Formatting Toolbar (always visible) -->
+            <Border Grid.Row="2" Padding="6,4" Background="#11000000">
+                <WrapPanel>
+                    <Button Content="B" Click="BoldButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Bold"/>
+                    <Button Content="I" FontStyle="Italic" Click="ItalicButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Italic"/>
+                    <Button Content="U" Click="UnderlineButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Underline"/>
+                    <Button Content="S" Click="StrikethroughButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Strikethrough"/>
+                    <Button Content="🖍" Click="HighlightButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Highlight"/>
+                    <Button Content="•" Click="BulletsButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Bulleted list"/>
+                    <Button Content="1." Click="NumberingButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Numbered list"/>
+                    <Button Content="☑" Click="ChecklistButton_Click" Style="{StaticResource StickyToolbarButton}" ToolTip="Checklist item"/>
+                </WrapPanel>
+            </Border>
+
             <!-- Note Content -->
-            <TextBox x:Name="NoteContentTextBox"
-                     Grid.Row="2"
-                     Text="{Binding NoteContent, UpdateSourceTrigger=PropertyChanged}"
+            <RichTextBox x:Name="NoteRichTextBox"
+                     Grid.Row="3"
                      Background="Transparent"
                      Foreground="{Binding FontColor}"
                      CaretBrush="{Binding FontColor}"
                      BorderThickness="0"
                      FontFamily="{Binding FontFamily}"
                      FontSize="{Binding FontSize}"
-                     TextWrapping="Wrap"
-                     AcceptsReturn="True"
-                     AcceptsTab="True"
                      VerticalScrollBarVisibility="Auto"
                      Padding="10,8"
+                     AcceptsTab="True"
+                     TextChanged="NoteRichTextBox_TextChanged"
+                     PreviewKeyDown="NoteRichTextBox_PreviewKeyDown"
+                     PreviewMouseLeftButtonDown="NoteRichTextBox_PreviewMouseLeftButtonDown"
                      SpellCheck.IsEnabled="True"/>
         </Grid>
     </Border>

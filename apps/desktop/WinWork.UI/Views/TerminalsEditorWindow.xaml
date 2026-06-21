@@ -55,7 +55,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </Window.Resources>
 
-    <Border CornerRadius="12" Background="#FF1E1E2E" BorderBrush="#44FFFFFF" BorderThickness="1">
+    <Border x:Name="MainBorder" CornerRadius="12" Background="#FF1E1E2E" BorderBrush="#44FFFFFF" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="40"/>
@@ -65,7 +65,7 @@
             </Grid.RowDefinitions>
 
             <!-- Title Bar -->
-            <Border Grid.Row="0" Background="#FF2A2A3E" CornerRadius="12,12,0,0"
+            <Border Grid.Row="0" Background="#33FFFFFF" CornerRadius="12,12,0,0"
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid>
                     <TextBlock x:Name="TitleText" Text="🖥️ Configure Terminals"
@@ -135,7 +135,18 @@
                                                   Style="{StaticResource ComboStyle}" Margin="0,0,0,10">
                                             <ComboBoxItem Content="Local"/>
                                             <ComboBoxItem Content="SSH"/>
+                                            <ComboBoxItem Content="Saved Server"/>
                                         </ComboBox>
+
+                                        <!-- Saved Server Fields -->
+                                        <StackPanel Visibility="{Binding IsServerRefMode, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="Server" Style="{StaticResource LabelStyle}"/>
+                                            <ComboBox ItemsSource="{Binding AvailableServers}"
+                                                      SelectedItem="{Binding SelectedServer, Mode=TwoWay}"
+                                                      Style="{StaticResource ComboStyle}" Margin="0,0,0,10"/>
+                                            <TextBlock Text="Connects using that Server item's saved host, username, and credentials. Editing the Server later updates this tab too."
+                                                       Foreground="#99FFFFFF" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        </StackPanel>
 
                                         <!-- Local Fields -->
                                         <StackPanel Visibility="{Binding IsLocalMode, Converter={StaticResource BoolToVis}}">

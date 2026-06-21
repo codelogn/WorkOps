@@ -434,8 +434,10 @@ public partial class TerminalWorkspaceWidgetWindow : Window
     {
         try
         {
-            var profiles = new List<TerminalProfile> { profileItem.Profile };
-            ExternalTerminalLauncher.LaunchWorkspace(profiles, null);
+            var config = TerminalsConfig.CreateDefault();
+            config.Profiles.Add(profileItem.Profile);
+            var window = new TerminalWorkspaceWindow(config, profileItem.ParentLink.Name);
+            window.Show();
         }
         catch (Exception ex)
         {
@@ -453,8 +455,8 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         try
         {
             var config = TerminalsConfig.FromJson(link.TerminalsConfigJson) ?? TerminalsConfig.CreateDefault();
-            var profiles = config.Profiles.OrderBy(p => p.Order).Take(Math.Max(1, config.MaxAutoOpenTabs)).ToList();
-            ExternalTerminalLauncher.LaunchWorkspace(profiles, null);
+            var window = new TerminalWorkspaceWindow(config, link.Name);
+            window.Show();
         }
         catch (Exception ex)
         {

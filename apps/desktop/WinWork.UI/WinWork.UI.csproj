@@ -17,6 +17,7 @@
     <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
     <PackageReference Include="Microsoft.WindowsAPICodePack-Shell" Version="1.1.0" />
+    <PackageReference Include="VtNetCore" Version="1.0.30" />
   </ItemGroup>
 
   <ItemGroup>
@@ -94,17 +95,10 @@
     </PropertyGroup>
     
     <!-- Check if node_modules exists, if not run npm install -->
-    <Exec 
-      Condition="!Exists('$(ReactAppPath)\node_modules')"
-      Command="npm install" 
-      WorkingDirectory="$(ReactAppPath)" 
-      ContinueOnError="false" />
+    <Exec Condition="!Exists('$(ReactAppPath)\node_modules')" Command="npm install" WorkingDirectory="$(ReactAppPath)" ContinueOnError="false" />
     
     <!-- Build the React app -->
-    <Exec 
-      Command="npm run build" 
-      WorkingDirectory="$(ReactAppPath)" 
-      ContinueOnError="false" />
+    <Exec Command="npm run build" WorkingDirectory="$(ReactAppPath)" ContinueOnError="false" />
   </Target>
 
   <!-- Copy React build output to bin directory -->
@@ -122,10 +116,7 @@
       <ReactDistFiles Include="$(ReactDistPath)\**\*.*" />
     </ItemGroup>
     
-    <Copy 
-      SourceFiles="@(ReactDistFiles)" 
-      DestinationFiles="@(ReactDistFiles->'$(OutputWwwRootPath)\%(RecursiveDir)%(Filename)%(Extension)')" 
-      SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(ReactDistFiles)" DestinationFiles="@(ReactDistFiles->'$(OutputWwwRootPath)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- Copy React build output to publish directory -->
@@ -143,10 +134,7 @@
       <ReactDistFiles Include="$(ReactDistPath)\**\*.*" />
     </ItemGroup>
     
-    <Copy 
-      SourceFiles="@(ReactDistFiles)" 
-      DestinationFiles="@(ReactDistFiles->'$(PublishWwwRootPath)\%(RecursiveDir)%(Filename)%(Extension)')" 
-      SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(ReactDistFiles)" DestinationFiles="@(ReactDistFiles->'$(PublishWwwRootPath)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

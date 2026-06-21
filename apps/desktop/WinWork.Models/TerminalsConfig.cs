@@ -7,7 +7,9 @@ namespace WinWork.Models;
 public enum TerminalProfileMode
 {
     Local = 0,
-    SSH = 1
+    SSH = 1,
+    /// <summary>Tab connects using a saved Server item's connection details (live reference).</summary>
+    ServerRef = 2
 }
 
 public enum SshAuthType
@@ -76,6 +78,10 @@ public class TerminalProfile
 
     [JsonPropertyName("local")]
     public LocalProfileConfig? Local { get; set; }
+
+    /// <summary>When Mode == ServerRef, the Id of the LinkType.Server Link to connect through.</summary>
+    [JsonPropertyName("serverLinkId")]
+    public int? ServerLinkId { get; set; }
 
     [JsonPropertyName("startupCommand")]
     public string? StartupCommand { get; set; }

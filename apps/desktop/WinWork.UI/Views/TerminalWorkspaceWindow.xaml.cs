@@ -1,11 +1,12 @@
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
+using WinWork.Data.Repositories;
 using WinWork.Models;
+using WinWork.UI.Controls;
 
 namespace WinWork.UI.Views;
 
@@ -81,39 +82,24 @@ public partial class TerminalWorkspaceWindow : Window
 
     private Grid CreateTabContent(TerminalProfile profile, StackPanel header)
     {
-        var grid = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x2E)), Tag = profile };
+        var grid = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x2E)) };
 
-        var textBox = new RichTextBox
-        {
-            Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x2E)),
-            Foreground = Brushes.LightGray,
-            FontFamily = new FontFamily("Consolas, Courier New"),
-            FontSize = 13,
-            IsReadOnly = true,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Tag = "output",
-            BorderThickness = new Thickness(0)
-        };
+        var terminal = new TerminalControl();
 
-        var inputBox = new TextBox
+        var errorText = new TextBlock
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x3E)),
-            Foreground = Brushes.White,
-            CaretBrush = Brushes.White,
-            FontFamily = new FontFamily("Consolas, Courier New"),
+            Foreground = Brushes.IndianRed,
             FontSize = 13,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF)),
-            Padding = new Thickness(8, 6, 8, 6),
-            Tag = "input"
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(16),
+            VerticalAlignment = VerticalAlignment.Top,
+            Visibility = Visibility.Collapsed
         };
 
         var reconnectBtn = new Button
         {
             Content = "⟳ Reconnect",
             Visibility = Visibility.Collapsed,
-            Tag = profile,
             Background = new SolidColorBrush(Color.FromRgb(0x2D, 0x7D, 0xD2)),
             Foreground = Brushes.White,
             BorderThickness = new Thickness(0),
@@ -125,53 +111,35 @@ public partial class TerminalWorkspaceWindow : Window
         };
         reconnectBtn.Click += (s, e2) => { _ = ReconnectAsync(profile, grid, header); };
 
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        Grid.SetRow(textBox, 0);
-        Grid.SetRow(inputBox, 1);
-
-        grid.Children.Add(textBox);
-        grid.Children.Add(inputBox);
+        grid.Children.Add(terminal);
+        grid.Children.Add(errorText);
         grid.Children.Add(reconnectBtn);
-        Grid.SetRow(reconnectBtn, 0);
-
-        inputBox.KeyDown += (s, e) =>
-        {
-            if (e.Key == System.Windows.Input.Key.Enter)
-            {
-                var session = (ConPtySessionService?)grid.Tag;
-                if (session?.InputStream != null)
-                {
-                    var text = inputBox.Text + "\r\n";
-                    inputBox.Clear();
-                    _ = Task.Run(async () =>
-                    {
-                        var bytes = Encoding.UTF8.GetBytes(text);
-                        await session.InputStream.WriteAsync(bytes);
-                        await session.InputStream.FlushAsync();
-                    });
-                }
-                e.Handled = true;
-            }
-        };
 
         return grid;
     }
 
     private async Task StartSessionAsync(TerminalProfile profile, Grid content, StackPanel header)
     {
+        var terminal = content.Children.OfType<TerminalControl>().First();
         try
         {
-            var session = await CreateSessionAsync(profile);
+            var (session, credentialSecret) = await CreateSessionAsync(profile);
             _sessions.Add(session);
-            content.Tag = session;
+
+            ShowError(content, null);
+            ShowReconnect(content, visible: false);
             SetDot(header, connected: true);
-            await ReadOutputLoopAsync(session, content, header);
+
+            terminal.Disconnected += (_, _) =>
+            {
+                SetDot(header, connected: false);
+                ShowReconnect(content, visible: true);
+            };
+            terminal.AttachSession(session, credentialSecret);
         }
         catch (Exception ex)
         {
-            AppendText(content, $"\r\n[Error starting session: {ex.Message}]\r\n", Brushes.IndianRed);
+            ShowError(content, $"Error starting session: {ex.Message}");
             SetDot(header, connected: false);
             ShowReconnect(content, visible: true);
         }
@@ -180,18 +148,29 @@ public partial class TerminalWorkspaceWindow : Window
     private async Task ReconnectAsync(TerminalProfile profile, Grid content, StackPanel header)
     {
         ShowReconnect(content, visible: false);
-        ClearOutput(content);
+        ShowError(content, null);
         await StartSessionAsync(profile, content, header);
     }
 
-    private async Task<ConPtySessionService> CreateSessionAsync(TerminalProfile profile)
+    private async Task<(ConPtySessionService Session, string? CredentialSecret)> CreateSessionAsync(TerminalProfile profile)
     {
+        if (profile.Mode == TerminalProfileMode.ServerRef)
+            profile = await ResolveServerRefAsync(profile);
+
         if (profile.Mode == TerminalProfileMode.SSH)
         {
-            if (_secrets == null || _deps == null)
-                throw new InvalidOperationException("Secret storage or dependency service not available.");
-            var launcher = new SshSessionLauncher(_secrets, _deps);
-            return await launcher.LaunchAsync(profile.Ssh!, profile.Id, 0);
+            if (_deps == null)
+                throw new InvalidOperationException("Terminal dependency service not available.");
+
+            var launcher = new SshSessionLauncher(_deps);
+            var session = await launcher.LaunchAsync(profile.Ssh!);
+
+            string? secret = null;
+            var credKey = profile.Ssh?.CredentialKey;
+            if (credKey != null && _secrets != null)
+                secret = await _secrets.RetrieveAsync(credKey);
+
+            return (session, secret);
         }
         else
         {
@@ -210,40 +189,25 @@ public partial class TerminalWorkspaceWindow : Window
 
             var session = new ConPtySessionService();
             session.Start(cmdLine, workDir);
-            return session;
+            return (session, null);
         }
     }
 
-    private async Task ReadOutputLoopAsync(ConPtySessionService session, Grid content, StackPanel header)
+    private static async Task<TerminalProfile> ResolveServerRefAsync(TerminalProfile profile)
     {
-        var buf = new byte[8192];
-        try
-        {
-            while (session.IsRunning && session.OutputStream != null)
-            {
-                int n = await session.OutputStream.ReadAsync(buf);
-                if (n <= 0) break;
-                var text = Encoding.UTF8.GetString(buf, 0, n);
-                Dispatcher.Invoke(() => AppendText(content, text, Brushes.LightGray));
-            }
-        }
-        catch { }
-        Dispatcher.Invoke(() => { SetDot(header, connected: false); ShowReconnect(content, visible: true); });
+        if (Application.Current is not App app || app.Services == null)
+            throw new InvalidOperationException("Service provider not available.");
+
+        using var scope = app.Services.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<ILinkRepository>();
+        return await ServerProfileResolver.ResolveAsync(profile, repo);
     }
 
-    private static void AppendText(Grid content, string text, Brush brush)
+    private static void ShowError(Grid content, string? message)
     {
-        if (content.Children.OfType<RichTextBox>().FirstOrDefault() is not RichTextBox rtb) return;
-        var para = rtb.Document.Blocks.LastBlock as Paragraph ?? new Paragraph();
-        if (rtb.Document.Blocks.LastBlock == null) rtb.Document.Blocks.Add(para);
-        para.Inlines.Add(new Run(text) { Foreground = brush });
-        rtb.ScrollToEnd();
-    }
-
-    private static void ClearOutput(Grid content)
-    {
-        if (content.Children.OfType<RichTextBox>().FirstOrDefault() is RichTextBox rtb)
-            rtb.Document.Blocks.Clear();
+        if (content.Children.OfType<TextBlock>().FirstOrDefault() is not TextBlock tb) return;
+        tb.Text = message ?? string.Empty;
+        tb.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static void SetDot(StackPanel header, bool connected)
@@ -263,6 +227,13 @@ public partial class TerminalWorkspaceWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        foreach (var tab in TabStrip.Items.OfType<TabItem>())
+        {
+            if (tab.Content is Grid grid)
+                foreach (var terminal in grid.Children.OfType<TerminalControl>())
+                    terminal.Detach();
+        }
+
         foreach (var s in _sessions)
         {
             try { s.Dispose(); } catch { }

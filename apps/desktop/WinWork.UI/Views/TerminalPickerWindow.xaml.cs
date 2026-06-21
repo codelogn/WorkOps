@@ -60,10 +60,10 @@ public partial class TerminalPickerWindow : Window
         if (WorkspaceList.SelectedItem is not WorkspaceItem item) return;
 
         var config = TerminalsConfig.FromJson(item.Link.TerminalsConfigJson) ?? TerminalsConfig.CreateDefault();
-        var profiles = config.Profiles.OrderBy(p => p.Order).Take(Math.Max(1, config.MaxAutoOpenTabs)).ToList();
         try
         {
-            WinWork.Core.Services.ExternalTerminalLauncher.LaunchWorkspace(profiles, _folderPath);
+            var window = new TerminalWorkspaceWindow(config, item.Link.Name, _folderPath);
+            window.Show();
         }
         catch (Exception ex)
         {
@@ -86,9 +86,15 @@ public partial class TerminalPickerWindow : Window
 
         try
         {
-            WinWork.Core.Services.ExternalTerminalLauncher.LaunchLocal(
-                new LocalProfileConfig { Shell = shell, StartupDirectory = _folderPath },
-                _folderPath);
+            var config = TerminalsConfig.CreateDefault();
+            config.Profiles.Add(new TerminalProfile
+            {
+                Name = shellName,
+                Mode = TerminalProfileMode.Local,
+                Local = new LocalProfileConfig { Shell = shell, StartupDirectory = _folderPath }
+            });
+            var window = new TerminalWorkspaceWindow(config, shellName, _folderPath);
+            window.Show();
         }
         catch (Exception ex)
         {

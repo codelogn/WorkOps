@@ -24,6 +24,7 @@ public class LinkBuilder
     public LinkBuilder WithAccessCount(int count) { _link.AccessCount = count; return this; }
     public LinkBuilder WithStatus(string? status) { _link.Status = status; return this; }
     public LinkBuilder IsFavorite(bool value = true) { _link.IsFavorite = value; return this; }
+    public LinkBuilder WithServerConfigJson(string? json) { _link.ServerConfigJson = json; return this; }
 
     public Link Build() => _link;
 }
