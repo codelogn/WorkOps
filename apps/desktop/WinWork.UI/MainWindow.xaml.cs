@@ -609,6 +609,23 @@ public partial class MainWindow : Window
         settingsWindow.ShowDialog();
     }
 
+    private void AiChat_Click(object sender, RoutedEventArgs e)
+    {
+        int? linkId = null;
+        string? linkName = null;
+        if (DataContext is MainWindowViewModel vm && vm.SelectedLink != null)
+        {
+            linkId = vm.SelectedLink.Link.Id;
+            linkName = vm.SelectedLink.Link.Name;
+        }
+
+        var chatWindow = linkId != null
+            ? new Views.ChatWindow(linkId, linkName)
+            : new Views.ChatWindow();
+        chatWindow.Owner = this;
+        chatWindow.Show();
+    }
+
     #region Sidebar Handlers
 
     private bool _sidebarExpanded = false;

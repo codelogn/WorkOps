@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.AI;
+using WinWork.Core.AI.Providers;
 using WinWork.Core.Services;
 using WinWork.Core.Interfaces;
 
@@ -61,6 +63,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRuleActionExecutor, RuleActionExecutor>();
         services.AddSingleton<ILinkRuleEngine, LinkRuleEngine>();
         services.AddSingleton<EventAutomationEvaluator>();
+
+        // AI Chat services
+        services.AddSingleton<McpToolClient>();
+        services.AddScoped<IWinWorkToolRegistry, WinWorkToolRegistry>();
+        services.AddScoped<DirectToolBackend>();
+        services.AddScoped<McpBridgeToolBackend>();
+        services.AddScoped<IChatToolBackendFactory, ChatToolBackendFactory>();
+        services.AddScoped<IChatOrchestratorService, ChatOrchestratorService>();
+        services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();
 
         return services;
     }
