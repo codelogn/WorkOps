@@ -518,6 +518,40 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (TerminalsConfigJson): {ex.Message}");
             }
 
+            // Add ServerConfigJson column for Server item connection details (SSH/RDP)
+            try
+            {
+                Console.WriteLine("Attempting to add ServerConfigJson column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN ServerConfigJson TEXT NULL");
+                Console.WriteLine("ServerConfigJson column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("ServerConfigJson column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (ServerConfigJson): {ex.Message}");
+            }
+
+            // Add StickyNotePinned column for Sticky Note always-on-top persistence
+            try
+            {
+                Console.WriteLine("Attempting to add StickyNotePinned column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN StickyNotePinned INTEGER NOT NULL DEFAULT 0");
+                Console.WriteLine("StickyNotePinned column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("StickyNotePinned column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (StickyNotePinned): {ex.Message}");
+            }
+
             // Create ComponentInstances table if it doesn't exist
             try
             {

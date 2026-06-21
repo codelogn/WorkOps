@@ -6,7 +6,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Models;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
 
@@ -40,8 +43,27 @@ public partial class EventAutomationEditorWindow : Window
     public EventAutomationEditorWindow(EventAutomationConfig config)
     {
         InitializeComponent();
+
+        try
+        {
+            WindowStylingHelper.ApplyModernChrome(this);
+            WindowStylingHelper.ApplyConsistentStyling(this, TryGetSettingsService());
+        }
+        catch { }
+
         _config = config;
         LoadConfig();
+    }
+
+    private static ISettingsService? TryGetSettingsService()
+    {
+        try
+        {
+            if (Application.Current is App app)
+                return app.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+        }
+        catch { }
+        return null;
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

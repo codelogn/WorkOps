@@ -1283,7 +1283,8 @@ public partial class App : Application
                             linkOpenerService.SlideshowOpenRequested += OnSlideshowOpenRequested;
                             linkOpenerService.StickyNoteOpenRequested += OnStickyNoteOpenRequested;
                             linkOpenerService.TerminalsOpenRequested += OnTerminalsOpenRequested;
-                            FileLogger.Log("Notes, WebView, Slideshow, StickyNote, and Terminals window handlers setup successfully");
+                            linkOpenerService.ServerSshOpenRequested += OnServerSshOpenRequested;
+                            FileLogger.Log("Notes, WebView, Slideshow, StickyNote, Terminals, and Server window handlers setup successfully");
                         }
 
                         // Wire up rule engine screen flash handler
@@ -1303,7 +1304,41 @@ public partial class App : Application
                         FileLogger.Log($"ERROR: Failed to setup Notes window handler: {ex.Message}\nStack trace: {ex.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
                         System.Diagnostics.Debug.WriteLine($"Failed to setup Notes window handler: {ex.Message}");
                     }
-                    
+
+                    // Reopen any Sticky Notes the user pinned — pinning is itself the opt-in
+                    // signal, so this runs on every launch (not just Windows-startup launches),
+                    // unlike the IsWinStartEnabled-gated block below.
+                    try
+                    {
+                        var linkServiceForPins = _host.Services.GetService<WinWork.Core.Interfaces.ILinkService>();
+                        if (linkServiceForPins != null)
+                        {
+                            var allLinks = await linkServiceForPins.GetAllLinksAsync();
+                            var pinnedNotes = allLinks
+                                .Where(l => l.Type == WinWork.Models.LinkType.StickyNote && l.StickyNotePinned)
+                                .ToList();
+                            FileLogger.Log($"STARTUP: Found {pinnedNotes.Count} pinned sticky note(s) to reopen");
+
+                            foreach (var link in pinnedNotes)
+                            {
+                                try
+                                {
+                                    await linkServiceForPins.OpenLinkAsync(link.Id);
+                                    FileLogger.Log($"STARTUP: Reopened pinned sticky note '{link.Name}'");
+                                    await Task.Delay(200);
+                                }
+                                catch (Exception linkEx)
+                                {
+                                    FileLogger.Log($"STARTUP ERROR: Failed to reopen pinned sticky note '{link.Name}': {linkEx.Message}");
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        FileLogger.Log($"STARTUP ERROR: Failed to reopen pinned sticky notes: {ex.Message}");
+                    }
+
                     // Open startup-enabled links if launched at Windows startup
                     if (isStartupLaunch)
                     {
@@ -2173,10 +2208,8 @@ public partial class App : Application
                 try
                 {
                     var config = e.Config ?? WinWork.Models.TerminalsConfig.CreateDefault();
-                    var profiles = config.Profiles
-                        .OrderBy(p => p.Order)
-                        .Take(Math.Max(1, config.MaxAutoOpenTabs));
-                    WinWork.Core.Services.ExternalTerminalLauncher.LaunchWorkspace(profiles, null);
+                    var window = new WinWork.UI.Views.TerminalWorkspaceWindow(config, e.Link.Name);
+                    window.Show();
                 }
                 catch (Exception ex)
                 {
@@ -2187,6 +2220,31 @@ public partial class App : Application
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to handle Terminals open request: {ex.Message}");
+        }
+    }
+
+    private void OnServerSshOpenRequested(object? sender, WinWork.Core.Services.ServerSshOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    var config = WinWork.Models.TerminalsConfig.CreateDefault();
+                    config.Profiles.Add(e.Profile);
+                    var window = new WinWork.UI.Views.TerminalWorkspaceWindow(config, e.Link.Name);
+                    window.Show();
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("Server Connection Error", "Failed to open server connection.", ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to handle Server SSH open request: {ex.Message}");
         }
     }
 

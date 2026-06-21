@@ -88,5 +88,10 @@ public enum LinkType
     /// <summary>
     /// Terminal Workspace - multi-session tabbed terminal workspace (local shells + SSH remotes)
     /// </summary>
-    Terminals = 16
+    Terminals = 16,
+
+    /// <summary>
+    /// Server - SSH (Linux) or RDP (Windows) connection details with stored credentials
+    /// </summary>
+    Server = 17
 }

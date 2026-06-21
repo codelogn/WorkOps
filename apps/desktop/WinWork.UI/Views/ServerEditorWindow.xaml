@@ -1,0 +1,158 @@
+<Window x:Class="WinWork.UI.Views.ServerEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configure Server"
+        Height="560" Width="560"
+        MinHeight="480" MinWidth="480"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="CanResize">
+
+    <Window.Resources>
+        <Style x:Key="LabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="FieldBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#44FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="CaretBrush" Value="White"/>
+        </Style>
+        <Style x:Key="ComboStyle" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style x:Key="ActionBtn" TargetType="Button">
+            <Setter Property="Background" Value="#44FFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#66FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="MainBorder" CornerRadius="12" Background="#FF1E1E2E" BorderBrush="#44FFFFFF" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Title Bar -->
+            <Border Grid.Row="0" Background="#33FFFFFF" CornerRadius="12,12,0,0"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <TextBlock Text="🗄️ Configure Server"
+                               Foreground="White" FontWeight="Bold" FontSize="14"
+                               VerticalAlignment="Center" Margin="16,0,0,0"/>
+                    <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Margin="0,0,12,0" Click="CloseButton_Click"
+                            Background="Transparent" Foreground="#99FFFFFF" BorderThickness="0"
+                            FontSize="16" Cursor="Hand"/>
+                </Grid>
+            </Border>
+
+            <!-- Content -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="20,12,20,0">
+                <StackPanel>
+                    <TextBlock Text="Operating system" Style="{StaticResource LabelStyle}"/>
+                    <ComboBox x:Name="OsCombo" Style="{StaticResource ComboStyle}" Margin="0,0,0,12"
+                              SelectionChanged="OsCombo_SelectionChanged">
+                        <ComboBoxItem Content="Linux (SSH)"/>
+                        <ComboBoxItem Content="Windows (RDP)"/>
+                    </ComboBox>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="100"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="Host" Style="{StaticResource LabelStyle}"/>
+                            <TextBox x:Name="HostBox" Style="{StaticResource FieldBox}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Port" Style="{StaticResource LabelStyle}"/>
+                            <TextBox x:Name="PortBox" Style="{StaticResource FieldBox}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="Username" Style="{StaticResource LabelStyle}"/>
+                    <TextBox x:Name="UsernameBox" Style="{StaticResource FieldBox}" Margin="0,0,0,12"/>
+
+                    <!-- Linux-only fields -->
+                    <StackPanel x:Name="LinuxPanel">
+                        <TextBlock Text="Auth type" Style="{StaticResource LabelStyle}"/>
+                        <ComboBox x:Name="AuthTypeCombo" Style="{StaticResource ComboStyle}" Margin="0,0,0,12"
+                                  SelectionChanged="AuthTypeCombo_SelectionChanged">
+                            <ComboBoxItem Content="OpenSSH Key"/>
+                            <ComboBoxItem Content="Password"/>
+                        </ComboBox>
+
+                        <StackPanel x:Name="KeyFilePanel">
+                            <TextBlock Text="Key file" Style="{StaticResource LabelStyle}"/>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="KeyPathBox" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,8,0"/>
+                                <Button Grid.Column="1" Content="Browse" Click="BrowseKeyFile_Click" Style="{StaticResource ActionBtn}"/>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Text="Passphrase: " Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PassphraseStatusText" Text="Not set" Foreground="#88FF88" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Button Content="Set / Change" Click="SetPassphrase_Click"
+                                        Style="{StaticResource ActionBtn}" Margin="12,0,0,0" FontSize="11"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel x:Name="LinuxPasswordPanel">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Text="Password: " Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="LinuxPasswordStatusText" Text="Not set" Foreground="#88FF88" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Button Content="Set / Change" Click="SetLinuxPassword_Click"
+                                        Style="{StaticResource ActionBtn}" Margin="12,0,0,0" FontSize="11"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Windows-only fields -->
+                    <StackPanel x:Name="WindowsPanel" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <TextBlock Text="Password: " Foreground="#CCFFFFFF" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="WindowsPasswordStatusText" Text="Not set" Foreground="#88FF88" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            <Button Content="Set / Change" Click="SetWindowsPassword_Click"
+                                    Style="{StaticResource ActionBtn}" Margin="12,0,0,0" FontSize="11"/>
+                        </StackPanel>
+                        <TextBlock Text="Opening this server launches Remote Desktop and signs in automatically using the stored password."
+                                   Foreground="#99FFFFFF" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer Buttons -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,16">
+                <Button Content="Cancel" Click="Cancel_Click" Padding="20,8"
+                        Background="#33FFFFFF" Foreground="White" BorderThickness="0"
+                        FontSize="13" Cursor="Hand" Margin="0,0,8,0"/>
+                <Button Content="Save" Click="Save_Click" Padding="20,8"
+                        Background="#2D7DD2" Foreground="White" BorderThickness="0"
+                        FontSize="13" FontWeight="SemiBold" Cursor="Hand"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

@@ -108,6 +108,7 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.EventAutomation => "Event Automation",
                 LinkType.WebService => "Web Service",
                 LinkType.Terminals => "Terminal Workspace",
+                LinkType.Server => "Server",
                 _ => "Item"
             };
             
@@ -342,6 +343,7 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(IsEventAutomationType));
                         OnPropertyChanged(nameof(IsWebServiceType));
                         OnPropertyChanged(nameof(IsTerminalsType));
+                        OnPropertyChanged(nameof(IsServerType));
 
                         // Initialize slideshow panels when switching to Slideshow type
                         if (value == LinkType.Slideshow && _slideshowPanels.Count == 0)
@@ -544,10 +546,47 @@ public class LinkDialogViewModel : ViewModelBase
         }
         var ssh = _terminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.SSH);
         var local = _terminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.Local);
+        var serverRef = _terminalsConfig.Profiles.Count(p => p.Mode == TerminalProfileMode.ServerRef);
         var parts = new List<string>();
         if (ssh > 0) parts.Add($"{ssh} SSH");
         if (local > 0) parts.Add($"{local} local");
+        if (serverRef > 0) parts.Add($"{serverRef} saved server");
         TerminalsSummary = $"{_terminalsConfig.Profiles.Count} profile(s) ({string.Join(", ", parts)})";
+    }
+
+    // Server fields
+    private ServerConfig? _serverConfig;
+    private string _serverSummary = "No connection configured. Click Configure to set up.";
+
+    public bool IsServerType => SelectedLinkType == LinkType.Server;
+
+    public ServerConfig? ServerConfig
+    {
+        get => _serverConfig;
+        set
+        {
+            if (SetProperty(ref _serverConfig, value))
+                UpdateServerSummary();
+        }
+    }
+
+    public string ServerSummary
+    {
+        get => _serverSummary;
+        set => SetProperty(ref _serverSummary, value);
+    }
+
+    private void UpdateServerSummary()
+    {
+        if (_serverConfig == null || string.IsNullOrWhiteSpace(_serverConfig.Host))
+        {
+            ServerSummary = "No connection configured. Click Configure to set up.";
+            return;
+        }
+        var c = _serverConfig;
+        var osIcon = c.OS == ServerOS.Windows ? "🪟 Windows" : "🐧 Linux";
+        var who = string.IsNullOrWhiteSpace(c.Username) ? c.Host : $"{c.Username}@{c.Host}";
+        ServerSummary = $"{osIcon} · {who}:{c.Port}";
     }
 
     public string StickyNoteColor
@@ -594,7 +633,7 @@ public class LinkDialogViewModel : ViewModelBase
         10, 12, 14, 16, 18, 20, 24
     };
 
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService && SelectedLinkType != LinkType.Terminals;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService && SelectedLinkType != LinkType.Terminals && SelectedLinkType != LinkType.Server;
 
     public int GetOriginalLinkId() => _originalLink?.Id ?? 0;
 
@@ -1012,6 +1051,13 @@ public class LinkDialogViewModel : ViewModelBase
             UpdateTerminalsSummary();
         }
 
+        // Load Server configuration
+        if (link.Type == LinkType.Server)
+        {
+            _serverConfig = ServerConfig.FromJson(link.ServerConfigJson);
+            UpdateServerSummary();
+        }
+
         // Load Slideshow configuration
         if (link.Type == LinkType.Slideshow)
         {
@@ -1310,6 +1356,9 @@ public class LinkDialogViewModel : ViewModelBase
             case LinkType.Terminals:
                 // Terminals just needs a name; profiles are configured via the editor
                 return true;
+            case LinkType.Server:
+                // Server just needs a name; connection details are configured via the editor
+                return true;
             default:
                 // Other types require URL
                 bool hasUrl = !string.IsNullOrWhiteSpace(_url);
@@ -1467,6 +1516,19 @@ public class LinkDialogViewModel : ViewModelBase
             }
         }
 
+        // Save Server configuration
+        if (_selectedLinkType == LinkType.Server)
+        {
+            link.ServerConfigJson = _serverConfig?.ToJson();
+        }
+        else
+        {
+            if (_originalLink == null || _originalLink.Type != LinkType.Server)
+            {
+                link.ServerConfigJson = null;
+            }
+        }
+
         // Save Slideshow configuration
         if (_selectedLinkType == LinkType.Slideshow)
         {
@@ -1565,6 +1627,7 @@ public class LinkDialogViewModel : ViewModelBase
             EventAutomationConfigJson = _originalLink.EventAutomationConfigJson,
             WebServiceConfigJson = _originalLink.WebServiceConfigJson,
             TerminalsConfigJson = CloneTerminalsConfigJson(_originalLink.TerminalsConfigJson),
+            ServerConfigJson = CloneServerConfigJson(_originalLink.ServerConfigJson),
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };
@@ -1592,6 +1655,14 @@ public class LinkDialogViewModel : ViewModelBase
             profile.CredentialKey = null;
             if (profile.Ssh != null) profile.Ssh.CredentialKey = null;
         }
+        return config.ToJson();
+    }
+
+    private static string? CloneServerConfigJson(string? json)
+    {
+        var config = ServerConfig.FromJson(json);
+        if (config == null) return null;
+        config.CredentialKey = null;
         return config.ToJson();
     }
 

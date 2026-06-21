@@ -3,10 +3,21 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
+using WinWork.Data.Repositories;
 using WinWork.Models;
+using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
+
+public class ServerLinkOption
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public override string ToString() => Name;
+}
 
 public class ProfileViewModel : INotifyPropertyChanged
 {
@@ -25,9 +36,11 @@ public class ProfileViewModel : INotifyPropertyChanged
     private string _sshUsername = string.Empty;
     private string _authTypeString = "OpenSSH Key";
     private string? _sshKeyPath;
+    private ServerLinkOption? _selectedServer;
 
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string? CredentialKey { get; set; }
+    public ObservableCollection<ServerLinkOption> AvailableServers { get; } = new();
 
     public string DisplayName => string.IsNullOrWhiteSpace(_name) ? "New Profile" : _name;
 
@@ -40,11 +53,25 @@ public class ProfileViewModel : INotifyPropertyChanged
     public string ModeString
     {
         get => _modeString;
-        set { _modeString = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsLocalMode)); OnPropertyChanged(nameof(IsSshMode)); }
+        set
+        {
+            _modeString = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsLocalMode));
+            OnPropertyChanged(nameof(IsSshMode));
+            OnPropertyChanged(nameof(IsServerRefMode));
+        }
     }
 
     public bool IsLocalMode => ModeString == "Local";
     public bool IsSshMode => ModeString == "SSH";
+    public bool IsServerRefMode => ModeString == "Saved Server";
+
+    public ServerLinkOption? SelectedServer
+    {
+        get => _selectedServer;
+        set { _selectedServer = value; OnPropertyChanged(); }
+    }
 
     public string ShellString
     {
@@ -100,10 +127,13 @@ public class ProfileViewModel : INotifyPropertyChanged
     public string PassphraseStatus => CredentialKey != null ? "● Stored" : "Not set";
     public string PasswordStatus => CredentialKey != null ? "● Stored" : "Not set";
 
-    public ProfileViewModel(ISecretStorage? secrets, int linkId)
+    public ProfileViewModel(ISecretStorage? secrets, int linkId, IEnumerable<ServerLinkOption>? availableServers = null)
     {
         _secrets = secrets;
         _linkId = linkId;
+        if (availableServers != null)
+            foreach (var s in availableServers)
+                AvailableServers.Add(s);
     }
 
     public void RefreshCredentialStatus()
@@ -116,10 +146,11 @@ public class ProfileViewModel : INotifyPropertyChanged
     {
         Id = Id,
         Name = Name,
-        Mode = IsLocalMode ? TerminalProfileMode.Local : TerminalProfileMode.SSH,
+        Mode = IsLocalMode ? TerminalProfileMode.Local : IsSshMode ? TerminalProfileMode.SSH : TerminalProfileMode.ServerRef,
         Order = order,
         CredentialKey = CredentialKey,
         StartupCommand = StartupCommand,
+        ServerLinkId = IsServerRefMode ? SelectedServer?.Id : null,
         Local = IsLocalMode ? new LocalProfileConfig
         {
             Shell = ShellString switch
@@ -143,13 +174,18 @@ public class ProfileViewModel : INotifyPropertyChanged
         } : null
     };
 
-    public static ProfileViewModel FromModel(TerminalProfile m, ISecretStorage? secrets, int linkId)
+    public static ProfileViewModel FromModel(TerminalProfile m, ISecretStorage? secrets, int linkId, IEnumerable<ServerLinkOption>? availableServers = null)
     {
-        var vm = new ProfileViewModel(secrets, linkId)
+        var vm = new ProfileViewModel(secrets, linkId, availableServers)
         {
             Id = m.Id,
             Name = m.Name,
-            ModeString = m.Mode == TerminalProfileMode.SSH ? "SSH" : "Local",
+            ModeString = m.Mode switch
+            {
+                TerminalProfileMode.SSH => "SSH",
+                TerminalProfileMode.ServerRef => "Saved Server",
+                _ => "Local"
+            },
             CredentialKey = m.CredentialKey ?? m.Ssh?.CredentialKey,
             StartupCommand = m.StartupCommand
         };
@@ -172,6 +208,10 @@ public class ProfileViewModel : INotifyPropertyChanged
             vm.SshUsername = m.Ssh.Username;
             vm.AuthTypeString = m.Ssh.AuthType == SshAuthType.Password ? "Password" : "OpenSSH Key";
             vm.SshKeyPath = m.Ssh.KeyPath;
+        }
+        if (m.Mode == TerminalProfileMode.ServerRef && m.ServerLinkId.HasValue)
+        {
+            vm.SelectedServer = vm.AvailableServers.FirstOrDefault(s => s.Id == m.ServerLinkId.Value);
         }
         return vm;
     }
@@ -198,6 +238,7 @@ public partial class TerminalsEditorWindow : Window
 {
     private readonly ISecretStorage? _secrets;
     private readonly int _linkId;
+    private readonly List<ServerLinkOption> _availableServers;
     private readonly EditorViewModel _vm = new();
     public TerminalsConfig? ResultConfig { get; private set; }
 
@@ -205,16 +246,35 @@ public partial class TerminalsEditorWindow : Window
     {
         _linkId = linkId;
         _secrets = TryGetSecretStorage();
+        _availableServers = LoadAvailableLinuxServers();
         InitializeComponent();
+
+        try
+        {
+            WindowStylingHelper.ApplyModernChrome(this);
+            WindowStylingHelper.ApplyConsistentStyling(this, TryGetSettingsService());
+        }
+        catch { }
 
         _vm.MaxAutoOpenTabs = config.MaxAutoOpenTabs;
         foreach (var p in config.Profiles.OrderBy(x => x.Order))
-            _vm.Profiles.Add(ProfileViewModel.FromModel(p, _secrets, linkId));
+            _vm.Profiles.Add(ProfileViewModel.FromModel(p, _secrets, linkId, _availableServers));
 
         DataContext = _vm;
         ProfilesPanel.ItemsSource = _vm.Profiles;
         MaxTabsBox.DataContext = _vm;
         TitleText.Text = "🖥️ Configure Terminal Workspace";
+    }
+
+    private static ISettingsService? TryGetSettingsService()
+    {
+        try
+        {
+            if (Application.Current is App app)
+                return app.Services?.GetService(typeof(ISettingsService)) as ISettingsService;
+        }
+        catch { }
+        return null;
     }
 
     private static ISecretStorage? TryGetSecretStorage()
@@ -226,6 +286,32 @@ public partial class TerminalsEditorWindow : Window
         }
         catch { }
         return null;
+    }
+
+    /// <summary>
+    /// Loads vault Server items with OS=Linux so they can be picked as a "Saved Server" tab.
+    /// Windows servers can't be a terminal tab (they open RDP instead), so they're excluded.
+    /// </summary>
+    private static List<ServerLinkOption> LoadAvailableLinuxServers()
+    {
+        var result = new List<ServerLinkOption>();
+        try
+        {
+            if (Application.Current is not App app || app.Services == null) return result;
+            using var scope = app.Services.CreateScope();
+            var repo = scope.ServiceProvider.GetRequiredService<ILinkRepository>();
+            var allLinks = repo.GetAllAsync().GetAwaiter().GetResult();
+            foreach (var link in allLinks)
+            {
+                if (link.Type != LinkType.Server) continue;
+                var serverConfig = ServerConfig.FromJson(link.ServerConfigJson);
+                if (serverConfig == null || serverConfig.OS != ServerOS.Linux) continue;
+                result.Add(new ServerLinkOption { Id = link.Id, Name = link.Name });
+            }
+            result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        }
+        catch { }
+        return result;
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -262,7 +348,7 @@ public partial class TerminalsEditorWindow : Window
 
     private void AddProfile_Click(object sender, RoutedEventArgs e)
     {
-        _vm.Profiles.Add(new ProfileViewModel(_secrets, _linkId));
+        _vm.Profiles.Add(new ProfileViewModel(_secrets, _linkId, _availableServers));
     }
 
     private void RemoveProfile_Click(object sender, RoutedEventArgs e)

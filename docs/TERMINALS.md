@@ -4,6 +4,8 @@
 
 Implement a new **Terminals** item type inside WinWork that groups multiple terminal sessions (local and/or SSH remote) into a named workspace. Opening the item launches an in-app tabbed terminal window with all configured sessions. The feature integrates with Windows Explorer via a right-click context menu entry, uses Windows Credential Manager for secure secret storage, and is fully license-safe for corporate redistribution.
 
+A profile can also point at a saved **Server** vault item instead of repeating its own host/username/credentials — see [SERVERS.md](SERVERS.md) for the Server item type, RDP auto-login, and how that "Saved Server" mode keeps one source of truth between a vault Server and any workspace tabs that reference it.
+
 ---
 
 ## Goals
@@ -31,7 +33,8 @@ Implement a new **Terminals** item type inside WinWork that groups multiple term
 
 | Decision | Choice | Reason |
 |---|---|---|
-| Terminal rendering engine | Native ConPTY via P/Invoke in WPF | Full I/O ownership, extensible, no license issues |
+| Terminal rendering engine | Native ConPTY via P/Invoke, parsed/rendered by `TerminalControl` | Full I/O ownership, extensible, no license issues |
+| VT100/xterm escape-sequence parsing | `VtNetCore` (MIT-licensed, netstandard2.0) | Avoids hand-writing an ANSI parser; gives real `vim`/`htop`/`less` support |
 | SSH execution | Windows OpenSSH ssh.exe (built into Win10/11) | No extra install, corporate-safe |
 | Secret storage | Windows Credential Manager | OS-managed DPAPI encryption, per-user, no admin |
 | Local shells | powershell.exe, cmd.exe, pwsh.exe (if installed), wsl.exe (if installed) | Native Windows only |
@@ -100,7 +103,8 @@ TerminalsConfigJson TEXT NULL   -- JSON-serialized TerminalsConfig object (max 2
 }
 ```
 
-**Profile modes:** `Local`, `SSH`
+**Profile modes:** `Local`, `SSH`, `ServerRef` ("Saved Server" in the editor — connects using a saved
+vault Server item's host/username/credentials instead of its own; see [SERVERS.md](SERVERS.md))
 
 **Local shell values:** `powershell`, `cmd`, `pwsh`, `wsl`
 
@@ -200,6 +204,11 @@ Full-screen WPF dialog using the same dark window style as WebServiceEditorWindo
 - If `Password`: password status label + Set/Change button
 - Startup command field (optional — e.g. run a remote command immediately after login)
 
+**When Saved Server is selected, show:**
+- A dropdown of vault Server items with OS = Linux (Windows servers open RDP, not a terminal tab)
+- A short note that the tab connects using that Server's host/username/credentials, and that
+  editing the Server later changes what the tab connects with on its next open
+
 ### Credential Sub-Dialog
 
 Opens when user clicks "Set Credential" or "Change":
@@ -258,16 +267,21 @@ ssh.exe -i "C:\Users\user\.ssh\id_rsa" -p 22 admin@192.168.1.10
 ```
 
 - Key path passed via `-i`
-- Passphrase: injected via the ConPTY I/O stream at the SSH passphrase prompt if ssh-agent is unavailable
-- Password auth: injected via the ConPTY I/O stream at the SSH password prompt
+- Passphrase/password: `TerminalControl` watches the decoded ConPTY output for a `password:`/`passphrase` prompt during the first ~15 seconds after connecting and types the stored secret once, automatically
 - ssh.exe resolved from: PATH, then `%ProgramFiles%\OpenSSH\ssh.exe`, then `%SystemRoot%\System32\OpenSSH\ssh.exe`
 
 ### ConPTY Integration
 
 - Uses `CreatePseudoConsole` Win32 API via P/Invoke (available since Windows 10 1809)
-- Each tab runs its own ConPTY instance (independent I/O streams)
-- Terminal output rendered in a WPF control reading the ConPTY pipe
-- Resize events forwarded to ConPTY via `ResizePseudoConsole`
+- Each tab runs its own ConPTY instance (independent I/O streams), owned by one `TerminalControl`
+- `TerminalControl` feeds the raw ConPTY output bytes into a `VtNetCore` `VirtualTerminalController`,
+  which maintains the actual screen buffer (cursor position, colors, alternate-screen mode for
+  `vim`/`htop`/`less`), and renders that buffer directly via `DrawingContext`
+- Keystrokes are forwarded raw (not line-buffered): printable text via WPF `TextInput`, and
+  arrows/Tab/Enter/Backspace/Delete/Home/End/PageUp/PageDown/F1-F12/Ctrl+letter via
+  `WinWork.Core.Services.TerminalKeyEncoder`, so tab-completion, shell history, and Ctrl+C all work
+  the same as a normal terminal
+- Resize events forwarded to ConPTY via `ResizePseudoConsole` whenever the tab's pixel size changes
 
 ---
 

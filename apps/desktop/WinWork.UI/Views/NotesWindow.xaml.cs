@@ -37,7 +37,7 @@ public partial class NotesWindow : Window
         {
             try
             {
-                var doc = NotesViewModel.DeserializeFlowDocumentFromXaml(link.Notes);
+                var doc = FlowDocumentSerializer.DeserializeFromXaml(link.Notes);
                 if (doc != null)
                 {
                     NotesRichTextBox.Document = doc;

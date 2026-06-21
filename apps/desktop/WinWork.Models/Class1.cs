@@ -169,6 +169,11 @@ public class Link
     public double? StickyNoteFontSize { get; set; }
 
     /// <summary>
+    /// Whether this Sticky Note window should stay topmost (always-on-top). Persists across reopen.
+    /// </summary>
+    public bool StickyNotePinned { get; set; } = false;
+
+    /// <summary>
     /// JSON-serialized event automation configuration (source type, conditions, actions).
     /// Only used when Type == LinkType.EventAutomation.
     /// </summary>
@@ -185,6 +190,12 @@ public class Link
     /// Only used when Type == LinkType.Terminals.
     /// </summary>
     public string? TerminalsConfigJson { get; set; }
+
+    /// <summary>
+    /// JSON-serialized server connection configuration (SSH/RDP host, OS, username, auth).
+    /// Only used when Type == LinkType.Server.
+    /// </summary>
+    public string? ServerConfigJson { get; set; }
 
     // Navigation properties
     public virtual Link? Parent { get; set; }

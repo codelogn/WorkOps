@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Input;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
@@ -18,6 +19,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
     private string _fontColor = "#333311"; // Dark default
     private string _fontFamily = "Segoe UI";
     private double _fontSize = 14;
+    private bool _isPinned;
 
     public StickyNoteViewModel(ILinkService linkService, Link link)
     {
@@ -32,11 +34,15 @@ public class StickyNoteViewModel : INotifyPropertyChanged
         FontColor = link.StickyNoteFontColor ?? "#333311";
         FontFamily = link.StickyNoteFontFamily ?? "Segoe UI";
         FontSize = link.StickyNoteFontSize ?? 14;
+        IsPinned = link.StickyNotePinned;
 
         // Initialize commands
         SaveCommand = new RelayCommand(ExecuteSave, CanExecuteSave);
         CancelCommand = new RelayCommand(ExecuteCancel);
     }
+
+    /// <summary>Lets the view hand back the live RichTextBox document at save time.</summary>
+    public Func<FlowDocument?>? GetCurrentDocument { get; set; }
 
     public string NoteName
     {
@@ -86,13 +92,11 @@ public class StickyNoteViewModel : INotifyPropertyChanged
         set => SetProperty(ref _fontSize, value);
     }
 
-    public bool HasUnsavedChanges =>
-        NoteName != _link.Name ||
-        NoteContent != (_link.Notes ?? string.Empty) ||
-        BackgroundColor != (_link.StickyNoteColor ?? "#FFFACD") ||
-        FontColor != (_link.StickyNoteFontColor ?? "#333311") ||
-        FontFamily != (_link.StickyNoteFontFamily ?? "Segoe UI") ||
-        FontSize != (_link.StickyNoteFontSize ?? 14);
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set => SetProperty(ref _isPinned, value);
+    }
 
     public ICommand SaveCommand { get; }
     public ICommand CancelCommand { get; }
@@ -103,13 +107,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
     {
         try
         {
-            _link.Name = NoteName;
-            _link.Notes = NoteContent;
-            _link.StickyNoteColor = BackgroundColor;
-            _link.StickyNoteFontColor = FontColor;
-            _link.StickyNoteFontFamily = FontFamily;
-            _link.StickyNoteFontSize = FontSize;
-
+            ApplyToLink();
             await _linkService.UpdateLinkAsync(_link);
             CloseRequested?.Invoke();
         }
@@ -123,23 +121,31 @@ public class StickyNoteViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Silent auto-save without closing the window.
+    /// Silent auto-save without closing the window. The code-behind only restarts the debounce
+    /// timer that calls this when something actually changed, so this always saves unconditionally
+    /// rather than re-deriving a "did anything change" check against the rich-text document.
     /// </summary>
     public async void AutoSave()
     {
-        if (!HasUnsavedChanges) return;
         try
         {
-            _link.Name = NoteName;
-            _link.Notes = NoteContent;
-            _link.StickyNoteColor = BackgroundColor;
-            _link.StickyNoteFontColor = FontColor;
-            _link.StickyNoteFontFamily = FontFamily;
-            _link.StickyNoteFontSize = FontSize;
-
+            ApplyToLink();
             await _linkService.UpdateLinkAsync(_link);
         }
         catch { }
+    }
+
+    private void ApplyToLink()
+    {
+        _link.Name = NoteName;
+        _link.Notes = GetCurrentDocument?.Invoke() is FlowDocument doc
+            ? WinWork.UI.Utils.FlowDocumentSerializer.SerializeToXaml(doc)
+            : NoteContent;
+        _link.StickyNoteColor = BackgroundColor;
+        _link.StickyNoteFontColor = FontColor;
+        _link.StickyNoteFontFamily = FontFamily;
+        _link.StickyNoteFontSize = FontSize;
+        _link.StickyNotePinned = IsPinned;
     }
 
     private bool CanExecuteSave()

@@ -139,6 +139,24 @@ public partial class LinkEditFormControl : System.Windows.Controls.UserControl
         }
     }
 
+    private void ConfigureServer_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (GetViewModel() is not { } vm) return;
+            var linkId = vm.IsEditMode ? vm.GetOriginalLinkId() : 0;
+            var config = vm.ServerConfig ?? ServerConfig.CreateDefault();
+            var editor = new ServerEditorWindow(config, linkId) { Owner = GetOwnerWindow() };
+            if (editor.ShowDialog() == true)
+                vm.ServerConfig = editor.ResultConfig;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error opening Server editor:\n{ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     // ── Sticky Note color pickers ─────────────────────────────────────────────
 
     private void StickyBgColor_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
