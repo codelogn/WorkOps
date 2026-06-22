@@ -42,6 +42,9 @@ public class WindowsCredentialManagerStorage : ISecretStorage
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern void CredFree(IntPtr buffer);
 
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredEnumerateW(string? filter, uint flags, out uint count, out IntPtr pCredentials);
+
     public Task StoreAsync(string key, string secret)
     {
         var secretBytes = Encoding.Unicode.GetBytes(secret);
@@ -99,5 +102,40 @@ public class WindowsCredentialManagerStorage : ISecretStorage
             return Task.FromResult(false);
         CredFree(credPtr);
         return Task.FromResult(true);
+    }
+
+    public Task<IReadOnlyList<CredentialMetadata>> ListAsync(string targetNamePrefix)
+    {
+        var results = new List<CredentialMetadata>();
+        if (!CredEnumerateW(targetNamePrefix, 0, out var count, out var pCredentials))
+        {
+            // ERROR_NOT_FOUND just means no credentials matched the filter.
+            return Task.FromResult<IReadOnlyList<CredentialMetadata>>(results);
+        }
+
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var credPtr = Marshal.ReadIntPtr(pCredentials, i * IntPtr.Size);
+                var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
+                results.Add(new CredentialMetadata(cred.TargetName, (int)cred.Type, FileTimeToDateTime(cred.LastWritten)));
+                // Deliberately never reads cred.CredentialBlob/CredentialBlobSize here.
+            }
+        }
+        finally
+        {
+            CredFree(pCredentials);
+        }
+
+        return Task.FromResult<IReadOnlyList<CredentialMetadata>>(results);
+    }
+
+    private static DateTime? FileTimeToDateTime(System.Runtime.InteropServices.ComTypes.FILETIME ft)
+    {
+        long fileTime = ((long)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime;
+        if (fileTime <= 0) return null;
+        try { return DateTime.FromFileTimeUtc(fileTime); }
+        catch { return null; }
     }
 }

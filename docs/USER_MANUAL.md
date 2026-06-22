@@ -471,6 +471,22 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **Auto-sync interval** — how often to sync automatically
 - **Conflict resolution**: Keep Server, Keep Client, Merge, or Save as Copy
 
+### AI Chat
+- **Settings > Advanced > AI Chat** — configure in-app natural language assistant
+- **Enable AI Chat** — master toggle
+- **Integration mode**:
+  - **DirectTools** — tool calls run in-process (fastest)
+  - **McpBridge** — tool calls route through the local MCP server (same path as Cursor/Claude Desktop)
+- **LLM provider** — OpenAI, Anthropic, or Ollama (local)
+- **Model** — provider-specific model id (e.g. `gpt-4o-mini`, `claude-3-5-sonnet-latest`, `llama3.2`)
+- **Base URL** — optional override (Ollama default: `http://127.0.0.1:11434`)
+- **API key** — stored in Windows Credential Manager (not the database)
+- **Confirm destructive actions** — require confirmation before delete
+- **Auto-start MCP server** — when using MCP bridge mode, start the MCP server automatically if stopped
+- Open chat from the sidebar **AI Chat** button or **Open AI Chat** in settings
+- The chat window uses the same **Application background color** and **transparency** from **Settings > Interface** (when "Use common style for all windows" is enabled)
+- Supports all link types (folders, todos, terminals, server profiles, etc.) and tags via tool calling
+
 ### MCP Server
 - Enable/disable the built-in MCP (Model Context Protocol) server
 - Configure host, port, and API key

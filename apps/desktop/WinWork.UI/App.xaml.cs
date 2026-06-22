@@ -1749,6 +1749,8 @@ public partial class App : Application
                 // Without this, GetService<GlobalSearchViewModel>() returns null and the widget
                 // silently refuses to show.
                 services.AddTransient<WinWork.UI.ViewModels.GlobalSearchViewModel>();
+                services.AddTransient<WinWork.UI.Views.ChatWindow>();
+                services.AddTransient<WinWork.UI.ViewModels.ChatViewModel>();
                 services.AddTransient<WinWork.UI.Views.NotificationsWindow>();
                 services.AddTransient<WinWork.UI.ViewModels.NotificationsViewModel>();
                 services.AddTransient<WinWork.UI.Views.ToDoWindow>();

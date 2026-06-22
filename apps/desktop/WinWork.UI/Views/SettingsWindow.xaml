@@ -285,7 +285,9 @@
                                         <TreeViewItem Header="Performance" Tag="Performance"/>
                                         <TreeViewItem Header="Security" Tag="Security"/>
                                         <TreeViewItem Header="Logging" Tag="Logging"/>
+                                        <TreeViewItem Header="AI Chat" Tag="AiChat"/>
                                         <TreeViewItem Header="MCP Server" Tag="McpServer"/>
+                                        <TreeViewItem Header="Development" Tag="Development"/>
                                     </TreeViewItem>
 
                                     <TreeViewItem Header="About" Tag="About"/>

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
@@ -9,23 +8,20 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using WinWork.Core.AI;
 using WinWork.Core.Interfaces;
-using WinWork.Models;
 
 namespace WinWork.Core.Services;
 
 /// <summary>
-/// MCP (Model Context Protocol) server implementation using Kestrel
-/// Implements JSON-RPC 2.0 protocol for AI agent integration
+/// MCP (Model Context Protocol) server implementation using Kestrel.
+/// Implements JSON-RPC 2.0 protocol for AI agent integration.
 /// </summary>
 public class McpServerService : IMcpServerService
 {
     private readonly IServiceProvider _serviceProvider;
     private IHost? _host;
     private string? _apiKey;
-    private bool _useHttps;
-    private string? _certPath;
-    private string? _certPassword;
 
     public bool IsRunning => _host != null;
 
@@ -47,17 +43,12 @@ public class McpServerService : IMcpServerService
     public async Task StartAsync(string host, int port, string apiKey, bool useHttps = false, string? certPath = null, string? certPassword = null)
     {
         if (IsRunning)
-        {
             await StopAsync();
-        }
 
         _apiKey = apiKey;
-        _useHttps = useHttps;
-        _certPath = certPath;
-        _certPassword = certPassword;
 
         var builder = WebApplication.CreateBuilder();
-        
+
         builder.WebHost.ConfigureKestrel(options =>
         {
             if (useHttps && !string.IsNullOrEmpty(certPath) && File.Exists(certPath))
@@ -73,32 +64,20 @@ public class McpServerService : IMcpServerService
             }
         });
 
-        // Register the main service provider so we can create scopes
         builder.Services.AddSingleton(_serviceProvider);
         builder.Services.AddSingleton(this);
-        
         builder.Logging.ClearProviders();
         builder.Logging.AddConsole();
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
         var app = builder.Build();
 
-        // MCP endpoint - JSON-RPC 2.0
         app.MapPost("/mcp", async (HttpContext context) =>
         {
-            // Verify API key
-            if (!context.Request.Headers.Authorization.ToString().StartsWith("Bearer "))
+            if (!IsAuthorized(context))
             {
-                context.Response.StatusCode = 401;
-                await context.Response.WriteAsJsonAsync(new { error = "Missing or invalid Authorization header" });
-                return;
-            }
-
-            var token = context.Request.Headers.Authorization.ToString().Replace("Bearer ", "");
-            if (token != _apiKey)
-            {
-                context.Response.StatusCode = 403;
-                await context.Response.WriteAsJsonAsync(new { error = "Invalid API key" });
+                context.Response.StatusCode = context.Request.Headers.Authorization.Count == 0 ? 401 : 403;
+                await context.Response.WriteAsJsonAsync(new { error = "Unauthorized" });
                 return;
             }
 
@@ -106,7 +85,7 @@ public class McpServerService : IMcpServerService
             {
                 using var reader = new StreamReader(context.Request.Body);
                 var body = await reader.ReadToEndAsync();
-                var request = JsonSerializer.Deserialize<JsonRpcRequest>(body);
+                var request = JsonSerializer.Deserialize<McpJsonRpcRequest>(body);
 
                 if (request == null)
                 {
@@ -115,7 +94,7 @@ public class McpServerService : IMcpServerService
                     return;
                 }
 
-                var response = await HandleJsonRpcRequest(request);
+                var response = await HandleJsonRpcRequestAsync(request);
                 await context.Response.WriteAsJsonAsync(response);
             }
             catch (Exception ex)
@@ -125,41 +104,25 @@ public class McpServerService : IMcpServerService
             }
         });
 
-        // Health check endpoint
         app.MapGet("/health", () => new { status = "healthy", service = "WinWork MCP Server" });
 
-        // Tools discovery endpoint (MCP standard)
-        app.MapGet("/mcp/tools", (HttpContext context) =>
+        app.MapGet("/mcp/tools", async (HttpContext context) =>
         {
-            // Verify API key
-            if (!context.Request.Headers.Authorization.ToString().StartsWith("Bearer "))
+            if (!IsAuthorized(context))
             {
-                context.Response.StatusCode = 401;
-                return Task.CompletedTask;
+                context.Response.StatusCode = context.Request.Headers.Authorization.Count == 0 ? 401 : 403;
+                return;
             }
 
-            var token = context.Request.Headers.Authorization.ToString().Replace("Bearer ", "");
-            if (token != _apiKey)
+            using var scope = _serviceProvider.CreateScope();
+            var registry = scope.ServiceProvider.GetRequiredService<IWinWorkToolRegistry>();
+            var tools = registry.GetToolDefinitions().Select(t => new
             {
-                context.Response.StatusCode = 403;
-                return Task.CompletedTask;
-            }
-
-            return context.Response.WriteAsJsonAsync(new
-            {
-                tools = new object[]
-                {
-                    new { name = "list_links", description = "Get all links from WinWork", parameters = new { } },
-                    new { name = "get_link", description = "Get a specific link by ID", parameters = new { id = "integer" } },
-                    new { name = "search_links", description = "Search links by query", parameters = new { query = "string" } },
-                    new { name = "create_link", description = "Create a new link", parameters = new { name = "string", url = "string", type = "string", description = "string" } },
-                    new { name = "update_link", description = "Update an existing link", parameters = new { id = "integer", name = "string", url = "string", description = "string" } },
-                    new { name = "delete_link", description = "Delete a link by ID", parameters = new { id = "integer" } },
-                    new { name = "list_tags", description = "Get all tags", parameters = new { } },
-                    new { name = "create_tag", description = "Create a new tag", parameters = new { name = "string", color = "string" } },
-                    new { name = "export_data", description = "Export WinWork data to CSV", parameters = new { } }
-                }
+                name = t.Name,
+                description = t.Description,
+                parameters = t.ParametersSchema
             });
+            await context.Response.WriteAsJsonAsync(new { tools });
         });
 
         _host = app;
@@ -176,28 +139,31 @@ public class McpServerService : IMcpServerService
         }
     }
 
-    private async Task<JsonRpcResponse> HandleJsonRpcRequest(JsonRpcRequest request)
+    private bool IsAuthorized(HttpContext context)
+    {
+        if (!context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var token = context.Request.Headers.Authorization.ToString()["Bearer ".Length..];
+        return token == _apiKey;
+    }
+
+    private async Task<McpJsonRpcResponse> HandleJsonRpcRequestAsync(McpJsonRpcRequest request)
     {
         try
         {
-            var result = request.Method switch
-            {
-                "list_links" => await HandleListLinks(),
-                "get_link" => await HandleGetLink(request.Params),
-                "search_links" => await HandleSearchLinks(request.Params),
-                "create_link" => await HandleCreateLink(request.Params),
-                "update_link" => await HandleUpdateLink(request.Params),
-                "delete_link" => await HandleDeleteLink(request.Params),
-                "list_tags" => await HandleListTags(),
-                "create_tag" => await HandleCreateTag(request.Params),
-                "export_data" => await HandleExportData(),
-                _ => throw new Exception($"Method not found: {request.Method}")
-            };
+            using var scope = _serviceProvider.CreateScope();
+            var registry = scope.ServiceProvider.GetRequiredService<IWinWorkToolRegistry>();
+            var args = request.Params ?? default;
+            var execution = await registry.ExecuteAsync(request.Method, args);
 
-            return new JsonRpcResponse
+            if (!execution.Success)
+                throw new InvalidOperationException(execution.Error ?? "Tool execution failed");
+
+            return new McpJsonRpcResponse
             {
                 Jsonrpc = "2.0",
-                Result = result,
+                Result = execution.Result,
                 Id = request.Id
             };
         }
@@ -207,274 +173,18 @@ public class McpServerService : IMcpServerService
         }
     }
 
-    private async Task<object> HandleListLinks()
+    private static McpJsonRpcResponse CreateErrorResponse(object? id, int code, string message)
     {
-        using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
-        var links = await linkService.GetAllLinksAsync();
-        return new
-        {
-            links = links.Select(l => new
-            {
-                l.Id,
-                l.Name,
-                l.Url,
-                type = l.Type.ToString(),
-                l.Description,
-                l.Notes,
-                l.ParentId,
-                l.SortOrder,
-                l.IsHotclick,
-                l.CreatedAt,
-                l.UpdatedAt
-            })
-        };
-    }
-
-    private async Task<object> HandleGetLink(JsonElement? paramsElement)
-    {
-        if (paramsElement == null || !paramsElement.Value.TryGetProperty("id", out var idElement))
-        {
-            throw new Exception("Missing 'id' parameter");
-        }
-
-        using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
-        var id = idElement.GetInt32();
-        var link = await linkService.GetLinkAsync(id);
-
-        if (link == null)
-        {
-            throw new Exception($"Link with ID {id} not found");
-        }
-
-        return new
-        {
-            id = link.Id,
-            name = link.Name,
-            url = link.Url,
-            type = link.Type.ToString(),
-            description = link.Description,
-            notes = link.Notes,
-            parentId = link.ParentId,
-            sortOrder = link.SortOrder,
-            isHotclick = link.IsHotclick,
-            createdAt = link.CreatedAt,
-            updatedAt = link.UpdatedAt
-        };
-    }
-
-    private async Task<object> HandleSearchLinks(JsonElement? paramsElement)
-    {
-        if (paramsElement == null || !paramsElement.Value.TryGetProperty("query", out var queryElement))
-        {
-            throw new Exception("Missing 'query' parameter");
-        }
-
-        using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<WinWork.Core.Interfaces.ILinkService>();
-        var query = queryElement.GetString() ?? "";
-        var links = await linkService.SearchLinksAsync(query);
-
-        return new
-        {
-            query,
-            links = links.Select(l => new
-            {
-                l.Id,
-                l.Name,
-                l.Url,
-                type = l.Type.ToString(),
-                l.Description,
-                l.Notes,
-                l.ParentId,
-                l.SortOrder,
-                l.IsHotclick,
-                l.CreatedAt,
-                l.UpdatedAt
-            })
-        };
-    }
-
-    private async Task<object> HandleCreateLink(JsonElement? paramsElement)
-    {
-        if (paramsElement == null)
-        {
-            throw new Exception("Missing parameters");
-        }
-
-        var name = paramsElement.Value.GetProperty("name").GetString() ?? "";
-        var url = paramsElement.Value.TryGetProperty("url", out var urlElement) ? urlElement.GetString() : null;
-        var typeStr = paramsElement.Value.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : "WebUrl";
-        var description = paramsElement.Value.TryGetProperty("description", out var descElement) ? descElement.GetString() : null;
-
-        if (!Enum.TryParse<LinkType>(typeStr, true, out var linkType))
-        {
-            linkType = LinkType.WebUrl;
-        }
-
-        var link = new Link
-        {
-            Name = name,
-            Url = url,
-            Type = linkType,
-            Description = description,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
-        var newLink = await linkService.CreateLinkAsync(link);
-
-        return new
-        {
-            success = true,
-            id = newLink.Id,
-            message = "Link created successfully"
-        };
-    }
-
-    private async Task<object> HandleUpdateLink(JsonElement? paramsElement)
-    {
-        if (paramsElement == null || !paramsElement.Value.TryGetProperty("id", out var idElement))
-        {
-            throw new Exception("Missing 'id' parameter");
-        }
-
-        using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
-        var id = idElement.GetInt32();
-        var link = await linkService.GetLinkAsync(id);
-
-        if (link == null)
-        {
-            throw new Exception($"Link with ID {id} not found");
-        }
-
-        if (paramsElement.Value.TryGetProperty("name", out var nameElement))
-        {
-            link.Name = nameElement.GetString() ?? link.Name;
-        }
-
-        if (paramsElement.Value.TryGetProperty("url", out var urlElement))
-        {
-            link.Url = urlElement.GetString();
-        }
-
-        if (paramsElement.Value.TryGetProperty("description", out var descElement))
-        {
-            link.Description = descElement.GetString();
-        }
-
-        link.UpdatedAt = DateTime.UtcNow;
-        await linkService.UpdateLinkAsync(link);
-
-        return new
-        {
-            success = true,
-            message = "Link updated successfully"
-        };
-    }
-
-    private async Task<object> HandleDeleteLink(JsonElement? paramsElement)
-    {
-        if (paramsElement == null || !paramsElement.Value.TryGetProperty("id", out var idElement))
-        {
-            throw new Exception("Missing 'id' parameter");
-        }
-
-        using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
-        var id = idElement.GetInt32();
-        await linkService.DeleteLinkAsync(id);
-
-        return new
-        {
-            success = true,
-            message = "Link deleted successfully"
-        };
-    }
-
-    private async Task<object> HandleListTags()
-    {
-        using var scope = _serviceProvider.CreateScope();
-        var tagService = scope.ServiceProvider.GetRequiredService<ITagService>();
-        var tags = await tagService.GetAllTagsAsync();
-        return new
-        {
-            tags = tags.Select(t => new
-            {
-                t.Id,
-                t.Name,
-                t.Color,
-                t.Description
-            })
-        };
-    }
-
-    private async Task<object> HandleCreateTag(JsonElement? paramsElement)
-    {
-        if (paramsElement == null)
-        {
-            throw new Exception("Missing parameters");
-        }
-
-        var name = paramsElement.Value.GetProperty("name").GetString() ?? "";
-        var color = paramsElement.Value.TryGetProperty("color", out var colorElement) ? colorElement.GetString() : "#3B82F6";
-
-        var tag = new Tag
-        {
-            Name = name,
-            Color = color ?? "#3B82F6"
-        };
-
-        using var scope = _serviceProvider.CreateScope();
-        var tagService = scope.ServiceProvider.GetRequiredService<ITagService>();
-        var newTag = await tagService.CreateTagAsync(tag);
-
-        return new
-        {
-            success = true,
-            id = newTag.Id,
-            message = "Tag created successfully"
-        };
-    }
-
-    private async Task<object> HandleExportData()
-    {
-        using var scope = _serviceProvider.CreateScope();
-        var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
-        var importExportService = scope.ServiceProvider.GetRequiredService<IImportExportService>();
-        var links = await linkService.GetAllLinksAsync();
-        var tempPath = Path.Combine(Path.GetTempPath(), $"winwork-export-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
-        await importExportService.ExportToCsvAsync(links, tempPath);
-        
-        return new
-        {
-            success = true,
-            path = tempPath,
-            message = "Data exported successfully"
-        };
-    }
-
-    private static JsonRpcResponse CreateErrorResponse(object? id, int code, string message)
-    {
-        return new JsonRpcResponse
+        return new McpJsonRpcResponse
         {
             Jsonrpc = "2.0",
-            Error = new JsonRpcError
-            {
-                Code = code,
-                Message = message
-            },
+            Error = new McpJsonRpcError { Code = code, Message = message },
             Id = id
         };
     }
 }
 
-// JSON-RPC 2.0 data structures
-public class JsonRpcRequest
+public class McpJsonRpcRequest
 {
     [JsonPropertyName("jsonrpc")]
     public string Jsonrpc { get; set; } = "2.0";
@@ -489,7 +199,7 @@ public class JsonRpcRequest
     public object? Id { get; set; }
 }
 
-public class JsonRpcResponse
+public class McpJsonRpcResponse
 {
     [JsonPropertyName("jsonrpc")]
     public string Jsonrpc { get; set; } = "2.0";
@@ -498,13 +208,13 @@ public class JsonRpcResponse
     public object? Result { get; set; }
 
     [JsonPropertyName("error")]
-    public JsonRpcError? Error { get; set; }
+    public McpJsonRpcError? Error { get; set; }
 
     [JsonPropertyName("id")]
     public object? Id { get; set; }
 }
 
-public class JsonRpcError
+public class McpJsonRpcError
 {
     [JsonPropertyName("code")]
     public int Code { get; set; }

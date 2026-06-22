@@ -15,6 +15,8 @@ using WinWork.UI.Utils;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Remote;
 using WinWork.Core.Utils;
+using WinWork.Core.AI;
+using WinWork.Core.AI.Providers;
 
 namespace WinWork.UI.Views
 {
@@ -476,7 +478,9 @@ public partial class SettingsWindow : Window
         new("Performance", "performance speed optimization", "Performance", "Performance", ""),
         new("Security", "security password encryption", "Security", "Security", ""),
         new("Logging", "logs logging diagnostics troubleshoot", "Logging", "Logging", ""),
+        new("AI Chat", "ai chat openai anthropic ollama assistant llm", "AiChat", "AI Chat", ""),
         new("MCP Server", "mcp server api integration model context protocol", "McpServer", "MCP Server", ""),
+        new("Development", "developer technical database schema tables credentials diagnostics storage locations", "Development", "Development", ""),
         new("About WinWork", "about version info credits", "About", "About", ""),
     };
 
@@ -776,8 +780,14 @@ public partial class SettingsWindow : Window
             case "Logging":
                 LoadLoggingSettings();
                 break;
+            case "AiChat":
+                _ = LoadAiChatSettingsAsync();
+                break;
             case "McpServer":
                 _ = LoadMcpServerSettingsAsync();
+                break;
+            case "Development":
+                _ = LoadDevelopmentSettingsAsync();
                 break;
             case "About":
                 LoadAboutSettings();
@@ -2759,6 +2769,166 @@ public partial class SettingsWindow : Window
         });
     }
 
+    private async Task LoadAiChatSettingsAsync()
+    {
+        try
+        {
+            AddSectionHeader("AI Chat Settings");
+            AddDescription("Configure in-app AI chat for managing WinWork items using natural language.");
+
+            var settingsService = TryGetSettingsService();
+            var secretStorage = TryGetService<ISecretStorage>();
+            var mcpService = TryGetService<IMcpServerService>();
+            var llmFactory = TryGetService<ILlmProviderFactory>();
+
+            var enabled = settingsService != null
+                ? await settingsService.GetSettingAsync<bool>("AiChat.Enabled") ?? false
+                : false;
+            var integrationMode = settingsService != null
+                ? await settingsService.GetSettingAsync("AiChat.IntegrationMode") ?? "DirectTools"
+                : "DirectTools";
+            var provider = settingsService != null
+                ? await settingsService.GetSettingAsync("AiChat.Provider") ?? "OpenAI"
+                : "OpenAI";
+            var model = settingsService != null
+                ? await settingsService.GetSettingAsync("AiChat.Model") ?? "gpt-4o-mini"
+                : "gpt-4o-mini";
+            var baseUrl = settingsService != null
+                ? await settingsService.GetSettingAsync("AiChat.BaseUrl") ?? ""
+                : "";
+            var maxIterations = settingsService != null
+                ? await settingsService.GetSettingAsync<int>("AiChat.MaxToolIterations") ?? 8
+                : 8;
+            var confirmDestructive = settingsService != null
+                ? await settingsService.GetSettingAsync<bool>("AiChat.ConfirmDestructiveActions") ?? true
+                : true;
+            var autoStartMcp = settingsService != null
+                ? await settingsService.GetSettingAsync<bool>("AiChat.AutoStartMcpServer") ?? true
+                : true;
+            var extraPrompt = settingsService != null
+                ? await settingsService.GetSettingAsync("AiChat.SystemPromptExtra") ?? ""
+                : "";
+
+            string apiKeyDisplay = "";
+            if (secretStorage != null && Enum.TryParse<AiChatProviderKind>(provider, true, out var providerKind))
+            {
+                var storedKey = await AiChatSecretKeys.RetrieveApiKeyAsync(secretStorage, providerKind);
+                if (!string.IsNullOrEmpty(storedKey))
+                    apiKeyDisplay = new string('•', Math.Min(storedKey.Length, 16));
+            }
+
+            AddCheckBox("Enable AI Chat", enabled, async isChecked =>
+            {
+                if (settingsService != null)
+                    await settingsService.SetSettingAsync("AiChat.Enabled", isChecked);
+            });
+
+            AddComboBoxSetting("Integration mode:", new[] { "DirectTools", "McpBridge" }, integrationMode, async mode =>
+            {
+                if (settingsService != null)
+                    await settingsService.SetSettingAsync("AiChat.IntegrationMode", mode);
+            });
+            AddDescription("DirectTools: tools run in-process (fastest). McpBridge: tools run via local MCP server (same path as external AI agents).");
+
+            if (string.Equals(integrationMode, "McpBridge", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDescription($"MCP Server status: {(mcpService?.IsRunning == true ? "Running" : "Stopped")}");
+                AddButton("Go to MCP Server Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "McpServer"));
+            }
+
+            AddSectionSubHeader("Provider");
+            AddComboBoxSetting("LLM provider:", new[] { "OpenAI", "Anthropic", "Ollama" }, provider);
+            AddTextSetting("Model:", model);
+            AddTextSetting("Base URL (optional):", baseUrl);
+            AddDescription("Ollama default: http://127.0.0.1:11434. Leave blank for provider defaults.");
+
+            if (!string.Equals(provider, "Ollama", StringComparison.OrdinalIgnoreCase))
+                AddPasswordSetting("API Key:", apiKeyDisplay);
+
+            AddSectionSubHeader("Behavior");
+            AddNumericSetting("Max tool iterations:", maxIterations);
+            AddCheckBox("Confirm destructive actions (delete)", confirmDestructive, async isChecked =>
+            {
+                if (settingsService != null)
+                    await settingsService.SetSettingAsync("AiChat.ConfirmDestructiveActions", isChecked);
+            });
+            AddCheckBox("Auto-start MCP server (bridge mode)", autoStartMcp, async isChecked =>
+            {
+                if (settingsService != null)
+                    await settingsService.SetSettingAsync("AiChat.AutoStartMcpServer", isChecked);
+            });
+
+            AddTextSetting("Extra system prompt:", extraPrompt);
+
+            AddButton("Test provider connection", async () =>
+            {
+                if (llmFactory == null || settingsService == null)
+                {
+                    MessageBox.Show("Services unavailable.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                var testModel = GetTextBoxValue("Model:");
+                var testBaseUrl = GetTextBoxValue("Base URL (optional):");
+                var llm = await llmFactory.CreateAsync();
+                var ok = await llm.TestConnectionAsync(testModel, string.IsNullOrWhiteSpace(testBaseUrl) ? null : testBaseUrl);
+                MessageBox.Show(ok ? "Connection successful." : "Connection failed. Check provider, model, API key, and base URL.",
+                    ok ? "Success" : "Failed",
+                    MessageBoxButton.OK,
+                    ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            });
+
+            AddButton("Save AI Chat Settings", async () =>
+            {
+                if (settingsService == null)
+                {
+                    MessageBox.Show("Settings service unavailable.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                await settingsService.SetSettingAsync("AiChat.Enabled", GetCheckBoxValue("Enable AI Chat"));
+                await settingsService.SetSettingAsync("AiChat.IntegrationMode", GetComboBoxValue("Integration mode:"));
+                await settingsService.SetSettingAsync("AiChat.Provider", GetComboBoxValue("LLM provider:"));
+                await settingsService.SetSettingAsync("AiChat.Model", GetTextBoxValue("Model:"));
+                await settingsService.SetSettingAsync("AiChat.BaseUrl", GetTextBoxValue("Base URL (optional):"));
+                await settingsService.SetSettingAsync("AiChat.MaxToolIterations", int.TryParse(GetTextBoxValue("Max tool iterations:"), out var mi) ? mi : 8);
+                await settingsService.SetSettingAsync("AiChat.ConfirmDestructiveActions", GetCheckBoxValue("Confirm destructive actions (delete)"));
+                await settingsService.SetSettingAsync("AiChat.AutoStartMcpServer", GetCheckBoxValue("Auto-start MCP server (bridge mode)"));
+                await settingsService.SetSettingAsync("AiChat.SystemPromptExtra", GetTextBoxValue("Extra system prompt:"));
+
+                var selectedProvider = GetComboBoxValue("LLM provider:");
+                if (secretStorage != null && !string.Equals(selectedProvider, "Ollama", StringComparison.OrdinalIgnoreCase))
+                {
+                    var keyValue = GetPasswordBoxValue("API Key:");
+                    if (!string.IsNullOrWhiteSpace(keyValue) && !keyValue.All(c => c == '•'))
+                    {
+                        if (Enum.TryParse<AiChatProviderKind>(selectedProvider, true, out var kind))
+                            await AiChatSecretKeys.StoreApiKeyAsync(secretStorage, kind, keyValue);
+                    }
+                }
+
+                MessageBox.Show("AI Chat settings saved.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            });
+
+            AddButton("Open AI Chat", () =>
+            {
+                var chatWindow = new ChatWindow();
+                chatWindow.Owner = Application.Current.MainWindow;
+                chatWindow.Show();
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to load AI Chat settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private WinWork.Core.Services.ISettingsService? TryGetSettingsService()
+    {
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        return mainWindow?.ViewModel?.SettingsService;
+    }
+
     private async Task LoadMcpServerSettingsAsync()
     {
         try
@@ -3202,6 +3372,156 @@ public partial class SettingsWindow : Window
             }
         }
         return null;
+    }
+
+    private async Task LoadDevelopmentSettingsAsync()
+    {
+        AddSectionHeader("Development");
+        AddDescription("Diagnostic and developer information for inspecting WinWork's internal state. These are read-only views intended for troubleshooting.");
+
+        // ─── Application & Runtime ──────────────────────────────
+        AddSectionSubHeader("Application & Runtime");
+        AddInfoSection("Build Commit:", GitVersionHelper.GetCommitHash());
+        AddInfoSection("Build Date:", GitVersionHelper.GetBuildDate());
+        AddInfoSection(".NET Runtime:", System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+        AddInfoSection("OS:", System.Runtime.InteropServices.RuntimeInformation.OSDescription);
+        AddInfoSection("Install Path:", AppDomain.CurrentDomain.BaseDirectory);
+        AddInfoSection("Process ID:", Environment.ProcessId.ToString());
+
+        // ─── Storage Locations ───────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Storage Locations");
+        AddDescription("Folders and files WinWork reads from and writes to on this machine.");
+
+        var dbPath = GetCurrentDatabasePath();
+        AddInfoSection("Database:", dbPath);
+        AddButton("📂 Open Database Folder", () => OpenFolderInExplorer(Path.GetDirectoryName(dbPath) ?? dbPath));
+
+        var appDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinWork");
+        AddInfoSection("App Data (Roaming):", appDataFolder);
+        AddButton("📂 Open App Data Folder", () => OpenFolderInExplorer(appDataFolder));
+
+        var localAppDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinWork");
+        AddInfoSection("Local App Data:", localAppDataFolder);
+        AddButton("📂 Open Local App Data Folder", () => OpenFolderInExplorer(localAppDataFolder));
+
+        var backupsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "WinWork", "Backups");
+        AddInfoSection("Backups:", backupsFolder);
+        AddButton("📂 Open Backups Folder", () => OpenFolderInExplorer(backupsFolder));
+
+        var logsFolder = FileLogger.GetLogsDirectory();
+        AddInfoSection("Logs:", logsFolder);
+        AddButton("📂 Open Logs Folder", () => OpenLogFolder());
+
+        // ─── Logs & Diagnostics ──────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Logs & Diagnostics");
+
+        var syncTrackingLogPath = Path.Combine(appDataFolder, "sync_tracking_debug.log");
+        var dbInitLogPath = Path.Combine(appDataFolder, "winwork_db_init.log");
+        AddButton("📄 View Sync Tracking Log", () => OpenFileWithDefaultApp(syncTrackingLogPath));
+        AddButton("📄 View DB Init Log", () => OpenFileWithDefaultApp(dbInitLogPath));
+
+        // ─── Database ────────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Database");
+        AddDescription("Inspect the live schema and table contents of the WinWork SQLite database.");
+        AddButton("🗄️ View Database Schema", () => OpenDatabaseSchemaWindow());
+
+        // ─── Stored Credentials ──────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Stored Credentials (Windows Credential Manager)");
+        AddDescription("WinWork stores server/terminal passwords and SSH passphrases in Windows Credential Manager, never in the database. This list shows what is stored — not the secret values.");
+
+        var secretStorage = TryGetService<ISecretStorage>();
+        IReadOnlyList<CredentialMetadata> credentialEntries = Array.Empty<CredentialMetadata>();
+        if (secretStorage != null)
+        {
+            try { credentialEntries = await secretStorage.ListAsync("WinWork:*"); }
+            catch { /* leave list empty on failure */ }
+        }
+
+        if (credentialEntries.Count == 0)
+        {
+            AddDescription("No WinWork credentials are currently stored.");
+        }
+        else
+        {
+            var credPanel = new StackPanel { Margin = new Thickness(0, 4, 0, 12) };
+            SettingsContentPanel.Children.Add(credPanel);
+            foreach (var entry in credentialEntries.OrderBy(e => e.TargetName))
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 6) };
+                row.Children.Add(new TextBlock
+                {
+                    Text = CredentialTargetNameParser.Describe(entry.TargetName),
+                    Foreground = GetForegroundBrush(),
+                    FontSize = 13,
+                    Width = 280,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                row.Children.Add(new TextBlock
+                {
+                    Text = entry.LastWritten?.ToLocalTime().ToString("g") ?? "—",
+                    Foreground = GetSecondaryForegroundBrush(),
+                    FontSize = 12
+                });
+                credPanel.Children.Add(row);
+            }
+        }
+
+        // ─── Background Services ────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Background Services");
+
+        var mcpService = TryGetService<IMcpServerService>();
+        AddInfoSection("MCP Server:", mcpService?.IsRunning == true ? "🟢 Running" : "🔴 Stopped");
+        AddButton("⚙️ Go to MCP Server Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "McpServer"));
+
+        var storageConfig = TryGetService<IStorageConfiguration>();
+        var syncService = TryGetService<ISyncService>();
+        var mode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
+        string syncStatus = mode != StorageMode.LocalWithSync
+            ? "Disabled (Local Only mode)"
+            : syncService == null ? "Unavailable" : "Active";
+        AddInfoSection("Sync Service:", syncStatus);
+        AddButton("🔄 Go to Sync & Conflicts Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SyncConflicts"));
+    }
+
+    private void OpenFolderInExplorer(string folderPath)
+    {
+        try
+        {
+            Directory.CreateDirectory(folderPath);
+            System.Diagnostics.Process.Start("explorer.exe", folderPath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open folder: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OpenFileWithDefaultApp(string filePath)
+    {
+        if (!File.Exists(filePath))
+        {
+            MessageBox.Show($"File not found:\n{filePath}", "Not Found", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = filePath, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to open file: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OpenDatabaseSchemaWindow()
+    {
+        var schemaWindow = new DatabaseSchemaWindow { Owner = this };
+        schemaWindow.ShowDialog();
     }
 
     private void LoadAboutSettings()

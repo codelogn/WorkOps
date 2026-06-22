@@ -35,6 +35,15 @@ public class SettingsService : ISettingsService
         { "UseCommonWindowStyle", "true" },
         { "EdgeDockPinned", "false" },
         { "HorizontalDockEnabled", "false" },
+        { "AiChat.Enabled", "false" },
+        { "AiChat.IntegrationMode", "DirectTools" },
+        { "AiChat.Provider", "OpenAI" },
+        { "AiChat.Model", "gpt-4o-mini" },
+        { "AiChat.BaseUrl", "" },
+        { "AiChat.MaxToolIterations", "8" },
+        { "AiChat.ConfirmDestructiveActions", "true" },
+        { "AiChat.AutoStartMcpServer", "true" },
+        { "AiChat.SystemPromptExtra", "" },
     };
 
     private static readonly HashSet<string> ValidWidgetModes =
