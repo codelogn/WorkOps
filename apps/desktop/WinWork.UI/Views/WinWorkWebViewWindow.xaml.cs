@@ -40,6 +40,7 @@ public partial class WinWorkWebViewWindow : Window
         _viewModel = new WebViewWindowViewModel(initialUrl, title);
         DataContext = _viewModel;
 
+        WindowStylingHelper.SetStyleProfile(this, WindowStyleProfile.WebView);
         ApplyConsistentStyling();
         
         Loaded += async (s, e) =>

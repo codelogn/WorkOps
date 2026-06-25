@@ -90,6 +90,27 @@ public class SettingsServiceAdditionalTests
         Assert.False(result);
     }
 
+    // ── SetAiChatOpacityAsync ─────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(100)]
+    [InlineData(75)]
+    public async Task SetAiChatOpacityAsync_ValidRange_ReturnsTrue(int opacity)
+    {
+        var result = await _sut.SetAiChatOpacityAsync(opacity);
+        Assert.True(result);
+    }
+
+    [Theory]
+    [InlineData(19)]
+    [InlineData(101)]
+    public async Task SetAiChatOpacityAsync_OutOfRange_ReturnsFalse(int opacity)
+    {
+        var result = await _sut.SetAiChatOpacityAsync(opacity);
+        Assert.False(result);
+    }
+
     // ── SetDefaultTerminalAsync ───────────────────────────────────────────────
 
     [Theory]

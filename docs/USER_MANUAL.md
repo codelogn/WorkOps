@@ -485,6 +485,7 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **Auto-start MCP server** — when using MCP bridge mode, start the MCP server automatically if stopped
 - Open chat from the sidebar **AI Chat** button or **Open AI Chat** in settings
 - The chat window uses the same **Application background color** and **transparency** from **Settings > Interface** (when "Use common style for all windows" is enabled)
+- When common style is **off**, set a dedicated **AI Chat background color** and **transparency** under **Settings > Interface > AI Chat Window**, or **Settings > Advanced > AI Chat > Window appearance**
 - Supports all link types (folders, todos, terminals, server profiles, etc.) and tags via tool calling
 
 ### MCP Server

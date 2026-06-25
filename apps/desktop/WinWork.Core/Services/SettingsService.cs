@@ -44,6 +44,8 @@ public class SettingsService : ISettingsService
         { "AiChat.ConfirmDestructiveActions", "true" },
         { "AiChat.AutoStartMcpServer", "true" },
         { "AiChat.SystemPromptExtra", "" },
+        { "AiChat.Opacity", "95" },
+        { "AiChat.BackgroundColor", "" },
     };
 
     private static readonly HashSet<string> ValidWidgetModes =
@@ -439,6 +441,36 @@ public class SettingsService : ISettingsService
             return false;
 
         return await SetSettingAsync("WebViewOpacity", opacity);
+    }
+
+    public async Task<int> GetAiChatOpacityAsync()
+    {
+        var value = await GetSettingAsync<int>("AiChat.Opacity");
+        return value ?? 95;
+    }
+
+    public async Task<bool> SetAiChatOpacityAsync(int opacity)
+    {
+        if (opacity < 20 || opacity > 100)
+            return false;
+
+        return await SetSettingAsync("AiChat.Opacity", opacity);
+    }
+
+    public async Task<string> GetAiChatBackgroundColorAsync()
+    {
+        return await GetSettingAsync("AiChat.BackgroundColor") ?? string.Empty;
+    }
+
+    public async Task<bool> SetAiChatBackgroundColorAsync(string color)
+    {
+        if (string.IsNullOrWhiteSpace(color))
+            return await SetSettingAsync("AiChat.BackgroundColor", string.Empty);
+
+        if (!IsValidHexColor(color))
+            return false;
+
+        return await SetSettingAsync("AiChat.BackgroundColor", color);
     }
 
     private bool IsValidHexColor(string color)

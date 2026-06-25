@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:WinWork.UI.Views"
+        xmlns:controls="clr-namespace:WinWork.UI.Controls"
         mc:Ignorable="d"
         Title="To Do Items"
         Height="600" Width="900"
@@ -81,108 +82,17 @@
     <Border x:Name="MainBorder" Background="#E6000000" CornerRadius="8" BorderBrush="#33FFFFFF" BorderThickness="1" ClipToBounds="True">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="40"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Title Bar -->
-        <Border Grid.Row="0" Background="#CC000000" CornerRadius="7,7,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Text="📋 To Do Items" 
-                          Grid.Column="0"
-                          VerticalAlignment="Center" 
-                          Margin="15,0,0,0"
-                          FontSize="14" 
-                          FontWeight="SemiBold"
-                          Foreground="White"/>
-
-                <!-- Window Controls -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="—" 
-                            Width="40" Height="40"
-                            Background="Transparent" 
-                            Foreground="White"
-                            BorderThickness="0"
-                            FontSize="16"
-                            Click="MinimizeButton_Click">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#33FFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    
-                    <Button Content="□" 
-                            Width="40" Height="40"
-                            Background="Transparent" 
-                            Foreground="White"
-                            BorderThickness="0"
-                            FontSize="16"
-                            Click="MaximizeButton_Click">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#33FFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    
-                    <Button Content="✕" 
-                            Width="40" Height="40"
-                            Background="Transparent" 
-                            Foreground="White"
-                            BorderThickness="0"
-                            FontSize="16"
-                            Click="CloseButton_Click">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#E74C3C"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </Border>
+        <controls:CommonWindowChrome Grid.Row="0"
+                                     Title="📋 To Do Items"
+                                     ShowMaximizeButton="True"
+                                     CloseClick="CloseButton_Click"
+                                     MinimizeClick="MinimizeButton_Click"
+                                     MaximizeClick="MaximizeButton_Click"
+                                     TitleBarMouseDown="TitleBar_MouseLeftButtonDown"/>
 
         <!-- Main Content Area -->
         <Grid Grid.Row="1">

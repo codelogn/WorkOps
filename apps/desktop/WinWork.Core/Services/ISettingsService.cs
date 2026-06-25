@@ -44,6 +44,12 @@ public interface ISettingsService
     Task<int> GetWebViewOpacityAsync();
     Task<bool> SetWebViewOpacityAsync(int opacity);
 
+    // AI Chat window settings (used when common window style is off)
+    Task<int> GetAiChatOpacityAsync();
+    Task<bool> SetAiChatOpacityAsync(int opacity);
+    Task<string> GetAiChatBackgroundColorAsync();
+    Task<bool> SetAiChatBackgroundColorAsync(string color);
+
     // Terminal specific settings
     Task<string> GetTerminalPowerShellPathAsync();
     Task<bool> SetTerminalPowerShellPathAsync(string path);

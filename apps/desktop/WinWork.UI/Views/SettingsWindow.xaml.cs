@@ -929,6 +929,8 @@ public partial class SettingsWindow : Window
         string currentTrayBg = settingsService != null ? await settingsService.GetTrayMenuBackgroundColorAsync() : "#1E1E1E";
         int currentTrayOpacity = settingsService != null ? await settingsService.GetTrayMenuOpacityAsync() : 100;
         int currentWebViewOpacity = settingsService != null ? await settingsService.GetWebViewOpacityAsync() : 100;
+        int currentAiChatOpacity = settingsService != null ? await settingsService.GetAiChatOpacityAsync() : 95;
+        string currentAiChatBg = settingsService != null ? await settingsService.GetAiChatBackgroundColorAsync() : "";
 
         // ── Group 1: Appearance & Theme ─────────────────────────────────────
         AddSeparator();
@@ -1099,6 +1101,54 @@ public partial class SettingsWindow : Window
         AddSeparator();
         AddSectionSubHeader("Web View Windows");
         AddWebViewTransparencySlider(currentWebViewOpacity, settingsService);
+
+        // ── Group 4b: AI Chat window ───────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("AI Chat Window");
+        AddDescription(useCommonStyle
+            ? "When common style is enabled, AI Chat uses the application background and transparency above."
+            : "When common style is off, AI Chat can use its own background color and transparency.");
+        if (!useCommonStyle)
+        {
+            var aiChatBgTextBox = AddTextSetting("AI Chat background color (Hex, optional):", currentAiChatBg);
+            AddButton("Pick AI Chat background color", async () =>
+            {
+                try
+                {
+                    var cd = new System.Windows.Forms.ColorDialog();
+                    if (!string.IsNullOrWhiteSpace(aiChatBgTextBox.Text))
+                    {
+                        try
+                        {
+                            var sc = System.Windows.Media.ColorConverter.ConvertFromString(aiChatBgTextBox.Text) as System.Windows.Media.Color?;
+                            if (sc.HasValue)
+                            {
+                                var c = sc.Value;
+                                cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
+                            }
+                        }
+                        catch { }
+                    }
+                    if (cd.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                    {
+                        var sel = cd.Color;
+                        var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
+                        aiChatBgTextBox.Text = hex;
+                        if (settingsService != null)
+                        {
+                            await settingsService.SetAiChatBackgroundColorAsync(hex);
+                            WindowStylingHelper.InvalidateStyleCache();
+                            WindowStylingHelper.RefreshWindowsForProfile(settingsService, WindowStyleProfile.AiChat);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            });
+        }
+        AddAiChatTransparencySlider(currentAiChatOpacity, settingsService, useCommonStyle);
 
         // ── Group 5: Desktop Widgets ─────────────────────────────────────────
         AddSeparator();
@@ -1374,6 +1424,47 @@ public partial class SettingsWindow : Window
         });
     }
 
+    private void AddAiChatTransparencySlider(int currentTransparency, WinWork.Core.Services.ISettingsService? settingsService, bool useCommonStyle)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+
+        var labelBlock = new TextBlock
+        {
+            Text = useCommonStyle
+                ? $"AI Chat transparency (%): uses application setting when common style is on"
+                : $"AI Chat transparency (%): {currentTransparency}%",
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+
+        var slider = new Slider
+        {
+            Minimum = 20,
+            Maximum = 100,
+            Value = currentTransparency,
+            Width = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0),
+            IsEnabled = !useCommonStyle
+        };
+
+        slider.ValueChanged += async (s, e) =>
+        {
+            if (useCommonStyle) return;
+            labelBlock.Text = $"AI Chat transparency (%): {slider.Value:F0}%";
+            if (settingsService != null)
+            {
+                await settingsService.SetAiChatOpacityAsync((int)Math.Round(slider.Value));
+                WindowStylingHelper.RefreshWindowsForProfile(settingsService, WindowStyleProfile.AiChat);
+            }
+        };
+
+        panel.Children.Add(labelBlock);
+        panel.Children.Add(slider);
+        SettingsContentPanel.Children.Add(panel);
+    }
+
     private void AddWebViewTransparencySlider(int currentTransparency, WinWork.Core.Services.ISettingsService? settingsService)
     {
         var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
@@ -1403,6 +1494,7 @@ public partial class SettingsWindow : Window
             if (settingsService != null)
             {
                 await settingsService.SetWebViewOpacityAsync((int)Math.Round(slider.Value));
+                WindowStylingHelper.RefreshWindowsForProfile(settingsService, WindowStyleProfile.WebView);
             }
         };
         
@@ -1501,75 +1593,28 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// Refresh background colors for all open windows
+    /// Refresh background colors and opacity for all open windows.
     /// </summary>
     private void RefreshAllWindowBackgrounds(System.Windows.Media.Brush brush)
     {
         try
         {
+            var settingsService = TryGetSettingsService();
+            if (settingsService != null)
+            {
+                WindowStylingHelper.InvalidateStyleCache();
+                WindowStylingHelper.RefreshAllOpenWindows(settingsService);
+                return;
+            }
+
             foreach (Window window in Application.Current.Windows)
             {
-                if (window is HotclicksWindow hotclicksWindow)
+                if (window.Content is System.Windows.FrameworkElement element)
                 {
-                    // Apply to hotclicks window main border
-                    if (hotclicksWindow.Content is System.Windows.FrameworkElement element)
-                    {
-                        var mainBorder = FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
-                        if (mainBorder != null)
-                        {
-                            mainBorder.Background = brush;
-                        }
-                    }
+                    var mainBorder = WindowStylingHelper.FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
+                    if (mainBorder != null)
+                        mainBorder.Background = brush;
                 }
-                else if (window is HotNavsWindow hotNavsWindow)
-                {
-                    // Apply to hotnavs window main border
-                    if (hotNavsWindow.Content is System.Windows.FrameworkElement element)
-                    {
-                        var mainBorder = FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
-                        if (mainBorder != null)
-                        {
-                            mainBorder.Background = brush;
-                        }
-                    }
-                }
-                else if (window is GlobalSearchWindow globalSearchWindow)
-                {
-                    // Apply to global search window main border
-                    if (globalSearchWindow.Content is System.Windows.FrameworkElement element)
-                    {
-                        var mainBorder = FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
-                        if (mainBorder != null)
-                        {
-                            mainBorder.Background = brush;
-                        }
-                    }
-                }
-                else if (window is NotesWindow notesWindow)
-                {
-                    // Apply to notes window main border
-                    if (notesWindow.Content is System.Windows.FrameworkElement element)
-                    {
-                        var mainBorder = FindChildByName<System.Windows.Controls.Border>(element, "MainBorder");
-                        if (mainBorder != null)
-                        {
-                            mainBorder.Background = brush;
-                        }
-                    }
-                }
-                else if (window is EdgeDockWindow edgeDockWindow)
-                {
-                    // Apply to edge dock window - uses "DockPanel" name
-                    if (edgeDockWindow.Content is System.Windows.FrameworkElement element)
-                    {
-                        var dockPanel = FindChildByName<System.Windows.Controls.Border>(element, "DockPanel");
-                        if (dockPanel != null)
-                        {
-                            dockPanel.Background = brush;
-                        }
-                    }
-                }
-                // Note: We don't need to update the settings window here since it's updated directly above
             }
         }
         catch { }
@@ -2808,6 +2853,9 @@ public partial class SettingsWindow : Window
             var extraPrompt = settingsService != null
                 ? await settingsService.GetSettingAsync("AiChat.SystemPromptExtra") ?? ""
                 : "";
+            var useCommonStyle = settingsService != null && await settingsService.GetUseCommonWindowStyleAsync();
+            var aiChatOpacity = settingsService != null ? await settingsService.GetAiChatOpacityAsync() : 95;
+            var aiChatBg = settingsService != null ? await settingsService.GetAiChatBackgroundColorAsync() : "";
 
             string apiKeyDisplay = "";
             if (secretStorage != null && Enum.TryParse<AiChatProviderKind>(provider, true, out var providerKind))
@@ -2860,6 +2908,21 @@ public partial class SettingsWindow : Window
 
             AddTextSetting("Extra system prompt:", extraPrompt);
 
+            AddSectionSubHeader("Window appearance");
+            AddDescription(useCommonStyle
+                ? "AI Chat uses Settings > Interface application background and transparency (common style)."
+                : "Per-window overrides apply when common style is off. Also configurable under Settings > Interface.");
+            if (!useCommonStyle)
+            {
+                AddTextSetting("AI Chat background color (Hex, optional):", aiChatBg);
+            }
+            AddAiChatTransparencySlider(aiChatOpacity, settingsService, useCommonStyle);
+            AddButton("Apply window style to open chat", () =>
+            {
+                if (settingsService != null)
+                    WindowStylingHelper.RefreshWindowsForProfile(settingsService, WindowStyleProfile.AiChat);
+            });
+
             AddButton("Test provider connection", async () =>
             {
                 if (llmFactory == null || settingsService == null)
@@ -2895,6 +2958,16 @@ public partial class SettingsWindow : Window
                 await settingsService.SetSettingAsync("AiChat.ConfirmDestructiveActions", GetCheckBoxValue("Confirm destructive actions (delete)"));
                 await settingsService.SetSettingAsync("AiChat.AutoStartMcpServer", GetCheckBoxValue("Auto-start MCP server (bridge mode)"));
                 await settingsService.SetSettingAsync("AiChat.SystemPromptExtra", GetTextBoxValue("Extra system prompt:"));
+
+                if (!useCommonStyle)
+                {
+                    var aiChatBgValue = GetTextBoxValue("AI Chat background color (Hex, optional):");
+                    if (!string.IsNullOrWhiteSpace(aiChatBgValue))
+                        await settingsService.SetAiChatBackgroundColorAsync(aiChatBgValue);
+                }
+
+                WindowStylingHelper.InvalidateStyleCache();
+                WindowStylingHelper.RefreshWindowsForProfile(settingsService, WindowStyleProfile.AiChat);
 
                 var selectedProvider = GetComboBoxValue("LLM provider:");
                 if (secretStorage != null && !string.Equals(selectedProvider, "Ollama", StringComparison.OrdinalIgnoreCase))
@@ -4595,8 +4668,9 @@ public partial class SettingsWindow : Window
                     if (token.IsCancellationRequested) return;
                     if (settingsService != null)
                     {
-                        // Use typed API to persist integer opacity
                         await settingsService.SetBackgroundOpacityAsync((int)Math.Round(slider.Value));
+                        WindowStylingHelper.InvalidateStyleCache();
+                        WindowStylingHelper.RefreshAllOpenWindows(settingsService);
                     }
                 }
                 catch (OperationCanceledException) { }

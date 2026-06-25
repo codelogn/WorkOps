@@ -19,6 +19,7 @@ public partial class ChatWindow : Window
             ?? throw new InvalidOperationException("ChatViewModel is not registered in DI.");
 
         DataContext = ViewModel;
+        WindowStylingHelper.SetStyleProfile(this, WindowStyleProfile.AiChat);
         WindowTracking.Track(this, "Chat");
         ApplyConsistentStyling();
 

@@ -1,190 +1,291 @@
 using System.Windows;
 using System.Windows.Media;
 using WinWork.Core.Services;
+using WinWork.UI.Views;
 
-namespace WinWork.UI.Utils
+namespace WinWork.UI.Utils;
+
+public enum WindowStyleProfile
 {
-    /// <summary>
-    /// Helper class to apply consistent styling and transparency to all windows in the application
-    /// </summary>
-    public static class WindowStylingHelper
+    Default,
+    WebView,
+    AiChat
+}
+
+/// <summary>
+/// Applies consistent transparency, background color, and chrome across WPF windows.
+/// Caches resolved brushes to avoid re-parsing hex on every window open.
+/// </summary>
+public static class WindowStylingHelper
+{
+    public static readonly DependencyProperty StyleProfileProperty =
+        DependencyProperty.RegisterAttached(
+            "StyleProfile",
+            typeof(WindowStyleProfile),
+            typeof(WindowStylingHelper),
+            new PropertyMetadata(WindowStyleProfile.Default));
+
+    public static void SetStyleProfile(Window window, WindowStyleProfile profile)
+        => window.SetValue(StyleProfileProperty, profile);
+
+    public static WindowStyleProfile GetStyleProfile(Window window)
+        => (WindowStyleProfile)window.GetValue(StyleProfileProperty);
+
+    private static string? _cachedBackgroundHex;
+    private static Brush? _cachedBackgroundBrush;
+    private static string? _cachedAiChatBackgroundHex;
+    private static Brush? _cachedAiChatBackgroundBrush;
+
+    public static void InvalidateStyleCache()
     {
-        /// <summary>
-        /// Apply consistent background color, opacity, and styling to a window to match the main window appearance
-        /// </summary>
-        /// <param name="window">The window to style</param>
-        /// <param name="settingsService">Settings service to get saved background color and opacity</param>
-        public static async void ApplyConsistentStyling(Window window, ISettingsService? settingsService)
+        _cachedBackgroundHex = null;
+        _cachedBackgroundBrush = null;
+        _cachedAiChatBackgroundHex = null;
+        _cachedAiChatBackgroundBrush = null;
+    }
+
+    public static void ApplyModernChrome(Window window)
+    {
+        if (window == null) return;
+
+        try
         {
-            if (window == null) return;
-
-            try
+            var chrome = new System.Windows.Shell.WindowChrome
             {
-                // Enable transparency for the window (only if not yet shown)
-                if (!window.IsLoaded)
-                {
-                    window.AllowsTransparency = true;
-                    window.WindowStyle = WindowStyle.None;
-                }
-                window.Background = Brushes.Transparent;
+                ResizeBorderThickness = new Thickness(6),
+                CaptionHeight = 0,
+                GlassFrameThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(8),
+                UseAeroCaptionButtons = false,
+                NonClientFrameEdges = System.Windows.Shell.NonClientFrameEdges.None
+            };
 
-                // Apply saved background color and opacity if settings service is available
-                if (settingsService != null)
-                {
-                    try
-                    {
-                        var bgColor = await settingsService.GetBackgroundColorAsync();
-                        if (!string.IsNullOrWhiteSpace(bgColor))
-                        {
-                            var conv = new BrushConverter();
-                            var brush = conv.ConvertFromString(bgColor) as Brush;
-                            if (brush != null && window.Content is FrameworkElement content)
-                            {
-                                // Apply the background to the main content container
-                                ApplyBackgroundToContent(content, brush);
-                                
-                                // Add a delayed retry to ensure it's applied (fix for timing issues)
-                                System.Windows.Threading.DispatcherTimer timer = new System.Windows.Threading.DispatcherTimer();
-                                timer.Interval = TimeSpan.FromMilliseconds(200);
-                                timer.Tick += (s, e) =>
-                                {
-                                    timer.Stop();
-                                    ApplyBackgroundToContent(content, brush);
-                                };
-                                timer.Start();
-                            }
-                        }
-                    }
-                    catch { }
-
-                    try
-                    {
-                        var opacityVal = await settingsService.GetBackgroundOpacityAsync();
-                        if (opacityVal >= 10 && opacityVal <= 100)
-                        {
-                            window.Opacity = opacityVal / 100.0;
-                        }
-                    }
-                    catch { }
-                }
-                else
-                {
-                    // Apply default styling if no settings service available
-                    window.Opacity = 0.95;
-                    if (window.Content is FrameworkElement content)
-                    {
-                        ApplyBackgroundToContent(content, new SolidColorBrush(Color.FromArgb(230, 43, 45, 48))); // Default dark background
-                    }
-                }
-            }
-            catch { }
+            System.Windows.Shell.WindowChrome.SetWindowChrome(window, chrome);
         }
+        catch { }
+    }
 
-        /// <summary>
-        /// Apply background color to the window content - looks for MainBorder first, then other known names, then falls back
-        /// </summary>
-        private static void ApplyBackgroundToContent(FrameworkElement content, Brush background)
+    public static async void ApplyConsistentStyling(Window window, ISettingsService? settingsService)
+    {
+        await ApplyConsistentStylingAsync(window, settingsService);
+    }
+
+    public static async Task ApplyConsistentStylingAsync(Window window, ISettingsService? settingsService)
+    {
+        if (window == null) return;
+
+        try
         {
-            try
+            if (!window.IsLoaded)
             {
-                // First check if this is the MainBorder directly
-                if (content is System.Windows.Controls.Border border && border.Name == "MainBorder")
-                {
-                    border.Background = background;
-                    return;
-                }
-                
-                // Search for MainBorder in the visual tree
-                var mainBorder = FindChildByName<System.Windows.Controls.Border>(content, "MainBorder");
-                if (mainBorder != null)
-                {
-                    mainBorder.Background = background;
-                    return;
-                }
-
-                // Search for other known named borders (DockPanel for EdgeDockWindow, Root for overlays)
-                string[] knownBorderNames = { "DockPanel", "Root" };
-                foreach (var name in knownBorderNames)
-                {
-                    var namedBorder = FindChildByName<System.Windows.Controls.Border>(content, name);
-                    if (namedBorder != null)
-                    {
-                        namedBorder.Background = background;
-                        return;
-                    }
-                }
-                
-                // Fallback: apply to content directly
-                if (content is System.Windows.Controls.Border contentBorder)
-                {
-                    contentBorder.Background = background;
-                }
-                else if (content is System.Windows.Controls.Panel panel)
-                {
-                    panel.Background = background;
-                }
-                else
-                {
-                    // For other content types, try to set the background property if it exists
-                    var backgroundProperty = content.GetType().GetProperty("Background");
-                    if (backgroundProperty != null && backgroundProperty.CanWrite)
-                    {
-                        backgroundProperty.SetValue(content, background);
-                    }
-                }
+                window.AllowsTransparency = true;
+                window.WindowStyle = WindowStyle.None;
             }
-            catch { }
-        }
+            window.Background = Brushes.Transparent;
 
-        /// <summary>
-        /// Helper method to find a child control by name in the visual tree
-        /// </summary>
-        private static T? FindChildByName<T>(System.Windows.DependencyObject parent, string name) where T : System.Windows.FrameworkElement
-        {
-            try
+            if (settingsService == null)
             {
-                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
-                {
-                    var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
-                    
-                    if (child is T element && element.Name == name)
-                    {
-                        return element;
-                    }
-
-                    var result = FindChildByName<T>(child, name);
-                    if (result != null)
-                    {
-                        return result;
-                    }
-                }
+                window.Opacity = 0.95;
+                if (window.Content is FrameworkElement content)
+                    ApplyBackgroundToContent(content, GetDefaultBrush());
+                return;
             }
-            catch { }
-            return null;
-        }
 
-        /// <summary>
-        /// Apply modern window chrome effects similar to the main window
-        /// </summary>
-        public static void ApplyModernChrome(Window window)
-        {
-            if (window == null) return;
+            var profile = GetStyleProfile(window);
+            if (profile == WindowStyleProfile.Default && window is ChatWindow)
+                profile = WindowStyleProfile.AiChat;
+            if (profile == WindowStyleProfile.Default && window is WinWorkWebViewWindow)
+                profile = WindowStyleProfile.WebView;
 
-            try
+            var useCommonStyle = await settingsService.GetUseCommonWindowStyleAsync();
+            var brush = await ResolveBackgroundBrushAsync(settingsService, profile, useCommonStyle);
+            if (brush != null && window.Content is FrameworkElement root)
             {
-                var chrome = new System.Windows.Shell.WindowChrome
+                ApplyBackgroundToContent(root, brush);
+
+                var timer = new System.Windows.Threading.DispatcherTimer
                 {
-                    ResizeBorderThickness = new Thickness(6),
-                    CaptionHeight = 0,
-                    GlassFrameThickness = new Thickness(0),
-                    CornerRadius = new CornerRadius(8),
-                    UseAeroCaptionButtons = false,
-                    NonClientFrameEdges = System.Windows.Shell.NonClientFrameEdges.None
+                    Interval = TimeSpan.FromMilliseconds(200)
                 };
-
-                System.Windows.Shell.WindowChrome.SetWindowChrome(window, chrome);
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    ApplyBackgroundToContent(root, brush);
+                };
+                timer.Start();
             }
-            catch { }
+
+            window.Opacity = await ResolveWindowOpacityAsync(settingsService, profile, useCommonStyle) / 100.0;
         }
+        catch { }
+    }
+
+    /// <summary>
+    /// Re-apply background and opacity to all open windows (e.g. after settings change).
+    /// </summary>
+    public static async void RefreshAllOpenWindows(ISettingsService settingsService)
+    {
+        try
+        {
+            InvalidateStyleCache();
+            foreach (Window window in Application.Current.Windows)
+                await ApplyConsistentStylingAsync(window, settingsService);
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Re-apply styling to open windows matching a profile (e.g. AI Chat opacity slider).
+    /// </summary>
+    public static async void RefreshWindowsForProfile(ISettingsService settingsService, WindowStyleProfile profile)
+    {
+        try
+        {
+            if (profile == WindowStyleProfile.AiChat)
+                _cachedAiChatBackgroundHex = null;
+            else if (profile == WindowStyleProfile.Default)
+                _cachedBackgroundHex = null;
+
+            foreach (Window window in Application.Current.Windows)
+            {
+                var windowProfile = GetStyleProfile(window);
+                if (windowProfile == WindowStyleProfile.Default && window is ChatWindow)
+                    windowProfile = WindowStyleProfile.AiChat;
+
+                if (windowProfile == profile)
+                    await ApplyConsistentStylingAsync(window, settingsService);
+            }
+        }
+        catch { }
+    }
+
+    private static async Task<Brush?> ResolveBackgroundBrushAsync(
+        ISettingsService settingsService,
+        WindowStyleProfile profile,
+        bool useCommonStyle)
+    {
+        if (profile == WindowStyleProfile.AiChat && !useCommonStyle)
+        {
+            var aiChatColor = await settingsService.GetAiChatBackgroundColorAsync();
+            if (!string.IsNullOrWhiteSpace(aiChatColor))
+                return GetOrParseBrush(aiChatColor, ref _cachedAiChatBackgroundHex, ref _cachedAiChatBackgroundBrush);
+        }
+
+        var globalColor = await settingsService.GetBackgroundColorAsync();
+        if (string.IsNullOrWhiteSpace(globalColor))
+            return GetDefaultBrush();
+
+        return GetOrParseBrush(globalColor, ref _cachedBackgroundHex, ref _cachedBackgroundBrush);
+    }
+
+    private static async Task<int> ResolveWindowOpacityAsync(
+        ISettingsService settingsService,
+        WindowStyleProfile profile,
+        bool useCommonStyle)
+    {
+        return profile switch
+        {
+            WindowStyleProfile.WebView => await settingsService.GetWebViewOpacityAsync(),
+            WindowStyleProfile.AiChat when !useCommonStyle => await settingsService.GetAiChatOpacityAsync(),
+            _ => await settingsService.GetBackgroundOpacityAsync()
+        };
+    }
+
+    private static Brush GetOrParseBrush(string hex, ref string? cachedHex, ref Brush? cachedBrush)
+    {
+        if (cachedBrush != null && string.Equals(cachedHex, hex, StringComparison.OrdinalIgnoreCase))
+            return cachedBrush;
+
+        try
+        {
+            var conv = new BrushConverter();
+            if (conv.ConvertFromString(hex) is Brush brush)
+            {
+                if (brush is SolidColorBrush solid)
+                {
+                    solid.Freeze();
+                    cachedBrush = solid;
+                }
+                else
+                {
+                    cachedBrush = brush;
+                }
+
+                cachedHex = hex;
+                return cachedBrush;
+            }
+        }
+        catch { }
+
+        return GetDefaultBrush();
+    }
+
+    private static Brush GetDefaultBrush()
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(230, 43, 45, 48));
+        brush.Freeze();
+        return brush;
+    }
+
+    public static void ApplyBackgroundToContent(FrameworkElement content, Brush background)
+    {
+        try
+        {
+            if (content is System.Windows.Controls.Border border && border.Name == "MainBorder")
+            {
+                border.Background = background;
+                return;
+            }
+
+            var mainBorder = FindChildByName<System.Windows.Controls.Border>(content, "MainBorder");
+            if (mainBorder != null)
+            {
+                mainBorder.Background = background;
+                return;
+            }
+
+            string[] knownBorderNames = { "DockPanel", "Root" };
+            foreach (var name in knownBorderNames)
+            {
+                var namedBorder = FindChildByName<System.Windows.Controls.Border>(content, name);
+                if (namedBorder != null)
+                {
+                    namedBorder.Background = background;
+                    return;
+                }
+            }
+
+            if (content is System.Windows.Controls.Border contentBorder)
+                contentBorder.Background = background;
+            else if (content is System.Windows.Controls.Panel panel)
+                panel.Background = background;
+            else
+            {
+                var backgroundProperty = content.GetType().GetProperty("Background");
+                if (backgroundProperty?.CanWrite == true)
+                    backgroundProperty.SetValue(content, background);
+            }
+        }
+        catch { }
+    }
+
+    public static T? FindChildByName<T>(DependencyObject parent, string name) where T : FrameworkElement
+    {
+        try
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T element && element.Name == name)
+                    return element;
+
+                var result = FindChildByName<T>(child, name);
+                if (result != null)
+                    return result;
+            }
+        }
+        catch { }
+
+        return null;
     }
 }
