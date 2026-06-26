@@ -405,3 +405,7 @@ appsettings.Local.json
 appsettings.Development.json
 logs/
 temp/
+
+# Secrets
+.env
+apps/web/.env

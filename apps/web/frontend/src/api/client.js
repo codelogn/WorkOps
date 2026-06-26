@@ -47,7 +47,7 @@ export const authAPI = {
   register: (data) => api.post('/auth/register', data),
   refresh: () => api.post('/auth/refresh'),
   me: () => api.get('/auth/me'),
-  changePassword: (data) => api.put('/auth/change-password', data),
+  changePassword: (data) => api.post('/auth/change-password', data),
 };
 
 // ── Links ──
@@ -138,8 +138,8 @@ export const notificationsAPI = {
   list: (params) => api.get('/notifications', { params }),
   get: (id) => api.get(`/notifications/${id}`),
   create: (data) => api.post('/notifications', data),
-  markRead: (id) => api.put(`/notifications/${id}/read`),
-  markAllRead: () => api.put('/notifications/read-all'),
+  markRead: (id) => api.post(`/notifications/${id}/read`),
+  markAllRead: () => api.post('/notifications/mark-all-read'),
   delete: (id) => api.delete(`/notifications/${id}`),
   unreadCount: () => api.get('/notifications/unread-count'),
 };
@@ -156,8 +156,8 @@ export const hotnavsAPI = {
 // ── Settings ──
 export const settingsAPI = {
   list: () => api.get('/settings'),
-  get: (key) => api.get(`/settings/${key}`),
-  set: (key, value) => api.put(`/settings/${key}`, { value }),
+  get: (key) => api.get(`/settings/key/${key}`),
+  set: (key, value) => api.post('/settings', { key, value }),
 };
 
 // ── Admin ──
