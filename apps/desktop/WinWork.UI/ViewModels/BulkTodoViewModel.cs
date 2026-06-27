@@ -559,7 +559,7 @@ public class BulkTodoViewModel : ViewModelBase
     {
         var indent = new string(' ', level * 3);
         var prefix = level > 0 ? $"{indent}├─ " : "";
-        var icon = link.Type == LinkType.Folder ? "📁 " : string.Empty;
+        var icon = LinkTreeItemViewModel.GetIconForLink(link) + " ";
         AvailableParents.Add(new LinkItemFlat
         {
             Id = link.Id,

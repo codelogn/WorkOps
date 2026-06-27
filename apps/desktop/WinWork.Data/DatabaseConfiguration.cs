@@ -552,6 +552,45 @@ public static class DatabaseConfiguration
                 Console.WriteLine($"Schema update warning (StickyNotePinned): {ex.Message}");
             }
 
+            // Add RecurrenceRuleJson column for Outlook-style reminder recurrence rules
+            try
+            {
+                Console.WriteLine("Attempting to add RecurrenceRuleJson column...");
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE Links ADD COLUMN RecurrenceRuleJson TEXT NULL");
+                Console.WriteLine("RecurrenceRuleJson column added successfully.");
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
+            {
+                Console.WriteLine("RecurrenceRuleJson column already exists.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (RecurrenceRuleJson): {ex.Message}");
+            }
+
+            // Migrate legacy Time items (Type=9) into the unified ToDo type (Type=10).
+            // The Time and ToDo types were merged; this idempotent update is harmless when zero rows match.
+            try
+            {
+                Console.WriteLine("Migrating legacy Time items (Type=9) to ToDo (Type=10)...");
+                var migrated = await context.Database.ExecuteSqlRawAsync(
+                    "UPDATE Links SET Type = 10 WHERE Type = 9");
+                if (migrated > 0)
+                {
+                    Console.WriteLine($"Migrated {migrated} Time item(s) to ToDo.");
+                    // Normalize legacy Time statuses to valid ToDo statuses for the migrated rows.
+                    await context.Database.ExecuteSqlRawAsync(
+                        "UPDATE Links SET Status = 'Completed' WHERE Type = 10 AND Status = 'Dismissed'");
+                    await context.Database.ExecuteSqlRawAsync(
+                        "UPDATE Links SET Status = 'Not Started' WHERE Type = 10 AND Status = 'Active'");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Schema update warning (Time->ToDo migration): {ex.Message}");
+            }
+
             // Create ComponentInstances table if it doesn't exist
             try
             {

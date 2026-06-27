@@ -114,8 +114,7 @@ WinWork supports 14 item types:
 | 6 | **System Location** | Opens Settings / Control Panel | `ms-settings:display`, `shell:desktop` |
 | 7 | **Notes** | Rich-text notes (no URL needed) | Free-form text |
 | 8 | **Terminal** | Executes shell commands | PowerShell / Git Bash / CMD |
-| 9 | **Time** | Scheduled reminder with recurrence | Date/time + recurrence options |
-| 10 | **ToDo** | Task with status tracking | Status + optional reminders |
+| 10 | **ToDo** | Task with status tracking, optional schedule, reminders and Outlook-style recurrence (absorbed the former *Time* type) | Status + date/time + recurrence options |
 | 11 | **WebView** | Embedded browser panel (WebView2) | Any URL |
 | 12 | **Slideshow** | Multi-panel URL rotator | Layout + panels with URLs |
 | 13 | **Sticky Note** | Floating sticky note | Color, font, and content |
@@ -283,17 +282,26 @@ Each item has a **TrayMenuPlacement** property:
 
 ## Time & Reminders
 
-1. Create an item with **Type = Time**
+> **Note:** The former separate *Time* type has been merged into **ToDo**. A single ToDo item can
+> now be both a task (with status) and a scheduled reminder. Reminders and tasks are managed in one
+> **Tasks & Reminders** window.
+
+1. Create an item with **Type = ToDo**
 2. Set the **Start At** date and time
-3. Choose **Recurrence**:
-   - None, Hourly, Daily, Weekly, Monthly, Yearly
+3. Choose **Recurrence** (Outlook-style):
+   - **One-time** (no recurrence), Hourly, Daily, Weekly, Monthly, Yearly
+   - **Repeat every N** units (e.g. every 2 weeks)
+   - **Weekly**: pick the weekdays (e.g. Mon/Wed/Fri)
+   - **Monthly/Yearly**: by day-of-month, or by "Nth weekday" (e.g. 2nd Tuesday)
+   - **End**: no end date, after N occurrences, or by a specific date
 4. Set **Notify Before** (minutes before the event)
 5. Choose **Notification Type**:
    - **Balloon** — system tray balloon tip
    - **Toast** — toast notification
    - **Custom** — custom notification handler
    - **Text-to-Speech** — reads the reminder aloud
-6. When a reminder fires, you can **Snooze** it
+6. When a reminder fires, you can **Snooze** or **Dismiss** it. Recurring reminders automatically
+   advance to their next occurrence; one-time reminders are marked complete.
 
 ---
 
@@ -301,8 +309,9 @@ Each item has a **TrayMenuPlacement** property:
 
 1. Create an item with **Type = ToDo**
 2. Set **Status**: Not Started, In Progress, Completed, On Hold
-3. Optionally enable reminders with interval and notification type
-4. Track task progress from the tree view
+3. Optionally add a **Start At** date/time and recurrence to turn the task into a reminder
+4. Optionally enable interval reminders with notification type
+5. Track task progress and due dates from the **Tasks & Reminders** window
 
 ---
 

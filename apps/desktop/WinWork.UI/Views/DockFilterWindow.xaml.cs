@@ -173,7 +173,6 @@ public partial class DockFilterWindow : Window
             { LinkType.SystemLocation, ChkSystem },
             { LinkType.Notes, ChkNotes },
             { LinkType.Terminal, ChkTerminal },
-            { LinkType.Time, ChkTime },
             { LinkType.ToDo, ChkToDo },
             { LinkType.WebView, ChkWebView },
             { LinkType.Slideshow, ChkSlideshow },

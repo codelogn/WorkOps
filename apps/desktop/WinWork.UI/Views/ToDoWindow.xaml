@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:WinWork.UI.Views"
         xmlns:controls="clr-namespace:WinWork.UI.Controls"
         mc:Ignorable="d"
-        Title="To Do Items"
+        Title="Tasks &amp; Reminders"
         Height="600" Width="900"
         Background="Transparent"
         WindowStyle="None"
@@ -87,7 +87,7 @@
         </Grid.RowDefinitions>
 
         <controls:CommonWindowChrome Grid.Row="0"
-                                     Title="📋 To Do Items"
+                                     Title="📋 Tasks &amp; Reminders"
                                      ShowMaximizeButton="True"
                                      CloseClick="CloseButton_Click"
                                      MinimizeClick="MinimizeButton_Click"
@@ -539,10 +539,10 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
 
-                            <GridViewColumn Header="Due" Width="120">
+                            <GridViewColumn Header="Due" Width="150">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding DueIn}" 
+                                        <TextBlock Text="{Binding DueWithRecurrence}"
                                                    FontSize="12"
                                                    Foreground="#CCFFFFFF">
                                             <TextBlock.Style>
@@ -699,6 +699,19 @@
                             </Style.Triggers>
                         </Style>
                     </ListView.ItemContainerStyle>
+
+                    <!-- Dark column headers so the list matches the window background -->
+                    <ListView.Resources>
+                        <Style TargetType="GridViewColumnHeader">
+                            <Setter Property="Background" Value="#4D000000"/>
+                            <Setter Property="Foreground" Value="White"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
+                            <Setter Property="Padding" Value="8,6"/>
+                            <Setter Property="BorderThickness" Value="0,0,1,0"/>
+                            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                        </Style>
+                    </ListView.Resources>
                 </ListView>
 
                 <!-- Loading Indicator -->

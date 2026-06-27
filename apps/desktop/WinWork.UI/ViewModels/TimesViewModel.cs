@@ -55,8 +55,8 @@ namespace WinWork.UI.ViewModels
             {
                 StatusMessage = "Loading time items...";
                 var allLinks = await _linkService.GetAllLinksAsync();
-                // Include Time-type items even if StartAt is null so dismissed items can be shown
-                var timeLinks = allLinks.Where(l => l.Type == LinkType.Time).ToList();
+                // Reminders are now scheduled ToDo items (the Time type was merged into ToDo).
+                var timeLinks = allLinks.Where(l => l.Type == LinkType.ToDo && l.StartAt.HasValue).ToList();
                 
                 await Application.Current.Dispatcher.InvokeAsync(() =>
                 {

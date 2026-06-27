@@ -151,7 +151,7 @@ export default function ComponentInstancesPage() {
     setLoading(true);
     Promise.all([componentInstancesAPI.list(), componentTypesAPI.list()])
       .then(([instR, typesR]) => {
-        setInstances(instR.data.component_instances || instR.data || []);
+        setInstances(instR.data.instances || []);
         setTypes(typesR.data.component_types || typesR.data || []);
       })
       .catch(console.error)

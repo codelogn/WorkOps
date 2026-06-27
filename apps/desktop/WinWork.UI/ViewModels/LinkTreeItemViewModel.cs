@@ -37,7 +37,11 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
     public string Url => Link.Url;
     public string Description => Link.Description ?? string.Empty;
 
-    public string Icon => GetIconForLinkType(Link.Type);
+    public string Icon => GetIconForLink(Link);
+
+    /// <summary>Icon for a link: a clock for scheduled ToDo items, otherwise the type's glyph.</summary>
+    public static string GetIconForLink(Link link) =>
+        link.Type == LinkType.ToDo && link.StartAt.HasValue ? "⏰" : GetIconForLinkType(link.Type);
     public SolidColorBrush IconBackground => GetIconBackground(Link.Type);
 
     public bool IsExpanded
@@ -143,7 +147,6 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
         LinkType.SystemLocation => "🖥️",
         LinkType.Notes => "📝",
         LinkType.Terminal => "🖥️",
-        LinkType.Time => "⏰",
         LinkType.ToDo => "☑️",
         _ => "🔗"
     };

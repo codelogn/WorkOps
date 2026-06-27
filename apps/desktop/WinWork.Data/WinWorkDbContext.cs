@@ -230,9 +230,10 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.Notes).HasMaxLength(10000);
             entity.Property(e => e.IconPath).HasMaxLength(500);
             entity.Property(e => e.Type).HasConversion<int>();
-            // Time-type fields
+            // Schedule/reminder fields (ToDo items; formerly the Time type)
             entity.Property(e => e.StartAt);
             entity.Property(e => e.RecurrenceKind);
+            entity.Property(e => e.RecurrenceRuleJson).HasMaxLength(2000);
             entity.Property(e => e.NotifyBeforeMinutes);
             entity.Property(e => e.SnoozedUntil);
             entity.Property(e => e.EnableReminder);

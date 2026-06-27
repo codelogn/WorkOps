@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows;
 using WinWork.Models;
 using WinWork.UI.Utils;
+using WinWork.Core.Scheduling;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -48,6 +49,16 @@ public class LinkDialogViewModel : ViewModelBase
     private int _recurrenceKind = 0;
     private int _notifyBeforeSeconds = 15 * 60;
     private string _timeStatus = "Active";
+
+    // Outlook-style recurrence builder fields
+    private int _recurrenceInterval = 1;
+    private readonly bool[] _recurWeekdays = new bool[7]; // 0=Sun .. 6=Sat
+    private bool _monthlyByNthWeekday = false;
+    private int _monthlyNth = 1;        // 1..5, -1 = last
+    private int _monthlyWeekday = 1;    // 0=Sun .. 6=Sat
+    private int _endModeSelection = 0;  // 0 Never, 1 After N, 2 Until
+    private int _endCount = 10;
+    private DateTime? _endDate = null;
 
     // Slideshow fields
     private SlideshowLayout _slideshowLayout = SlideshowLayout.FullScreen;
@@ -100,7 +111,6 @@ public class LinkDialogViewModel : ViewModelBase
                 LinkType.WindowsStoreApp => "Store App",
                 LinkType.SystemLocation => "System Location",
                 LinkType.Terminal => "Terminal Command",
-                LinkType.Time => "Time Reminder",
                 LinkType.ToDo => "To Do Task",
                 LinkType.WebView => "Web View",
                 LinkType.Slideshow => "Slideshow",
@@ -199,8 +209,90 @@ public class LinkDialogViewModel : ViewModelBase
     public int RecurrenceKind
     {
         get => _recurrenceKind;
-        set => SetProperty(ref _recurrenceKind, value);
+        set
+        {
+            if (SetProperty(ref _recurrenceKind, value))
+            {
+                OnPropertyChanged(nameof(ShowRecurrenceOptions));
+                OnPropertyChanged(nameof(ShowWeeklyOptions));
+                OnPropertyChanged(nameof(ShowMonthlyOptions));
+            }
+        }
     }
+
+    // ── Outlook-style recurrence builder ─────────────────────────────────────
+    public int RecurrenceInterval
+    {
+        get => _recurrenceInterval;
+        set => SetProperty(ref _recurrenceInterval, Math.Max(1, value));
+    }
+
+    public bool RecurSunday    { get => _recurWeekdays[0]; set { _recurWeekdays[0] = value; OnPropertyChanged(); } }
+    public bool RecurMonday    { get => _recurWeekdays[1]; set { _recurWeekdays[1] = value; OnPropertyChanged(); } }
+    public bool RecurTuesday   { get => _recurWeekdays[2]; set { _recurWeekdays[2] = value; OnPropertyChanged(); } }
+    public bool RecurWednesday { get => _recurWeekdays[3]; set { _recurWeekdays[3] = value; OnPropertyChanged(); } }
+    public bool RecurThursday  { get => _recurWeekdays[4]; set { _recurWeekdays[4] = value; OnPropertyChanged(); } }
+    public bool RecurFriday    { get => _recurWeekdays[5]; set { _recurWeekdays[5] = value; OnPropertyChanged(); } }
+    public bool RecurSaturday  { get => _recurWeekdays[6]; set { _recurWeekdays[6] = value; OnPropertyChanged(); } }
+
+    public bool MonthlyByNthWeekday
+    {
+        get => _monthlyByNthWeekday;
+        set => SetProperty(ref _monthlyByNthWeekday, value);
+    }
+
+    public ObservableCollection<KeyValuePair<int, string>> MonthlyNthOptions { get; } = new(new[]
+    {
+        new KeyValuePair<int, string>(1, "First"),
+        new KeyValuePair<int, string>(2, "Second"),
+        new KeyValuePair<int, string>(3, "Third"),
+        new KeyValuePair<int, string>(4, "Fourth"),
+        new KeyValuePair<int, string>(-1, "Last"),
+    });
+
+    public ObservableCollection<KeyValuePair<int, string>> WeekdayOptions { get; } = new(new[]
+    {
+        new KeyValuePair<int, string>(0, "Sunday"),
+        new KeyValuePair<int, string>(1, "Monday"),
+        new KeyValuePair<int, string>(2, "Tuesday"),
+        new KeyValuePair<int, string>(3, "Wednesday"),
+        new KeyValuePair<int, string>(4, "Thursday"),
+        new KeyValuePair<int, string>(5, "Friday"),
+        new KeyValuePair<int, string>(6, "Saturday"),
+    });
+
+    public int MonthlyNth { get => _monthlyNth; set => SetProperty(ref _monthlyNth, value); }
+    public int MonthlyWeekday { get => _monthlyWeekday; set => SetProperty(ref _monthlyWeekday, value); }
+
+    public ObservableCollection<KeyValuePair<int, string>> EndModeOptions { get; } = new(new[]
+    {
+        new KeyValuePair<int, string>(0, "No end date"),
+        new KeyValuePair<int, string>(1, "End after N occurrences"),
+        new KeyValuePair<int, string>(2, "End by date"),
+    });
+
+    public int EndModeSelection
+    {
+        get => _endModeSelection;
+        set
+        {
+            if (SetProperty(ref _endModeSelection, value))
+            {
+                OnPropertyChanged(nameof(ShowEndCount));
+                OnPropertyChanged(nameof(ShowEndDate));
+            }
+        }
+    }
+
+    public int EndCount { get => _endCount; set => SetProperty(ref _endCount, Math.Max(1, value)); }
+    public DateTime? EndDate { get => _endDate; set => SetProperty(ref _endDate, value); }
+
+    // Visibility helpers for the recurrence sub-panels
+    public bool ShowRecurrenceOptions => _recurrenceKind != 0;
+    public bool ShowWeeklyOptions => _recurrenceKind == 3; // Weekly
+    public bool ShowMonthlyOptions => _recurrenceKind == 4; // Monthly
+    public bool ShowEndCount => _endModeSelection == 1;
+    public bool ShowEndDate => _endModeSelection == 2;
 
     public int NotifyBeforeMinutes
     {
@@ -326,7 +418,7 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(IsNotesType));
                         OnPropertyChanged(nameof(IsTerminalType));
                         OnPropertyChanged(nameof(IsToDoType));
-                        OnPropertyChanged(nameof(IsTimeType));
+                        OnPropertyChanged(nameof(HasScheduleFields));
                         OnPropertyChanged(nameof(ShowNotificationFields));
                         // Notify visibility properties so UI shows/hides panels immediately when type changes
                         OnPropertyChanged(nameof(TerminalPanelVisibility));
@@ -436,8 +528,9 @@ public class LinkDialogViewModel : ViewModelBase
     }
     
     public bool IsToDoType => SelectedLinkType == LinkType.ToDo;
-    public bool IsTimeType => SelectedLinkType == LinkType.Time;
-    public bool ShowNotificationFields => IsTimeType || IsToDoType;
+    // ToDo absorbed the former Time type, so ToDo items carry the schedule/reminder fields.
+    public bool HasScheduleFields => SelectedLinkType == LinkType.ToDo;
+    public bool ShowNotificationFields => IsToDoType;
     
     public bool IsSlideshowType => SelectedLinkType == LinkType.Slideshow;
     public bool IsStickyNoteType => SelectedLinkType == LinkType.StickyNote;
@@ -633,7 +726,7 @@ public class LinkDialogViewModel : ViewModelBase
         10, 12, 14, 16, 18, 20, 24
     };
 
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.Time && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService && SelectedLinkType != LinkType.Terminals && SelectedLinkType != LinkType.Server;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService && SelectedLinkType != LinkType.Terminals && SelectedLinkType != LinkType.Server;
 
     public int GetOriginalLinkId() => _originalLink?.Id ?? 0;
 
@@ -992,13 +1085,13 @@ public class LinkDialogViewModel : ViewModelBase
         MenuPlacement = link.MenuPlacement ?? "";
         SortOrder = link.SortOrder;
 
-        // Load Time-type fields into dialog when editing
-        if (link.Type == LinkType.Time)
+        // Load schedule/reminder fields into the dialog when editing a ToDo (absorbed the Time type)
+        if (link.Type == LinkType.ToDo)
         {
             TimeStartDate = link.StartAt?.Date;
             _timeStartTime = link.StartAt?.TimeOfDay ?? TimeSpan.Zero;
             TimeStartString = (_timeStartTime == TimeSpan.Zero) ? string.Empty : _timeStartTime.ToString(@"hh\:mm");
-            RecurrenceKind = link.RecurrenceKind;
+            LoadRecurrenceRule(RecurrenceRule.Resolve(link.RecurrenceRuleJson, link.RecurrenceKind));
             _notifyBeforeSeconds = Math.Max(0, link.NotifyBeforeMinutes) * 60;
             OnPropertyChanged(nameof(NotifyBeforeMinutes));
 
@@ -1089,7 +1182,7 @@ public class LinkDialogViewModel : ViewModelBase
         OnPropertyChanged(nameof(TerminalPanelVisibility));
         OnPropertyChanged(nameof(UrlPanelVisibility));
         OnPropertyChanged(nameof(IsToDoType));
-        OnPropertyChanged(nameof(IsTimeType));
+        OnPropertyChanged(nameof(HasScheduleFields));
         OnPropertyChanged(nameof(ShowNotificationFields));
         OnPropertyChanged(nameof(IsSlideshowType));
         OnPropertyChanged(nameof(IsEventAutomationType));
@@ -1337,9 +1430,8 @@ public class LinkDialogViewModel : ViewModelBase
                 
             case LinkType.Terminal:
                 return !string.IsNullOrWhiteSpace(_command);
-            case LinkType.Time:
             case LinkType.ToDo:
-                // Time and ToDo items don't need URL; just need a name
+                // ToDo items (incl. reminders) don't need a URL; just a name
                 return true;
             case LinkType.Slideshow:
                 // Every panel must have at least 1 URL
@@ -1422,8 +1514,8 @@ public class LinkDialogViewModel : ViewModelBase
             System.Diagnostics.Debug.WriteLine($"Save: Setting ParentId = null (root level) for link '{link.Name}'");
         }
         
-        // Time-type persistence into dedicated columns
-        if (_selectedLinkType == LinkType.Time)
+        // Schedule/reminder persistence into dedicated columns (ToDo absorbed the Time type)
+        if (_selectedLinkType == LinkType.ToDo)
         {
             if (_timeStartDate.HasValue)
             {
@@ -1438,15 +1530,19 @@ public class LinkDialogViewModel : ViewModelBase
             link.RecurrenceKind = _recurrenceKind;
             link.NotifyBeforeMinutes = Math.Max(0, _notifyBeforeSeconds / 60);
 
+            // Persist the full Outlook-style recurrence rule (null when one-time, to keep rows clean)
+            var rule = BuildRecurrenceRule();
+            link.RecurrenceRuleJson = rule.IsOneTime ? null : rule.ToJson();
+
             // Apply Active/Dismissed/Completed status selector
             switch (_timeStatus)
             {
                 case "Dismissed":
                     link.SnoozedUntil = null;
-                    if (link.RecurrenceKind == 0)
+                    if (rule.IsOneTime)
                         link.StartAt = null;
                     else if (link.StartAt.HasValue)
-                        link.StartAt = AdvanceStartAt(link.StartAt.Value, link.RecurrenceKind);
+                        link.StartAt = RecurrenceCalculator.GetNextOccurrence(rule, link.StartAt.Value, link.StartAt.Value) ?? link.StartAt;
                     break;
                 case "Completed":
                     link.StartAt = null;
@@ -1621,6 +1717,7 @@ public class LinkDialogViewModel : ViewModelBase
             StickyNoteFontSize = StickyNoteFontSize,
             StartAt = _originalLink.StartAt,
             RecurrenceKind = _originalLink.RecurrenceKind,
+            RecurrenceRuleJson = _originalLink.RecurrenceRuleJson,
             NotifyBeforeMinutes = _originalLink.NotifyBeforeMinutes,
             ParentId = _originalLink.ParentId,
             SlideshowConfigJson = _originalLink.SlideshowConfigJson,
@@ -1635,15 +1732,73 @@ public class LinkDialogViewModel : ViewModelBase
         LinkSaved?.Invoke(this, new LinkSaveEventArgs(copy, TagsString, false));
     }
 
-    private static DateTime AdvanceStartAt(DateTime from, int recurrenceKind) => recurrenceKind switch
+    /// <summary>Build an Outlook-style recurrence rule from the current builder fields.</summary>
+    private RecurrenceRule BuildRecurrenceRule()
     {
-        1 => from.AddHours(1),
-        2 => from.AddDays(1),
-        3 => from.AddDays(7),
-        4 => from.AddMonths(1),
-        5 => from.AddYears(1),
-        _ => from
-    };
+        // RecurrenceFrequency values align with the legacy RecurrenceKind integers (0..5).
+        var rule = new RecurrenceRule
+        {
+            Frequency = (RecurrenceFrequency)_recurrenceKind,
+            Interval = Math.Max(1, _recurrenceInterval),
+        };
+
+        if (rule.Frequency == RecurrenceFrequency.Weekly)
+        {
+            for (int i = 0; i < 7; i++)
+                if (_recurWeekdays[i]) rule.Weekdays.Add(i);
+        }
+
+        if (rule.Frequency == RecurrenceFrequency.Monthly || rule.Frequency == RecurrenceFrequency.Yearly)
+        {
+            if (_monthlyByNthWeekday)
+            {
+                rule.MonthMode = MonthMode.NthWeekday;
+                rule.Nth = _monthlyNth;
+                rule.NthWeekday = _monthlyWeekday;
+            }
+            else
+            {
+                rule.MonthMode = MonthMode.DayOfMonth; // DayOfMonth = 0 means "use the anchor's day"
+            }
+        }
+
+        switch (_endModeSelection)
+        {
+            case 1: rule.EndMode = RecurrenceEndMode.Count; rule.Count = Math.Max(1, _endCount); break;
+            case 2: rule.EndMode = RecurrenceEndMode.Until; rule.Until = _endDate; break;
+            default: rule.EndMode = RecurrenceEndMode.Never; break;
+        }
+
+        return rule;
+    }
+
+    /// <summary>Populate the recurrence builder fields from a stored rule.</summary>
+    private void LoadRecurrenceRule(RecurrenceRule rule)
+    {
+        RecurrenceKind = (int)rule.Frequency;
+        RecurrenceInterval = rule.EffectiveInterval;
+
+        for (int i = 0; i < 7; i++)
+            _recurWeekdays[i] = rule.Weekdays.Contains(i);
+        OnPropertyChanged(nameof(RecurSunday));
+        OnPropertyChanged(nameof(RecurMonday));
+        OnPropertyChanged(nameof(RecurTuesday));
+        OnPropertyChanged(nameof(RecurWednesday));
+        OnPropertyChanged(nameof(RecurThursday));
+        OnPropertyChanged(nameof(RecurFriday));
+        OnPropertyChanged(nameof(RecurSaturday));
+
+        MonthlyByNthWeekday = rule.MonthMode == MonthMode.NthWeekday;
+        MonthlyNth = rule.Nth == 0 ? 1 : rule.Nth;
+        MonthlyWeekday = rule.NthWeekday;
+
+        switch (rule.EndMode)
+        {
+            case RecurrenceEndMode.Count: EndModeSelection = 1; EndCount = Math.Max(1, rule.Count); break;
+            case RecurrenceEndMode.Until: EndModeSelection = 2; EndDate = rule.Until; break;
+            default: EndModeSelection = 0; break;
+        }
+    }
 
     private static string? CloneTerminalsConfigJson(string? json)
     {

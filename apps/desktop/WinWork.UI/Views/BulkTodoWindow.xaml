@@ -192,7 +192,7 @@
 
         <!-- Inline TextBox style (used in cell editing templates) -->
         <Style x:Key="CellTextBoxStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource FormFieldBackgroundBrush}"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#665B9BD5"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -231,7 +231,7 @@
 
         <!-- DatePicker dark style -->
         <Style x:Key="DarkDatePickerStyle" TargetType="DatePicker">
-            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource FormFieldBackgroundBrush}"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#665B9BD5"/>
             <Setter Property="BorderThickness" Value="1"/>

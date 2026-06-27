@@ -191,10 +191,8 @@
                               Content="&#x1F4DD; Note" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
                     <CheckBox x:Name="ChkTerminal" Style="{StaticResource FilterCheckBoxStyle}"
                               Content="&#x1F4BB; Terminal" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-                    <CheckBox x:Name="ChkTime" Style="{StaticResource FilterCheckBoxStyle}"
-                              Content="&#x23F0; Time" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
                     <CheckBox x:Name="ChkToDo" Style="{StaticResource FilterCheckBoxStyle}"
-                              Content="&#x2611;&#xFE0F; ToDo" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                              Content="&#x2611;&#xFE0F; Tasks &amp; Reminders" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
                     <CheckBox x:Name="ChkWebView" Style="{StaticResource FilterCheckBoxStyle}"
                               Content="&#x1F310; WebView" IsChecked="True" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
                     <CheckBox x:Name="ChkSlideshow" Style="{StaticResource FilterCheckBoxStyle}"

@@ -49,8 +49,9 @@ def get_links():
     if is_hotclick:
         query = query.filter(Link.is_hotclick == True)
     if has_reminder:
-        # Time-type links OR any link with reminder enabled
-        query = query.filter(db.or_(Link.type == 9, Link.enable_reminder == True))
+        # ToDo-type links (formerly Time, type 9) OR any link with reminder enabled.
+        # Type 9 is retained for back-compat with rows not yet migrated to ToDo (type 10).
+        query = query.filter(db.or_(Link.type == 10, Link.type == 9, Link.enable_reminder == True))
 
     # Mutually-exclusive structural / text filters
     if favorites:
@@ -115,6 +116,7 @@ def create_link():
         start_at=_parse_datetime(data.get('start_at')),
         previous_start_at=_parse_datetime(data.get('previous_start_at')),
         recurrence_kind=data.get('recurrence_kind'),
+        recurrence_rule_json=data.get('recurrence_rule_json'),
         notify_before_minutes=data.get('notify_before_minutes'),
         snoozed_until=_parse_datetime(data.get('snoozed_until')),
         enable_reminder=data.get('enable_reminder', False),
@@ -166,7 +168,7 @@ def update_link(link_id):
         'name', 'url', 'type', 'command', 'terminal_type', 'cron_schedule',
         'enable_cron_schedule', 'description', 'notes', 'icon_path',
         'parent_id', 'sort_order', 'is_expanded', 'is_selected', 'is_favorite', 'is_hotclick',
-        'is_win_start_enabled', 'recurrence_kind', 'notify_before_minutes',
+        'is_win_start_enabled', 'recurrence_kind', 'recurrence_rule_json', 'notify_before_minutes',
         'enable_reminder', 'minutes_interval', 'notification_type', 'status',
         'tray_menu_placement', 'menu_placement', 'local_id', 'slideshow_config_json',
         'sticky_note_color', 'sticky_note_font_color', 'sticky_note_font_family', 'sticky_note_font_size',

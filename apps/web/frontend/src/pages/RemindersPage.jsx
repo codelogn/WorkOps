@@ -174,7 +174,7 @@ export default function RemindersPage() {
                     {item.notify_before_minutes > 0 && (
                       <span>Notify {item.notify_before_minutes}m before</span>
                     )}
-                    {item.type !== 9 && (
+                    {item.type !== 9 && item.type !== 10 && (
                       <span className="badge gray">{LINK_TYPE_LABELS[item.type] || `Type ${item.type}`}</span>
                     )}
                   </div>

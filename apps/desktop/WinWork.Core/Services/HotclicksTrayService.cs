@@ -224,7 +224,6 @@ public class HotclicksTrayService : IDisposable
         LinkType.SystemLocation => "🖥️",
         LinkType.Notes => "📝",
         LinkType.Terminal => "💻",
-        LinkType.Time => "⏰",
         LinkType.ToDo => "☑️",
         _ => "🔗"
     };

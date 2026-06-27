@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Timers;
 using WinWork.Core.Services;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Scheduling;
 using WinWork.Models;
 using WinWork.UI.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -431,17 +432,15 @@ public class MainWindowViewModel : ViewModelBase
             var now = DateTime.Now;
             foreach (var link in allLinks)
             {
-                if (link.Type != LinkType.Time) continue;
+                // ToDo items carry the schedule/reminder (the former Time type was merged into ToDo).
+                if (link.Type != LinkType.ToDo) continue;
                 if (!link.StartAt.HasValue) continue;
 
-                var notifyAt = link.StartAt.Value.AddMinutes(-Math.Max(0, link.NotifyBeforeMinutes));
-                var snoozedUntil = link.SnoozedUntil;
-                var effectiveNotifyTime = snoozedUntil.HasValue && snoozedUntil.Value > notifyAt
-                    ? snoozedUntil.Value
-                    : notifyAt;
+                var effectiveNotifyTime = ReminderEvaluator.EffectiveNotifyTime(link);
+                if (!effectiveNotifyTime.HasValue) continue;
 
                 // Show if within the last minute or overdue without being acknowledged
-                if (now >= effectiveNotifyTime && (now - effectiveNotifyTime).TotalMinutes <= 1)
+                if (now >= effectiveNotifyTime.Value && (now - effectiveNotifyTime.Value).TotalMinutes <= 1)
                 {
                     await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                     {
@@ -480,26 +479,22 @@ public class MainWindowViewModel : ViewModelBase
             };
             win.DismissedAction += async (s, e) =>
             {
-                // Clear snooze and, for non-recurring, mark as done by moving StartAt forward to avoid re-trigger
+                // Clear snooze, then advance the schedule via the recurrence engine.
                 link.SnoozedUntil = null;
-                if (link.RecurrenceKind <= 0)
+                link.PreviousStartAt = link.StartAt;
+
+                var advance = ReminderEvaluator.ComputeNextState(link, DateTime.Now);
+                if (advance.SeriesComplete)
                 {
-                    // Push StartAt to future to avoid immediate retrigger
+                    // One-time, or the recurring series has ended: stop re-triggering and mark done.
                     link.StartAt = null;
+                    link.Status = "Completed";
                 }
                 else
                 {
-                    // Compute next StartAt for recurrence
-                    var from = link.StartAt ?? DateTime.Now;
-                    link.StartAt = link.RecurrenceKind switch
-                    {
-                        1 => from.AddHours(1),
-                        2 => from.AddDays(1),
-                        3 => from.AddDays(7),
-                        4 => from.AddMonths(1),
-                        5 => from.AddYears(1),
-                        _ => from
-                    };
+                    link.StartAt = advance.NextStartAt;
+                    if (advance.UpdatedRuleJson != null)
+                        link.RecurrenceRuleJson = advance.UpdatedRuleJson;
                 }
                 await _linkService.UpdateLinkAsync(link);
                 win.Close();
@@ -732,11 +727,11 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            // Handle Time type items specially - show notification instead of opening
-            if (item.Link.Type == LinkType.Time)
+            // Scheduled ToDo items (formerly the Time type) show a reminder preview instead of opening.
+            if (item.Link.Type == LinkType.ToDo && item.Link.StartAt.HasValue)
             {
                 ShowTimeNotification(item.Link);
-                // Still track access for time items
+                // Still track access for scheduled items
                 if (item.Link.Id > 0)
                     await _linkService.UpdateAccessInfoAsync(item.Link.Id);
                 await LoadFavoritesAndRecentAsync();

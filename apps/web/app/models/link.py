@@ -43,6 +43,7 @@ class Link(db.Model):
     start_at = db.Column(db.DateTime, nullable=True)
     previous_start_at = db.Column(db.DateTime, nullable=True)
     recurrence_kind = db.Column(db.Integer, nullable=True)
+    recurrence_rule_json = db.Column(db.Text, nullable=True)
     notify_before_minutes = db.Column(db.Integer, nullable=True)
     snoozed_until = db.Column(db.DateTime, nullable=True)
     enable_reminder = db.Column(db.Boolean, default=False)
@@ -114,6 +115,7 @@ class Link(db.Model):
             'start_at': self.start_at.isoformat() if self.start_at else None,
             'previous_start_at': self.previous_start_at.isoformat() if self.previous_start_at else None,
             'recurrence_kind': self.recurrence_kind,
+            'recurrence_rule_json': self.recurrence_rule_json,
             'notify_before_minutes': self.notify_before_minutes,
             'snoozed_until': self.snoozed_until.isoformat() if self.snoozed_until else None,
             'enable_reminder': self.enable_reminder,

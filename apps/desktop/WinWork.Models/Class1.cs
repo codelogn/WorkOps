@@ -113,12 +113,18 @@ public class Link
     /// </summary>
     public bool IsWinStartEnabled { get; set; }
 
-    // Time-type properties (Option A persistence)
+    // Schedule/reminder properties (ToDo items; formerly the Time type, now merged into ToDo)
     public DateTime? StartAt { get; set; }
     public DateTime? PreviousStartAt { get; set; }
-    public int RecurrenceKind { get; set; } // 0 None, 1 Hourly, 2 Daily, 3 Weekly, 4 Monthly, 5 Yearly
+    public int RecurrenceKind { get; set; } // Legacy: 0 None, 1 Hourly, 2 Daily, 3 Weekly, 4 Monthly, 5 Yearly. Superseded by RecurrenceRuleJson.
     public int NotifyBeforeMinutes { get; set; }
     public DateTime? SnoozedUntil { get; set; }
+
+    /// <summary>
+    /// JSON-serialized Outlook-style recurrence rule (see WinWork.Core.Scheduling.RecurrenceRule).
+    /// When null/empty the item is one-time, or — for back-compat — derives from <see cref="RecurrenceKind"/>.
+    /// </summary>
+    public string? RecurrenceRuleJson { get; set; }
 
     // Generic reminder fields
     public bool EnableReminder { get; set; } = false;

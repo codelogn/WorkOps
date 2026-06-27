@@ -13,6 +13,9 @@
             <!-- Centralized dropdown/popup background brush -->
             <SolidColorBrush x:Key="DropdownBackgroundBrush" Color="#E6000000"/>
 
+            <!-- Centralized form-field (ComboBox/TextBox/DatePicker) background brush — matches the window background -->
+            <SolidColorBrush x:Key="FormFieldBackgroundBrush" Color="#E6000000"/>
+
             <!-- Override WPF system highlight colors for dark theme -->
             <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#2D2D30"/>
             <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="White"/>
@@ -94,7 +97,7 @@
 
             <!-- Global implicit ComboBox style - dark template replacing Aero2 light blue chrome -->
             <Style TargetType="ComboBox">
-                <Setter Property="Background" Value="#33FFFFFF"/>
+                <Setter Property="Background" Value="{StaticResource FormFieldBackgroundBrush}"/>
                 <Setter Property="Foreground" Value="White"/>
                 <Setter Property="BorderBrush" Value="#66FFFFFF"/>
                 <Setter Property="BorderThickness" Value="1"/>

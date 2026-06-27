@@ -297,29 +297,8 @@ public partial class EdgeDockWindow : Window
 
     private void DockTimes_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            var services = (App.Current as App)?.Services;
-            if (services != null)
-            {
-                var scope = services.CreateScope();
-                var win = scope.ServiceProvider.GetService<TimesWindow>();
-                if (win != null)
-                {
-                    win.Topmost = true;
-                    win.Closed += (s, args) => scope.Dispose();
-                    win.Show();
-                }
-                else
-                {
-                    scope.Dispose();
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Failed to open Times: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
+        // Reminders were merged into the unified "Tasks & Reminders" window.
+        DockToDo_Click(sender, e);
     }
 
     private void DockToDo_Click(object sender, RoutedEventArgs e)

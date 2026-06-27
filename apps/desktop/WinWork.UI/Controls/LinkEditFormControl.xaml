@@ -53,7 +53,7 @@
                                    Margin="0,0,0,8"/>
                         <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                  Padding="12,8"
-                                 Background="#33FFFFFF"
+                                 Background="{DynamicResource FormFieldBackgroundBrush}"
                                  Foreground="White"
                                  BorderBrush="#66FFFFFF"
                                  BorderThickness="1"
@@ -104,7 +104,7 @@
                                   ItemsSource="{Binding LinkTypes}"
                                   SelectedValuePath="Type"
                                   SelectedValue="{Binding SelectedLinkType, Mode=TwoWay}"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -225,7 +225,7 @@
                         <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
                                  Tag="https://example.com"
                                  Padding="12,8"
-                                 Background="#33FFFFFF"
+                                 Background="{DynamicResource FormFieldBackgroundBrush}"
                                  Foreground="White"
                                  BorderBrush="#66FFFFFF"
                                  BorderThickness="1"
@@ -286,7 +286,7 @@
                         <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
                                   ItemsSource="{Binding TerminalOptions}"
                                   SelectedItem="{Binding TerminalType, Mode=TwoWay}"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -397,7 +397,7 @@
                             <TextBox Grid.Column="0"
                                      Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}"
                                      Padding="12,8"
-                                     Background="#33FFFFFF"
+                                     Background="{DynamicResource FormFieldBackgroundBrush}"
                                      Foreground="White"
                                      BorderBrush="#66FFFFFF"
                                      BorderThickness="1"
@@ -445,7 +445,7 @@
                                 <TextBox Grid.Column="0"
                                          Text="{Binding CronSchedule, UpdateSourceTrigger=PropertyChanged}"
                                          Padding="12,8"
-                                         Background="#33FFFFFF"
+                                         Background="{DynamicResource FormFieldBackgroundBrush}"
                                          Foreground="White"
                                          BorderBrush="#66FFFFFF"
                                          BorderThickness="1"
@@ -457,7 +457,7 @@
                                     <Menu Background="Transparent" VerticalAlignment="Top">
                                         <MenuItem Header="Presets" 
                                                   Foreground="White" 
-                                                  Background="#33FFFFFF"
+                                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                                   Style="{StaticResource DarkMenuItemStyle}">
                                             <MenuItem Header="Every 5 minutes" Click="CronPreset_Click" Tag="*/5 * * * *" Style="{StaticResource DarkMenuItemStyle}"/>
                                             <MenuItem Header="Every 15 minutes" Click="CronPreset_Click" Tag="*/15 * * * *" Style="{StaticResource DarkMenuItemStyle}"/>
@@ -485,7 +485,7 @@
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedLinkType}" Value="Time">
+                                    <DataTrigger Binding="{Binding SelectedLinkType}" Value="{x:Static models:LinkType.ToDo}">
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -501,7 +501,7 @@
                                   SelectedValue="{Binding RecurrenceKind, Mode=TwoWay}"
                                   DisplayMemberPath="Value"
                                   SelectedValuePath="Key"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -592,11 +592,72 @@
                             </ComboBox.Style>
                         </ComboBox>
 
+                        <!-- Outlook-style recurrence builder (shown when a recurrence is selected) -->
+                        <StackPanel Visibility="{Binding ShowRecurrenceOptions, Converter={StaticResource BooleanToVisibilityConverter}}">
+
+                            <!-- Repeat every N -->
+                            <TextBlock Text="Repeat every (interval)" Foreground="White" Margin="0,8,0,4"/>
+                            <TextBox Text="{Binding RecurrenceInterval, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="12,8"
+                                     Background="{DynamicResource FormFieldBackgroundBrush}"
+                                     Foreground="White" BorderBrush="#66FFFFFF" BorderThickness="1" FontSize="14"
+                                     ToolTip="e.g. 2 = every 2 weeks / months"/>
+
+                            <!-- Weekly: weekday checkboxes -->
+                            <StackPanel Visibility="{Binding ShowWeeklyOptions, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="On these days" Foreground="White" Margin="0,8,0,4"/>
+                                <WrapPanel>
+                                    <CheckBox Content="Sun" Foreground="White" Margin="0,0,10,4" IsChecked="{Binding RecurSunday}"/>
+                                    <CheckBox Content="Mon" Foreground="White" Margin="0,0,10,4" IsChecked="{Binding RecurMonday}"/>
+                                    <CheckBox Content="Tue" Foreground="White" Margin="0,0,10,4" IsChecked="{Binding RecurTuesday}"/>
+                                    <CheckBox Content="Wed" Foreground="White" Margin="0,0,10,4" IsChecked="{Binding RecurWednesday}"/>
+                                    <CheckBox Content="Thu" Foreground="White" Margin="0,0,10,4" IsChecked="{Binding RecurThursday}"/>
+                                    <CheckBox Content="Fri" Foreground="White" Margin="0,0,10,4" IsChecked="{Binding RecurFriday}"/>
+                                    <CheckBox Content="Sat" Foreground="White" Margin="0,0,10,4" IsChecked="{Binding RecurSaturday}"/>
+                                </WrapPanel>
+                                <TextBlock Text="Leave all unchecked to use the start date's weekday."
+                                           Foreground="#AAFFFFFF" FontSize="11" FontStyle="Italic" Margin="0,2,0,0"/>
+                            </StackPanel>
+
+                            <!-- Monthly / Yearly: by day-of-month vs Nth weekday -->
+                            <StackPanel Visibility="{Binding ShowMonthlyOptions, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <CheckBox Content="On the Nth weekday (e.g. 2nd Tuesday) instead of the same day each month"
+                                          Foreground="White" Margin="0,8,0,4" IsChecked="{Binding MonthlyByNthWeekday}"/>
+                                <StackPanel Orientation="Horizontal"
+                                            Visibility="{Binding MonthlyByNthWeekday, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <ComboBox ItemsSource="{Binding MonthlyNthOptions}"
+                                              SelectedValue="{Binding MonthlyNth, Mode=TwoWay}"
+                                              DisplayMemberPath="Value" SelectedValuePath="Key"
+                                              MinWidth="100" Margin="0,0,8,0" Padding="12,8" FontSize="14"/>
+                                    <ComboBox ItemsSource="{Binding WeekdayOptions}"
+                                              SelectedValue="{Binding MonthlyWeekday, Mode=TwoWay}"
+                                              DisplayMemberPath="Value" SelectedValuePath="Key"
+                                              MinWidth="130" Padding="12,8" FontSize="14"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- End range -->
+                            <TextBlock Text="End" Foreground="White" Margin="0,8,0,4"/>
+                            <ComboBox ItemsSource="{Binding EndModeOptions}"
+                                      SelectedValue="{Binding EndModeSelection, Mode=TwoWay}"
+                                      DisplayMemberPath="Value" SelectedValuePath="Key"
+                                      Padding="12,8" FontSize="14"/>
+                            <TextBox Visibility="{Binding ShowEndCount, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                     Text="{Binding EndCount, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,6,0,0" Padding="12,8"
+                                     Background="{DynamicResource FormFieldBackgroundBrush}"
+                                     Foreground="White" BorderBrush="#66FFFFFF" BorderThickness="1" FontSize="14"
+                                     ToolTip="Number of occurrences"/>
+                            <DatePicker Visibility="{Binding ShowEndDate, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        SelectedDate="{Binding EndDate, Mode=TwoWay}"
+                                        Margin="0,6,0,0"/>
+                        </StackPanel>
+
                         <!-- Notify Before (minutes) -->
                         <TextBlock Text="Notify Before (minutes)" Foreground="White" Margin="0,8,0,4"/>
                         <TextBox Text="{Binding NotifyBeforeMinutes, UpdateSourceTrigger=PropertyChanged}"
                                  Padding="12,8"
-                                 Background="#33FFFFFF"
+                                 Background="{DynamicResource FormFieldBackgroundBrush}"
                                  Foreground="White"
                                  BorderBrush="#66FFFFFF"
                                  BorderThickness="1"
@@ -607,7 +668,7 @@
                         <TextBlock Text="Status" Foreground="White" Margin="0,8,0,4"/>
                         <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
                                   SelectedValue="{Binding TimeStatus, Mode=TwoWay}"
-                                  Background="#33FFFFFF" Foreground="White"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}" Foreground="White"
                                   BorderBrush="#66FFFFFF" BorderThickness="1"
                                   Padding="12,8" FontSize="14">
                             <ComboBoxItem Content="Active"/>
@@ -634,7 +695,7 @@
                         <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
                                   ItemsSource="{Binding AvailableParents}"
                                   SelectedItem="{Binding SelectedParent}"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -730,9 +791,15 @@
                             </ComboBox.Style>
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" 
-                                               Foreground="White"
-                                               FontFamily="Consolas"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Icon}"
+                                                   Margin="0,0,6,0"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="White"
+                                                   FontFamily="Consolas"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
@@ -751,7 +818,7 @@
                                    Margin="0,0,0,8"/>
                         <TextBox Text="{Binding SortOrder, UpdateSourceTrigger=PropertyChanged}"
                                  Padding="12,8"
-                                 Background="#33FFFFFF"
+                                 Background="{DynamicResource FormFieldBackgroundBrush}"
                                  Foreground="White"
                                  BorderBrush="#66FFFFFF"
                                  BorderThickness="1"
@@ -799,7 +866,7 @@
                                      Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
                                      Tag="{Binding UrlPlaceholder}"
                                      Padding="12,8"
-                                     Background="#33FFFFFF"
+                                     Background="{DynamicResource FormFieldBackgroundBrush}"
                                      Foreground="White"
                                      BorderBrush="#66FFFFFF"
                                      BorderThickness="1"
@@ -886,7 +953,7 @@
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedLinkType}" Value="Time">
+                                    <DataTrigger Binding="{Binding SelectedLinkType}" Value="{x:Static models:LinkType.ToDo}">
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -900,7 +967,7 @@
                         <!-- Start Date -->
                         <TextBlock Text="Start Date" Foreground="White" Margin="0,8,0,4"/>
                         <DatePicker SelectedDate="{Binding TimeStartDate, Mode=TwoWay}"
-                                    Background="#33FFFFFF"
+                                    Background="{DynamicResource FormFieldBackgroundBrush}"
                                     Foreground="White"
                                     BorderBrush="#66FFFFFF"
                                     BorderThickness="1"/>
@@ -909,7 +976,7 @@
                         <TextBlock Text="Start Time (HH:mm)" Foreground="White" Margin="0,8,0,4"/>
                         <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
                                   SelectedValue="{Binding TimeStartString, Mode=TwoWay}"
-                                  Background="#1A1A1A"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -1078,7 +1145,7 @@
                                       SelectedValue="{Binding SlideshowLayoutInt, Mode=TwoWay}"
                                       SelectedValuePath="Key"
                                       DisplayMemberPath="Value"
-                                      Background="#33FFFFFF"
+                                      Background="{DynamicResource FormFieldBackgroundBrush}"
                                       Foreground="White"
                                       BorderBrush="#66FFFFFF"
                                       BorderThickness="1"
@@ -1202,7 +1269,7 @@
                                                 <TextBox Text="{Binding RefreshIntervalSeconds, UpdateSourceTrigger=PropertyChanged}"
                                                          Width="80"
                                                          Padding="8,4"
-                                                         Background="#33FFFFFF"
+                                                         Background="{DynamicResource FormFieldBackgroundBrush}"
                                                          Foreground="White"
                                                          BorderBrush="#66FFFFFF"
                                                          BorderThickness="1"
@@ -1222,7 +1289,7 @@
                                                           DisplayMemberPath="Value"
                                                           Width="160"
                                                           Padding="8,4"
-                                                          Background="#33FFFFFF"
+                                                          Background="{DynamicResource FormFieldBackgroundBrush}"
                                                           Foreground="White"
                                                           BorderBrush="#66FFFFFF"
                                                           BorderThickness="1"
@@ -1325,7 +1392,7 @@
                                                             <TextBox Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                      Width="500"
                                                                      Padding="8,4"
-                                                                     Background="#33FFFFFF"
+                                                                     Background="{DynamicResource FormFieldBackgroundBrush}"
                                                                      Foreground="White"
                                                                      BorderBrush="#66FFFFFF"
                                                                      BorderThickness="1"
@@ -1352,7 +1419,7 @@
                                                     HorizontalAlignment="Left"
                                                     Padding="12,4"
                                                     Margin="0,4,0,0"
-                                                    Background="#33FFFFFF"
+                                                    Background="{DynamicResource FormFieldBackgroundBrush}"
                                                     Foreground="#CCFFFFFF"
                                                     BorderThickness="0"
                                                     FontSize="12"
@@ -1622,7 +1689,7 @@
                                   ItemsSource="{Binding StickyNoteFontOptions}"
                                   SelectedValue="{Binding StickyNoteFontFamily, Mode=TwoWay}"
                                   Padding="8,6"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -1722,7 +1789,7 @@
                                   ItemsSource="{Binding StickyNoteFontSizeOptions}"
                                   SelectedValue="{Binding StickyNoteFontSize, Mode=TwoWay}"
                                   Padding="8,6"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -1886,7 +1953,7 @@
                                    Margin="0,4,0,4"/>
                         <TextBox Text="{Binding CronSchedule, UpdateSourceTrigger=PropertyChanged}"
                                  Padding="12,8"
-                                 Background="#33FFFFFF"
+                                 Background="{DynamicResource FormFieldBackgroundBrush}"
                                  Foreground="White"
                                  BorderBrush="#66FFFFFF"
                                  BorderThickness="1"
@@ -2053,7 +2120,7 @@
                                    Margin="0,0,0,8"/>
                         <TextBox Text="{Binding TagsString, UpdateSourceTrigger=PropertyChanged}"
                                  Padding="12,8"
-                                 Background="#33FFFFFF"
+                                 Background="{DynamicResource FormFieldBackgroundBrush}"
                                  Foreground="White"
                                  BorderBrush="#66FFFFFF"
                                  BorderThickness="1"
@@ -2112,7 +2179,7 @@
                             <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
                                       SelectedValue="{Binding Status, Mode=TwoWay}"
                                       SelectedValuePath="Tag"
-                                      Background="#33FFFFFF"
+                                      Background="{DynamicResource FormFieldBackgroundBrush}"
                                       Foreground="White"
                                       BorderBrush="#66FFFFFF"
                                       BorderThickness="1"
@@ -2224,7 +2291,7 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <Border x:Name="checkBorder"
                                                             Width="20" Height="20"
-                                                            Background="#33FFFFFF"
+                                                            Background="{DynamicResource FormFieldBackgroundBrush}"
                                                             BorderBrush="#66FFFFFF"
                                                             BorderThickness="2"
                                                             CornerRadius="3"
@@ -2269,7 +2336,7 @@
                             <TextBox Text="{Binding MinutesInterval, UpdateSourceTrigger=PropertyChanged}"
                                      Width="80"
                                      Padding="8"
-                                     Background="#33FFFFFF"
+                                     Background="{DynamicResource FormFieldBackgroundBrush}"
                                      Foreground="White"
                                      BorderBrush="#66FFFFFF"
                                      BorderThickness="1"
@@ -2284,7 +2351,7 @@
                         <ComboBox ItemContainerStyle="{StaticResource DarkComboBoxItemStyle}"
                                   SelectedValue="{Binding NotificationType, Mode=TwoWay}"
                                   SelectedValuePath="Tag"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -2402,7 +2469,7 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <Border x:Name="CheckBoxBorder"
                                                             Width="20" Height="20"
-                                                            Background="#33FFFFFF"
+                                                            Background="{DynamicResource FormFieldBackgroundBrush}"
                                                             BorderBrush="#66FFFFFF"
                                                             BorderThickness="1"
                                                             CornerRadius="3"
@@ -2447,7 +2514,7 @@
                                   SelectedValuePath="Key"
                                   DisplayMemberPath="Value"
                                   SelectedValue="{Binding TrayMenuPlacement, Mode=TwoWay}"
-                                  Background="#33FFFFFF"
+                                  Background="{DynamicResource FormFieldBackgroundBrush}"
                                   Foreground="White"
                                   BorderBrush="#66FFFFFF"
                                   BorderThickness="1"
@@ -2560,7 +2627,7 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <Border x:Name="CheckBoxBorder"
                                                             Width="20" Height="20"
-                                                            Background="#33FFFFFF"
+                                                            Background="{DynamicResource FormFieldBackgroundBrush}"
                                                             BorderBrush="#66FFFFFF"
                                                             BorderThickness="1"
                                                             CornerRadius="3"
@@ -2612,7 +2679,7 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <Border x:Name="CheckBoxBorder"
                                                             Width="20" Height="20"
-                                                            Background="#33FFFFFF"
+                                                            Background="{DynamicResource FormFieldBackgroundBrush}"
                                                             BorderBrush="#66FFFFFF"
                                                             BorderThickness="1"
                                                             CornerRadius="3"

@@ -8,6 +8,7 @@ using System.Windows.Input;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Utils;
+using WinWork.Core.Scheduling;
 
 namespace WinWork.UI.ViewModels;
 
@@ -396,6 +397,10 @@ public class ToDoItemViewModel : ViewModelBase
     public bool EnableReminder { get; }
     public int MinutesInterval { get; }
     public DateTime? DueDate { get; }
+    public string? RecurrenceSummary { get; }
+    public bool HasRecurrence => RecurrenceSummary != null;
+    /// <summary>Due date plus a recurrence marker, e.g. "Due in 2h  🔁 Weekly".</summary>
+    public string DueWithRecurrence => HasRecurrence ? $"{DueIn}  🔁 {RecurrenceSummary}" : DueIn;
     public bool IsCompleted => Status == "Completed";
     public bool IsOverdue => DueDate.HasValue && !IsCompleted && DueDate.Value < DateTime.Now;
     public bool IsUrgent => DueDate.HasValue && !IsCompleted && !IsOverdue && DueDate.Value <= DateTime.Now.AddHours(24);
@@ -439,6 +444,9 @@ public class ToDoItemViewModel : ViewModelBase
         EnableReminder = link.EnableReminder;
         MinutesInterval = link.MinutesInterval;
         DueDate = link.StartAt;
+
+        var rule = RecurrenceRule.Resolve(link.RecurrenceRuleJson, link.RecurrenceKind);
+        RecurrenceSummary = rule.IsOneTime ? null : rule.Frequency.ToString();
     }
 
     private static string ParseName(string name)

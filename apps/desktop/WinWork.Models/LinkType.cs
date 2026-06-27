@@ -51,12 +51,16 @@ public enum LinkType
     Terminal = 8,
     
     /// <summary>
-    /// Time/Reminder item with scheduled notifications
+    /// Deprecated: the Time/Reminder type was merged into <see cref="ToDo"/>. Retained only so
+    /// stored integer data that still reads as 9 deserializes safely; rows are migrated to ToDo on
+    /// startup. Do not offer this type for new items.
     /// </summary>
+    [Obsolete("Merged into ToDo. Retained for back-compat of stored data; migrated to ToDo on startup.")]
     Time = 9,
-    
+
     /// <summary>
-    /// To Do task item
+    /// To Do task item, optionally with a schedule, reminder and Outlook-style recurrence
+    /// (absorbed the former Time type).
     /// </summary>
     ToDo = 10,
     

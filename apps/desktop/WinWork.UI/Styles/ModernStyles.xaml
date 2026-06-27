@@ -235,7 +235,7 @@
 
     <!-- Modern ComboBox Style -->
     <Style x:Key="ModernComboBoxStyle" TargetType="ComboBox">
-        <Setter Property="Background" Value="{DynamicResource ButtonBackground}"/>
+        <Setter Property="Background" Value="{DynamicResource FormFieldBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}"/>
         <Setter Property="BorderBrush" Value="#3f3f46"/>
         <Setter Property="BorderThickness" Value="1"/>
@@ -299,7 +299,7 @@
                             Focusable="False"
                             PopupAnimation="Slide">
                             <Border Name="DropDownBorder"
-                                    Background="{DynamicResource ButtonBackground}"
+                                    Background="{DynamicResource DropdownBackgroundBrush}"
                                     BorderBrush="#3f3f46"
                                     BorderThickness="1"
                                     CornerRadius="6"
