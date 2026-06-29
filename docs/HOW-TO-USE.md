@@ -54,6 +54,17 @@ For File Path, Folder Path, and Application types, use the **Browse** button to 
 - **Parent Item dropdown** — change an item's parent when editing
 - **Sort order** — items are sorted within their parent
 
+### Right-click tree actions
+
+Right-click any item or folder in the left navigation for these actions:
+
+- **🔤 Rename** — edit the name inline in the tree. **Enter** saves, **Esc** cancels.
+- **✂️ Cut** → **📋 Paste** — move an item/folder. Paste onto a folder to drop it inside, or onto another item to place it as a sibling.
+- **📑 Copy** → **📋 Paste** — duplicate an item, or a whole folder and its contents; the copy's name gets a " (Copy)" suffix.
+- **🔄 Refresh** — reload the tree from the database.
+
+> Cut/Copy clipboard is per-session and resets when WinWork restarts.
+
 ---
 
 ## Tags

@@ -66,6 +66,10 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Database management (EF Core + SQLite)
   - WPF XAML patterns and DI
 
+- **[Contributing](../CONTRIBUTING.md)** — How to contribute
+  - Prerequisites, build/test commands, repo layout
+  - Pull request guidelines
+
 - **[Sync Technical](SYNC_TECHNICAL.md)** — Sync system internals
   - Storage modes and DI wiring
   - Sync tracking, server locking, conflict resolution
@@ -78,6 +82,8 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Build and runtime status
 
 - **[TODO List](TODO.md)** — Planned features and known issues
+- **[License](../LICENSE)** — MIT License
+- **[Security Policy](../SECURITY.md)** — Reporting vulnerabilities
 
 ## Support
 

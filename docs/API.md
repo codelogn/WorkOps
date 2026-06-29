@@ -26,6 +26,7 @@ public interface ILinkService
     Task<Link> CreateLinkAsync(Link link);
     Task<Link> UpdateLinkAsync(Link link);
     Task<bool> MoveLinkAsync(int linkId, int? newParentId, int newSortOrder);
+    Task<Link> DuplicateLinkAsync(int linkId, int? newParentId);
     Task<int> GetMaxSortOrderAsync(int? parentId);
     Task<List<(string Name, LinkType Type)>> DeleteLinkRecursiveAsync(int id);
     Task<bool> ValidateLinkAsync(Link link);
@@ -42,6 +43,7 @@ public interface ILinkService
 | `GetRootLinksAsync` | Returns only top-level (parentless) links |
 | `GetChildLinksAsync` | Returns children of a given parent ID |
 | `MoveLinkAsync` | Moves a link to a new parent with sort order |
+| `DuplicateLinkAsync` | Deep-copies a link (and, for folders, its whole subtree) under a new parent |
 | `DeleteLinkRecursiveAsync` | Deletes a link and all descendants, returns list of deleted items |
 | `SearchLinksAsync` | Full-text search across Name, URL, Description, Notes |
 | `GetStartupEnabledLinksAsync` | Returns links with `IsWinStartEnabled = true` for auto-launch |

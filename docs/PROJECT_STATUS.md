@@ -1,6 +1,6 @@
 # Project Status Report — WinWork
 
-**Updated:** March 2026  
+**Updated:** June 2026  
 **Framework:** .NET 9 (net9.0-windows10.0.19041.0)  
 **Status:** Production Ready
 
@@ -19,6 +19,9 @@
 | Global search overlay (TaskbarSearchBar) | ✅ Complete |
 | Color-coded tag system | ✅ Complete |
 | Drag-and-drop reordering | ✅ Complete |
+| Cut / Copy / Paste (incl. deep-copy of folder subtrees) | ✅ Complete |
+| Inline rename in tree | ✅ Complete |
+| Per-item rules (condition→action automation) | ✅ Complete |
 | Custom icons per item | ✅ Complete |
 | Access count and last-accessed tracking | ✅ Complete |
 | Hotclicks (quick-access favorites) | ✅ Complete |

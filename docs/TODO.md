@@ -1,6 +1,6 @@
 # WinWork — TODO & Roadmap
 
-**Updated:** March 2026
+**Updated:** June 2026
 
 ---
 
@@ -39,8 +39,9 @@
 
 ### Testing
 - [ ] Automated UI tests for core workflows
-- [ ] Unit test suite for services and components
+- [x] Unit test suite for services and components (841 xUnit tests in `tests/WinWork.Core.Tests`)
 - [ ] Integration tests for sync and conflict resolution
+- [ ] DI container smoke test (resolve top-level windows/services to catch missing registrations)
 
 ---
 

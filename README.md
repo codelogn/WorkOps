@@ -114,7 +114,10 @@ Complete activity logging and notification management:
 - **🏷️ Tag System** - Color-coded tags for powerful categorization and filtering
 - **🔍 Real-time Search** - Instant filtering across names, URLs, descriptions, notes, and tags
 - **📋 Notes Support** - Freeform text notes without requiring URLs
-- **🎯 Context Menus** - Right-click Open/Edit/Add/Delete actions
+- **🎯 Context Menus** - Right-click actions: Open, Edit, Rename (inline), Cut, Copy, Paste, Add, Delete, Refresh
+- **✂️ Cut / Copy / Paste** - Reorganize items and folders (deep-copies whole subtrees) without drag-and-drop
+- **✏️ Inline Rename** - Rename items directly in the tree (F2-style editing; Enter to save, Esc to cancel)
+- **📜 Per-item Rules** - Condition→action automation per link (notify, webhook, email, etc.) via "Manage Rules"
 - **👨‍👩‍👧‍👦 Parent Selection** - Any item can be a parent (folders, links, notes)
 
 ### Advanced Features
@@ -182,7 +185,7 @@ Complete activity logging and notification management:
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/WinWork.git
+git clone https://github.com/codelogn/WinWork.git
 cd WinWork
 
 # Restore dependencies
@@ -320,8 +323,10 @@ WinWork/
 - ✅ **Web Service** link type (type 15) with an HTTP request editor
 - ✅ **Desktop widgets** — desktop search, terminal-workspace launcher, and edge dock; restored on startup when enabled
 - ✅ **Settings fixes** — Interface settings save reliably (no more "Object reference" error) and widget toggles apply without freezing
-- ✅ **Repository restructure** — `apps/desktop` + `apps/web`, with `docs/`, `scripts/`, `tests/`, `tools/`, `assets/` cleanly separated
-- ✅ **Test suite** — 583 unit tests across components, services, evaluators, and repositories
+- ✅ **Tree clipboard & rename** — Cut/Copy/Paste items and folders (deep-copy of subtrees) plus inline Rename and Refresh from the left-nav right-click menu
+- ✅ **Per-item rules** — "Manage Rules" condition→action automation per link (fixed a startup-time service registration crash)
+- ✅ **Repository restructure** — `apps/desktop` + `apps/web`, with `docs/`, `scripts/`, `tests/`, `tools/`, `assets/` cleanly separated; added `LICENSE` (MIT), `CONTRIBUTING.md`, and `SECURITY.md`
+- ✅ **Test suite** — 841 unit tests across components, services, evaluators, and repositories
 
 ### **v1.3.0 - December 2025** 🤖
 **Apps Management - Complete Workflow Automation**
@@ -373,20 +378,21 @@ WinWork/
 
 ## 🤝 Contributing
 
-We welcome contributions! Here's how to get started:
+We welcome contributions! Please read **[CONTRIBUTING.md](CONTRIBUTING.md)** for the
+full guide (prerequisites, build/test commands, and PR expectations).
 
 ### **Development Setup**
 ```bash
 # Clone and setup
-git clone https://github.com/yourusername/WinWork.git
+git clone https://github.com/codelogn/WinWork.git
 cd WinWork
-
-# Install tools
-dotnet tool install --global dotnet-ef
 
 # Setup development environment
 dotnet restore
-dotnet build
+dotnet build WinWork.sln
+
+# Run the test suite
+dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj
 ```
 
 ### **Contributing Guidelines**
@@ -396,7 +402,8 @@ dotnet build
 4. **Push** to the branch (`git push origin feature/amazing-feature`)
 5. **Open** a Pull Request
 
-See [Development Guide](docs/DEVELOPMENT.md) for detailed information.
+See **[CONTRIBUTING.md](CONTRIBUTING.md)** and the [Development Guide](docs/DEVELOPMENT.md) for
+details. To report a vulnerability, see **[SECURITY.md](SECURITY.md)**.
 
 ---
 
