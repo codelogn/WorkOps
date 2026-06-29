@@ -5,10 +5,12 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.UI.Utils;
 using WinWork.UI.ViewModels;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 
 namespace WinWork.UI.Views;
 
@@ -16,6 +18,7 @@ public partial class StickyNoteWindow : Window
 {
     private readonly StickyNoteViewModel _viewModel;
     private readonly DispatcherTimer _autoSaveTimer;
+    private IDataChangeNotifier? _changeNotifier;
 
     public StickyNoteWindow(ILinkService linkService, Link link)
     {
@@ -23,6 +26,8 @@ public partial class StickyNoteWindow : Window
 
         _viewModel = new StickyNoteViewModel(linkService, link);
         DataContext = _viewModel;
+
+        SubscribeToDataChanges();
         Topmost = _viewModel.IsPinned;
         UpdatePinButtonVisual();
 
@@ -264,8 +269,35 @@ public partial class StickyNoteWindow : Window
         Close();
     }
 
+    private void SubscribeToDataChanges()
+    {
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        if (e.LinkId != _viewModel.LinkId) return;
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (e.Kind == DataChangeKind.Deleted)
+            {
+                Close();
+            }
+            else if (e.Link != null)
+            {
+                _viewModel.ApplyExternalUpdate(e.Link);
+            }
+        }));
+    }
+
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged -= OnLinkChanged;
+
         // Auto-save on close
         _autoSaveTimer.Stop();
         _viewModel.AutoSave();

@@ -188,18 +188,26 @@ public class LinkRepository : ILinkRepository
     public async Task<Link> UpdateAsync(Link link)
     {
         link.UpdatedAt = DateTime.UtcNow;
-        
-        // Check if the entity is already being tracked
-        var trackedEntity = _context.Entry(link);
-        if (trackedEntity.State == Microsoft.EntityFrameworkCore.EntityState.Detached)
+
+        // A different Link instance for the same Id may already be tracked (e.g. loaded earlier
+        // by GetAllAsync/GetByIdAsync in this same scoped context). Attaching `link` directly in
+        // that case throws "another instance with the same key value is already being tracked".
+        // Merge the incoming values onto the already-tracked instance instead.
+        var tracked = _context.ChangeTracker.Entries<Link>()
+            .FirstOrDefault(e => e.Entity.Id == link.Id);
+
+        if (tracked == null)
         {
-            // Only call Update if the entity is not being tracked
             _context.Links.Update(link);
         }
-        // If already tracked, EF will automatically detect changes
-        
+        else if (!ReferenceEquals(tracked.Entity, link))
+        {
+            tracked.CurrentValues.SetValues(link);
+        }
+        // else: `link` IS the tracked instance — EF already detects its changes automatically.
+
         await _context.SaveChangesAsync();
-        return link;
+        return tracked?.Entity ?? link;
     }
 
     public async Task<bool> DeleteAsync(int id)

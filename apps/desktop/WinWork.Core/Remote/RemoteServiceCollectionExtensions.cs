@@ -64,7 +64,8 @@ public static class RemoteServiceCollectionExtensions
             new RemoteAppService(
                 sp.GetRequiredService<IRemoteApiClient>(),
                 sp.GetRequiredService<IWorkflowExecutor>(),
-                sp.GetRequiredService<ILogger<RemoteAppService>>()));
+                sp.GetRequiredService<ILogger<RemoteAppService>>(),
+                sp.GetService<IDataChangeNotifier>()));
         services.AddScoped<IAppStepService, RemoteAppStepService>();
         services.AddScoped<IAppTriggerService, RemoteAppTriggerService>();
 

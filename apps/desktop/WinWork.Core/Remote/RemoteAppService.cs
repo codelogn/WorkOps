@@ -16,15 +16,18 @@ public class RemoteAppService : IAppService
     private readonly IRemoteApiClient _api;
     private readonly IWorkflowExecutor _workflowExecutor;
     private readonly ILogger<RemoteAppService> _logger;
+    private readonly IDataChangeNotifier? _changeNotifier;
 
     public RemoteAppService(
         IRemoteApiClient api,
         IWorkflowExecutor workflowExecutor,
-        ILogger<RemoteAppService> logger)
+        ILogger<RemoteAppService> logger,
+        IDataChangeNotifier? changeNotifier = null)
     {
         _api = api;
         _workflowExecutor = workflowExecutor;
         _logger = logger;
+        _changeNotifier = changeNotifier;
     }
 
     public async Task<App> GetAppAsync(int id)
@@ -57,7 +60,9 @@ public class RemoteAppService : IAppService
         var body = AppToDict(app);
         var resp = await _api.PostJsonAsync("api/apps", body);
         if (!resp.Success) throw new InvalidOperationException($"Failed to create app: {resp.Error}");
-        return DeserializeApp(resp.Data!.GetProperty("app"));
+        var created = DeserializeApp(resp.Data!.GetProperty("app"));
+        _changeNotifier?.NotifyAppChanged(created.Id, DataChangeKind.Created);
+        return created;
     }
 
     public async Task<App> UpdateAppAsync(App app)
@@ -65,13 +70,16 @@ public class RemoteAppService : IAppService
         var body = AppToDict(app);
         var resp = await _api.PutAsync<JsonElement>($"api/apps/{app.Id}", body);
         if (!resp.Success) throw new InvalidOperationException($"Failed to update app: {resp.Error}");
-        return DeserializeApp(resp.Data!.GetProperty("app"));
+        var updated = DeserializeApp(resp.Data!.GetProperty("app"));
+        _changeNotifier?.NotifyAppChanged(updated.Id, DataChangeKind.Updated);
+        return updated;
     }
 
     public async Task DeleteAppAsync(int id)
     {
         var resp = await _api.DeleteAsync<JsonElement>($"api/apps/{id}");
         if (!resp.Success) throw new InvalidOperationException($"Failed to delete app {id}: {resp.Error}");
+        _changeNotifier?.NotifyAppChanged(id, DataChangeKind.Deleted);
     }
 
     public async Task<AppExecutionResult> ExecuteAppAsync(

@@ -411,7 +411,15 @@ public class BulkTodoViewModel : ViewModelBase
             }
             else if (row.IsModified)
             {
-                var link = BuildLink(row);
+                // Load the existing link and mutate only the fields this grid owns, so we never
+                // wipe values managed elsewhere (color, notes, url, favorite, sort order, …).
+                var link = await _linkService.GetLinkAsync(row.Id!.Value);
+                if (link == null)
+                {
+                    StatusMessage = $"Auto-save failed: \"{row.Name}\" no longer exists";
+                    return;
+                }
+                ApplyRowToLink(row, link);
                 await _linkService.UpdateLinkAsync(link);
                 await UpdateTagsAsync(row.Id!.Value, row.TagsString);
                 row.IsModified = false;
@@ -487,6 +495,20 @@ public class BulkTodoViewModel : ViewModelBase
             CreatedAt = row.IsNew ? DateTime.UtcNow : row.CreatedAt,
             UpdatedAt = DateTime.UtcNow
         };
+    }
+
+    /// <summary>
+    /// Copies only the grid-editable fields from a row onto an existing link, preserving every
+    /// other persisted value (color, notes, url, favorite, sort order, …).
+    /// </summary>
+    private static void ApplyRowToLink(BulkTodoRowViewModel row, Link link)
+    {
+        link.Name = row.Name.Trim();
+        link.Type = LinkType.ToDo;
+        link.ParentId = row.SelectedParent?.Id > 0 ? row.SelectedParent.Id : (int?)null;
+        link.Status = row.Status;
+        link.StartAt = row.DueDate;
+        link.UpdatedAt = DateTime.UtcNow;
     }
 
     private async Task UpdateTagsAsync(int linkId, string tagsString)

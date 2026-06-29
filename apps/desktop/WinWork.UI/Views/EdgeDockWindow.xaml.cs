@@ -33,6 +33,7 @@ public partial class EdgeDockWindow : Window
     private DockSearchResultsWindow? _searchResultsWindow;
     private DockFilterWindow? _filterWindow;
     private CancellationTokenSource? _collapseCts;
+    private IDataChangeNotifier? _changeNotifier;
 
     public EdgeDockWindow()
     {
@@ -41,6 +42,20 @@ public partial class EdgeDockWindow : Window
         ApplyConsistentStyling();
         PositionOnScreenEdge();
         Loaded += EdgeDockWindow_Loaded;
+        SubscribeToDataChanges();
+    }
+
+    private void SubscribeToDataChanges()
+    {
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        // Any link create/update/delete may affect favorites/recent/pinned — refresh live.
+        Dispatcher.BeginInvoke(new Action(() => RefreshData()));
     }
 
     private void ApplyConsistentStyling()
@@ -786,6 +801,8 @@ public partial class EdgeDockWindow : Window
         if (Application.Current.ShutdownMode == ShutdownMode.OnExplicitShutdown ||
             !Application.Current.Windows.OfType<MainWindow>().Any())
         {
+            if (_changeNotifier != null)
+                _changeNotifier.LinkChanged -= OnLinkChanged;
             base.OnClosing(e);
             return;
         }

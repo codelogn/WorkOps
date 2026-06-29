@@ -66,6 +66,8 @@ public class MainWindowViewModel : ViewModelBase
     private readonly IImportExportService _importExportService;
     private readonly IHotNavService _hotNavService;
     private readonly INotificationService _notificationService;
+    private readonly WinWork.Core.Services.IDataChangeNotifier? _changeNotifier;
+    private System.Threading.CancellationTokenSource? _externalReloadCts;
 
     // Expose services to allow other UI windows to reuse them
     public WinWork.Core.Interfaces.ILinkService LinkService => _linkService;
@@ -132,7 +134,8 @@ public class MainWindowViewModel : ViewModelBase
         ILinkOpenerService linkOpenerService,
         IImportExportService importExportService,
         IHotNavService hotNavService,
-        INotificationService notificationService)
+        INotificationService notificationService,
+        WinWork.Core.Services.IDataChangeNotifier? changeNotifier = null)
     {
         _linkService = linkService;
         _tagService = tagService;
@@ -141,6 +144,9 @@ public class MainWindowViewModel : ViewModelBase
         _importExportService = importExportService;
         _hotNavService = hotNavService;
         _notificationService = notificationService;
+        _changeNotifier = changeNotifier;
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnExternalLinkChanged;
 
         RootLinks = new ObservableCollection<LinkTreeItemViewModel>();
         // Use the centralized provider so all UI places show the same LinkType options
@@ -868,6 +874,29 @@ public class MainWindowViewModel : ViewModelBase
                                   errorDetails);
             });
         }
+    }
+
+    /// <summary>
+    /// React to a link change made anywhere (this window's own save, another window, a dock, a
+    /// widget autosave). Debounced so a burst of changes triggers a single reload. The tree reload
+    /// preserves per-link expansion state, so refreshing here is safe.
+    /// </summary>
+    private void OnExternalLinkChanged(object? sender, WinWork.Core.Services.LinkChangedEventArgs e)
+    {
+        _externalReloadCts?.Cancel();
+        var cts = new System.Threading.CancellationTokenSource();
+        _externalReloadCts = cts;
+
+        Task.Delay(250, cts.Token).ContinueWith(async _ =>
+        {
+            if (cts.Token.IsCancellationRequested) return;
+            try
+            {
+                await LoadLinksAsync();
+                await LoadFavoritesAndRecentAsync();
+            }
+            catch { }
+        }, cts.Token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
     }
 
     // ── InlineEditViewModel event handlers ───────────────────────────────────

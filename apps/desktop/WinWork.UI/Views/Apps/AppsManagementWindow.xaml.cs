@@ -19,6 +19,7 @@ public partial class AppsManagementWindow : Window, INotifyPropertyChanged
 {
     private readonly IAppService _appService;
     private readonly IServiceProvider _serviceProvider;
+    private readonly IDataChangeNotifier? _changeNotifier;
     private AppModel? _selectedApp;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -43,7 +44,23 @@ public partial class AppsManagementWindow : Window, INotifyPropertyChanged
         }
         catch { }
 
+        _changeNotifier = serviceProvider.GetService(typeof(IDataChangeNotifier)) as IDataChangeNotifier;
+        if (_changeNotifier != null)
+            _changeNotifier.AppChanged += OnAppChanged;
+
         LoadApps();
+    }
+
+    private void OnAppChanged(object? sender, AppChangedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(new Action(LoadApps));
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_changeNotifier != null)
+            _changeNotifier.AppChanged -= OnAppChanged;
+        base.OnClosed(e);
     }
 
     private async void LoadApps()

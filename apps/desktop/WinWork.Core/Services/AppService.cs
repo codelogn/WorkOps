@@ -16,13 +16,15 @@ public class AppService : IAppService
     private readonly WinWorkDbContext _context;
     private readonly IComponentTypeService _componentTypeService;
     private readonly ILogger<AppService> _logger;
+    private readonly IDataChangeNotifier? _changeNotifier;
     private readonly HashSet<int> _executionStack = new();
 
-    public AppService(WinWorkDbContext context, IComponentTypeService componentTypeService, ILogger<AppService> logger)
+    public AppService(WinWorkDbContext context, IComponentTypeService componentTypeService, ILogger<AppService> logger, IDataChangeNotifier? changeNotifier = null)
     {
         _context = context;
         _componentTypeService = componentTypeService;
         _logger = logger;
+        _changeNotifier = changeNotifier;
     }
 
     public async Task<App> GetAppAsync(int id)
@@ -70,17 +72,19 @@ public class AppService : IAppService
         
         _context.Set<App>().Add(app);
         await _context.SaveChangesAsync();
-        
+        _changeNotifier?.NotifyAppChanged(app.Id, DataChangeKind.Created);
+
         return app;
     }
 
     public async Task<App> UpdateAppAsync(App app)
     {
         app.UpdatedAt = DateTime.UtcNow;
-        
+
         _context.Set<App>().Update(app);
         await _context.SaveChangesAsync();
-        
+        _changeNotifier?.NotifyAppChanged(app.Id, DataChangeKind.Updated);
+
         return app;
     }
 
@@ -91,6 +95,7 @@ public class AppService : IAppService
         {
             _context.Set<App>().Remove(app);
             await _context.SaveChangesAsync();
+            _changeNotifier?.NotifyAppChanged(id, DataChangeKind.Deleted);
         }
     }
 

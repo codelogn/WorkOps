@@ -188,6 +188,9 @@
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="Padding" Value="8,6"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <!-- Stretch the header content so the filter boxes fill the full column width
+                 instead of collapsing to the (tiny) natural width of an empty TextBox. -->
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         </Style>
 
         <!-- Inline TextBox style (used in cell editing templates) -->

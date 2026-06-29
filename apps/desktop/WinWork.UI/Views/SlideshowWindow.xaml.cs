@@ -9,7 +9,10 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.Models;
+using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
@@ -21,8 +24,11 @@ namespace WinWork.UI.Views;
 /// </summary>
 public partial class SlideshowWindow : Window
 {
-    private readonly SlideshowConfig _config;
-    private readonly string _linkName;
+    private SlideshowConfig _config;
+    private string _linkName;
+    private readonly int _linkId;
+    private string? _configJson;
+    private IDataChangeNotifier? _changeNotifier;
     private readonly List<WebView2> _webViews = new();
     private readonly List<DispatcherTimer> _timers = new();
     private readonly List<int> _currentUrlIndices = new(); // track which URL each panel is showing
@@ -53,12 +59,14 @@ public partial class SlideshowWindow : Window
     private CornerRadius _previousBorderCornerRadius;
     private CornerRadius _previousTitleBarCornerRadius;
 
-    public SlideshowWindow(SlideshowConfig config, string linkName = "Slideshow")
+    public SlideshowWindow(SlideshowConfig config, string linkName = "Slideshow", int linkId = 0)
     {
         InitializeComponent();
 
         _config = config;
         _linkName = linkName;
+        _linkId = linkId;
+        _configJson = config.ToJson();
         TitleText.Text = $"🖼️ {linkName}";
         Title = linkName;
 
@@ -75,8 +83,65 @@ public partial class SlideshowWindow : Window
                 ApplyTransparencyToWebViewHwnds();
             }
         };
-        Closed += (s, e) => Cleanup();
+        Closed += (s, e) =>
+        {
+            if (_changeNotifier != null)
+                _changeNotifier.LinkChanged -= OnLinkChanged;
+            Cleanup();
+        };
         KeyDown += SlideshowWindow_KeyDown;
+
+        SubscribeToDataChanges();
+    }
+
+    private void SubscribeToDataChanges()
+    {
+        if (_linkId == 0) return;
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        if (e.LinkId != _linkId) return;
+        Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            if (e.Kind == DataChangeKind.Deleted)
+            {
+                Close();
+                return;
+            }
+
+            // Re-fetch the link to get the authoritative name + slideshow config.
+            var linkService = (App.Current as App)?.Services?.GetService<ILinkService>();
+            var link = linkService != null ? await linkService.GetLinkAsync(_linkId) : e.Link;
+            if (link == null) return;
+
+            // Title (diff-guarded).
+            if (!string.Equals(_linkName, link.Name, StringComparison.Ordinal))
+            {
+                _linkName = link.Name;
+                TitleText.Text = $"🖼️ {link.Name}";
+                Title = link.Name;
+            }
+
+            // Rebuild panels only when the config actually changed (avoids disrupting playback).
+            if (!string.Equals(_configJson, link.SlideshowConfigJson, StringComparison.Ordinal))
+            {
+                var newConfig = SlideshowConfig.FromJson(link.SlideshowConfigJson);
+                if (newConfig != null)
+                {
+                    _config = newConfig;
+                    _configJson = link.SlideshowConfigJson;
+                    Cleanup();
+                    BuildLayout();
+                    await InitializeWebViews();
+                    if (_webViewOpacityFraction < 1.0)
+                        ApplyTransparencyToWebViewHwnds();
+                }
+            }
+        }));
     }
 
     private async void ApplyConsistentStyling()

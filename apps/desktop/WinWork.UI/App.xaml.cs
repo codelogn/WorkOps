@@ -2147,7 +2147,7 @@ public partial class App : Application
             {
                 try
                 {
-                    var slideshowWindow = new WinWork.UI.Views.SlideshowWindow(e.Config, e.Link.Name ?? "Slideshow");
+                    var slideshowWindow = new WinWork.UI.Views.SlideshowWindow(e.Config, e.Link.Name ?? "Slideshow", e.Link.Id);
                     slideshowWindow.Show();
                 }
                 catch (Exception ex)

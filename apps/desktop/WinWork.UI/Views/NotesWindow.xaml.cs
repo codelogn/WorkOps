@@ -4,9 +4,11 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Navigation;
 using Microsoft.VisualBasic;
+using Microsoft.Extensions.DependencyInjection;
 using WinWork.UI.ViewModels;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.UI.Utils;
 
 namespace WinWork.UI.Views;
@@ -14,6 +16,7 @@ namespace WinWork.UI.Views;
 public partial class NotesWindow : Window
 {
     private readonly NotesViewModel _viewModel;
+    private IDataChangeNotifier? _changeNotifier;
 
     public NotesWindow(ILinkService linkService, Link link)
     {
@@ -25,9 +28,11 @@ public partial class NotesWindow : Window
 
         _viewModel = new NotesViewModel(linkService, link);
         DataContext = _viewModel;
-        
+
         // Subscribe to close request
         _viewModel.CloseRequested += OnCloseRequested;
+
+        SubscribeToDataChanges();
         
         // Set focus to notes name field
         Loaded += (s, e) => NotesNameTextBox.Focus();
@@ -119,10 +124,32 @@ public partial class NotesWindow : Window
         Close();
     }
 
+    private void SubscribeToDataChanges()
+    {
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        if (e.LinkId != _viewModel.LinkId) return;
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (e.Kind == DataChangeKind.Deleted)
+                Close();
+            else if (e.Link != null)
+                _viewModel.ApplyExternalUpdate(e.Link);
+        }));
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         // Clean up event subscriptions
         _viewModel.CloseRequested -= OnCloseRequested;
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged -= OnLinkChanged;
         base.OnClosed(e);
     }
 

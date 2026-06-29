@@ -17,11 +17,13 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
     }
     private readonly ILinkRepository _linkRepository;
     private readonly ILinkOpenerService _linkOpenerService;
+    private readonly IDataChangeNotifier? _changeNotifier;
 
-    public LinkService(ILinkRepository linkRepository, ILinkOpenerService linkOpenerService)
+    public LinkService(ILinkRepository linkRepository, ILinkOpenerService linkOpenerService, IDataChangeNotifier? changeNotifier = null)
     {
         _linkRepository = linkRepository;
         _linkOpenerService = linkOpenerService;
+        _changeNotifier = changeNotifier;
     }
 
     public async Task<IEnumerable<Link>> GetAllLinksAsync()
@@ -103,7 +105,9 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
             throw new ArgumentException("URL is required for link types (except folders, notes, todos, slideshows, and sticky notes)", nameof(link));
         }
 
-        return await _linkRepository.CreateAsync(link);
+        var created = await _linkRepository.CreateAsync(link);
+        _changeNotifier?.NotifyLinkChanged(created.Id, DataChangeKind.Created, created);
+        return created;
     }
 
     public async Task<Link> UpdateLinkAsync(Link link)
@@ -115,7 +119,9 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         if (existingLink == null)
             throw new InvalidOperationException($"Link with ID {link.Id} not found");
 
-        return await _linkRepository.UpdateAsync(link);
+        var updated = await _linkRepository.UpdateAsync(link);
+        _changeNotifier?.NotifyLinkChanged(updated.Id, DataChangeKind.Updated, updated);
+        return updated;
     }
 
     public async Task<List<(string Name, LinkType Type)>> DeleteLinkRecursiveAsync(int id)
@@ -138,6 +144,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         // Delete this link
         await _linkRepository.DeleteAsync(id);
         deletedItems.Add((link.Name, link.Type));
+        _changeNotifier?.NotifyLinkChanged(id, DataChangeKind.Deleted);
         return deletedItems;
     }
 
@@ -159,7 +166,10 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
             }
         }
 
-        return await _linkRepository.MoveAsync(linkId, newParentId, newSortOrder);
+        var moved = await _linkRepository.MoveAsync(linkId, newParentId, newSortOrder);
+        if (moved)
+            _changeNotifier?.NotifyLinkChanged(linkId, DataChangeKind.Updated);
+        return moved;
     }
 
     public async Task<int> GetMaxSortOrderAsync(int? parentId)
@@ -240,6 +250,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
     public async Task ToggleFavoriteAsync(int id)
     {
         await _linkRepository.ToggleFavoriteAsync(id);
+        _changeNotifier?.NotifyLinkChanged(id, DataChangeKind.Updated);
     }
 
     public async Task UpdateAccessInfoAsync(int linkId)

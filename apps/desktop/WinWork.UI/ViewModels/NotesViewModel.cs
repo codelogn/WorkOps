@@ -39,6 +39,20 @@ public class NotesViewModel : INotifyPropertyChanged
     // Delegate supplied by the view to obtain the current FlowDocument from the RichTextBox
     public Func<FlowDocument?>? GetCurrentDocument { get; set; }
 
+    /// <summary>Id of the link this notes window represents (used to match cross-window change events).</summary>
+    public int LinkId => _link.Id;
+
+    /// <summary>
+    /// Apply a title change made elsewhere to this open notes window. The body is left untouched —
+    /// it's edited here and only persisted from here. The setter is diff-guarded so the echo of this
+    /// window's own save is a no-op.
+    /// </summary>
+    public void ApplyExternalUpdate(Link updated)
+    {
+        NotesName = updated.Name;
+        _link.Name = updated.Name;
+    }
+
     public string NotesName
     {
         get => _notesName;

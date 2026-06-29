@@ -48,8 +48,15 @@ public partial class BulkTodoWindow : Window
     {
         try
         {
-            var mainWindow = Application.Current.MainWindow as MainWindow;
-            var settingsService = mainWindow?.ViewModel?.SettingsService;
+            // Resolve the settings service from the DI container first (reliable regardless of
+            // which window is currently Application.Current.MainWindow), then fall back to the
+            // main window's view model. Without this, the configured background color was never
+            // applied and the desktop wallpaper bled through.
+            var settingsService =
+                (Application.Current as App)?.Services?
+                    .GetService(typeof(WinWork.Core.Services.ISettingsService)) as WinWork.Core.Services.ISettingsService
+                ?? (Application.Current.MainWindow as MainWindow)?.ViewModel?.SettingsService;
+
             WindowStylingHelper.ApplyModernChrome(this);
             WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
         }

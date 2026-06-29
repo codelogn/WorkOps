@@ -22,6 +22,7 @@ public partial class ToolDockWindow : Window
     private readonly TimeSpan _animationDuration = TimeSpan.FromMilliseconds(200);
     private List<SearchResultItemViewModel> _builtInTools = [];
     private List<SearchResultItemViewModel> _customTools = [];
+    private IDataChangeNotifier? _changeNotifier;
 
     public ToolDockWindow()
     {
@@ -29,6 +30,16 @@ public partial class ToolDockWindow : Window
         ApplyConsistentStyling();
         PositionOnScreenEdge();
         Loaded += ToolDockWindow_Loaded;
+
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        // ToolDock shows custom tools (links placed in "ToolDock") — refresh on any link change.
+        Dispatcher.BeginInvoke(new Action(() => _ = RefreshDataAsync()));
     }
 
     private void ApplyConsistentStyling()
@@ -205,6 +216,8 @@ public partial class ToolDockWindow : Window
         if (Application.Current.ShutdownMode == ShutdownMode.OnExplicitShutdown ||
             !Application.Current.Windows.OfType<MainWindow>().Any())
         {
+            if (_changeNotifier != null)
+                _changeNotifier.LinkChanged -= OnLinkChanged;
             base.OnClosing(e);
             return;
         }

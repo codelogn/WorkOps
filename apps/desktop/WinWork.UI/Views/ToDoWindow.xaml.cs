@@ -5,6 +5,9 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.Models;
+using WinWork.Core.Services;
 using WinWork.UI.ViewModels;
 using WinWork.UI.Utils;
 
@@ -13,6 +16,7 @@ namespace WinWork.UI.Views;
 public partial class ToDoWindow : Window
 {
     private readonly ToDoViewModel _viewModel;
+    private IDataChangeNotifier? _changeNotifier;
 
     public event EventHandler<ToDoEditRequestEventArgs>? EditRequested;
     public event EventHandler? NewToDoRequested;
@@ -38,6 +42,8 @@ public partial class ToDoWindow : Window
             _viewModel.NewToDoRequested += (s, e) => NewToDoRequested?.Invoke(this, EventArgs.Empty);
             System.Diagnostics.Debug.WriteLine("ToDoWindow: Events subscribed");
 
+            SubscribeToDataChanges();
+
             // Apply consistent styling
             try
             {
@@ -60,6 +66,28 @@ public partial class ToDoWindow : Window
             System.Diagnostics.Debug.WriteLine($"ToDoWindow: Stack trace: {ex.StackTrace}");
             throw;
         }
+    }
+
+    private void SubscribeToDataChanges()
+    {
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        // This is a global to-do list. Reload when a ToDo link is added/edited elsewhere, or on any
+        // delete (the deleted item's type is unknown, so refresh to be safe).
+        if (e.Kind != DataChangeKind.Deleted && e.Link?.Type != LinkType.ToDo) return;
+        Dispatcher.BeginInvoke(new Action(() => _ = _viewModel.LoadToDoItemsAsync()));
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged -= OnLinkChanged;
+        base.OnClosed(e);
     }
 
     private void ApplyConsistentStyling()

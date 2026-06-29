@@ -189,6 +189,33 @@ public class LinkRepositoryTests
         Assert.Equal("Updated", fetched!.Name);
     }
 
+    [Fact]
+    public async Task UpdateAsync_DifferentInstanceSameId_AlreadyTrackedByEarlierQuery_MergesWithoutThrowing()
+    {
+        // Reproduces the BulkTodoWindow autosave bug: a long-lived scoped DbContext that already
+        // tracks a Link (e.g. via GetAllAsync on window load) must still be able to apply an
+        // UpdateAsync call carrying a brand-new, unrelated Link instance with the same Id.
+        using var ctx = DbContextFactory.Create();
+        var original = MakeLink("Original");
+        ctx.Links.Add(original);
+        ctx.SaveChanges();
+        var id = original.Id;
+
+        var sut = CreateSut(ctx);
+
+        // Simulate the bulk-load that tracks the entity earlier in the same context.
+        _ = await sut.GetAllAsync();
+
+        var detachedUpdate = MakeLink("Updated");
+        detachedUpdate.Id = id;
+
+        var ex = await Record.ExceptionAsync(() => sut.UpdateAsync(detachedUpdate));
+        Assert.Null(ex);
+
+        var fetched = ctx.Links.Find(id);
+        Assert.Equal("Updated", fetched!.Name);
+    }
+
     // ── DeleteAsync ────────────────────────────────────────────────────────────
 
     [Fact]

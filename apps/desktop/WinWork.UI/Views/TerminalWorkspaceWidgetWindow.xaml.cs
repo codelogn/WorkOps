@@ -85,6 +85,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
     private readonly ObservableCollection<WorkspaceWidgetItem> _workspaceItems = new();
     private readonly ObservableCollection<WorkspaceTreeItem> _treeItems = new();
     private bool _isTreeView;
+    private IDataChangeNotifier? _changeNotifier;
 
     public TerminalWorkspaceWidgetWindow()
     {
@@ -94,6 +95,24 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         TreeItemsControl.ItemsSource = _treeItems;
         SearchBox.Text = SearchPlaceholderText;
         SearchBox.Foreground = System.Windows.Media.Brushes.LightGray;
+
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        // Rebuild when a Terminals workspace is added/edited elsewhere, or on any delete.
+        if (e.Kind != DataChangeKind.Deleted && e.Link?.Type != LinkType.Terminals) return;
+        Dispatcher.BeginInvoke(new Action(RefreshWorkspaces));
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged -= OnLinkChanged;
+        base.OnClosed(e);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)

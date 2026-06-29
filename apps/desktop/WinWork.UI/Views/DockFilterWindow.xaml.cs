@@ -21,6 +21,7 @@ public partial class DockFilterWindow : Window
 
     private List<Link> _allLinks = new();
     private CancellationTokenSource? _filterCts;
+    private IDataChangeNotifier? _changeNotifier;
 
     public DockFilterWindow()
     {
@@ -31,6 +32,17 @@ public partial class DockFilterWindow : Window
             WindowStylingHelper.ApplyConsistentStyling(this, settingsService);
         }
         catch { }
+
+        _changeNotifier = (App.Current as App)?.Services?.GetService<IDataChangeNotifier>();
+        if (_changeNotifier != null)
+            _changeNotifier.LinkChanged += OnLinkChanged;
+    }
+
+    private void OnLinkChanged(object? sender, LinkChangedEventArgs e)
+    {
+        // Only re-query the full list while the filter is actually on screen.
+        if (!IsVisible) return;
+        Dispatcher.BeginInvoke(new Action(() => _ = LoadLinksAsync()));
     }
 
     public void PositionNextToDock(double dockRight, double dockTop, double dockHeight)

@@ -17,6 +17,8 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddWinWorkCore(this IServiceCollection services)
     {
         // Register services
+        // Process-wide change hub so open windows refresh live after any edit (must be singleton).
+        services.AddSingleton<IDataChangeNotifier, DataChangeNotifier>();
         services.AddScoped<WinWork.Core.Interfaces.ILinkService, LinkService>();
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<ISettingsService, SettingsService>();

@@ -44,6 +44,32 @@ public class StickyNoteViewModel : INotifyPropertyChanged
     /// <summary>Lets the view hand back the live RichTextBox document at save time.</summary>
     public Func<FlowDocument?>? GetCurrentDocument { get; set; }
 
+    /// <summary>Id of the link this note represents (used to match cross-window change events).</summary>
+    public int LinkId => _link.Id;
+
+    /// <summary>
+    /// Apply a metadata change made elsewhere (e.g. the main tree's inline edit) to this open note.
+    /// Only title/colors/font/pin are synced — never the rich-text body, which the user may be
+    /// actively editing here. Setters are diff-guarded, so the echo of this note's own save is a no-op.
+    /// </summary>
+    public void ApplyExternalUpdate(Link updated)
+    {
+        NoteName = updated.Name;
+        BackgroundColor = updated.StickyNoteColor ?? "#FFFACD";
+        FontColor = updated.StickyNoteFontColor ?? "#333311";
+        FontFamily = updated.StickyNoteFontFamily ?? "Segoe UI";
+        FontSize = updated.StickyNoteFontSize ?? 14;
+        IsPinned = updated.StickyNotePinned;
+
+        // Keep the backing link's metadata in sync so the next autosave doesn't revert it.
+        _link.Name = updated.Name;
+        _link.StickyNoteColor = updated.StickyNoteColor;
+        _link.StickyNoteFontColor = updated.StickyNoteFontColor;
+        _link.StickyNoteFontFamily = updated.StickyNoteFontFamily;
+        _link.StickyNoteFontSize = updated.StickyNoteFontSize;
+        _link.StickyNotePinned = updated.StickyNotePinned;
+    }
+
     public string NoteName
     {
         get => _noteName;
