@@ -242,11 +242,9 @@ public class LinkOpenerService : ILinkOpenerService
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || 
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             {
-                Console.WriteLine($"[LinkOpener] Invalid URL format: {url}");
                 return false;
             }
 
-            Console.WriteLine($"[LinkOpener] Opening web URL: {url}");
 
             var psi = new ProcessStartInfo
             {
@@ -257,12 +255,10 @@ public class LinkOpenerService : ILinkOpenerService
             };
 
             var result = await StartProcessAsync(psi);
-            Console.WriteLine($"[LinkOpener] Web URL open result: {result} for {url}");
             return result;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[LinkOpener] Error opening web URL {url}: {ex.Message}");
             return false;
         }
     }
@@ -354,15 +350,12 @@ public class LinkOpenerService : ILinkOpenerService
         {
             try
             {
-                Console.WriteLine($"[LinkOpener] Starting process: {psi.FileName} {psi.Arguments}");
                 using var process = Process.Start(psi);
                 var success = process != null;
-                Console.WriteLine($"[LinkOpener] Process start result: {success}");
                 return success;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[LinkOpener] Process start failed for {psi.FileName}: {ex.Message}");
                 return false;
             }
         });
@@ -596,15 +589,12 @@ public class LinkOpenerService : ILinkOpenerService
             {
                 // Prefer configured Git Bash path if available
                 var configuredGit = _settingsService != null ? await _settingsService.GetTerminalGitBashPathAsync() : string.Empty;
-                Console.WriteLine($"[LinkOpener] Configured Git Bash value from settings: '{configuredGit}'");
                 if (!string.IsNullOrWhiteSpace(configuredGit))
                 {
                     // Support configured value that may include arguments (exe + args). Parse it.
                     var (configuredExe, configuredArgs) = ParseApplicationPath(configuredGit);
-                    Console.WriteLine($"[LinkOpener] Parsed configuredExe='{configuredExe}', configuredArgs='{configuredArgs}'");
                     if (!string.IsNullOrWhiteSpace(configuredExe) && File.Exists(configuredExe))
                     {
-                        Console.WriteLine($"[LinkOpener] Found configured exe at: {configuredExe}");
                         // Build arguments by merging configured args with the command wrapper.
                         if (string.IsNullOrWhiteSpace(command))
                         {
@@ -656,7 +646,6 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = finalArgs,
                                 UseShellExecute = useShellExecute
                             };
-                            Console.WriteLine($"[LinkOpener] Starting configured exe: {configuredExe} {finalArgs} (UseShellExecute={useShellExecute})");
                             if (await StartProcessAsync(startInfo)) return true;
                         }
                     }
@@ -666,9 +655,7 @@ public class LinkOpenerService : ILinkOpenerService
                     {
                         var dir = Path.GetDirectoryName(configuredGit) ?? string.Empty;
                         var possibleMintty = Path.Combine(dir, "usr", "bin", "mintty.exe");
-                        Console.WriteLine($"[LinkOpener] Checking for possible mintty at: {possibleMintty}");
                         var possibleBash = Path.Combine(dir, "usr", "bin", "bash.exe");
-                        Console.WriteLine($"[LinkOpener] Checking for possible bash at: {possibleBash}");
 
                         if (File.Exists(possibleMintty))
                         {
@@ -696,7 +683,6 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = args,
                                 UseShellExecute = false
                             };
-                            Console.WriteLine($"[LinkOpener] Launching mintty: {possibleMintty} {args}");
                             return await StartProcessAsync(startInfo2);
                         }
 
@@ -726,7 +712,6 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = args,
                                 UseShellExecute = true
                             };
-                            Console.WriteLine($"[LinkOpener] Launching bash.exe: {possibleBash} {args}");
                             return await StartProcessAsync(startInfo3);
                         }
                     }
@@ -918,7 +903,6 @@ public class LinkOpenerService : ILinkOpenerService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Web service execution failed: {ex.Message}");
             return false;
         }
     }

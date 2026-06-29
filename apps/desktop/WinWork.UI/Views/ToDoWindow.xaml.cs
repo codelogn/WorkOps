@@ -25,22 +25,17 @@ public partial class ToDoWindow : Window
     {
         try
         {
-            System.Diagnostics.Debug.WriteLine("ToDoWindow: Constructor started");
             
             InitializeComponent();
-            System.Diagnostics.Debug.WriteLine("ToDoWindow: InitializeComponent completed");
             WindowTracking.Track(this, "ToDo");
 
             _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
-            System.Diagnostics.Debug.WriteLine("ToDoWindow: ViewModel assigned");
             
             DataContext = _viewModel;
-            System.Diagnostics.Debug.WriteLine("ToDoWindow: DataContext set");
 
             // Subscribe to ViewModel's events and bubble them up
             _viewModel.EditRequested += (s, e) => EditRequested?.Invoke(this, e);
             _viewModel.NewToDoRequested += (s, e) => NewToDoRequested?.Invoke(this, EventArgs.Empty);
-            System.Diagnostics.Debug.WriteLine("ToDoWindow: Events subscribed");
 
             SubscribeToDataChanges();
 
@@ -48,22 +43,17 @@ public partial class ToDoWindow : Window
             try
             {
                 ApplyConsistentStyling();
-                System.Diagnostics.Debug.WriteLine("ToDoWindow: Styling applied");
             }
             catch (Exception stylingEx)
             {
-                System.Diagnostics.Debug.WriteLine($"ToDoWindow: Styling error (non-critical): {stylingEx.Message}");
             }
 
             // Converters are now defined in XAML Window.Resources
             System.Diagnostics.Debug.WriteLine("ToDoWindow: Converters loaded from XAML");
             
-            System.Diagnostics.Debug.WriteLine("ToDoWindow: Constructor completed successfully");
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"ToDoWindow: Constructor failed: {ex.Message}");
-            System.Diagnostics.Debug.WriteLine($"ToDoWindow: Stack trace: {ex.StackTrace}");
             throw;
         }
     }

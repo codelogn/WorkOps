@@ -69,7 +69,6 @@ public class DatabaseMigrationService : IDatabaseMigrationService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Database backup failed: {ex.Message}");
             return null;
         }
     }
@@ -84,7 +83,6 @@ public class DatabaseMigrationService : IDatabaseMigrationService
             // Check if migration is needed
             if (!await IsMigrationNeededAsync())
             {
-                System.Diagnostics.Debug.WriteLine("Apps tables already exist, skipping migration");
                 return true;
             }
 
@@ -92,7 +90,6 @@ public class DatabaseMigrationService : IDatabaseMigrationService
             var backupPath = await BackupDatabaseAsync();
             if (backupPath != null)
             {
-                System.Diagnostics.Debug.WriteLine($"Database backed up to: {backupPath}");
             }
 
             // Run migration
@@ -104,12 +101,10 @@ public class DatabaseMigrationService : IDatabaseMigrationService
             await CreateIndexesAsync(connection);
             await SeedInitialDataAsync(connection);
 
-            System.Diagnostics.Debug.WriteLine("Apps Management migration completed successfully");
             return true;
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Migration failed: {ex.Message}");
             return false;
         }
     }

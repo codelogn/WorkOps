@@ -201,7 +201,6 @@ namespace WinWork.UI.Views
                     }
                     catch (System.Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"GlobalSearch: Failed to open filter result: {ex.Message}");
                     }
                 };
             }

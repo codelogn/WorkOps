@@ -37,7 +37,6 @@ public sealed class DataChangeNotifier : IDataChangeNotifier
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"DataChangeNotifier subscriber threw: {ex}");
             }
         }
     }

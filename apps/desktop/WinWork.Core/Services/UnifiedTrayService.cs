@@ -84,7 +84,6 @@ public class UnifiedTrayService : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error refreshing tray menu: {ex.Message}");
         }
     }
 
@@ -399,7 +398,6 @@ public class UnifiedTrayService : IDisposable
                         .OrderBy(l => l.SortOrder)
                         .ToList();
                     
-                    System.Diagnostics.Debug.WriteLine($"[TrayMenu] Found {quickLaunchLinks.Count} Quick Launch items");
                     
                     if (quickLaunchLinks.Count == 0)
                     {
@@ -428,7 +426,6 @@ public class UnifiedTrayService : IDisposable
             }
             catch (Exception qlEx)
             {
-                System.Diagnostics.Debug.WriteLine($"[TrayMenu] Quick Launch error: {qlEx.Message}");
                 var errorItem = new ToolStripMenuItem($"Error: {qlEx.Message}") { Enabled = false };
                 quickLaunchHeader.DropDownItems.Add(errorItem);
             }
@@ -452,7 +449,6 @@ public class UnifiedTrayService : IDisposable
                         .OrderBy(l => l.SortOrder)
                         .ToList();
                     
-                    System.Diagnostics.Debug.WriteLine($"[TrayMenu] Found {mainMenuLinks.Count} Main Menu items");
                     
                     foreach (var link in mainMenuLinks)
                     {
@@ -469,7 +465,6 @@ public class UnifiedTrayService : IDisposable
             }
             catch (Exception mmEx) 
             {
-                System.Diagnostics.Debug.WriteLine($"[TrayMenu] Main Menu error: {mmEx.Message}");
             }
 
             var settingsItem = new ToolStripMenuItem("⚙️ Settings") 

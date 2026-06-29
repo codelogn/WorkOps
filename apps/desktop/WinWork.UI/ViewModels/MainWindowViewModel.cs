@@ -207,41 +207,32 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Starting...");
             var app = Application.Current as WinWork.UI.App;
             var services = app?.Services;
-            System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Services = {services != null}");
             
             if (services != null)
             {
                 var scope = services.CreateScope();
-                System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Scope created");
                 
                 try
                 {
                     var viewModel = scope.ServiceProvider.GetService(typeof(WinWork.UI.ViewModels.NotificationsViewModel)) as WinWork.UI.ViewModels.NotificationsViewModel;
-                    System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: ViewModel = {viewModel != null}");
                     
                     if (viewModel != null)
                     {
                         var win = new WinWork.UI.Views.NotificationsWindow(viewModel);
-                        System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Window created");
                         win.Closed += async (_, __) => await RefreshUnreadCountAsync();
                         win.Closed += (_, __) => scope.Dispose();
                         win.Show();
-                        System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: Window shown");
                     }
                     else
                     {
-                        System.Diagnostics.Debug.WriteLine("OpenNotificationsAsync: ViewModel is null, disposing scope");
                         System.Windows.MessageBox.Show("Failed to create NotificationsViewModel. Check debug output for details.", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
                         scope.Dispose();
                     }
                 }
                 catch (Exception innerEx)
                 {
-                    System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Inner exception: {innerEx.Message}");
-                    System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Stack trace: {innerEx.StackTrace}");
                     System.Windows.MessageBox.Show($"Failed to open Notifications window: {innerEx.Message}", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
                     scope.Dispose();
                     throw;
@@ -250,7 +241,6 @@ public class MainWindowViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"OpenNotificationsAsync: Outer exception: {ex.Message}");
             FileLogger.LogException(ex, "OpenNotificationsAsync");
             System.Windows.MessageBox.Show($"Failed to open Notifications window: {ex.Message}\n\nSee log file for details.", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
@@ -550,7 +540,6 @@ public class MainWindowViewModel : ViewModelBase
 
     public async Task AddLinkAsync(LinkTreeItemViewModel? parentItem)
     {
-        Console.WriteLine($"AddLinkAsync: Received parentItem = {parentItem?.Name ?? "null"} (ID: {parentItem?.Link?.Id ?? 0})");
         await ShowLinkDialog(parentItem: parentItem);
     }
 
@@ -805,15 +794,11 @@ public class MainWindowViewModel : ViewModelBase
 
             if (isEditMode)
             {
-                Console.WriteLine($"HandleLinkSaved: Updating existing {actionType} - ID: {link.Id}, Name: '{link.Name}', Type: {link.Type}");
                 await _linkService.UpdateLinkAsync(link);
-                Console.WriteLine($"HandleLinkSaved: Update completed successfully for {actionType} '{link.Name}'");
             }
             else
             {
-                Console.WriteLine($"HandleLinkSaved: Creating new {actionType} - Name: '{link.Name}', Type: {link.Type}");
                 await _linkService.CreateLinkAsync(link);
-                Console.WriteLine($"HandleLinkSaved: Creation completed successfully for {actionType} '{link.Name}'");
             }
 
             // Handle tags after saving the link
@@ -833,12 +818,8 @@ public class MainWindowViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"ERROR in HandleLinkSaved: {ex.Message}");
-            Console.WriteLine($"Stack trace: {ex.StackTrace}");
             if (ex.InnerException != null)
             {
-                Console.WriteLine($"Inner Exception: {ex.InnerException.Message}");
-                Console.WriteLine($"Inner Stack trace: {ex.InnerException.StackTrace}");
             }
 
             string actionType = link.Type == LinkType.Folder ? "folder" : 
@@ -1878,11 +1859,9 @@ public class MainWindowViewModel : ViewModelBase
             {
                 // Update the Link in the database
                 await _linkService.UpdateLinkAsync(treeItem.Link);
-                Console.WriteLine($"Tree expansion state saved: {treeItem.Name} = {isExpanded}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error saving tree expansion state: {ex.Message}");
             }
         }
     }

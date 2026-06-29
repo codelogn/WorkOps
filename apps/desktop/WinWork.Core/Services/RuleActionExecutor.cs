@@ -86,7 +86,6 @@ public class RuleActionExecutor : IRuleActionExecutor
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"RuleActionExecutor: Error executing {action.ActionType} for rule {action.LinkRuleId}: {ex.Message}");
         }
     }
 

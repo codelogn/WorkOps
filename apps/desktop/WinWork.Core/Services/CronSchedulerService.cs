@@ -35,7 +35,6 @@ public class CronSchedulerService
 
     private void Log(string message)
     {
-        System.Diagnostics.Debug.WriteLine(message);
         _logger?.Invoke(message);
     }
 

@@ -338,31 +338,25 @@ public partial class MainWindow : Window
     {
         try
         {
-            System.Diagnostics.Debug.WriteLine("ToDo_Click: Button clicked");
             
             var services = (App.Current as App)?.Services;
             if (services == null)
             {
-                System.Diagnostics.Debug.WriteLine("ToDo_Click: Services is null");
                 MessageBox.Show("Service container not available", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
-            System.Diagnostics.Debug.WriteLine("ToDo_Click: Creating scope");
             var scope = services.CreateScope();
             
             try
             {
-                System.Diagnostics.Debug.WriteLine("ToDo_Click: Getting ToDoWindow from DI");
                 var win = scope.ServiceProvider.GetService<WinWork.UI.Views.ToDoWindow>();
                 
                 if (win == null)
                 {
-                    System.Diagnostics.Debug.WriteLine("ToDo_Click: ToDoWindow is null - attempting to get required service");
                     win = scope.ServiceProvider.GetRequiredService<WinWork.UI.Views.ToDoWindow>();
                 }
                 
-                System.Diagnostics.Debug.WriteLine("ToDo_Click: ToDoWindow retrieved successfully");
                 
                 // Handle edit requests from the ToDo window
                 win.EditRequested += async (s, editArgs) =>
@@ -388,21 +382,16 @@ public partial class MainWindow : Window
                 // Dispose the scope when the window closes
                 win.Closed += (s, args) => scope.Dispose();
                 
-                System.Diagnostics.Debug.WriteLine("ToDo_Click: Showing window");
                 win.Show();
             }
             catch (Exception innerEx)
             {
-                System.Diagnostics.Debug.WriteLine($"ToDo_Click: Error creating window: {innerEx.Message}");
-                System.Diagnostics.Debug.WriteLine($"ToDo_Click: Stack trace: {innerEx.StackTrace}");
                 scope.Dispose();
                 MessageBox.Show($"Failed to open ToDo window:\n{innerEx.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"ToDo_Click: Outer exception: {ex.Message}");
-            System.Diagnostics.Debug.WriteLine($"ToDo_Click: Stack trace: {ex.StackTrace}");
             MessageBox.Show($"Error opening ToDo window:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -924,19 +913,15 @@ public partial class MainWindow : Window
 
         try
         {
-            Console.WriteLine($"DEBUG: OnLinkDialogRequested called - LinkToEdit: {e.LinkToEdit?.Name ?? "null"}, InitialType: {e.InitialType}, ParentItem: {e.ParentItem?.Name ?? "null"}");
             FileLogger.Log($"OnLinkDialogRequested called - LinkToEdit: {e.LinkToEdit?.Name ?? "null"}, InitialType: {e.InitialType}, ParentItem: {e.ParentItem?.Name ?? "null"}");
             
             // Get the settings service directly - both MainWindowViewModel and LinkDialogViewModel use the same interface
             var settingsService = viewModel.SettingsService;
-            Console.WriteLine($"DEBUG: SettingsService retrieved: {settingsService != null}");
             
             var dialogViewModel = new LinkDialogViewModel(settingsService);
-            Console.WriteLine("DEBUG: LinkDialogViewModel created successfully");
             
             if (e.LinkToEdit != null)
             {
-                Console.WriteLine($"DEBUG: Edit mode - setting edit mode for: {e.LinkToEdit.Name}");
                 FileLogger.Log($"Edit mode - setting edit mode for: {e.LinkToEdit.Name}");
                 dialogViewModel.SetEditMode(e.LinkToEdit);
                 var allItems = GetAllItems(viewModel.RootLinks);
@@ -944,7 +929,6 @@ public partial class MainWindow : Window
             }
             else
             {
-                Console.WriteLine($"DEBUG: Add mode - InitialType: {e.InitialType}, ParentItem: {e.ParentItem?.Name ?? "null"}");
                 FileLogger.Log($"Add mode - InitialType: {e.InitialType}, ParentItem: {e.ParentItem?.Name ?? "null"}");
                 
                 // Set available parents FIRST
@@ -953,30 +937,25 @@ public partial class MainWindow : Window
                 
                 if (e.InitialType.HasValue)
                 {
-                    Console.WriteLine($"DEBUG: Setting initial type to: {e.InitialType.Value}");
                     FileLogger.Log($"Setting initial type to: {e.InitialType.Value}");
                     dialogViewModel.SetInitialType(e.InitialType.Value);
                 }
                 
                 if (e.ParentItem != null)
                 {
-                    Console.WriteLine($"DEBUG: Setting parent context to: {e.ParentItem.Name} (ID: {e.ParentItem.Link.Id})");
                     FileLogger.Log($"Setting parent context to: {e.ParentItem.Name} (ID: {e.ParentItem.Link.Id})");
                     dialogViewModel.SetParentContext(e.ParentItem);
                 }
                 else
                 {
-                    Console.WriteLine($"DEBUG: ParentItem is null, not setting parent context");
                     FileLogger.Log($"ParentItem is null, not setting parent context");
                 }
             }
 
-            Console.WriteLine("DEBUG: Creating LinkDialog...");
             var dialog = new LinkDialog(dialogViewModel)
             {
                 Owner = this
             };
-            Console.WriteLine("DEBUG: LinkDialog created successfully");
 
             // Subscribe to the save and delete events and handle them immediately.
             // This ensures validation errors are surfaced to the user and the dialog
@@ -986,7 +965,6 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    Console.WriteLine("DEBUG: LinkSaved event triggered");
                     // Clear any previous validation message
                     dialogViewModel.ValidationMessage = string.Empty;
 
@@ -1002,7 +980,6 @@ public partial class MainWindow : Window
                 }
                 catch (ArgumentException argEx)
                 {
-                    Console.WriteLine($"DEBUG: ArgumentException in LinkSaved: {argEx.Message}");
                     // Validation error - set inline validation message and keep dialog open for correction
                     dialog.Dispatcher.Invoke(() =>
                     {
@@ -1011,7 +988,6 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"DEBUG: Exception in LinkSaved: {ex}");
                     // Unexpected error - show message box and keep dialog open
                     dialog.Dispatcher.Invoke(() =>
                     {
@@ -1060,16 +1036,13 @@ public partial class MainWindow : Window
                 }
             };
 
-            Console.WriteLine("DEBUG: About to call dialog.ShowDialog()");
             // ShowDialog will block until dialog is closed by the handlers above
             try
             {
                 dialog.ShowDialog();
-                Console.WriteLine("DEBUG: dialog.ShowDialog() completed successfully");
             }
             catch (Exception dialogEx)
             {
-                Console.WriteLine($"DEBUG: Exception in dialog.ShowDialog(): {dialogEx}");
                 MessageBox.Show($"Error showing dialog: {dialogEx.Message}", "Dialog Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -1188,47 +1161,35 @@ public partial class MainWindow : Window
 
     private void AddSubFolder_Click(object sender, RoutedEventArgs e)
     {
-        Console.WriteLine("AddSubFolder_Click: Event triggered");
         if (DataContext is MainWindowViewModel viewModel && sender is MenuItem menuItem)
         {
-            Console.WriteLine("AddSubFolder_Click: ViewModel and MenuItem found");
             
             // Get the TreeView from the context menu's placement target
             var treeView = (menuItem.Parent as ContextMenu)?.PlacementTarget as TreeView;
             var selectedItem = treeView?.SelectedItem as LinkTreeItemViewModel;
-            Console.WriteLine($"AddSubFolder_Click: TreeView = {(treeView != null ? "found" : "null")}");
-            Console.WriteLine($"AddSubFolder_Click: Selected item = {selectedItem?.Name ?? "null"}");
-            Console.WriteLine($"AddSubFolder_Click: Selected item ID = {selectedItem?.Link?.Id ?? 0}");
             
             // Show dialog for creating a folder with the selected parent
             _ = Task.Run(async () => await viewModel.ShowLinkDialog(null, LinkType.Folder, selectedItem));
         }
         else
         {
-            Console.WriteLine($"AddSubFolder_Click: ViewModel = {(DataContext is MainWindowViewModel ? "found" : "null")}, MenuItem = {(sender is MenuItem ? "found" : "null")}");
         }
     }
 
     private void AddSubLink_Click(object sender, RoutedEventArgs e)
     {
-        Console.WriteLine("AddSubLink_Click: Event triggered");
         if (DataContext is MainWindowViewModel viewModel && sender is MenuItem menuItem)
         {
-            Console.WriteLine("AddSubLink_Click: ViewModel and MenuItem found");
             
             // Get the TreeView from the context menu's placement target
             var treeView = (menuItem.Parent as ContextMenu)?.PlacementTarget as TreeView;
             var selectedItem = treeView?.SelectedItem as LinkTreeItemViewModel;
-            Console.WriteLine($"AddSubLink_Click: TreeView = {(treeView != null ? "found" : "null")}");
-            Console.WriteLine($"AddSubLink_Click: Selected item = {selectedItem?.Name ?? "null"}");
-            Console.WriteLine($"AddSubLink_Click: Selected item ID = {selectedItem?.Link?.Id ?? 0}");
             
             // Show dialog for creating a link with the selected parent
             _ = Task.Run(async () => await viewModel.ShowLinkDialog(null, LinkType.WebUrl, selectedItem));
         }
         else
         {
-            Console.WriteLine($"AddSubLink_Click: ViewModel = {(DataContext is MainWindowViewModel ? "found" : "null")}, MenuItem = {(sender is MenuItem ? "found" : "null")}");
         }
     }
 
@@ -1366,7 +1327,6 @@ public partial class MainWindow : Window
         {
             // Get the context item the same way Edit and Delete do
             var linkItem = GetLinkItemFromMenuItem(sender);
-            Console.WriteLine($"AddItem_Click: Retrieved linkItem = {linkItem?.Name ?? "null"} (ID: {linkItem?.Link?.Id ?? 0})");
             
             // Use the context item as the parent for the new link
             _ = viewModel.AddLinkAsync(linkItem);
@@ -1453,7 +1413,6 @@ public partial class MainWindow : Window
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"MainWindow: Failed to open filter result: {ex.Message}");
                     }
                 };
             }
@@ -1481,31 +1440,23 @@ public partial class MainWindow : Window
     {
         try
         {
-            Console.WriteLine("AddNew_Click: Starting...");
             
             if (DataContext is not MainWindowViewModel viewModel)
             {
-                Console.WriteLine("AddNew_Click: DataContext is not MainWindowViewModel");
                 MessageBox.Show("DataContext is not available", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
             
-            Console.WriteLine("AddNew_Click: Got viewModel");
             
             // If there is a selected item in the tree view, use it as the parent when opening the add dialog
             var tree = this.FindName("LinksTreeView") as System.Windows.Controls.TreeView;
-            Console.WriteLine($"AddNew_Click: Found tree: {tree != null}");
             
             var selected = tree?.SelectedItem as WinWork.UI.ViewModels.LinkTreeItemViewModel;
-            Console.WriteLine($"AddNew_Click: Using selected tree item as parent = {selected?.Name ?? "null"} (ID: {selected?.Link?.Id ?? 0})");
             
-            Console.WriteLine("AddNew_Click: Calling AddLinkAsync...");
             _ = viewModel.AddLinkAsync(selected);
-            Console.WriteLine("AddNew_Click: AddLinkAsync called successfully");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"AddNew_Click: Exception: {ex}");
             
             // Write detailed exception to file for debugging
             var errorFile = Path.Combine(@"C:\Users\RIslam\temp\temp-sub\WinWork", "WinWork_AddNew_Error.txt");
@@ -1642,20 +1593,17 @@ public partial class MainWindow : Window
     {
         var senderMessage = $"DEBUG: GetLinkItemFromMenuItem called with sender: {sender?.GetType().Name ?? "null"}";
         FileLogger.Log(senderMessage);
-        Console.WriteLine(senderMessage);
         
         if (sender is MenuItem menuItem)
         {
             var menuItemMessage = $"DEBUG: MenuItem found, parent: {menuItem.Parent?.GetType().Name ?? "null"}";
             FileLogger.Log(menuItemMessage);
-            Console.WriteLine(menuItemMessage);
             
             // First check if the MenuItem has a DataContext (new approach)
             if (menuItem.DataContext is LinkTreeItemViewModel menuDataContext)
             {
                 var menuContextMessage = $"DEBUG: SUCCESS - Found MenuItem DataContext: {menuDataContext.Name} (ID: {menuDataContext.Link.Id})";
                 FileLogger.Log(menuContextMessage);
-                Console.WriteLine(menuContextMessage);
                 return menuDataContext;
             }
             
@@ -1664,14 +1612,12 @@ public partial class MainWindow : Window
             {
                 var menuTagMessage = $"DEBUG: SUCCESS - Found MenuItem Tag: {menuTagContext.Name} (ID: {menuTagContext.Link.Id})";
                 FileLogger.Log(menuTagMessage);
-                Console.WriteLine(menuTagMessage);
                 return menuTagContext;
             }
             else
             {
                 var noDataMessage = $"DEBUG: MenuItem.DataContext/Tag not LinkTreeItemViewModel: DataContext={menuItem.DataContext?.GetType().Name ?? "null"}, Tag={menuItem.Tag?.GetType().Name ?? "null"}";
                 FileLogger.Log(noDataMessage);
-                Console.WriteLine(noDataMessage);
             }
             
             // Fallback to the old approach via PlacementTarget
@@ -1681,20 +1627,17 @@ public partial class MainWindow : Window
                 var result = treeViewItem.DataContext as LinkTreeItemViewModel;
                 var resultMessage = $"DEBUG: Found TreeViewItem with DataContext: {result?.Name ?? "null"}";
                 FileLogger.Log(resultMessage);
-                Console.WriteLine(resultMessage);
                 return result;
             }
             else
             {
                 var placementMessage = $"DEBUG: PlacementTarget is not TreeViewItem: {contextMenu?.PlacementTarget?.GetType().Name ?? "null"}";
                 FileLogger.Log(placementMessage);
-                Console.WriteLine(placementMessage);
                 // Fallback: if we couldn't resolve from the ContextMenu, use the ViewModel's currently selected link
                 if (DataContext is MainWindowViewModel vm && vm.SelectedLink != null)
                 {
                     var fallbackMessage = $"DEBUG: FALLBACK - Using ViewModel.SelectedLink: {vm.SelectedLink.Name} (ID: {vm.SelectedLink.Link.Id})";
                     FileLogger.Log(fallbackMessage);
-                    Console.WriteLine(fallbackMessage);
                     return vm.SelectedLink;
                 }
             }
@@ -1702,7 +1645,6 @@ public partial class MainWindow : Window
         
         var nullMessage = "DEBUG: Returning null - could not resolve parent item";
         FileLogger.Log(nullMessage);
-        Console.WriteLine(nullMessage);
         return null;
     }
 
@@ -1779,41 +1721,6 @@ public partial class MainWindow : Window
             
             // Create context menu programmatically to avoid XAML connection ID issues
             CreateContextMenuForTreeItem(item, dataContext);
-            
-            // Keep the old code as reference but commented out
-            if (false && item.ContextMenu != null)
-            {
-                foreach (var menuItem in item.ContextMenu.Items.OfType<MenuItem>())
-                {
-                    // Remove any existing handlers first
-                    menuItem.Click -= EditItem_Click;
-                    menuItem.Click -= CopyItemUrl_Click;
-                    menuItem.Click -= AddNew_Click;
-                    menuItem.Click -= DeleteItem_Click;
-                    
-                    // Attach handlers based on header text
-                    switch (menuItem.Header?.ToString())
-                    {
-                        case "?? Edit":
-                            menuItem.Click += EditItem_Click;
-                            break;
-                        case "?? Copy URL":
-                            menuItem.Click += CopyItemUrl_Click;
-                            // Hide Copy URL for non-web links
-                            if (dataContext?.Link?.Type != LinkType.WebUrl)
-                            {
-                                menuItem.Visibility = Visibility.Collapsed;
-                            }
-                            break;
-                        case "? Add New":
-                            menuItem.Click += AddNew_Click;
-                            break;
-                        case "??? Delete":
-                            menuItem.Click += DeleteItem_Click;
-                            break;
-                    }
-                }
-            }
         }
     }
 

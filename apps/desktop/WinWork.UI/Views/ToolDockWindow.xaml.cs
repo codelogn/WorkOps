@@ -133,7 +133,6 @@ public partial class ToolDockWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"ToolDock refresh error: {ex.Message}");
         }
     }
 
@@ -183,7 +182,6 @@ public partial class ToolDockWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"ToolDock execution error: {ex.Message}");
         }
     }
 

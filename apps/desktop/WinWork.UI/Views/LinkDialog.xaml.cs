@@ -109,15 +109,12 @@ public partial class LinkDialog : Window
             
             var msg1 = $"LinkDialog: TerminalPanel.Visibility={terminalPanel?.Visibility ?? Visibility.Collapsed}";
             var msg2 = $"LinkDialog: UrlPanel.Visibility={urlPanel?.Visibility ?? Visibility.Collapsed}";
-            System.Diagnostics.Debug.WriteLine(msg1);
-            System.Diagnostics.Debug.WriteLine(msg2);
             // Also write to the persistent debug log for later inspection
             FileLogger.Log(msg1);
             FileLogger.Log(msg2);
             if (vm != null)
             {
                 var vmMsg = $"VM: SelectedLinkType={vm.SelectedLinkType}, TerminalType='{vm.TerminalType}', Url='{vm.Url}', Command='{vm.Command}'";
-                System.Diagnostics.Debug.WriteLine(vmMsg);
                 FileLogger.Log(vmMsg);
                 // Log the viewmodel browse properties and actual UI button visibility (if found)
                 var vmBrowseMsg = $"VM BrowseVisibilities: BrowseFile={vm.BrowseFileVisibility}, BrowseFolder={vm.BrowseFolderVisibility}, BrowseApp={vm.BrowseApplicationVisibility}";

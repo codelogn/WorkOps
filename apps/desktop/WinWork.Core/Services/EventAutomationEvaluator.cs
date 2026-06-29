@@ -48,17 +48,14 @@ public class EventAutomationEvaluator
             // 2. Evaluate grouped conditions against merged data
             if (config.ConditionGroups.Count > 0 && !EvaluateConditionGroups(config, data))
             {
-                Debug.WriteLine($"[EventAutomation] Conditions not met for '{link.Name}'");
                 return;
             }
             // Legacy flat conditions fallback
             else if (config.ConditionGroups.Count == 0 && config.Conditions.Count > 0 && !EvaluateConditions(config, data))
             {
-                Debug.WriteLine($"[EventAutomation] Conditions not met for '{link.Name}'");
                 return;
             }
 
-            Debug.WriteLine($"[EventAutomation] Conditions met for '{link.Name}', executing {config.Actions.Count} action(s)");
 
             // 3. Execute actions
             foreach (var action in config.Actions)
@@ -68,7 +65,6 @@ public class EventAutomationEvaluator
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[EventAutomation] Error evaluating '{link.Name}': {ex.Message}");
         }
     }
 
@@ -190,7 +186,6 @@ public class EventAutomationEvaluator
         catch (Exception ex)
         {
             data["error"] = ex.Message;
-            Debug.WriteLine($"[EventAutomation] Source '{source.Alias}' fetch error: {ex.Message}");
         }
 
         return data;
@@ -685,7 +680,6 @@ public class EventAutomationEvaluator
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[EventAutomation] Action {action.Type} error: {ex.Message}");
         }
     }
 

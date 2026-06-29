@@ -144,11 +144,9 @@ public partial class App : Application
         {
             DesktopNotificationManagerCompat.RegisterAumidAndComServer<ToastNotificationActivator>(ToastService.AppUserModelId);
             DesktopNotificationManagerCompat.RegisterActivator<ToastNotificationActivator>();
-            System.Diagnostics.Debug.WriteLine("Windows toast notifications registered");
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Toast registration failed: {ex}");
         }
         finally
         {
@@ -1268,7 +1266,6 @@ public partial class App : Application
                     catch (Exception ex)
                     {
                         FileLogger.Log($"ERROR: Failed to initialize global hotkey service: {ex.Message}\nStack trace: {ex.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
-                        System.Diagnostics.Debug.WriteLine($"Failed to initialize global hotkey service: {ex.Message}");
                     }
                     
                     // Setup Notes window opening handler
@@ -1302,7 +1299,6 @@ public partial class App : Application
                     catch (Exception ex)
                     {
                         FileLogger.Log($"ERROR: Failed to setup Notes window handler: {ex.Message}\nStack trace: {ex.StackTrace}", Microsoft.Extensions.Logging.LogLevel.Error);
-                        System.Diagnostics.Debug.WriteLine($"Failed to setup Notes window handler: {ex.Message}");
                     }
 
                     // Reopen any Sticky Notes the user pinned — pinning is itself the opt-in
@@ -2034,7 +2030,6 @@ public partial class App : Application
             // Debug: $"FINAL VERIFICATION:"
             // Debug: $"Total links: {totalCount}"
             Console.WriteLine($"Bookmarks folder (ID: {bookmarksFolder.Id}) has {bookmarkChildrenCount} children");
-            Console.WriteLine($"DevTools folder (ID: {devToolsFolder.Id}) has {devToolChildrenCount} children");
             // Debug: $"Total root links: {totalRootLinks}, Total child links: {totalChildLinks}"
             // Debug: $"Google ParentId: {googleLink.ParentId}, GitHub ParentId: {githubLink.ParentId}"
         }
@@ -2101,7 +2096,6 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Failed to handle StickyNote open request: {ex.Message}");
         }
     }
     
@@ -2221,7 +2215,6 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Failed to handle Terminals open request: {ex.Message}");
         }
     }
 
@@ -2246,7 +2239,6 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Failed to handle Server SSH open request: {ex.Message}");
         }
     }
 
@@ -2287,13 +2279,11 @@ public partial class App : Application
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Screen flash error: {ex.Message}");
                 }
             });
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Screen flash dispatch error: {ex.Message}");
         }
     }
 

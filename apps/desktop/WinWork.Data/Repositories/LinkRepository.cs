@@ -37,10 +37,8 @@ public class LinkRepository : ILinkRepository
 
     public async Task<IEnumerable<Link>> GetRootLinksAsync()
     {
-        System.Diagnostics.Debug.WriteLine("LinkRepository.GetRootLinksAsync started");
         
         var totalCount = await _context.Links.CountAsync();
-        System.Diagnostics.Debug.WriteLine($"Total links in database: {totalCount}");
         
         // Check for orphaned items (items whose ParentId points to non-existent parents)
         var orphanedItems = await _context.Links
@@ -49,15 +47,12 @@ public class LinkRepository : ILinkRepository
         
         if (orphanedItems.Any())
         {
-            System.Diagnostics.Debug.WriteLine($"WARNING: Found {orphanedItems.Count} orphaned items (ParentId points to non-existent parents):");
             foreach (var orphan in orphanedItems)
             {
-                System.Diagnostics.Debug.WriteLine($"  - ORPHANED: {orphan.Name} (ID: {orphan.Id}, ParentId: {orphan.ParentId})");
             }
         }
         
         var rootCount = await _context.Links.Where(l => l.ParentId == null).CountAsync();
-        System.Diagnostics.Debug.WriteLine($"True root links in database (ParentId == null): {rootCount}");
         
         // Get only true root items (ParentId == null) - orphaned items should be handled separately
         var result = await _context.Links
@@ -68,10 +63,8 @@ public class LinkRepository : ILinkRepository
             .OrderBy(l => l.SortOrder)
             .ToListAsync();
             
-        System.Diagnostics.Debug.WriteLine($"GetRootLinksAsync returning {result.Count} items");
         foreach (var link in result)
         {
-            System.Diagnostics.Debug.WriteLine($"  - ROOT: {link.Name} (ID: {link.Id}, Type: {link.Type}, ParentId: {link.ParentId})");
         }
         
         return result;
@@ -165,7 +158,6 @@ public class LinkRepository : ILinkRepository
 
     public async Task<Link> CreateAsync(Link link)
     {
-        System.Diagnostics.Debug.WriteLine($"CreateAsync called for link: {link.Name} (Type: {link.Type})");
         
         link.CreatedAt = DateTime.UtcNow;
         link.UpdatedAt = DateTime.UtcNow;
@@ -180,7 +172,6 @@ public class LinkRepository : ILinkRepository
         await _context.SaveChangesAsync();
         
         var totalCount = await _context.Links.CountAsync();
-        System.Diagnostics.Debug.WriteLine($"Link '{link.Name}' created successfully! Total links now: {totalCount}");
         
         return link;
     }

@@ -16,7 +16,6 @@ public class RuleConditionEvaluator
         }
         catch
         {
-            Debug.WriteLine($"RuleConditionEvaluator: Failed to parse ConditionsJson for rule {rule.Id}");
             return false;
         }
 
@@ -56,7 +55,6 @@ public class RuleConditionEvaluator
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"RuleConditionEvaluator: Error evaluating condition {condition.Field} {condition.Operator}: {ex.Message}");
             return false;
         }
     }

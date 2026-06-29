@@ -196,7 +196,6 @@ public class HotclicksTrayService : IDisposable
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"Failed to open parent link {parentLink.Name}: {ex.Message}");
                     }
                 };
                 

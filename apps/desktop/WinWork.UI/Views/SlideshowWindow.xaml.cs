@@ -321,7 +321,6 @@ public partial class SlideshowWindow : Window
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[Slideshow] Error initializing panel {i}: {ex.Message}");
             }
         }
     }
@@ -384,7 +383,6 @@ public partial class SlideshowWindow : Window
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[Slideshow] Error navigating panel {panelIndex}: {ex.Message}");
             }
         }
         else
@@ -411,7 +409,6 @@ public partial class SlideshowWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[Slideshow] Error injecting entrance animation: {ex.Message}");
         }
     }
 

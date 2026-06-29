@@ -15,7 +15,7 @@
 
 ---
 
-## 🚀 Latest Release - v1.3.0 (December 2025)
+## 🚀 Latest Release - v1.4.0 (June 2026)
 
 ### 🤖 Apps Management - Complete Workflow Automation System
 Build Power Automate-style workflows with visual drag-and-drop designer:

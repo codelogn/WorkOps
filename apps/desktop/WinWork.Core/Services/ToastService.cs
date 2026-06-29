@@ -76,7 +76,6 @@ public class ToastService : IToastService
         }
         catch (System.Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"ToastService error: {ex.Message}");
             // Fallback to balloon if others fail
             ShowBalloonNotification(title, message);
         }
@@ -132,8 +131,6 @@ public class ToastService : IToastService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Windows Toast notification error: {ex.Message}");
-            System.Diagnostics.Debug.WriteLine($"Stack trace: {ex.StackTrace}");
             
             // Fallback to balloon notification
             System.Diagnostics.Debug.WriteLine("Toast failed - falling back to Balloon notification");
@@ -151,7 +148,6 @@ public class ToastService : IToastService
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Custom notification handler error: {ex.Message}");
                 ShowBalloonNotification(title, message);
             }
         }
@@ -182,7 +178,6 @@ public class ToastService : IToastService
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Text-to-Speech error: {ex.Message}");
                 // Fallback to balloon notification if TTS fails
                 ShowBalloonNotification(title, message);
             }

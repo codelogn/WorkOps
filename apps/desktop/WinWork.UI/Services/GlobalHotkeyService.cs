@@ -115,7 +115,6 @@ namespace WinWork.UI.Services
                 
                 if (_windowHandle == IntPtr.Zero)
                 {
-                    System.Diagnostics.Debug.WriteLine("Cannot register hotkey: Window handle not available");
                     return false;
                 }
 
@@ -131,18 +130,15 @@ namespace WinWork.UI.Services
                 {
                     _hotkeys[hotkeyId] = callback;
                     _hotkeyInfo[hotkeyId] = (key, modifiers);
-                    System.Diagnostics.Debug.WriteLine($"Registered hotkey: {modifiers}+{key} (ID: {hotkeyId})");
                 }
                 else
                 {
-                    System.Diagnostics.Debug.WriteLine($"Failed to register hotkey: {modifiers}+{key}");
                 }
 
                 return success;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Exception registering hotkey: {ex.Message}");
                 return false;
             }
         }
@@ -159,12 +155,10 @@ namespace WinWork.UI.Services
                     UnregisterHotKey(_windowHandle, hotkeyToRemove.Key);
                     _hotkeys.Remove(hotkeyToRemove.Key);
                     _hotkeyInfo.Remove(hotkeyToRemove.Key);
-                    System.Diagnostics.Debug.WriteLine($"Unregistered hotkey: {modifiers}+{key}");
                 }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Exception unregistering hotkey: {ex.Message}");
             }
         }
 
@@ -179,11 +173,9 @@ namespace WinWork.UI.Services
                 
                 _hotkeys.Clear();
                 _hotkeyInfo.Clear();
-                System.Diagnostics.Debug.WriteLine("All hotkeys unregistered");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Exception unregistering all hotkeys: {ex.Message}");
             }
         }
 

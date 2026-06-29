@@ -49,15 +49,12 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
         get => _isExpanded;
         set 
         { 
-            Console.WriteLine($"IsExpanded setter called for '{Link.Name}': {_isExpanded} -> {value}");
             if (SetProperty(ref _isExpanded, value))
             {
-                Console.WriteLine($"IsExpanded actually changed for '{Link.Name}': now {value}");
                 // Update the underlying Link model when expansion state changes
                 Link.IsExpanded = value;
                 // Request save via event (will be handled by MainWindowViewModel)
                 ExpansionStateChanged?.Invoke(this, value);
-                Console.WriteLine($"Tree expansion state saved: {Link.Name} = {value}");
             }
         }
     }
@@ -137,7 +134,6 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
 
         // Load expansion state from the Link model
         _isExpanded = link.IsExpanded;
-        Console.WriteLine($"LinkTreeItemViewModel created: '{link.Name}' - IsExpanded from DB: {link.IsExpanded}");
 
         // Initialize commands
         AddLinkCommand = new RelayCommand(() => OnAddLink());

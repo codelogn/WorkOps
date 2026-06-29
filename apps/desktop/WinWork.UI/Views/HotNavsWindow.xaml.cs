@@ -76,7 +76,6 @@ public partial class HotNavsWindow : Window
                                 }
                                 catch (Exception migEx)
                                 {
-                                    System.Diagnostics.Debug.WriteLine($"HotNavsWindow: migration attempt failed: {migEx}");
                                 }
 
                                 // Re-check; if still missing, create tables non-destructively as a fallback.
@@ -88,7 +87,6 @@ public partial class HotNavsWindow : Window
                                         var recheck = await checkCmd.ExecuteScalarAsync();
                                         if (recheck == null)
                                         {
-                                            System.Diagnostics.Debug.WriteLine("HotNavsWindow: HotNavs table still missing after migrations; creating tables via SQL fallback.");
                                             using (var createCmd = conn.CreateCommand())
                                             {
                                                 createCmd.CommandText = @"CREATE TABLE IF NOT EXISTS ""HotNavs"" (
@@ -117,14 +115,12 @@ CREATE INDEX IF NOT EXISTS ""IX_HotNavRoots_HotNavId"" ON ""HotNavRoots""(""HotN
                                 }
                                 catch (Exception createEx)
                                 {
-                                    System.Diagnostics.Debug.WriteLine($"HotNavsWindow: SQL fallback create failed: {createEx}");
                                 }
                             }
                         }
                     }
                     catch (Exception checkEx)
                     {
-                        System.Diagnostics.Debug.WriteLine($"HotNavsWindow: schema check failed: {checkEx}");
                     }
                     finally
                     {

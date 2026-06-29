@@ -37,7 +37,14 @@ def main():
     # 2. Read MySQL links via local_id mapping
     # Actually, MySQL links have a local_id column that maps to SQLite Id
     import pymysql
-    mconn = pymysql.connect(host='127.0.0.1', port=3306, user='winwork_user', password='winwork_pass', database='winwork')
+    # Connection settings come from environment variables (see apps/web/.env.example).
+    mconn = pymysql.connect(
+        host=os.environ.get('MYSQL_HOST', '127.0.0.1'),
+        port=int(os.environ.get('MYSQL_PORT', '3306')),
+        user=os.environ.get('MYSQL_USER', 'winwork_user'),
+        password=os.environ.get('MYSQL_PASSWORD', ''),
+        database=os.environ.get('MYSQL_DATABASE', 'winwork'),
+    )
     cur = mconn.cursor()
     cur.execute('SELECT id, name, type, local_id FROM links ORDER BY id')
     mysql_rows = cur.fetchall()

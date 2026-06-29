@@ -49,7 +49,6 @@ namespace WinWork.UI.Utils
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"TimeMask OnIsEnabledChanged error: {ex.Message}");
             }
         }
 
@@ -81,14 +80,12 @@ namespace WinWork.UI.Utils
                         catch (Exception ex)
                         {
                             FileLogger.LogException(ex, "TimeMask SelectionChanged delayed error");
-                            System.Diagnostics.Debug.WriteLine($"TimeMask SelectionChanged delayed error: {ex.Message}");
                         }
                     }), System.Windows.Threading.DispatcherPriority.Loaded);
                 }
                 catch (Exception ex)
                 {
                     FileLogger.LogException(ex, "TimeMask Combo_SelectionChanged error");
-                    System.Diagnostics.Debug.WriteLine($"TimeMask error: {ex.Message}");
                 }
             }
         }
@@ -154,7 +151,6 @@ namespace WinWork.UI.Utils
             catch (Exception ex)
             {
                 FileLogger.LogException(ex, "TimeMask GetEditableTextBox error");
-                System.Diagnostics.Debug.WriteLine($"TimeMask GetEditableTextBox error: {ex.Message}");
                 return null;
             }
         }
@@ -181,7 +177,6 @@ namespace WinWork.UI.Utils
             catch (Exception ex)
             {
                 FileLogger.LogException(ex, "TimeMask FindVisualChild error");
-                System.Diagnostics.Debug.WriteLine($"TimeMask FindVisualChild error: {ex.Message}");
                 return null;
             }
         }
@@ -205,7 +200,6 @@ namespace WinWork.UI.Utils
             catch (Exception ex)
             {
                 FileLogger.LogException(ex, "TimeMask AttachTextBoxHandlers error");
-                System.Diagnostics.Debug.WriteLine($"TimeMask AttachTextBoxHandlers error: {ex.Message}");
             }
         }
 
@@ -264,7 +258,6 @@ namespace WinWork.UI.Utils
             catch (Exception ex)
             {
                 FileLogger.LogException(ex, "TimeMask PreviewTextInput error");
-                System.Diagnostics.Debug.WriteLine($"TimeMask PreviewTextInput error: {ex.Message}");
                 // Don't handle the event if there's an error, let it proceed normally
             }
         }

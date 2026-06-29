@@ -54,7 +54,6 @@ public class LinkRuleEngine : ILinkRuleEngine
             {
                 if (_conditionEvaluator.Evaluate(rule, link, content))
                 {
-                    Debug.WriteLine($"LinkRuleEngine: Rule '{rule.Name}' (ID={rule.Id}) matched for link '{link.Name}'");
 
                     foreach (var action in rule.Actions.Where(a => a.IsEnabled).OrderBy(a => a.SortOrder))
                     {
@@ -65,7 +64,6 @@ public class LinkRuleEngine : ILinkRuleEngine
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"LinkRuleEngine.EvaluateAsync error: {ex.Message}");
         }
     }
 }

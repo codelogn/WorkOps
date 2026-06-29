@@ -76,7 +76,6 @@ public partial class DockFilterWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"DockFilter: Failed to load links: {ex.Message}");
         }
 
         FilterLoadingText.Visibility = Visibility.Collapsed;

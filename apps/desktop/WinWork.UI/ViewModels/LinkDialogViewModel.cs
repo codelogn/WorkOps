@@ -403,10 +403,8 @@ public class LinkDialogViewModel : ViewModelBase
         {
             try
             {
-                System.Diagnostics.Debug.WriteLine($"SelectedLinkType setter called with value: {value}");
                 if (SetProperty(ref _selectedLinkType, value))
                 {
-                    System.Diagnostics.Debug.WriteLine($"SelectedLinkType changed to {value}");
                     
                     try
                     {
@@ -446,7 +444,6 @@ public class LinkDialogViewModel : ViewModelBase
                     catch (Exception ex)
                     {
                         FileLogger.LogException(ex, "SelectedLinkType property notifications error");
-                        System.Diagnostics.Debug.WriteLine($"Error in SelectedLinkType property notifications: {ex.Message}");
                     }
                     
                     // If user switched to Terminal while in the Add form, ensure a default terminal type is selected
@@ -462,7 +459,6 @@ public class LinkDialogViewModel : ViewModelBase
                         }
                         catch (Exception ex)
                         {
-                            System.Diagnostics.Debug.WriteLine($"Error getting default terminal: {ex.Message}");
                         }
                         if (string.IsNullOrWhiteSpace(TerminalType))
                             TerminalType = "PowerShell";
@@ -475,14 +471,12 @@ public class LinkDialogViewModel : ViewModelBase
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"Error invalidating command manager: {ex.Message}");
                     }
                 }
             }
             catch (Exception ex)
             {
                 FileLogger.LogException(ex, "SelectedLinkType setter error");
-                System.Diagnostics.Debug.WriteLine($"Error in SelectedLinkType setter: {ex.Message}");
                 // Still try to set the backing field as a fallback
                 try
                 {
@@ -522,7 +516,6 @@ public class LinkDialogViewModel : ViewModelBase
         get 
         { 
             bool result = SelectedLinkType == LinkType.Notes;
-                    System.Diagnostics.Debug.WriteLine($"IsNotesType getter called - SelectedLinkType={SelectedLinkType}, result={result}");
             return result;
         } 
     }
@@ -736,7 +729,6 @@ public class LinkDialogViewModel : ViewModelBase
         private set
         {
             SetProperty(ref _isEditMode, value);
-            System.Diagnostics.Debug.WriteLine($"IsEditMode set to {value}");
             OnPropertyChanged(nameof(DeleteButtonVisibility));
         }
     }
@@ -746,7 +738,6 @@ public class LinkDialogViewModel : ViewModelBase
         get 
         {
             var visibility = IsEditMode ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-            System.Diagnostics.Debug.WriteLine($"DeleteButtonVisibility returning {visibility} (IsEditMode={IsEditMode})");
             return visibility;
         }
     }
@@ -1242,7 +1233,6 @@ public class LinkDialogViewModel : ViewModelBase
     
     public void SetParentContext(LinkTreeItemViewModel? parentItem)
     {
-        System.Diagnostics.Debug.WriteLine($"SetParentContext: Setting parent = {parentItem?.Name ?? "null"} (ID: {parentItem?.Link?.Id ?? 0})");
         _parentItem = parentItem;
 
         int parentId = parentItem?.Link?.Id ?? 0;
@@ -1250,18 +1240,15 @@ public class LinkDialogViewModel : ViewModelBase
         if (matchingParent != null)
         {
             SelectedParent = matchingParent;
-            System.Diagnostics.Debug.WriteLine($"SetParentContext: Selected parent by ID: {matchingParent.Name}");
         }
         else
         {
             // Fallback to root if not found
             var rootOption = AvailableParents.FirstOrDefault(p => p?.Link?.Id == 0);
             SelectedParent = rootOption;
-            System.Diagnostics.Debug.WriteLine($"SetParentContext: Parent not found, selecting root level");
         }
 
         OnPropertyChanged(nameof(DialogTitle));
-        System.Diagnostics.Debug.WriteLine($"SetParentContext: Final SelectedParent = {SelectedParent?.Name ?? "null"}, Dialog title updated to: {DialogTitle}");
     }
 
     private void AddItemsToAvailableParentsWithHierarchy(LinkTreeItemViewModel item, IEnumerable<LinkTreeItemViewModel>? allItems, int level)
@@ -1269,14 +1256,12 @@ public class LinkDialogViewModel : ViewModelBase
         // Don't add the item being edited as a potential parent of itself
         if (_originalLink != null && item.Link.Id == _originalLink.Id)
         {
-            System.Diagnostics.Debug.WriteLine($"Excluding item being edited: {item.Link.Name} (ID: {item.Link.Id})");
             return;
         }
             
         // Don't add descendants of the item being edited (prevent circular references)
         if (_originalLink != null && allItems != null && IsDescendantOf(item, _originalLink.Id, allItems))
         {
-            System.Diagnostics.Debug.WriteLine($"Excluding descendant of edited item: {item.Link.Name} (ID: {item.Link.Id})");
             return;
         }
 
@@ -1316,7 +1301,6 @@ public class LinkDialogViewModel : ViewModelBase
         {
             if (current.Link.ParentId == ancestorId)
             {
-                System.Diagnostics.Debug.WriteLine($"{item.Link.Name} (ID: {item.Link.Id}) IS a descendant of {ancestorId}");
                 return true;
             }
             // Find the parent in allItems
@@ -1353,7 +1337,6 @@ public class LinkDialogViewModel : ViewModelBase
                 }
             }
             
-            System.Diagnostics.Debug.WriteLine($"SetAvailableParents: Added {AvailableParents.Count} parent options");
             
             // Set selected parent based on existing link's ParentId (for edit mode)
             if (IsEditMode && _originalLink != null)
@@ -1366,7 +1349,6 @@ public class LinkDialogViewModel : ViewModelBase
                 {
                     SelectedParent = AvailableParents.FirstOrDefault(p => p?.Link?.Id == _originalLink.ParentId);
                 }
-                System.Diagnostics.Debug.WriteLine($"SetAvailableParents: Set selected parent to {SelectedParent?.Name ?? "null"} for edit mode");
             }
             else
             {
@@ -1375,7 +1357,6 @@ public class LinkDialogViewModel : ViewModelBase
                 if (SelectedParent == null)
                 {
                     SelectedParent = rootOption;
-                    System.Diagnostics.Debug.WriteLine($"SetAvailableParents: Defaulted to root level for new item");
                 }
                 else
                 {
@@ -1386,7 +1367,6 @@ public class LinkDialogViewModel : ViewModelBase
         }
     catch (Exception)
         {
-            System.Diagnostics.Debug.WriteLine($"ERROR in SetAvailableParents");
         }
     }
 
@@ -1506,7 +1486,6 @@ public class LinkDialogViewModel : ViewModelBase
         if (SelectedParent != null && SelectedParent.Link.Id > 0)
         {
             link.ParentId = SelectedParent.Link.Id;
-            System.Diagnostics.Debug.WriteLine($"Save: Setting ParentId = {link.ParentId} for link '{link.Name}' (Parent: {SelectedParent.Name})");
         }
         else
         {

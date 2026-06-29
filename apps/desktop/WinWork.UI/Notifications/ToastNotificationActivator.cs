@@ -45,7 +45,6 @@ public sealed class ToastNotificationActivator : NotificationActivator
             }
             catch
             {
-                System.Diagnostics.Debug.WriteLine($"Toast activation handler failed: {ex}");
             }
         }
     }

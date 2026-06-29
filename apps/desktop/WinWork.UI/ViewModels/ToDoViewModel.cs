@@ -212,7 +212,6 @@ public class ToDoViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error creating task: {ex.Message}");
         }
     }
 
@@ -244,7 +243,6 @@ public class ToDoViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error loading ToDo items: {ex.Message}");
         }
         finally
         {
@@ -320,7 +318,6 @@ public class ToDoViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error marking item as completed: {ex.Message}");
         }
     }
 
@@ -341,7 +338,6 @@ public class ToDoViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error marking item as active: {ex.Message}");
         }
     }
 
@@ -364,7 +360,6 @@ public class ToDoViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error marking all as complete: {ex.Message}");
         }
     }
 
@@ -381,7 +376,6 @@ public class ToDoViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error clearing completed items: {ex.Message}");
         }
     }
 }

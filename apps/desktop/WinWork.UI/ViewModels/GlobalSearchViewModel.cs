@@ -70,7 +70,6 @@ namespace WinWork.UI.ViewModels
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Search debounce error: {ex.Message}");
             }
         }
 
@@ -229,7 +228,6 @@ namespace WinWork.UI.ViewModels
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Search error: {ex.Message}");
             }
             finally
             {
@@ -311,7 +309,6 @@ namespace WinWork.UI.ViewModels
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error opening item: {ex.Message}");
             }
         }
     }

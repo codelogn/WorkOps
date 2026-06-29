@@ -51,14 +51,12 @@ public static class DatabaseConfiguration
                 var customPath = File.ReadAllText(configPath).Trim();
                 if (!string.IsNullOrEmpty(customPath) && File.Exists(customPath))
                 {
-                    Console.WriteLine($"Using custom database path: {customPath}");
                     return customPath;
                 }
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to read custom database path: {ex.Message}");
         }
 
         // Fall back to default path
@@ -74,7 +72,6 @@ public static class DatabaseConfiguration
         {
             var configPath = GetDatabaseConfigPath();
             File.WriteAllText(configPath, customPath);
-            Console.WriteLine($"Database path configured: {customPath}");
         }
         catch (Exception ex)
         {
@@ -90,20 +87,16 @@ public static class DatabaseConfiguration
         try
         {
             var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            Console.WriteLine($"AppData path: {appDataPath}");
             
             var appFolder = Path.Combine(appDataPath, "WinWork");
-            Console.WriteLine($"App folder path: {appFolder}");
             
             // Ensure directory exists with proper permissions
             if (!Directory.Exists(appFolder))
             {
-                Console.WriteLine($"Creating application directory: {appFolder}");
                 Directory.CreateDirectory(appFolder);
             }
             
             var dbPath = Path.Combine(appFolder, DefaultDatabaseFileName);
-            Console.WriteLine($"Database path: {dbPath}");
             
             return dbPath;
         }
@@ -453,133 +446,103 @@ public static class DatabaseConfiguration
             // SQLite doesn't support IF NOT EXISTS for columns, so we'll use a try-catch approach
             try
             {
-                Console.WriteLine("Attempting to add IsWinStartEnabled column...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE Links ADD COLUMN IsWinStartEnabled INTEGER NOT NULL DEFAULT 0");
-                Console.WriteLine("IsWinStartEnabled column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("IsWinStartEnabled column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (IsWinStartEnabled): {ex.Message}");
                 // Don't throw here - we want the app to continue even if schema update fails
             }
 
             // Add CronSchedule column for scheduled terminal commands
             try
             {
-                Console.WriteLine("Attempting to add CronSchedule column...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE Links ADD COLUMN CronSchedule TEXT NULL");
-                Console.WriteLine("CronSchedule column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("CronSchedule column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (CronSchedule): {ex.Message}");
             }
 
             // Add EnableCronSchedule column for scheduled terminal commands
             try
             {
-                Console.WriteLine("Attempting to add EnableCronSchedule column...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE Links ADD COLUMN EnableCronSchedule INTEGER NOT NULL DEFAULT 0");
-                Console.WriteLine("EnableCronSchedule column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("EnableCronSchedule column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (EnableCronSchedule): {ex.Message}");
             }
 
             // Add TerminalsConfigJson column for terminal workspace configurations
             try
             {
-                Console.WriteLine("Attempting to add TerminalsConfigJson column...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE Links ADD COLUMN TerminalsConfigJson TEXT NULL");
-                Console.WriteLine("TerminalsConfigJson column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("TerminalsConfigJson column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (TerminalsConfigJson): {ex.Message}");
             }
 
             // Add ServerConfigJson column for Server item connection details (SSH/RDP)
             try
             {
-                Console.WriteLine("Attempting to add ServerConfigJson column...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE Links ADD COLUMN ServerConfigJson TEXT NULL");
-                Console.WriteLine("ServerConfigJson column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("ServerConfigJson column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (ServerConfigJson): {ex.Message}");
             }
 
             // Add StickyNotePinned column for Sticky Note always-on-top persistence
             try
             {
-                Console.WriteLine("Attempting to add StickyNotePinned column...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE Links ADD COLUMN StickyNotePinned INTEGER NOT NULL DEFAULT 0");
-                Console.WriteLine("StickyNotePinned column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("StickyNotePinned column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (StickyNotePinned): {ex.Message}");
             }
 
             // Add RecurrenceRuleJson column for Outlook-style reminder recurrence rules
             try
             {
-                Console.WriteLine("Attempting to add RecurrenceRuleJson column...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE Links ADD COLUMN RecurrenceRuleJson TEXT NULL");
-                Console.WriteLine("RecurrenceRuleJson column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("RecurrenceRuleJson column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (RecurrenceRuleJson): {ex.Message}");
             }
 
             // Migrate legacy Time items (Type=9) into the unified ToDo type (Type=10).
             // The Time and ToDo types were merged; this idempotent update is harmless when zero rows match.
             try
             {
-                Console.WriteLine("Migrating legacy Time items (Type=9) to ToDo (Type=10)...");
                 var migrated = await context.Database.ExecuteSqlRawAsync(
                     "UPDATE Links SET Type = 10 WHERE Type = 9");
                 if (migrated > 0)
                 {
-                    Console.WriteLine($"Migrated {migrated} Time item(s) to ToDo.");
                     // Normalize legacy Time statuses to valid ToDo statuses for the migrated rows.
                     await context.Database.ExecuteSqlRawAsync(
                         "UPDATE Links SET Status = 'Completed' WHERE Type = 10 AND Status = 'Dismissed'");
@@ -589,13 +552,11 @@ public static class DatabaseConfiguration
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (Time->ToDo migration): {ex.Message}");
             }
 
             // Create ComponentInstances table if it doesn't exist
             try
             {
-                Console.WriteLine("Checking for ComponentInstances table...");
                 await context.Database.ExecuteSqlRawAsync(@"
                     CREATE TABLE IF NOT EXISTS ComponentInstances (
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -608,45 +569,35 @@ public static class DatabaseConfiguration
                         FOREIGN KEY (ComponentTypeId) REFERENCES ComponentTypes(Id),
                         FOREIGN KEY (AppId) REFERENCES Apps(Id) ON DELETE CASCADE
                     )");
-                Console.WriteLine("ComponentInstances table ready.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (ComponentInstances table): {ex.Message}");
             }
 
             // Add ComponentInstanceId column to AppSteps table
             try
             {
-                Console.WriteLine("Attempting to add ComponentInstanceId column to AppSteps...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE AppSteps ADD COLUMN ComponentInstanceId INTEGER NULL");
-                Console.WriteLine("ComponentInstanceId column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("ComponentInstanceId column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (ComponentInstanceId): {ex.Message}");
             }
 
             // Add InstanceVersion column to AppSteps table
             try
             {
-                Console.WriteLine("Attempting to add InstanceVersion column to AppSteps...");
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE AppSteps ADD COLUMN InstanceVersion INTEGER NULL");
-                Console.WriteLine("InstanceVersion column added successfully.");
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
             {
-                Console.WriteLine("InstanceVersion column already exists.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Schema update warning (InstanceVersion): {ex.Message}");
             }
 
             // Update existing component types with proper ConfigSchema for dynamic UI
@@ -654,7 +605,6 @@ public static class DatabaseConfiguration
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Schema update error: {ex.Message}");
             // Don't throw here - prefer app to continue with potentially missing columns
         }
     }
@@ -666,7 +616,6 @@ public static class DatabaseConfiguration
     {
         try
         {
-            Console.WriteLine("Updating component types with dynamic ConfigSchema...");
 
             // Load all component types
             var componentTypes = await context.ComponentTypes.ToListAsync();
@@ -809,23 +758,19 @@ public static class DatabaseConfiguration
                     }
                     ct.UpdatedAt = DateTime.UtcNow;
                     updated++;
-                    Console.WriteLine($"Updated {ct.Name} with ConfigSchema");
                 }
             }
 
             if (updated > 0)
             {
                 await context.SaveChangesAsync();
-                Console.WriteLine($"Component types ConfigSchema updated successfully. {updated} components updated.");
             }
             else
             {
-                Console.WriteLine("No component types needed ConfigSchema updates.");
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Warning: Failed to update ConfigSchema: {ex.Message}");
         }
     }
     

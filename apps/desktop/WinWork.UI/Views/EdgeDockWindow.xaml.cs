@@ -244,7 +244,6 @@ public partial class EdgeDockWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to load data: {ex.Message}");
         }
     }
 
@@ -493,7 +492,6 @@ public partial class EdgeDockWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to open link {linkId}: {ex.Message}");
         }
     }
 
@@ -648,7 +646,6 @@ public partial class EdgeDockWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to open search result: {ex.Message}");
         }
     }
 
@@ -664,7 +661,6 @@ public partial class EdgeDockWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"EdgeDock: Failed to open search result: {ex.Message}");
         }
     }
 
@@ -745,7 +741,6 @@ public partial class EdgeDockWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"EdgeDock search error: {ex.Message}");
             Dispatcher.Invoke(() =>
             {
                 win.ShowNoResults();

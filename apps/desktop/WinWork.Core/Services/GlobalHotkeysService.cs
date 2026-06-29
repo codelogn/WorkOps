@@ -53,7 +53,6 @@ public class GlobalHotkeysService : IGlobalHotkeysService, IDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Failed to register hotkey {name}: {ex.Message}");
         }
 
         return false;
@@ -74,7 +73,6 @@ public class GlobalHotkeysService : IGlobalHotkeysService, IDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Failed to unregister hotkey {name}: {ex.Message}");
         }
 
         return false;

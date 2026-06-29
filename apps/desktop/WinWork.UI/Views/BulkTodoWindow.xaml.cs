@@ -39,7 +39,6 @@ public partial class BulkTodoWindow : Window
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"BulkTodoWindow: Load error: {ex.Message}");
             }
         };
     }
@@ -102,7 +101,6 @@ public partial class BulkTodoWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"BulkTodoWindow: FocusNameCell error: {ex.Message}");
         }
     }
 

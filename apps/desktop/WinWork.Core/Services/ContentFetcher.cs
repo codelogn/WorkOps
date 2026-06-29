@@ -40,7 +40,6 @@ public class ContentFetcher : IContentFetcher
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"ContentFetcher.FetchAsync error for link {link.Id}: {ex.Message}");
             return null;
         }
     }
