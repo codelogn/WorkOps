@@ -15,7 +15,11 @@
 
 ---
 
-## 🚀 Latest Release - v1.4.0 (June 2026)
+## 🚀 v1.0.0 — First Public Release (June 2026)
+
+WinWork's first open-source release brings together everything built during
+pre-1.0 development into one stable package, plus open-source readiness
+(MIT license, contributor docs, and automated CI builds). Highlights below.
 
 ### 🤖 Apps Management - Complete Workflow Automation System
 Build Power Automate-style workflows with visual drag-and-drop designer:
@@ -61,7 +65,7 @@ Build Power Automate-style workflows with visual drag-and-drop designer:
 - **Management Window**: Full CRUD operations (Create, Run, Design, Edit, Delete, Triggers)
 - **Modern Glassmorphism**: Transparent windows with acrylic effects
 
-### 🔔 Notification System (v1.2.2)
+### 🔔 Notification System
 Complete activity logging and notification management:
 - **Bell Icon (🔔)**: Top navigation with real-time unread count badge
 - **Notification History**: Modern card-based window with glassmorphism effects
@@ -70,7 +74,7 @@ Complete activity logging and notification management:
 - **Real-time Updates**: Badge updates automatically when notifications arrive
 - **Persistent Storage**: All notifications saved to database
 
-### 🎨 UI/UX Enhancements (v1.2.1)
+### 🎨 UI/UX Enhancements
 - **Self-Contained Executable**: Single-file portable .exe (~180MB) with .NET 9 runtime included
 - **Custom Application Icon**: Multi-size ICO (16, 32, 48, 256px) embedded in executable
 - **No Console Window**: Pure GUI application with no terminal flashes
@@ -315,63 +319,49 @@ WinWork/
 
 ---
 
-## ✨ Recent Updates
+## ✨ Release History
 
-### **v1.4.0 - June 2026** 🖥️
-**Terminals, Desktop Widgets & Repo Restructure**
-- ✅ **Terminal workspaces** (link type 16) — group local shells + SSH sessions into one in-app tabbed terminal (ConPTY); secrets stored in Windows Credential Manager
+### **v1.0.0 - June 2026** 🎉 First public release
+The first open-source release of WinWork. It consolidates all features built
+during pre-1.0 development and adds open-source readiness.
+- ✅ **Universal link management** — hierarchical tree, 14+ link types, tags, real-time + global search
+- ✅ **Apps Management** — visual workflow designer, 11 components, cron/startup/hotkey triggers, execution history
+- ✅ **Terminal workspaces** (link type 16) — local shells + SSH sessions in one in-app tabbed terminal (ConPTY); secrets in Windows Credential Manager
 - ✅ **Web Service** link type (type 15) with an HTTP request editor
-- ✅ **Desktop widgets** — desktop search, terminal-workspace launcher, and edge dock; restored on startup when enabled
-- ✅ **Settings fixes** — Interface settings save reliably (no more "Object reference" error) and widget toggles apply without freezing
-- ✅ **Tree clipboard & rename** — Cut/Copy/Paste items and folders (deep-copy of subtrees) plus inline Rename and Refresh from the left-nav right-click menu
-- ✅ **Per-item rules** — "Manage Rules" condition→action automation per link (fixed a startup-time service registration crash)
-- ✅ **Repository restructure** — `apps/desktop` + `apps/web`, with `docs/`, `scripts/`, `tests/`, `tools/`, `assets/` cleanly separated; added `LICENSE` (MIT), `CONTRIBUTING.md`, and `SECURITY.md`
-- ✅ **Test suite** — 841 unit tests across components, services, evaluators, and repositories
+- ✅ **Desktop widgets** — desktop search, terminal-workspace launcher, and edge dock; restored on startup
+- ✅ **Notification system** — bell icon with unread badges and full history
+- ✅ **Tree clipboard & rename** — Cut/Copy/Paste items and folders (deep-copy of subtrees) plus inline Rename and Refresh
+- ✅ **Per-item rules** — "Manage Rules" condition→action automation per link
+- ✅ **Open-source ready** — MIT `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates, and CI that auto-publishes releases
+- ✅ **841 unit tests** across components, services, evaluators, and repositories
 
-### **v1.3.0 - December 2025** 🤖
-**Apps Management - Complete Workflow Automation**
-- ✅ Visual workflow designer with 2000×1500 canvas
-- ✅ 11 workflow components (Logic, DataSource, Action, Input)
-- ✅ Cron scheduling, startup triggers, global hotkeys
-- ✅ Component library browser with enable/disable
-- ✅ Execution history with variable inspection
-- ✅ Nested app invocation with circular detection
-- ✅ Connection editor with variable mapping
-- ✅ JSON configuration dialogs
-- ✅ GoToApp quick-launch dropdown
-- ✅ 6 new database tables for Apps ecosystem
+---
 
-### **v1.2.2 - December 2025** 🔔
-**Notification System**
-- ✅ Bell icon (🔔) with unread count badge
-- ✅ Notification history window with modern UI
-- ✅ Mark as read, mark all read, clear all
-- ✅ Activity logging for system events
-- ✅ Database persistence with Notifications table
-- ✅ Custom XAML converters (Zero→Collapsed, Null→Visibility)
+### Pre-release development milestones
 
-### **v1.2.1 - October 2025** 🎨
-**Branding & UX Improvements**
-- ✅ Self-contained single-file executable (~180MB)
-- ✅ Custom multi-size application icon (16, 32, 48, 256px)
-- ✅ No console window (pure GUI)
-- ✅ Save button in edit dialog
-- ✅ Smart parent selection in Add dialog
-- ✅ Background color picker
-- ✅ Inline validation messages
-- ✅ PowerShell automation scripts
+The version numbers below were **internal alpha/beta builds** leading up to the
+first public v1.0.0 release; they were never published to GitHub.
 
-### **v1.2.0 - October 2025** 🔧
-**UI/UX & Technical Fixes**
-- ✅ Fixed ComboBox visibility (white text on dark backgrounds)
-- ✅ Enhanced dialog size (650×800) and resizable
-- ✅ Browse buttons for files/folders/applications
-- ✅ Application arguments support (e.g., `"git-bash.exe --cd-to-home"`)
-- ✅ Database persistence fixes
-- ✅ Entity Framework tracking improvements
-- ✅ Toast notification system
-- ✅ Real-time tree refresh
-- ✅ Enhanced search capabilities
+#### **v0.4.0-beta - June 2026** 🖥️ Terminals, Desktop Widgets & Repo Restructure
+- Terminal workspaces, Web Service link type, desktop widgets
+- Settings reliability fixes; repository restructure into `apps/desktop` + `apps/web`
+
+#### **v0.3.0-beta - December 2025** 🤖 Apps Management — Workflow Automation
+- Visual workflow designer (2000×1500 canvas), 11 components
+- Cron/startup/hotkey triggers, execution history, nested app invocation
+- Connection editor with variable mapping; 6 new Apps database tables
+
+#### **v0.2.2-beta - December 2025** 🔔 Notification System
+- Bell icon with unread badge, notification history window
+- Mark read / clear all, activity logging, database persistence
+
+#### **v0.2.1-alpha - October 2025** 🎨 Branding & UX
+- Self-contained single-file executable (~180MB), custom multi-size icon
+- Save button, smart parent selection, background color picker, inline validation
+
+#### **v0.2.0-alpha - October 2025** 🔧 UI/UX & Technical Fixes
+- ComboBox visibility fixes, resizable dialogs, browse buttons
+- Application-argument support, toast notifications, real-time tree refresh
 
 
 ---

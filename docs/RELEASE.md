@@ -117,7 +117,7 @@ The pipeline lives at [`.github/workflows/build.yml`](../.github/workflows/build
 8. **Publish** — single-file self-contained `win-x64` exe with commit hash and date embedded.
 9. **Strip PDB files** — keeps the artifact lean.
 10. **Upload artifact** — `WinWork.UI.exe` stored for 30 days, downloadable from the Actions run page.
-11. *(Tag builds only)* **Zip + create GitHub Release** — `WinWork-v1.2.3-win-x64.zip` attached to the release with auto-generated notes.
+11. *(Tag builds only)* **Zip + create GitHub Release** — `WinWork-v1.0.0-win-x64.zip` attached to the release with auto-generated notes.
 
 ### Downloading a build artifact
 
@@ -137,19 +137,19 @@ A release is created automatically whenever you push a version tag. No manual st
 ```powershell
 # 1. Make sure everything is committed and pushed
 git add -A
-git commit -m "chore: release v1.2.0"
+git commit -m "chore: release v1.0.0"
 git push
 
 # 2. Create and push an annotated tag
-git tag -a v1.2.0 -m "Release v1.2.0"
-git push origin v1.2.0
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push origin v1.0.0
 ```
 
 GitHub Actions will:
 - Build the project on a `windows-latest` runner
 - Run all tests (build aborts if tests fail)
-- Produce `WinWork-v1.2.0-win-x64.zip`
-- Create a GitHub Release at `https://github.com/<owner>/<repo>/releases/tag/v1.2.0`
+- Produce `WinWork-v1.0.0-win-x64.zip`
+- Create a GitHub Release at `https://github.com/codelogn/WinWork/releases/tag/v1.0.0`
 - Attach the zip as a downloadable asset
 - Auto-generate release notes from commits since the previous tag
 
@@ -157,12 +157,12 @@ GitHub Actions will:
 
 ```powershell
 # Delete the tag locally and remotely, then re-push
-git tag -d v1.2.0
-git push origin :refs/tags/v1.2.0
+git tag -d v1.0.0
+git push origin :refs/tags/v1.0.0
 
 # Fix the issue, commit, then re-tag
-git tag -a v1.2.0 -m "Release v1.2.0 (fixed)"
-git push origin v1.2.0
+git tag -a v1.0.0 -m "Release v1.0.0 (fixed)"
+git push origin v1.0.0
 ```
 
 You will also need to delete the draft/failed release from the GitHub Releases UI before the
