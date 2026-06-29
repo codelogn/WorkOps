@@ -88,8 +88,14 @@ No additional setup is needed — the app is ready to use immediately.
 - Hierarchical display of all items with type-specific icons
 - **Single-click** → select item for editing in right panel
 - **Double-click** → open/launch the item
-- **Right-click** → context menu (Add, Edit, Delete, etc.)
+- **Right-click** → context menu (Edit, Rename, Open, Cut, Copy, Paste, Add, Delete, Refresh, etc.)
 - **Arrow keys** → navigate; **Space** → expand/collapse
+
+#### Right-click actions
+- **🔤 Rename** — edit the item's name inline in the tree. Press **Enter** to save or **Esc** to cancel.
+- **✂️ Cut** then **📋 Paste** — move an item or folder. Paste onto a folder to drop it inside, or onto another item to place it as a sibling.
+- **📑 Copy** then **📋 Paste** — duplicate an item, or a whole folder and its contents, anywhere in the tree. The copy's name gets a " (Copy)" suffix.
+- **🔄 Refresh** — reload the tree from the database.
 
 ### Edit Panel (Right Panel)
 - Shows the edit form for the selected item

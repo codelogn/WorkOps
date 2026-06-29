@@ -245,6 +245,89 @@ public class LinkServiceTests
         Assert.True(result);
     }
 
+    // ── DuplicateLinkAsync ─────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task DuplicateLinkAsync_NonExistentSource_ThrowsArgumentException()
+    {
+        _repo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Link?)null);
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.DuplicateLinkAsync(99, null));
+    }
+
+    [Fact]
+    public async Task DuplicateLinkAsync_NonExistentParent_ThrowsArgumentException()
+    {
+        var source = new LinkBuilder().WithId(1).WithType(LinkType.WebUrl).Build();
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(source);
+        _repo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Link?)null);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.DuplicateLinkAsync(1, 99));
+    }
+
+    [Fact]
+    public async Task DuplicateLinkAsync_SingleLink_CreatesCopyWithSuffixAndAppendedSortOrder()
+    {
+        var source = new LinkBuilder().WithId(1).WithName("My Site").WithType(LinkType.WebUrl)
+            .WithUrl("https://example.com").Build();
+
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(source);
+        _repo.Setup(r => r.GetMaxSortOrderAsync(null)).ReturnsAsync(4);
+        _repo.Setup(r => r.GetChildrenAsync(1)).ReturnsAsync(Array.Empty<Link>());
+
+        Link? created = null;
+        _repo.Setup(r => r.CreateAsync(It.IsAny<Link>()))
+            .ReturnsAsync((Link l) => { l.Id = 10; created = l; return l; });
+
+        var result = await _sut.DuplicateLinkAsync(1, null);
+
+        Assert.Equal(10, result.Id);
+        Assert.NotNull(created);
+        Assert.Equal("My Site (Copy)", created!.Name);
+        Assert.Equal("https://example.com", created.Url);
+        Assert.Null(created.ParentId);
+        Assert.Equal(5, created.SortOrder); // max (4) + 1
+        Assert.NotSame(source, created); // a distinct instance, not the original
+        Assert.Equal("My Site", source.Name); // original name untouched
+        _repo.Verify(r => r.CreateAsync(It.IsAny<Link>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DuplicateLinkAsync_FolderWithChildren_DeepClonesSubtree()
+    {
+        var folder = new LinkBuilder().WithId(1).WithName("Folder").WithType(LinkType.Folder).WithUrl(null).Build();
+        var childA = new LinkBuilder().WithId(2).WithName("A").WithType(LinkType.WebUrl).WithParentId(1).WithSortOrder(0).Build();
+        var childB = new LinkBuilder().WithId(3).WithName("B").WithType(LinkType.WebUrl).WithParentId(1).WithSortOrder(1).Build();
+        var targetParent = new LinkBuilder().WithId(7).WithType(LinkType.Folder).WithUrl(null).Build();
+
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(folder);
+        _repo.Setup(r => r.GetByIdAsync(7)).ReturnsAsync(targetParent);
+        _repo.Setup(r => r.GetMaxSortOrderAsync(7)).ReturnsAsync(-1);
+        _repo.Setup(r => r.GetChildrenAsync(1)).ReturnsAsync(new[] { childA, childB });
+        _repo.Setup(r => r.GetChildrenAsync(2)).ReturnsAsync(Array.Empty<Link>());
+        _repo.Setup(r => r.GetChildrenAsync(3)).ReturnsAsync(Array.Empty<Link>());
+
+        var created = new List<Link>();
+        var nextId = 100;
+        _repo.Setup(r => r.CreateAsync(It.IsAny<Link>()))
+            .ReturnsAsync((Link l) => { l.Id = nextId++; created.Add(l); return l; });
+
+        var result = await _sut.DuplicateLinkAsync(1, 7);
+
+        // One copy for the folder + one per child = 3 creates.
+        Assert.Equal(3, created.Count);
+
+        var folderCopy = created[0];
+        Assert.Equal("Folder (Copy)", folderCopy.Name);
+        Assert.Equal(7, folderCopy.ParentId);
+        Assert.Equal(result.Id, folderCopy.Id);
+
+        // Children keep their names and are re-parented under the new folder copy.
+        var childCopies = created.Skip(1).ToList();
+        Assert.All(childCopies, c => Assert.Equal(folderCopy.Id, c.ParentId));
+        Assert.Contains(childCopies, c => c.Name == "A");
+        Assert.Contains(childCopies, c => c.Name == "B");
+    }
+
     // ── OpenLinkAsync ──────────────────────────────────────────────────────────
 
     [Fact]

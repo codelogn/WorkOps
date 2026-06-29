@@ -502,12 +502,26 @@
                                         <HierarchicalDataTemplate DataType="{x:Type vm:LinkTreeItemViewModel}" 
                                                                   ItemsSource="{Binding Children}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Icon}" 
+                                                <TextBlock Text="{Binding Icon}"
                                                            Margin="0,0,5,0"
                                                            Foreground="Orange"/>
-                                                <TextBlock Text="{Binding Name}" 
-                                                           Foreground="White" 
-                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Name}"
+                                                           Foreground="White"
+                                                           VerticalAlignment="Center"
+                                                           Visibility="{Binding IsRenaming, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                                                <TextBox x:Name="RenameBox"
+                                                         Text="{Binding EditableName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Visibility="{Binding IsRenaming, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                         MinWidth="120"
+                                                         Padding="2,0"
+                                                         Background="#22FFFFFF"
+                                                         Foreground="White"
+                                                         CaretBrush="White"
+                                                         BorderBrush="#660078D4"
+                                                         BorderThickness="1"
+                                                         VerticalAlignment="Center"
+                                                         KeyDown="RenameBox_KeyDown"
+                                                         LostFocus="RenameBox_LostFocus"/>
                                             </StackPanel>
                                         </HierarchicalDataTemplate>
                                     </TreeView.Resources>

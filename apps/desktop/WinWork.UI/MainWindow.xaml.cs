@@ -1817,6 +1817,195 @@ public partial class MainWindow : Window
         }
     }
 
+    // Session-scoped clipboard for tree Cut/Copy/Paste. Holds the source item and whether
+    // it was cut (move) or copied (deep clone). Not persisted across app restarts.
+    private LinkTreeItemViewModel? _clipboardItem;
+    private bool _clipboardIsCut;
+
+    private void Cut_Click(object sender, RoutedEventArgs e)
+    {
+        var linkItem = GetLinkItemFromMenuItem(sender);
+        if (linkItem == null) return;
+
+        _clipboardItem = linkItem;
+        _clipboardIsCut = true;
+        if (DataContext is MainWindowViewModel viewModel)
+            viewModel.DisplaySuccessMessage($"Cut '{linkItem.Name}' — paste onto a folder or item");
+    }
+
+    private void CopyItem_Click(object sender, RoutedEventArgs e)
+    {
+        var linkItem = GetLinkItemFromMenuItem(sender);
+        if (linkItem == null) return;
+
+        _clipboardItem = linkItem;
+        _clipboardIsCut = false;
+        if (DataContext is MainWindowViewModel viewModel)
+            viewModel.DisplaySuccessMessage($"Copied '{linkItem.Name}' — paste onto a folder or item");
+    }
+
+    private async void Paste_Click(object sender, RoutedEventArgs e)
+    {
+        if (_clipboardItem == null || DataContext is not MainWindowViewModel viewModel) return;
+
+        var target = GetLinkItemFromMenuItem(sender);
+
+        // Don't paste an item onto itself.
+        if (target != null && target == _clipboardItem) return;
+
+        try
+        {
+            // Determine target parent + sort order using the same rules as drag/drop:
+            // folder target -> into it (append); item target -> sibling after it; none -> root.
+            int? newParentId;
+            int? desiredSortOrder;
+
+            if (target != null)
+            {
+                if (target.Link.Type == LinkType.Folder)
+                {
+                    newParentId = target.Link.Id;
+                    var maxOrder = await viewModel.LinkService.GetMaxSortOrderAsync(newParentId);
+                    desiredSortOrder = maxOrder + 1;
+                }
+                else
+                {
+                    newParentId = target.Link.ParentId;
+                    desiredSortOrder = target.Link.SortOrder + 1;
+                }
+            }
+            else
+            {
+                newParentId = null;
+                var maxOrder = await viewModel.LinkService.GetMaxSortOrderAsync(newParentId);
+                desiredSortOrder = maxOrder + 1;
+            }
+
+            if (_clipboardIsCut)
+            {
+                // MoveLinkAsync reloads the tree, shows status, and guards against moving a
+                // folder into one of its own descendants.
+                var moved = await viewModel.MoveLinkAsync(_clipboardItem.Link.Id, newParentId, desiredSortOrder);
+                if (moved)
+                    _clipboardItem = null; // cut is consumed once pasted
+            }
+            else
+            {
+                await viewModel.LinkService.DuplicateLinkAsync(_clipboardItem.Link.Id, newParentId);
+                await viewModel.LoadLinksAsync();
+                viewModel.DisplaySuccessMessage("Pasted a copy successfully");
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Paste Error: {ex.Message}");
+            viewModel.DisplayErrorMessage($"Failed to paste: {ex.Message}");
+        }
+    }
+
+    private void Rename_Click(object sender, RoutedEventArgs e)
+    {
+        var linkItem = GetLinkItemFromMenuItem(sender);
+        if (linkItem == null) return;
+
+        linkItem.IsRenaming = true;
+
+        // Focus the inline rename box once the template has switched it to visible.
+        Dispatcher.InvokeAsync(() =>
+        {
+            var box = FindVisualChildren<TextBox>(LinksTreeView)
+                .FirstOrDefault(tb => tb.Name == "RenameBox" && ReferenceEquals(tb.DataContext, linkItem));
+            if (box != null)
+            {
+                box.Focus();
+                box.SelectAll();
+            }
+        }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private async void RenameBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not TextBox box || box.DataContext is not LinkTreeItemViewModel item) return;
+
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            e.Handled = true;
+            await CommitRenameAsync(item);
+        }
+        else if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            // Revert any typed-but-uncommitted text and exit rename mode.
+            item.IsRenaming = false;
+            item.EditableName = item.Link.Name;
+        }
+    }
+
+    private async void RenameBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox box && box.DataContext is LinkTreeItemViewModel item && item.IsRenaming)
+        {
+            await CommitRenameAsync(item);
+        }
+    }
+
+    private async Task CommitRenameAsync(LinkTreeItemViewModel item)
+    {
+        item.IsRenaming = false;
+
+        var newName = item.Link.Name?.Trim() ?? string.Empty;
+        if (DataContext is not MainWindowViewModel viewModel) return;
+
+        if (string.IsNullOrEmpty(newName))
+        {
+            // Reload to restore the previous name from the database.
+            await viewModel.LoadLinksAsync();
+            viewModel.DisplayErrorMessage("Name cannot be empty");
+            return;
+        }
+
+        try
+        {
+            item.Link.Name = newName;
+            await viewModel.LinkService.UpdateLinkAsync(item.Link);
+            viewModel.DisplaySuccessMessage($"Renamed to '{newName}'");
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Rename Error: {ex.Message}");
+            viewModel.DisplayErrorMessage($"Failed to rename: {ex.Message}");
+            await viewModel.LoadLinksAsync();
+        }
+    }
+
+    private async void RefreshTree_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.LoadLinksAsync();
+            viewModel.DisplaySuccessMessage("Data refreshed successfully!");
+        }
+    }
+
+    /// <summary>
+    /// Enumerates all descendants of the given type in the visual tree.
+    /// </summary>
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject? parent) where T : DependencyObject
+    {
+        if (parent == null) yield break;
+
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typed)
+                yield return typed;
+
+            foreach (var descendant in FindVisualChildren<T>(child))
+                yield return descendant;
+        }
+    }
+
     private void CreateContextMenuForTreeItem(TreeViewItem item, LinkTreeItemViewModel? dataContext)
     {
         if (dataContext == null) return;
@@ -1840,6 +2029,18 @@ public partial class MainWindow : Window
         };
         editMenuItem.Click += EditItem_Click;
         contextMenu.Items.Add(editMenuItem);
+
+        // Rename menu item (inline rename in the tree)
+        var renameMenuItem = new MenuItem
+        {
+            Header = "🔤 Rename",
+            Foreground = System.Windows.Media.Brushes.White,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(1),
+            DataContext = dataContext
+        };
+        renameMenuItem.Click += Rename_Click;
+        contextMenu.Items.Add(renameMenuItem);
 
         // Open menu item (only for items that can be opened - not folders)
         if (dataContext.Link.Type != LinkType.Folder)
@@ -1889,6 +2090,46 @@ public partial class MainWindow : Window
         // Separator
         contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
 
+        // Cut menu item
+        var cutMenuItem = new MenuItem
+        {
+            Header = "✂️ Cut",
+            Foreground = System.Windows.Media.Brushes.White,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(1),
+            DataContext = dataContext
+        };
+        cutMenuItem.Click += Cut_Click;
+        contextMenu.Items.Add(cutMenuItem);
+
+        // Copy menu item (deep copy of the item / folder subtree)
+        var copyItemMenuItem = new MenuItem
+        {
+            Header = "📑 Copy",
+            Foreground = System.Windows.Media.Brushes.White,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(1),
+            DataContext = dataContext
+        };
+        copyItemMenuItem.Click += CopyItem_Click;
+        contextMenu.Items.Add(copyItemMenuItem);
+
+        // Paste menu item (only meaningful when something is on the clipboard)
+        var pasteMenuItem = new MenuItem
+        {
+            Header = "📋 Paste",
+            Foreground = System.Windows.Media.Brushes.White,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(1),
+            DataContext = dataContext,
+            IsEnabled = _clipboardItem != null
+        };
+        pasteMenuItem.Click += Paste_Click;
+        contextMenu.Items.Add(pasteMenuItem);
+
+        // Separator
+        contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
+
         // Add New menu item
         var addMenuItem = new MenuItem
         {
@@ -1930,6 +2171,21 @@ public partial class MainWindow : Window
             rulesMenuItem.Click += ManageRules_Click;
             contextMenu.Items.Add(rulesMenuItem);
         }
+
+        // Separator
+        contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
+
+        // Refresh menu item (reloads the tree)
+        var refreshMenuItem = new MenuItem
+        {
+            Header = "🔄 Refresh",
+            Foreground = System.Windows.Media.Brushes.White,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(1),
+            DataContext = dataContext
+        };
+        refreshMenuItem.Click += RefreshTree_Click;
+        contextMenu.Items.Add(refreshMenuItem);
 
         // Assign context menu to item
         item.ContextMenu = contextMenu;

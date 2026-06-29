@@ -177,6 +177,96 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         return await _linkRepository.GetMaxSortOrderAsync(parentId);
     }
 
+    /// <summary>
+    /// Deep-copies a link (and, for folders, its entire subtree) under <paramref name="newParentId"/>.
+    /// The top-level copy's name gets a " (Copy)" suffix; descendants keep their names.
+    /// Returns the newly created top-level link.
+    /// </summary>
+    public async Task<Link> DuplicateLinkAsync(int linkId, int? newParentId)
+    {
+        var source = await _linkRepository.GetByIdAsync(linkId);
+        if (source == null)
+            throw new ArgumentException($"Link with ID {linkId} not found", nameof(linkId));
+
+        if (newParentId.HasValue)
+        {
+            var targetParent = await _linkRepository.GetByIdAsync(newParentId.Value);
+            if (targetParent == null)
+                throw new ArgumentException($"Parent link with ID {newParentId} not found", nameof(newParentId));
+        }
+
+        var maxOrder = await _linkRepository.GetMaxSortOrderAsync(newParentId);
+        var topCopy = await CloneSubtreeAsync(source, newParentId, maxOrder + 1, source.Name + " (Copy)");
+        return topCopy;
+    }
+
+    /// <summary>
+    /// Recursively clones <paramref name="source"/> and its children under the given parent.
+    /// </summary>
+    private async Task<Link> CloneSubtreeAsync(Link source, int? newParentId, int sortOrder, string name)
+    {
+        var copy = CloneLinkFields(source);
+        copy.Name = name;
+        copy.ParentId = newParentId;
+        copy.SortOrder = sortOrder;
+        copy.CreatedAt = DateTime.UtcNow;
+        copy.UpdatedAt = DateTime.UtcNow;
+
+        var created = await _linkRepository.CreateAsync(copy);
+        _changeNotifier?.NotifyLinkChanged(created.Id, DataChangeKind.Created, created);
+
+        var children = await _linkRepository.GetChildrenAsync(source.Id);
+        var childOrder = 0;
+        foreach (var child in children.OrderBy(c => c.SortOrder))
+        {
+            await CloneSubtreeAsync(child, created.Id, childOrder++, child.Name);
+        }
+
+        return created;
+    }
+
+    /// <summary>
+    /// Copies all persisted value fields of a link into a new instance (no Id, no navigation
+    /// properties, no access history). Parent/sort/name/timestamps are set by the caller.
+    /// </summary>
+    private static Link CloneLinkFields(Link source) => new Link
+    {
+        Url = source.Url,
+        Type = source.Type,
+        Command = source.Command,
+        TerminalType = source.TerminalType,
+        CronSchedule = source.CronSchedule,
+        EnableCronSchedule = source.EnableCronSchedule,
+        Description = source.Description,
+        Notes = source.Notes,
+        IconPath = source.IconPath,
+        IsHotclick = source.IsHotclick,
+        IsWinStartEnabled = source.IsWinStartEnabled,
+        StartAt = source.StartAt,
+        PreviousStartAt = source.PreviousStartAt,
+        RecurrenceKind = source.RecurrenceKind,
+        NotifyBeforeMinutes = source.NotifyBeforeMinutes,
+        RecurrenceRuleJson = source.RecurrenceRuleJson,
+        EnableReminder = source.EnableReminder,
+        MinutesInterval = source.MinutesInterval,
+        NotificationType = source.NotificationType,
+        Status = source.Status,
+        TrayMenuPlacement = source.TrayMenuPlacement,
+        MenuPlacement = source.MenuPlacement,
+        SlideshowConfigJson = source.SlideshowConfigJson,
+        StickyNoteColor = source.StickyNoteColor,
+        StickyNoteFontColor = source.StickyNoteFontColor,
+        StickyNoteFontFamily = source.StickyNoteFontFamily,
+        StickyNoteFontSize = source.StickyNoteFontSize,
+        StickyNotePinned = source.StickyNotePinned,
+        EventAutomationConfigJson = source.EventAutomationConfigJson,
+        WebServiceConfigJson = source.WebServiceConfigJson,
+        TerminalsConfigJson = source.TerminalsConfigJson,
+        ServerConfigJson = source.ServerConfigJson,
+        // Intentionally NOT copied: IsFavorite (avoid duplicate favorites),
+        // LastAccessedAt / AccessCount (fresh copy), IsExpanded / IsSelected (UI state).
+    };
+
     public async Task OpenLinkAsync(int linkId)
     {
         var link = await _linkRepository.GetByIdAsync(linkId);

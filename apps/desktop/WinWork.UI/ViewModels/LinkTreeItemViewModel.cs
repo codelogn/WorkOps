@@ -92,6 +92,35 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
         set => SetProperty(ref _isSelected, value);
     }
 
+    private bool _isRenaming;
+    /// <summary>
+    /// When true the tree shows an inline editable text box for the item's name.
+    /// </summary>
+    public bool IsRenaming
+    {
+        get => _isRenaming;
+        set => SetProperty(ref _isRenaming, value);
+    }
+
+    /// <summary>
+    /// Two-way bound to the inline rename text box; reads/writes the underlying Link name
+    /// and refreshes the displayed <see cref="Name"/> / <see cref="IndentedName"/>.
+    /// </summary>
+    public string EditableName
+    {
+        get => Link.Name;
+        set
+        {
+            if (Link.Name != value)
+            {
+                Link.Name = value;
+                OnPropertyChanged(nameof(EditableName));
+                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged(nameof(IndentedName));
+            }
+        }
+    }
+
     // Commands
     public ICommand AddLinkCommand { get; }
     public ICommand AddFolderCommand { get; }
