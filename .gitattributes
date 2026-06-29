@@ -1,0 +1,24 @@
+# Normalize line endings: store text as LF in the repo, check out native on each OS.
+* text=auto
+
+# Force LF for shell scripts (they break with CRLF)
+*.sh    text eol=lf
+
+# Keep CRLF for Windows-specific scripts
+*.ps1   text eol=crlf
+*.cmd   text eol=crlf
+*.bat   text eol=crlf
+
+# Treat known binary assets as binary (no EOL conversion, no diff noise)
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.svg   binary
+*.pdf   binary
+*.zip   binary
+*.dll   binary
+*.exe   binary
+*.snk   binary
+*.pfx   binary
