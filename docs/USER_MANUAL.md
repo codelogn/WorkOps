@@ -43,10 +43,12 @@ Complete reference for all WinWork features and functionality.
 - ~50 MB disk space (self-contained build includes .NET runtime)
 
 ### First Launch
-1. Run **WinWork.UI.exe**
-2. The SQLite database (`linker.db`) is created automatically
-3. Sample folders and links are pre-populated for quick exploration
-4. The main window opens with a tree view on the left and edit panel on the right
+1. Extract the release zip (includes `WinWork.UI.exe`, `MicrosoftEdgeWebview2Setup.exe`, and `WebView2-README.txt`) or run from `C:\bin\WinWork` after `run_and_publish.ps1`
+2. Run **WinWork.UI.exe** — the app is self-contained (no separate .NET install)
+3. **WebView2** is installed automatically on first launch if missing (requires the bootstrapper beside the exe)
+4. The SQLite database (`%AppData%\WinWork\winwork.db`) is created automatically; schema updates run on every startup
+5. A startup/upgrade log is written to `%AppData%\WinWork\logs\startup\latest.log`
+6. Sample folders and links are pre-populated for quick exploration
 
 No additional setup is needed — the app is ready to use immediately.
 
@@ -674,13 +676,19 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 ### Self-Contained Build
 - Run `run_and_publish.ps1` to build, publish, and brand the app
 - Output: single-file self-contained `.exe` (no .NET install required on target)
-- Default output: `C:\bin\WinWork\`
+- Default output: `C:\bin\WinWork\` (includes WebView2 bootstrapper and `publish.log`)
 - Custom icon is embedded in the executable
 
 ### Portable Usage
 - Copy the published folder to any Windows 10/11 machine
-- The `linker.db` database file is created alongside the executable
-- To transfer data: copy the `linker.db` file
+- User data lives in `%AppData%\WinWork\` (database, settings, logs) — survives exe upgrades
+- To transfer data: copy `winwork.db` or use **Settings → Backup**
+
+### Upgrades
+- Replace `WinWork.UI.exe` in place (keep `MicrosoftEdgeWebview2Setup.exe` for first-time WebView2 on new machines)
+- On startup, WinWork detects schema changes and prompts to back up before migrating (unless **Auto-backup before database upgrades** is enabled in Settings → Database)
+- Automatic backups go to `Documents\WinWork\Backups` by default (`winwork_bk_YYYYMMDD_HHmmss.db`)
+- View the upgrade log: **Settings → Development → View Startup / Upgrade Log**
 
 ---
 
@@ -692,10 +700,11 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 - Check that no other instance is running with a lock on the database
 
 ### Database Errors
-- Ensure write permissions to the application folder
+- Ensure write permissions to `%AppData%\WinWork\`
 - Check disk space
-- Delete `linker.db` to reset (loses all data)
-- Backup by copying the `linker.db` file
+- Restore from `Documents\WinWork\Backups` if needed
+- Manual backup: **Settings → Backup → Create Backup Now**
+- Integrity failures block migration — check **Settings → Development → View Startup / Upgrade Log**
 
 ### Links Won't Open
 - Verify the file/URL still exists at the specified path

@@ -26,6 +26,7 @@ public partial class App : Application
     private System.Threading.Mutex? _singleInstanceMutex;
     private static bool _toastRegistrationAttempted;
     private WinWork.UI.Views.EdgeDockWindow? _edgeDockWindow;
+    private readonly Dictionary<int, WinWork.UI.Views.WhiteboardWindow> _openWhiteboards = new();
     private WinWork.UI.Views.ToolDockWindow? _toolDockWindow;
     private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
@@ -154,6 +155,114 @@ public partial class App : Application
         }
     }
 
+    private static BackupGateChoice PromptBackupGateDialog()
+    {
+        var result = MessageBox.Show(
+            "WinWork is upgrading your database.\n\nCreate a backup before continuing?",
+            "Database Upgrade",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question);
+
+        return result switch
+        {
+            MessageBoxResult.Yes => BackupGateChoice.BackupAndContinue,
+            MessageBoxResult.No => BackupGateChoice.ContinueWithoutBackup,
+            _ => BackupGateChoice.Cancel
+        };
+    }
+
+    private async Task<bool> InitializeDatabaseWithUpgradeAsync(IServiceScope scope)
+    {
+        var upgradeService = scope.ServiceProvider.GetRequiredService<IStartupUpgradeService>();
+        var settingsService = scope.ServiceProvider.GetRequiredService<ISettingsService>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+        var dbPath = DatabaseConfiguration.GetDatabasePath();
+
+        var preflight = await upgradeService.RunPreflightAsync(dbContext, settingsService);
+        StartupSessionLogger.Log(
+            $"Preflight: {preflight.PreviousVersion ?? "none"} -> {preflight.CurrentVersion}, " +
+            $"schemaWork={preflight.NeedsSchemaWork}, integrity={preflight.IntegrityMessage}");
+
+        if (preflight.DatabaseExists && !preflight.IntegrityOk)
+        {
+            ShowErrorDialog(
+                "Database Integrity Error",
+                "WinWork detected a problem with your database file. Migration has been blocked to prevent data loss.",
+                $"Integrity check: {preflight.IntegrityMessage}\n\nDatabase: {dbPath}\n\n" +
+                "Try restoring from a backup in Documents\\WinWork\\Backups.");
+            Shutdown(1);
+            return false;
+        }
+
+        string? backupPath = null;
+        var backupChoice = BackupGateChoice.ContinueWithoutBackup;
+
+        if (preflight.NeedsSchemaWork)
+        {
+            var autoBackup = await settingsService.GetSettingAsync<bool>("Upgrade.AutoBackupBeforeMigration") ?? true;
+            var backupFolder = await settingsService.GetSettingAsync("BackupFolder");
+
+            if (autoBackup)
+            {
+                backupPath = await BackupHelper.CreateBackupAsync(
+                    string.IsNullOrWhiteSpace(backupFolder) ? null : backupFolder);
+                StartupSessionLogger.Log(backupPath != null
+                    ? $"Pre-migration auto-backup: {backupPath}"
+                    : "Pre-migration auto-backup failed");
+                backupChoice = BackupGateChoice.BackupAndContinue;
+            }
+            else
+            {
+                backupChoice = PromptBackupGateDialog();
+                if (backupChoice == BackupGateChoice.Cancel)
+                {
+                    StartupSessionLogger.Log("User cancelled database upgrade");
+                    Shutdown(0);
+                    return false;
+                }
+
+                if (backupChoice == BackupGateChoice.BackupAndContinue)
+                {
+                    backupPath = await BackupHelper.CreateBackupAsync(
+                        string.IsNullOrWhiteSpace(backupFolder) ? null : backupFolder);
+                    StartupSessionLogger.Log(backupPath != null
+                        ? $"Pre-migration backup: {backupPath}"
+                        : "Pre-migration backup failed");
+                }
+            }
+        }
+
+        var upgradeResult = await upgradeService.ApplyUpgradeAsync(
+            dbContext, settingsService, backupChoice, backupPath);
+
+        StartupSessionLogger.Log(
+            $"Upgrade: success={upgradeResult.Success}, backup={upgradeResult.BackupPath ?? backupPath ?? "none"}");
+
+        if (upgradeResult.Cancelled)
+        {
+            Shutdown(0);
+            return false;
+        }
+
+        if (!upgradeResult.Success)
+        {
+            throw new ApplicationException(upgradeResult.ErrorMessage ?? "Database upgrade failed");
+        }
+
+        if (upgradeResult.SchemaUpdateResult?.HasFailures == true)
+        {
+            foreach (var failed in upgradeResult.SchemaUpdateResult.Steps.Where(s => !s.Success && !s.Skipped))
+                StartupSessionLogger.Log($"Schema warning [{failed.StepName}]: {failed.ErrorMessage}");
+        }
+
+        if (preflight.IsVersionUpgrade)
+        {
+            StartupSessionLogger.Log($"Version upgrade: {preflight.PreviousVersion} -> {preflight.CurrentVersion}");
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Check if WebView2 Runtime is installed and install it automatically if missing
     /// </summary>
@@ -167,6 +276,7 @@ public partial class App : Application
             if (!string.IsNullOrEmpty(version))
             {
                 FileLogger.Log($"WebView2 Runtime detected: {version}");
+                StartupSessionLogger.Log($"WebView2: already installed ({version})");
                 return; // Already installed
             }
         }
@@ -177,6 +287,7 @@ public partial class App : Application
 
         // WebView2 Runtime not found - install it
         FileLogger.Log("WebView2 Runtime not detected. Installing...");
+        StartupSessionLogger.Log("WebView2: not detected, attempting install");
 
         try
         {
@@ -257,10 +368,12 @@ public partial class App : Application
                     if (process.ExitCode == 0)
                     {
                         FileLogger.Log("WebView2 Runtime installed successfully");
+                        StartupSessionLogger.Log("WebView2: install succeeded (exit 0)");
                     }
                     else
                     {
                         FileLogger.Log($"WebView2 installer exited with code: {process.ExitCode}", Microsoft.Extensions.Logging.LogLevel.Error);
+                        StartupSessionLogger.Log($"WebView2: install failed (exit {process.ExitCode})");
                     }
                 }
             }
@@ -274,6 +387,7 @@ public partial class App : Application
                 if (!string.IsNullOrEmpty(installedVersion))
                 {
                     FileLogger.Log($"WebView2 Runtime verified after installation: {installedVersion}");
+                    StartupSessionLogger.Log($"WebView2: verified {installedVersion}");
                 }
             }
             catch (Exception verifyEx)
@@ -284,6 +398,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             FileLogger.LogException(ex, "Failed to install WebView2 Runtime");
+            StartupSessionLogger.LogException(ex, "WebView2 install");
             
             MessageBox.Show(
                 $"Failed to install WebView2 Runtime automatically.\n\n" +
@@ -301,6 +416,8 @@ public partial class App : Application
     {
         try
         {
+            StartupSessionLogger.BeginSession();
+
             // Register global exception handlers early
             RegisterGlobalExceptionHandlers();
 
@@ -548,11 +665,8 @@ public partial class App : Application
                     try
                     {
                         // Always initialize local SQLite (used as primary in local mode, cache in remote mode)
-                        var autoMigrationService = scope.ServiceProvider.GetRequiredService<WinWork.Core.Services.AutoMigrationService>();
-                        await autoMigrationService.EnsureDatabaseAsync();
-
-                        var dbContext = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
-                        await DatabaseConfiguration.InitializeDatabaseAsync(dbContext);
+                        if (!await InitializeDatabaseWithUpgradeAsync(scope))
+                            return;
 
                         // In remote/sync modes, also verify API connectivity and authenticate
                         if (currentStorageMode is StorageMode.RemoteOnly or StorageMode.LocalWithSync)
@@ -701,10 +815,8 @@ public partial class App : Application
                     // Initialize local database with new host
                     using (var localScope = _host.Services.CreateScope())
                     {
-                        var autoMigration = localScope.ServiceProvider.GetRequiredService<WinWork.Core.Services.AutoMigrationService>();
-                        await autoMigration.EnsureDatabaseAsync();
-                        var dbCtx = localScope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
-                        await DatabaseConfiguration.InitializeDatabaseAsync(dbCtx);
+                        if (!await InitializeDatabaseWithUpgradeAsync(localScope))
+                            return;
                     }
 
                     FileLogger.Log("STARTUP: Successfully rebuilt in Local-Only mode.");
@@ -1281,7 +1393,8 @@ public partial class App : Application
                             linkOpenerService.StickyNoteOpenRequested += OnStickyNoteOpenRequested;
                             linkOpenerService.TerminalsOpenRequested += OnTerminalsOpenRequested;
                             linkOpenerService.ServerSshOpenRequested += OnServerSshOpenRequested;
-                            FileLogger.Log("Notes, WebView, Slideshow, StickyNote, Terminals, and Server window handlers setup successfully");
+                            linkOpenerService.WhiteboardOpenRequested += OnWhiteboardOpenRequested;
+                            FileLogger.Log("Notes, WebView, Slideshow, StickyNote, Terminals, Server, and Whiteboard window handlers setup successfully");
                         }
 
                         // Wire up rule engine screen flash handler
@@ -2156,6 +2269,46 @@ public partial class App : Application
         {
             System.Diagnostics.Debug.WriteLine(
                 $"Failed to handle Slideshow open request: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Handle Whiteboard open request by creating and showing Whiteboard window.
+    /// Re-focuses the existing window if this board is already open.
+    /// </summary>
+    private void OnWhiteboardOpenRequested(object? sender, WinWork.Core.Services.WhiteboardOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    if (_host?.Services != null)
+                    {
+                        // If a window for this board is already open, bring it to front
+                        if (_openWhiteboards.TryGetValue(e.Link.Id, out var existing) && existing.IsLoaded)
+                        {
+                            existing.Activate();
+                            return;
+                        }
+
+                        var linkService = _host.Services.GetRequiredService<WinWork.Core.Interfaces.ILinkService>();
+                        var window = new WinWork.UI.Views.WhiteboardWindow(linkService, e.Link, e.Config);
+                        _openWhiteboards[e.Link.Id] = window;
+                        window.Closed += (_, _) => _openWhiteboards.Remove(e.Link.Id);
+                        window.Show();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("Whiteboard Error", "Failed to open whiteboard window.", ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to handle Whiteboard open request: {ex.Message}");
         }
     }
 

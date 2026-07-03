@@ -87,6 +87,21 @@ public class ServerSshOpenRequestEventArgs : EventArgs
 }
 
 /// <summary>
+/// Event args for a Whiteboard opening request
+/// </summary>
+public class WhiteboardOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+    public WhiteboardConfig Config { get; }
+
+    public WhiteboardOpenRequestEventArgs(Link link, WhiteboardConfig config)
+    {
+        Link = link;
+        Config = config;
+    }
+}
+
+/// <summary>
 /// Service interface for opening various types of links
 /// </summary>
 public interface ILinkOpenerService
@@ -120,6 +135,11 @@ public interface ILinkOpenerService
     /// Event fired when a Linux Server's SSH session needs to be opened (requires UI interaction)
     /// </summary>
     event EventHandler<ServerSshOpenRequestEventArgs>? ServerSshOpenRequested;
+
+    /// <summary>
+    /// Event fired when a Whiteboard link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<WhiteboardOpenRequestEventArgs>? WhiteboardOpenRequested;
 
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);

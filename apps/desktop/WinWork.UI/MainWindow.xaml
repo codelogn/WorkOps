@@ -461,13 +461,19 @@
                                     Margin="8,0,8,8"
                                     HorizontalAlignment="Right">
                             
-                <Button Content="➕ Add New" 
+                <Button Content="➕ Add New"
                     Style="{StaticResource SuccessButtonStyle}"
                                     Margin="4,0"
                                     ToolTip="Add New Item"
                                     Click="AddNew_Click"/>
 
-                            <Button Content="🔄" 
+                            <Button Content="🎨"
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Margin="4,0"
+                                    ToolTip="New Whiteboard"
+                                    Click="NewWhiteboard_Click"/>
+
+                            <Button Content="🔄"
                                     Style="{StaticResource ModernButtonStyle}"
                                     Margin="4,0"
                                     ToolTip="Refresh"

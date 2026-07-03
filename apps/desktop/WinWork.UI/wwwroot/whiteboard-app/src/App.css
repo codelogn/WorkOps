@@ -1,0 +1,323 @@
+.wb-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.wb-btn {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px 8px;
+  transition: background 0.15s;
+}
+
+.wb-btn:hover {
+  background: rgba(255,255,255,0.1);
+}
+
+.wb-save-status {
+  font-size: 11px;
+  opacity: 0.7;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+/* Floating panels */
+.wb-panel {
+  position: fixed;
+  background: #2c2c2c;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  color: #fff;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.wb-panel h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wb-panel-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: transparent;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  font-size: 18px;
+  opacity: 0.7;
+}
+
+.wb-panel-close:hover { opacity: 1; }
+
+/* Export menu */
+.wb-export-menu {
+  right: 12px;
+  top: 60px;
+  width: 160px;
+}
+
+.wb-export-menu button {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.wb-export-menu button:hover { background: rgba(255,255,255,0.1); }
+
+/* Checklist widget */
+.wb-checklist {
+  bottom: 80px;
+  right: 12px;
+  width: 260px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.wb-checklist-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.wb-checklist-item input[type=checkbox] { cursor: pointer; }
+
+.wb-checklist-item span {
+  font-size: 13px;
+  flex: 1;
+}
+
+.wb-checklist-item span.done {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.wb-checklist-input {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wb-checklist-input input {
+  flex: 1;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  padding: 4px 8px;
+}
+
+.wb-checklist-input button {
+  background: #1971c2;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px 10px;
+}
+
+/* Snapshot panel */
+.wb-snapshot-panel {
+  right: 12px;
+  top: 60px;
+  width: 280px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.wb-snapshot-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.wb-snapshot-item .name { flex: 1; font-size: 13px; }
+.wb-snapshot-item .date { font-size: 10px; opacity: 0.5; }
+
+.wb-snapshot-item button {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.wb-snapshot-item button:hover { background: rgba(255,255,255,0.1); }
+
+.wb-snapshot-save {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wb-snapshot-save input {
+  flex: 1;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  padding: 4px 8px;
+}
+
+.wb-snapshot-save button {
+  background: #1971c2;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px 10px;
+}
+
+/* AI prompt bar */
+.wb-ai-prompt {
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 480px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.wb-ai-prompt input {
+  flex: 1;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.3);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 14px;
+  padding: 8px 12px;
+}
+
+.wb-ai-prompt button {
+  background: #7048e8;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 8px 14px;
+}
+
+/* AI summary panel */
+.wb-ai-summary {
+  right: 12px;
+  top: 60px;
+  width: 320px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.wb-ai-summary pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  margin: 0;
+  opacity: 0.9;
+}
+
+/* Minimap */
+.wb-minimap {
+  position: fixed;
+  bottom: 60px;
+  left: 12px;
+  width: 140px;
+  height: 90px;
+  background: rgba(20,20,20,0.85);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 6px;
+  overflow: hidden;
+  z-index: 100;
+  cursor: pointer;
+}
+
+/* Template overlay */
+.wb-template-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.wb-template-dialog {
+  background: #2c2c2c;
+  border-radius: 12px;
+  padding: 24px;
+  min-width: 280px;
+  color: #fff;
+}
+
+.wb-template-dialog h2 { margin: 0 0 16px; }
+
+.wb-template-btn {
+  display: block;
+  width: 100%;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 14px;
+  margin-bottom: 8px;
+  padding: 10px;
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.wb-template-btn:hover { background: rgba(255,255,255,0.15); }
+
+/* Presentation overlay */
+.wb-presentation-overlay {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(20,20,20,0.9);
+  border-radius: 10px;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  z-index: 2000;
+}
+
+.wb-presentation-overlay button {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.3);
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 18px;
+  padding: 4px 12px;
+}
+
+.wb-presentation-overlay button:disabled { opacity: 0.3; cursor: default; }
+.wb-presentation-overlay span { font-size: 13px; }

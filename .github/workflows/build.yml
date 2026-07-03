@@ -78,12 +78,34 @@ jobs:
         shell: pwsh
         run: Remove-Item publish\*.pdb -ErrorAction SilentlyContinue
 
+      # Bundle WebView2 bootstrapper for first-run install (matches run_and_publish.ps1)
+      - name: Bundle WebView2 bootstrapper
+        shell: pwsh
+        run: |
+          $url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+          $bootstrapper = "publish\MicrosoftEdgeWebview2Setup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $bootstrapper -UseBasicParsing
+          @"
+          WebView2 Runtime Requirement
+          =============================
+
+          WinWork requires Microsoft Edge WebView2 Runtime for the workflow designer feature.
+
+          Run MicrosoftEdgeWebview2Setup.exe (included) or download from:
+          https://go.microsoft.com/fwlink/p/?LinkId=2124703
+
+          WebView2 is auto-installed on first launch when the bootstrapper is beside WinWork.UI.exe.
+          "@ | Set-Content -Path "publish\WebView2-README.txt" -Encoding UTF8
+
       # ── Upload artifact (every build) ────────────────────────────────────────
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: WinWork-${{ github.sha }}
-          path: publish/WinWork.UI.exe
+          path: |
+            publish/WinWork.UI.exe
+            publish/MicrosoftEdgeWebview2Setup.exe
+            publish/WebView2-README.txt
           retention-days: 30
 
       # ── GitHub Release (tag builds only) ─────────────────────────────────────
@@ -91,7 +113,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          Compress-Archive -Path publish\WinWork.UI.exe `
+          Compress-Archive -Path publish\WinWork.UI.exe, publish\MicrosoftEdgeWebview2Setup.exe, publish\WebView2-README.txt `
             -DestinationPath "WinWork-${{ github.ref_name }}-win-x64.zip"
 
       - name: Create GitHub Release

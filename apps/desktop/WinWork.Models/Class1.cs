@@ -203,6 +203,19 @@ public class Link
     /// </summary>
     public string? ServerConfigJson { get; set; }
 
+    /// <summary>
+    /// JSON-serialized whiteboard configuration (Excalidraw scene + checklist items).
+    /// Only used when Type == LinkType.Whiteboard.
+    /// </summary>
+    public string? WhiteboardConfigJson { get; set; }
+
+    /// <summary>
+    /// Plain-text content extracted from the whiteboard (text elements + checklist items),
+    /// regenerated on every save so global search can match board content without
+    /// scanning the raw scene JSON. Only used when Type == LinkType.Whiteboard.
+    /// </summary>
+    public string? WhiteboardSearchText { get; set; }
+
     // Navigation properties
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; } = new List<Link>();

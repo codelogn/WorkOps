@@ -269,6 +269,7 @@
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F4CB;" ToolTip="ToDo List (spreadsheet view)" Click="DockTodoList_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F9E9;" ToolTip="Apps" Click="DockApps_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F6E0;" ToolTip="Tools" Click="DockTools_Click"/>
+            <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x1F3A8;" ToolTip="New Whiteboard" Click="DockNewWhiteboard_Click"/>
             <Button Style="{StaticResource DockBarButtonStyle}" Content="&#x2795;" ToolTip="Add New Link" Click="DockAddNew_Click"/>
 
             <Rectangle Width="1" Margin="2,4" Fill="#33FFFFFF"/>

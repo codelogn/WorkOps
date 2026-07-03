@@ -95,14 +95,8 @@ public class AutoMigrationService
             }
             catch (Exception migEx)
             {
-                _logger.LogWarning($"AutoMigration: Migration failed ({migEx.Message}). Will attempt to mark migrations and continue...");
-                
-                // Try to mark migrations as applied anyway
-                await MarkMigrationsAsAppliedAsync(context, pendingList);
-                
-                // Don't throw - let the app continue and rely on EnsureSchemaUpdatesAsync in DatabaseConfiguration
-                _logger.LogInformation("AutoMigration: Continuing startup despite migration issues. Schema will be verified by DatabaseConfiguration.");
-                migrationSucceeded = true;
+                _logger.LogError(migEx, "AutoMigration: Migration failed");
+                throw;
             }
             
             // Verify database is ready

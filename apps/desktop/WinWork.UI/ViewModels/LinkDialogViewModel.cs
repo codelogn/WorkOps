@@ -719,7 +719,7 @@ public class LinkDialogViewModel : ViewModelBase
         10, 12, 14, 16, 18, 20, 24
     };
 
-    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService && SelectedLinkType != LinkType.Terminals && SelectedLinkType != LinkType.Server;
+    public bool RequiresUrl => SelectedLinkType != LinkType.Folder && SelectedLinkType != LinkType.Notes && SelectedLinkType != LinkType.ToDo && SelectedLinkType != LinkType.Slideshow && SelectedLinkType != LinkType.StickyNote && SelectedLinkType != LinkType.EventAutomation && SelectedLinkType != LinkType.WebService && SelectedLinkType != LinkType.Terminals && SelectedLinkType != LinkType.Server && SelectedLinkType != LinkType.Whiteboard;
 
     public int GetOriginalLinkId() => _originalLink?.Id ?? 0;
 
@@ -1430,6 +1430,9 @@ public class LinkDialogViewModel : ViewModelBase
                 return true;
             case LinkType.Server:
                 // Server just needs a name; connection details are configured via the editor
+                return true;
+            case LinkType.Whiteboard:
+                // Whiteboard just needs a name; the board content is saved from the whiteboard window
                 return true;
             default:
                 // Other types require URL

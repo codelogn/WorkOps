@@ -212,6 +212,9 @@ public class WinWorkDbContext : DbContext
     // Sync Tracking
     public DbSet<SyncTrackingEntry> SyncTrackingEntries { get; set; }
 
+    // Whiteboard
+    public DbSet<WhiteboardSnapshot> WhiteboardSnapshots { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -606,6 +609,22 @@ public class WinWorkDbContext : DbContext
             entity.HasIndex(e => e.Status);
             // Fast lookup by entity type + status (for summary queries)
             entity.HasIndex(e => new { e.EntityType, e.Status });
+        });
+
+        // WhiteboardSnapshot
+        modelBuilder.Entity<WhiteboardSnapshot>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.SceneJson).IsRequired();
+
+            entity.HasOne(e => e.Link)
+                  .WithMany()
+                  .HasForeignKey(e => e.LinkId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => e.LinkId);
+            entity.HasIndex(e => e.CreatedAt);
         });
 
         // Seed some default data

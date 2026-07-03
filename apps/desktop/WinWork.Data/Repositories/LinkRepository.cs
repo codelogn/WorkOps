@@ -93,7 +93,8 @@ public class LinkRepository : ILinkRepository
             .Where(l => l.Name.ToLower().Contains(searchTerm) ||
                        (l.Description != null && l.Description.ToLower().Contains(searchTerm)) ||
                        (l.Url != null && l.Url.ToLower().Contains(searchTerm)) ||
-                       (l.Notes != null && l.Notes.ToLower().Contains(searchTerm)))
+                       (l.Notes != null && l.Notes.ToLower().Contains(searchTerm)) ||
+                       (l.WhiteboardSearchText != null && l.WhiteboardSearchText.ToLower().Contains(searchTerm)))
             .OrderByDescending(l => l.AccessCount)
             .ThenByDescending(l => l.LastAccessedAt)
             .ToListAsync();
@@ -105,7 +106,8 @@ public class LinkRepository : ILinkRepository
         return await _context.Links
             .Where(l => l.Name.ToLower().Contains(term) ||
                        (l.Description != null && l.Description.ToLower().Contains(term)) ||
-                       (l.Notes != null && l.Notes.ToLower().Contains(term)))
+                       (l.Notes != null && l.Notes.ToLower().Contains(term)) ||
+                       (l.WhiteboardSearchText != null && l.WhiteboardSearchText.ToLower().Contains(term)))
             .OrderByDescending(l => l.AccessCount)
             .ThenByDescending(l => l.LastAccessedAt)
             .ToListAsync();

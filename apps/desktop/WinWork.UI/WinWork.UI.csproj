@@ -88,6 +88,39 @@
     </ItemGroup>
   </Target>
 
+  <!-- Build React whiteboard app and copy to output -->
+  <Target Name="BuildReactWhiteboardApp" BeforeTargets="PreBuildEvent">
+    <PropertyGroup>
+      <WhiteboardAppPath>$(ProjectDir)wwwroot\whiteboard-app</WhiteboardAppPath>
+    </PropertyGroup>
+    <Exec Condition="!Exists('$(WhiteboardAppPath)\node_modules')" Command="npm install" WorkingDirectory="$(WhiteboardAppPath)" ContinueOnError="false" />
+    <Exec Command="npm run build" WorkingDirectory="$(WhiteboardAppPath)" ContinueOnError="false" />
+  </Target>
+
+  <Target Name="CopyWhiteboardBuildOutput" AfterTargets="Build">
+    <PropertyGroup>
+      <WhiteboardDistPath>$(ProjectDir)wwwroot\whiteboard-app\dist</WhiteboardDistPath>
+      <OutputWhiteboardPath>$(OutputPath)wwwroot\whiteboard-app\dist</OutputWhiteboardPath>
+    </PropertyGroup>
+    <MakeDir Directories="$(OutputWhiteboardPath)" Condition="!Exists('$(OutputWhiteboardPath)')" />
+    <ItemGroup>
+      <WhiteboardDistFiles Include="$(WhiteboardDistPath)\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WhiteboardDistFiles)" DestinationFiles="@(WhiteboardDistFiles->'$(OutputWhiteboardPath)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyWhiteboardBuildOutputForPublish" AfterTargets="Publish">
+    <PropertyGroup>
+      <WhiteboardDistPath>$(ProjectDir)wwwroot\whiteboard-app\dist</WhiteboardDistPath>
+      <PublishWhiteboardPath>$(PublishDir)wwwroot\whiteboard-app\dist</PublishWhiteboardPath>
+    </PropertyGroup>
+    <MakeDir Directories="$(PublishWhiteboardPath)" Condition="!Exists('$(PublishWhiteboardPath)')" />
+    <ItemGroup>
+      <WhiteboardDistFiles Include="$(WhiteboardDistPath)\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WhiteboardDistFiles)" DestinationFiles="@(WhiteboardDistFiles->'$(PublishWhiteboardPath)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
   <!-- Build React workflow designer and copy to output -->
   <Target Name="BuildReactWorkflowDesigner" BeforeTargets="PreBuildEvent">
     <PropertyGroup>

@@ -97,6 +97,13 @@ public class LinkServiceTests
         Assert.True(await _sut.ValidateLinkAsync(link));
     }
 
+    [Fact]
+    public async Task ValidateLinkAsync_WhiteboardType_NoUrlRequired_ReturnsTrue()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Whiteboard).WithName("MyBoard").WithUrl(null).Build();
+        Assert.True(await _sut.ValidateLinkAsync(link));
+    }
+
     // ── CreateLinkAsync ────────────────────────────────────────────────────────
 
     [Fact]
@@ -146,6 +153,27 @@ public class LinkServiceTests
         _repo.Setup(r => r.CreateAsync(link)).ReturnsAsync(link);
         var result = await _sut.CreateLinkAsync(link);
         Assert.Equal("TestUrl", result.Name);
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_WhiteboardWithoutUrl_CreatesSuccessfully()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Whiteboard).WithName("MyBoard").WithUrl(null).Build();
+        _repo.Setup(r => r.CreateAsync(link)).ReturnsAsync(link);
+        var result = await _sut.CreateLinkAsync(link);
+        Assert.Equal("MyBoard", result.Name);
+    }
+
+    [Fact]
+    public async Task UpdateLinkAsync_WhiteboardWithoutUrl_UpdatesSuccessfully()
+    {
+        var link = new LinkBuilder().WithId(5).WithType(LinkType.Whiteboard).WithName("MyBoard").WithUrl(null).Build();
+        link.WhiteboardConfigJson = new WhiteboardConfig { ExcalidrawData = "{\"elements\":[]}" }.ToJson();
+        _repo.Setup(r => r.GetByIdAsync(5)).ReturnsAsync(link);
+        _repo.Setup(r => r.UpdateAsync(link)).ReturnsAsync(link);
+        var result = await _sut.UpdateLinkAsync(link);
+        Assert.NotNull(result.WhiteboardConfigJson);
+        _repo.Verify(r => r.UpdateAsync(link), Times.Once);
     }
 
     // ── UpdateLinkAsync ────────────────────────────────────────────────────────

@@ -3,6 +3,11 @@
 # Navigate to the application directory
 Set-Location -Path (Split-Path $PSScriptRoot -Parent)
 
+$publishOutputDir = "C:\bin\WinWork"
+New-Item -ItemType Directory -Force -Path $publishOutputDir | Out-Null
+$publishLogPath = Join-Path $publishOutputDir "publish.log"
+try { Start-Transcript -Path $publishLogPath -Append -Force | Out-Null } catch { }
+
 # Get Git commit hash and build information
 Write-Host "Getting Git commit information..."
 try {
@@ -147,3 +152,5 @@ Write-Host "WebView2 Runtime: MicrosoftEdgeWebview2Setup.exe (included)"
 Write-Host "Build includes commit hash: $GitCommitHash"
 Write-Host ""
 Write-Host "NOTE: WebView2 Runtime will be automatically installed on first launch if not present." -ForegroundColor Green
+Write-Host "Publish log: $publishLogPath" -ForegroundColor Green
+try { Stop-Transcript | Out-Null } catch { }

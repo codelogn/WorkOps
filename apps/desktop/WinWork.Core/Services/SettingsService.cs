@@ -46,6 +46,12 @@ public class SettingsService : ISettingsService
         { "AiChat.SystemPromptExtra", "" },
         { "AiChat.Opacity", "95" },
         { "AiChat.BackgroundColor", "" },
+        { "App.LastLaunchedVersion", "" },
+        { "App.SchemaRevision", "0" },
+        { "Upgrade.AutoBackupBeforeMigration", "true" },
+        { "BackupBeforeImport", "true" },
+        { "BackupFolder", "" },
+        { "BackupRetentionDays", "30" },
     };
 
     private static readonly HashSet<string> ValidWidgetModes =

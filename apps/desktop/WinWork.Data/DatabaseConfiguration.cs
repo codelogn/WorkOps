@@ -17,6 +17,12 @@ public static class DatabaseConfiguration
     public const string DefaultDatabaseFileName = "winwork.db";
 
     /// <summary>
+    /// Increment when <see cref="EnsureSchemaUpdatesAsync"/> gains new required steps.
+    /// Stored in App.SchemaRevision setting to detect pending manual schema work.
+    /// </summary>
+    public const int SchemaRevision = 1;
+
+    /// <summary>
     /// Configuration file name for database path override
     /// </summary>
     private const string DatabaseConfigFileName = "database.config";
@@ -145,15 +151,18 @@ public static class DatabaseConfiguration
         services.AddScoped<IHotNavRepository, HotNavRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<ILinkRuleRepository, LinkRuleRepository>();
+        services.AddScoped<IWhiteboardSnapshotRepository, WhiteboardSnapshotRepository>();
 
         return services;
     }
 
     /// <summary>
-    /// Initialize the database, ensuring it exists and has the correct schema
+    /// Initialize the database, ensuring it exists and has the correct schema.
+    /// Returns schema update results from <see cref="EnsureSchemaUpdatesAsync"/>.
     /// </summary>
-    public static async Task InitializeDatabaseAsync(WinWorkDbContext context)
+    public static async Task<SchemaUpdateResult> InitializeDatabaseAsync(WinWorkDbContext context)
     {
+        var schemaResult = new SchemaUpdateResult();
         try
         {
             var dbPath = GetDefaultDatabasePath();
@@ -404,15 +413,24 @@ public static class DatabaseConfiguration
             try
             {
                 await LogAsync("Checking for required schema updates...");
-                await EnsureSchemaUpdatesAsync(context);
-                await LogAsync("Schema updates completed successfully.");
+                var updates = await EnsureSchemaUpdatesAsync(context);
+                schemaResult.Steps.AddRange(updates.Steps);
+                if (updates.HasFailures)
+                {
+                    foreach (var failed in updates.Steps.Where(s => !s.Success && !s.Skipped))
+                        await LogAsync($"Schema step failed [{failed.StepName}]: {failed.ErrorMessage}");
+                    await LogAsync($"Schema updates completed with {updates.Steps.Count(s => !s.Success && !s.Skipped)} failure(s).");
+                }
+                else
+                    await LogAsync("Schema updates completed successfully.");
             }
             catch (Exception ex)
             {
-                await LogAsync($"Warning: Schema update failed: {ex.ToString()}");
-                // Don't throw here - prefer app to continue with potentially missing columns
+                await LogAsync($"Schema update failed: {ex}");
+                schemaResult.AddFailure("EnsureSchemaUpdatesAsync", ex.Message);
             }
             await LogAsync("Database initialization completed successfully.");
+            return schemaResult;
         }
         catch (Exception ex)
         {
@@ -432,181 +450,159 @@ public static class DatabaseConfiguration
     }
 
     /// <summary>
-    /// Ensure critical schema updates for existing deployments
-    /// This method handles schema updates that can't be easily handled by migrations
+    /// Runs PRAGMA integrity_check on an existing database file.
+    /// Returns "ok" when healthy.
     /// </summary>
-    private static async Task EnsureSchemaUpdatesAsync(WinWorkDbContext context)
+    public static async Task<string> RunIntegrityCheckAsync(string dbPath)
+    {
+        if (!File.Exists(dbPath))
+            return "ok";
+
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA integrity_check;";
+        var result = await command.ExecuteScalarAsync();
+        return result?.ToString() ?? "unknown";
+    }
+
+    /// <summary>
+    /// Enables WAL journal mode for safer concurrent access during backups.
+    /// </summary>
+    public static async Task EnableWalModeAsync(string dbPath)
+    {
+        if (!File.Exists(dbPath))
+            return;
+
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode=WAL;";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task ExecuteSchemaStepAsync(
+        SchemaUpdateResult result,
+        WinWorkDbContext context,
+        string stepName,
+        Func<Task> action)
     {
         try
         {
-            // Use Entity Framework's ExecuteSqlRaw for safer database operations
-            Console.WriteLine("Checking for required schema updates...");
-            
-            // Try to add IsWinStartEnabled column using ALTER TABLE with IF NOT EXISTS logic
-            // SQLite doesn't support IF NOT EXISTS for columns, so we'll use a try-catch approach
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE Links ADD COLUMN IsWinStartEnabled INTEGER NOT NULL DEFAULT 0");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-                // Don't throw here - we want the app to continue even if schema update fails
-            }
-
-            // Add CronSchedule column for scheduled terminal commands
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE Links ADD COLUMN CronSchedule TEXT NULL");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Add EnableCronSchedule column for scheduled terminal commands
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE Links ADD COLUMN EnableCronSchedule INTEGER NOT NULL DEFAULT 0");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Add TerminalsConfigJson column for terminal workspace configurations
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE Links ADD COLUMN TerminalsConfigJson TEXT NULL");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Add ServerConfigJson column for Server item connection details (SSH/RDP)
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE Links ADD COLUMN ServerConfigJson TEXT NULL");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Add StickyNotePinned column for Sticky Note always-on-top persistence
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE Links ADD COLUMN StickyNotePinned INTEGER NOT NULL DEFAULT 0");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Add RecurrenceRuleJson column for Outlook-style reminder recurrence rules
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE Links ADD COLUMN RecurrenceRuleJson TEXT NULL");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Migrate legacy Time items (Type=9) into the unified ToDo type (Type=10).
-            // The Time and ToDo types were merged; this idempotent update is harmless when zero rows match.
-            try
-            {
-                var migrated = await context.Database.ExecuteSqlRawAsync(
-                    "UPDATE Links SET Type = 10 WHERE Type = 9");
-                if (migrated > 0)
-                {
-                    // Normalize legacy Time statuses to valid ToDo statuses for the migrated rows.
-                    await context.Database.ExecuteSqlRawAsync(
-                        "UPDATE Links SET Status = 'Completed' WHERE Type = 10 AND Status = 'Dismissed'");
-                    await context.Database.ExecuteSqlRawAsync(
-                        "UPDATE Links SET Status = 'Not Started' WHERE Type = 10 AND Status = 'Active'");
-                }
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Create ComponentInstances table if it doesn't exist
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(@"
-                    CREATE TABLE IF NOT EXISTS ComponentInstances (
-                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        ComponentTypeId INTEGER NOT NULL,
-                        AppId INTEGER NOT NULL,
-                        Name TEXT NOT NULL,
-                        ConfigJson TEXT,
-                        PositionX REAL NOT NULL DEFAULT 0,
-                        PositionY REAL NOT NULL DEFAULT 0,
-                        FOREIGN KEY (ComponentTypeId) REFERENCES ComponentTypes(Id),
-                        FOREIGN KEY (AppId) REFERENCES Apps(Id) ON DELETE CASCADE
-                    )");
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Add ComponentInstanceId column to AppSteps table
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE AppSteps ADD COLUMN ComponentInstanceId INTEGER NULL");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Add InstanceVersion column to AppSteps table
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    "ALTER TABLE AppSteps ADD COLUMN InstanceVersion INTEGER NULL");
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name"))
-            {
-            }
-            catch (Exception ex)
-            {
-            }
-
-            // Update existing component types with proper ConfigSchema for dynamic UI
-            await UpdateComponentTypesConfigSchemaAsync(context);
+            await action();
+            result.AddSuccess(stepName);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("duplicate column name", StringComparison.OrdinalIgnoreCase))
+        {
+            result.AddSuccess(stepName, skipped: true);
         }
         catch (Exception ex)
         {
-            // Don't throw here - prefer app to continue with potentially missing columns
+            result.AddFailure(stepName, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Ensure critical schema updates for existing deployments.
+    /// This method handles schema updates that can't be easily handled by migrations.
+    /// </summary>
+    public static async Task<SchemaUpdateResult> EnsureSchemaUpdatesAsync(WinWorkDbContext context)
+    {
+        var result = new SchemaUpdateResult();
+
+        await ExecuteSchemaStepAsync(result, context, "Links.IsWinStartEnabled", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN IsWinStartEnabled INTEGER NOT NULL DEFAULT 0"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.CronSchedule", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN CronSchedule TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.EnableCronSchedule", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN EnableCronSchedule INTEGER NOT NULL DEFAULT 0"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.TerminalsConfigJson", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN TerminalsConfigJson TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.ServerConfigJson", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN ServerConfigJson TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.StickyNotePinned", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN StickyNotePinned INTEGER NOT NULL DEFAULT 0"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.RecurrenceRuleJson", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN RecurrenceRuleJson TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.MigrateTimeToToDo", async () =>
+        {
+            var migrated = await context.Database.ExecuteSqlRawAsync(
+                "UPDATE Links SET Type = 10 WHERE Type = 9");
+            if (migrated > 0)
+            {
+                await context.Database.ExecuteSqlRawAsync(
+                    "UPDATE Links SET Status = 'Completed' WHERE Type = 10 AND Status = 'Dismissed'");
+                await context.Database.ExecuteSqlRawAsync(
+                    "UPDATE Links SET Status = 'Not Started' WHERE Type = 10 AND Status = 'Active'");
+            }
+        });
+
+        await ExecuteSchemaStepAsync(result, context, "ComponentInstances table", () =>
+            context.Database.ExecuteSqlRawAsync(@"
+                CREATE TABLE IF NOT EXISTS ComponentInstances (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ComponentTypeId INTEGER NOT NULL,
+                    AppId INTEGER NOT NULL,
+                    Name TEXT NOT NULL,
+                    ConfigJson TEXT,
+                    PositionX REAL NOT NULL DEFAULT 0,
+                    PositionY REAL NOT NULL DEFAULT 0,
+                    FOREIGN KEY (ComponentTypeId) REFERENCES ComponentTypes(Id),
+                    FOREIGN KEY (AppId) REFERENCES Apps(Id) ON DELETE CASCADE
+                )"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.WhiteboardConfigJson", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN WhiteboardConfigJson TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.WhiteboardSearchText", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN WhiteboardSearchText TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "WhiteboardSnapshots table", () =>
+            context.Database.ExecuteSqlRawAsync(@"
+                CREATE TABLE IF NOT EXISTS WhiteboardSnapshots (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    LinkId INTEGER NOT NULL,
+                    Name TEXT NOT NULL,
+                    SceneJson TEXT NOT NULL DEFAULT '{{}}',
+                    CreatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+                    FOREIGN KEY (LinkId) REFERENCES Links(Id) ON DELETE CASCADE
+                )"));
+
+        await ExecuteSchemaStepAsync(result, context, "AppSteps.ComponentInstanceId", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE AppSteps ADD COLUMN ComponentInstanceId INTEGER NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "AppSteps.InstanceVersion", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE AppSteps ADD COLUMN InstanceVersion INTEGER NULL"));
+
+        try
+        {
+            await UpdateComponentTypesConfigSchemaAsync(context);
+            result.AddSuccess("ComponentTypes.ConfigSchema");
+        }
+        catch (Exception ex)
+        {
+            result.AddFailure("ComponentTypes.ConfigSchema", ex.Message);
+        }
+
+        return result;
     }
 
     /// <summary>

@@ -22,6 +22,7 @@ public static class LinkTypeProvider
         new(LinkType.EventAutomation, "🤖 Event Automation", "Monitor events and trigger automated responses"),
         new(LinkType.WebService, "🌍 Web Service", "Custom HTTP API calls with headers, body, and auth"),
         new(LinkType.Terminals, "🖥️ Terminal Workspace", "Multi-session tabbed terminal workspace"),
-        new(LinkType.Server, "🗄️ Server", "SSH or RDP server with stored credentials")
+        new(LinkType.Server, "🗄️ Server", "SSH or RDP server with stored credentials"),
+        new(LinkType.Whiteboard, "🎨 Whiteboard", "Infinite canvas for drawings, diagrams, and notes")
     };
 }

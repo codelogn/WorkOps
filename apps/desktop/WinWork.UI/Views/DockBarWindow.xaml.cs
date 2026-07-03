@@ -330,6 +330,18 @@ public partial class DockBarWindow : Window
         }
     }
 
+    private async void DockNewWhiteboard_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await WinWork.UI.Services.WhiteboardLauncher.CreateAndOpenAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to create whiteboard: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void DockAddNew_Click(object sender, RoutedEventArgs e)
     {
         try

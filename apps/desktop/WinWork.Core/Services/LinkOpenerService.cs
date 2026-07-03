@@ -53,6 +53,11 @@ public class LinkOpenerService : ILinkOpenerService
     /// </summary>
     public event EventHandler<ServerSshOpenRequestEventArgs>? ServerSshOpenRequested;
 
+    /// <summary>
+    /// Event fired when a Whiteboard link needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<WhiteboardOpenRequestEventArgs>? WhiteboardOpenRequested;
+
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
     {
@@ -135,6 +140,12 @@ public class LinkOpenerService : ILinkOpenerService
         {
             success = await OpenServerAsync(link);
         }
+        else if (link.Type == LinkType.Whiteboard)
+        {
+            var config = WhiteboardConfig.FromJson(link.WhiteboardConfigJson) ?? WhiteboardConfig.CreateDefault();
+            WhiteboardOpenRequested?.Invoke(this, new WhiteboardOpenRequestEventArgs(link, config));
+            success = true;
+        }
         else if (!string.IsNullOrWhiteSpace(link.Url))
         {
             success = await OpenAsync(link.Url, link.Type);
@@ -200,6 +211,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.WebService => true,
             LinkType.Terminals => true,
             LinkType.Server => true,
+            LinkType.Whiteboard => true,
             _ => false
         };
     }
@@ -208,8 +220,8 @@ public class LinkOpenerService : ILinkOpenerService
     {
         if (string.IsNullOrWhiteSpace(url))
         {
-            // Notes and StickyNote types can have empty content
-            return type == LinkType.Notes || type == LinkType.StickyNote;
+            // These types don't require a URL
+            return type == LinkType.Notes || type == LinkType.StickyNote || type == LinkType.Whiteboard;
         }
 
         return type switch

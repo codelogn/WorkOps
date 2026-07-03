@@ -139,7 +139,7 @@ public async Task<Link> UpdateAsync(Link link)
 1. Close all other instances of the application
 2. Check for orphaned processes: `Get-Process WinWork* | Stop-Process`
 3. Ensure proper connection disposal (using statements)
-4. Check file permissions on `linker.db`
+4. Check file permissions on `%AppData%\WinWork\winwork.db`
 
 ---
 
@@ -314,7 +314,14 @@ Get-Process WinWork* -ErrorAction SilentlyContinue |
 
 ### View Application Logs
 ```powershell
-Get-Content "logs/debug/WinWork_*.log" -Tail 50
+# Debug log (today)
+Get-Content "$env:LOCALAPPDATA\WinWork\logs\debug\debug_$(Get-Date -Format yyyyMMdd).log" -Tail 50 -ErrorAction SilentlyContinue
+
+# Startup / upgrade log
+Get-Content "$env:APPDATA\WinWork\logs\startup\latest.log" -Tail 50 -ErrorAction SilentlyContinue
+
+# Database init log
+Get-Content "$env:APPDATA\WinWork\winwork_db_init.log" -Tail 50 -ErrorAction SilentlyContinue
 ```
 
 ### Verify Database Schema

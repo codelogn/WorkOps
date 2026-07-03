@@ -97,5 +97,10 @@ public enum LinkType
     /// <summary>
     /// Server - SSH (Linux) or RDP (Windows) connection details with stored credentials
     /// </summary>
-    Server = 17
+    Server = 17,
+
+    /// <summary>
+    /// Whiteboard - infinite canvas for freehand drawing, shapes, text, and diagrams
+    /// </summary>
+    Whiteboard = 18
 }

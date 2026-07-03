@@ -40,6 +40,7 @@ public static class ServiceCollectionExtensions
         // Apps Management services
         services.AddSingleton<IDatabaseMigrationService, DatabaseMigrationService>();
         services.AddSingleton<AutoMigrationService>();
+        services.AddSingleton<IStartupUpgradeService, StartupUpgradeService>();
         services.AddScoped<IAppService, AppService>();
         services.AddScoped<IComponentTypeService, ComponentTypeService>();
         services.AddScoped<IComponentInstanceService, ComponentInstanceService>();

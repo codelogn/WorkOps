@@ -1297,6 +1297,24 @@ public class MainWindowViewModel : ViewModelBase
                 if (importOptions == null)
                     return;
 
+                var backupBeforeImport = await _settingsService.GetSettingAsync<bool>("BackupBeforeImport") ?? true;
+                if (backupBeforeImport)
+                {
+                    var backupFolder = await _settingsService.GetSettingAsync("BackupFolder");
+                    var backupPath = await WinWork.UI.Utils.BackupHelper.CreateBackupAsync(
+                        string.IsNullOrWhiteSpace(backupFolder) ? null : backupFolder);
+                    if (string.IsNullOrWhiteSpace(backupPath))
+                    {
+                        var proceed = System.Windows.MessageBox.Show(
+                            "Could not create a backup before import.\n\nContinue without a backup?",
+                            "Backup Failed",
+                            System.Windows.MessageBoxButton.YesNo,
+                            System.Windows.MessageBoxImage.Warning);
+                        if (proceed != System.Windows.MessageBoxResult.Yes)
+                            return;
+                    }
+                }
+
                 IsLoading = true;
                 StatusMessage = "Importing data...";
 

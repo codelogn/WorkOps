@@ -1704,7 +1704,10 @@ public partial class SettingsWindow : Window
         AddSectionHeader("Database Settings");
         AddDescription("Configure database connection and maintenance options.");
 
-        // Get current database path (default to linker.db in app directory)
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var settingsService = mainWindow?.ViewModel?.SettingsService;
+
+        // Get current database path
         var currentPath = GetCurrentDatabasePath();
 
         AddDatabasePathSetting("Database file path:", currentPath);
@@ -1712,7 +1715,16 @@ public partial class SettingsWindow : Window
         AddButton("🗑️ Clean Up Database", () => CleanUpDatabase());
         AddButton("🔄 Reset to Default", () => ResetDatabaseToDefault());
         AddCheckBox("Enable database compression", false);
-        AddCheckBox("Auto-backup before operations", true);
+
+        var autoBackupBeforeUpgrade = true;
+        if (settingsService != null)
+            autoBackupBeforeUpgrade = await settingsService.GetSettingAsync<bool>("Upgrade.AutoBackupBeforeMigration") ?? true;
+
+        AddCheckBox("Auto-backup before database upgrades", autoBackupBeforeUpgrade, async value =>
+        {
+            if (settingsService != null)
+                await settingsService.SetSettingAsync("Upgrade.AutoBackupBeforeMigration", value);
+        });
 
         AddSeparator();
         AddSectionSubHeader("Database Information");
@@ -1837,10 +1849,13 @@ public partial class SettingsWindow : Window
     catch { }
     }
 
-    private void LoadImportExportSettings()
+    private async void LoadImportExportSettings()
     {
         AddSectionHeader("Import/Export Settings");
         AddDescription("Export and import your data, and configure import/export preferences.");
+
+        var mainWindow = Application.Current.MainWindow as MainWindow;
+        var settingsService = mainWindow?.ViewModel?.SettingsService;
         
         // Export/Import Actions
         AddSeparator();
@@ -1855,7 +1870,16 @@ public partial class SettingsWindow : Window
         AddCheckBox("Preserve folder structure", true);
         AddComboBoxSetting("Default export format:", new[] { "JSON", "CSV", "HTML" }, "JSON");
         AddCheckBox("Compress export files", false);
-        AddCheckBox("Create backup before import", true);
+
+        var backupBeforeImport = true;
+        if (settingsService != null)
+            backupBeforeImport = await settingsService.GetSettingAsync<bool>("BackupBeforeImport") ?? true;
+
+        AddCheckBox("Create backup before import", backupBeforeImport, async value =>
+        {
+            if (settingsService != null)
+                await settingsService.SetSettingAsync("BackupBeforeImport", value);
+        });
     }
 
     #region Remote API Settings
@@ -3492,8 +3516,12 @@ public partial class SettingsWindow : Window
 
         var syncTrackingLogPath = Path.Combine(appDataFolder, "sync_tracking_debug.log");
         var dbInitLogPath = Path.Combine(appDataFolder, "winwork_db_init.log");
+        var startupLogPath = StartupSessionLogger.LatestLogPath;
+        var startupLogFolder = StartupSessionLogger.LogDirectory;
         AddButton("📄 View Sync Tracking Log", () => OpenFileWithDefaultApp(syncTrackingLogPath));
         AddButton("📄 View DB Init Log", () => OpenFileWithDefaultApp(dbInitLogPath));
+        AddButton("📄 View Startup / Upgrade Log", () => OpenFileWithDefaultApp(startupLogPath));
+        AddButton("📂 Open Startup Log Folder", () => OpenFolderInExplorer(startupLogFolder));
 
         // ─── Database ────────────────────────────────────────────
         AddSeparator();

@@ -2,7 +2,7 @@
 
 ## Overview
 
-WinWork uses **SQLite** with **Entity Framework Core** for data persistence. The database file is located at `%LocalAppData%\WinWork\winwork.db` and is created automatically on first run with schema migrations applied.
+WinWork uses **SQLite** with **Entity Framework Core** for data persistence. The database file is located at `%AppData%\WinWork\winwork.db` (override via `%AppData%\WinWork\database.config`) and is created automatically on first run with schema migrations applied.
 
 ---
 
@@ -338,7 +338,10 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 
 ## Migrations
 
-- Managed via EF Core automatic migrations on startup
+- Managed via EF Core `MigrateAsync()` plus manual `EnsureSchemaUpdatesAsync()` on every startup
 - Database auto-created on first run with seed data (sample folders and component types)
-- Backup created before schema migrations: `winwork_bk_YYYYMMDD_HHmmss.db`
-- Database location: `%LocalAppData%\WinWork\winwork.db`
+- **Pre-migration backup**: automatic (default) or prompted when schema work is required
+- Backup files: `winwork_bk_YYYYMMDD_HHmmss.db` in `Documents\WinWork\Backups` (or custom **BackupFolder**)
+- **Integrity check** (`PRAGMA integrity_check`) runs before migration; failures block DDL
+- **Logs**: `%AppData%\WinWork\winwork_db_init.log`, `%AppData%\WinWork\logs\startup\latest.log`
+- Database location: `%AppData%\WinWork\winwork.db`
