@@ -689,6 +689,7 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 - On startup, WinWork detects schema changes and prompts to back up before migrating (unless **Auto-backup before database upgrades** is enabled in Settings → Database)
 - Automatic backups go to `Documents\WinWork\Backups` by default (`winwork_bk_YYYYMMDD_HHmmss.db`)
 - View the upgrade log: **Settings → Development → View Startup / Upgrade Log**
+- View installation details: **Settings → Help & Troubleshooting → System Info & Logs**
 
 ---
 

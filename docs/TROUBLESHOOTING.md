@@ -305,6 +305,8 @@ var links = await _linkService.GetAllLinksAsync();
 
 ## Diagnostic Tools
 
+For a consolidated view of version, database, migrations, and log file paths, open **Settings → Help & Troubleshooting → System Info & Logs**.
+
 ### Check Running Processes
 ```powershell
 Get-Process WinWork* -ErrorAction SilentlyContinue | 

@@ -41,6 +41,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDatabaseMigrationService, DatabaseMigrationService>();
         services.AddSingleton<AutoMigrationService>();
         services.AddSingleton<IStartupUpgradeService, StartupUpgradeService>();
+        services.AddScoped<IInstallationDiagnosticsService, InstallationDiagnosticsService>();
         services.AddScoped<IAppService, AppService>();
         services.AddScoped<IComponentTypeService, ComponentTypeService>();
         services.AddScoped<IComponentInstanceService, ComponentInstanceService>();

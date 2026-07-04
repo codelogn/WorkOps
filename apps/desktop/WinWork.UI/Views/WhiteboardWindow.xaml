@@ -80,8 +80,9 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <TextBlock Text="🎨 Whiteboard: " Foreground="White" FontSize="14" FontWeight="Medium"/>
+                        <TextBlock Text="🎨 " Foreground="White" FontSize="14" FontWeight="Medium"/>
                         <TextBlock x:Name="BoardTitle" Foreground="#74c0fc" FontSize="14" FontWeight="Bold"/>
+                        <TextBlock Text=": Whiteboard" Foreground="White" FontSize="14" FontWeight="Medium"/>
                     </StackPanel>
 
                     <!-- WPF-side toolbar: Snip + Save + Insert Link Card -->

@@ -33,7 +33,7 @@ public partial class WhiteboardWindow : Window
         _initialConfig = initialConfig;
 
         BoardTitle.Text = link.Name;
-        Title = $"Whiteboard — {link.Name}";
+        Title = $"{link.Name}: Whiteboard";
 
         Loaded += WhiteboardWindow_Loaded;
         Closed += WhiteboardWindow_Closed;

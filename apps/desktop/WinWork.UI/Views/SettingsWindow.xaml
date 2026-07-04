@@ -273,10 +273,17 @@
                                                   IsExpanded="False"
                                                   Tag="Data">
                                         <TreeViewItem Header="Database" Tag="Database"/>
-                                        <TreeViewItem Header="Remote API" Tag="RemoteApi"/>
-                                        <TreeViewItem Header="Sync &amp; Conflicts" Tag="SyncConflicts"/>
                                         <TreeViewItem Header="Backup" Tag="Backup"/>
                                         <TreeViewItem Header="Import/Export" Tag="ImportExport"/>
+                                        <TreeViewItem Header="Remote API" Tag="RemoteApi"/>
+                                        <TreeViewItem Header="Sync &amp; Conflicts" Tag="SyncConflicts"/>
+                                    </TreeViewItem>
+
+                                    <TreeViewItem Header="Help &amp; Troubleshooting"
+                                                  IsExpanded="False"
+                                                  Tag="Help">
+                                        <TreeViewItem Header="System Info &amp; Logs" Tag="SystemInfo"/>
+                                        <TreeViewItem Header="About" Tag="About"/>
                                     </TreeViewItem>
 
                                     <TreeViewItem Header="Advanced"
@@ -287,10 +294,8 @@
                                         <TreeViewItem Header="Logging" Tag="Logging"/>
                                         <TreeViewItem Header="AI Chat" Tag="AiChat"/>
                                         <TreeViewItem Header="MCP Server" Tag="McpServer"/>
-                                        <TreeViewItem Header="Development" Tag="Development"/>
+                                        <TreeViewItem Header="Developer Tools" Tag="Development"/>
                                     </TreeViewItem>
-
-                                    <TreeViewItem Header="About" Tag="About"/>
                                 </TreeView>
 
                                 <!-- Search results overlay (shown only while searching) -->

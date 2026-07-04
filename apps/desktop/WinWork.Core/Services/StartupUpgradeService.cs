@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,8 @@ public sealed class StartupUpgradeResult
     public string? ErrorMessage { get; init; }
     public SchemaUpdateResult? SchemaUpdateResult { get; init; }
     public IReadOnlyList<string> AppliedEfMigrations { get; init; } = Array.Empty<string>();
+    public string DatabaseInitPath { get; init; } = "full";
+    public long DatabaseInitElapsedMs { get; init; }
 }
 
 public interface IStartupUpgradeService
@@ -96,7 +99,7 @@ public class StartupUpgradeService : IStartupUpgradeService
 
         string? integrityMessage = null;
         var integrityOk = true;
-        if (dbExists)
+        if (dbExists && needsSchemaWork)
         {
             integrityMessage = await DatabaseConfiguration.RunIntegrityCheckAsync(dbPath);
             integrityOk = string.Equals(integrityMessage, "ok", StringComparison.OrdinalIgnoreCase);
@@ -134,12 +137,39 @@ public class StartupUpgradeService : IStartupUpgradeService
 
         try
         {
+            var storedRevisionStr = await settings.GetSettingAsync("App.SchemaRevision");
+            _ = int.TryParse(storedRevisionStr, out var storedRevision);
+
+            var pending = new List<string>();
             if (File.Exists(dbPath))
+            {
+                try
+                {
+                    pending.AddRange(await context.Database.GetPendingMigrationsAsync(cancellationToken));
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not enumerate pending migrations during upgrade apply");
+                }
+            }
+
+            var needsSchemaWork = File.Exists(dbPath) &&
+                (pending.Count > 0 || storedRevision < DatabaseConfiguration.SchemaRevision);
+            var initOptions = needsSchemaWork ? DatabaseInitOptions.Full : DatabaseInitOptions.FastPath;
+            var initPath = needsSchemaWork ? "full" : "fast";
+            var sw = Stopwatch.StartNew();
+
+            if (File.Exists(dbPath) && needsSchemaWork)
             {
                 await DatabaseConfiguration.EnableWalModeAsync(dbPath);
             }
 
-            var schemaResult = await DatabaseConfiguration.InitializeDatabaseAsync(context);
+            var schemaResult = await DatabaseConfiguration.InitializeDatabaseAsync(context, initOptions);
+            sw.Stop();
+
+            _logger.LogInformation(
+                "Startup DB init completed ({InitPath} path) in {ElapsedMs}ms",
+                initPath, sw.ElapsedMilliseconds);
 
             await settings.SetSettingAsync("App.LastLaunchedVersion", GetCurrentAppVersion());
             await settings.SetSettingAsync("App.SchemaRevision", DatabaseConfiguration.SchemaRevision);
@@ -150,6 +180,8 @@ public class StartupUpgradeService : IStartupUpgradeService
                 Success = true,
                 BackupPath = backupPath,
                 SchemaUpdateResult = schemaResult,
+                DatabaseInitPath = initPath,
+                DatabaseInitElapsedMs = sw.ElapsedMilliseconds,
                 ErrorMessage = schemaResult.HasFailures
                     ? "One or more schema update steps failed. See startup log for details."
                     : null

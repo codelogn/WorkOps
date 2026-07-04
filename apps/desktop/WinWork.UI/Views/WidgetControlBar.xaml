@@ -296,6 +296,17 @@
                 </StackPanel>
             </Button>
 
+            <!-- Whiteboard -->
+            <Button x:Name="WhiteboardButton"
+                    Style="{StaticResource BarButtonStyle}"
+                    ToolTip="New Whiteboard"
+                    Click="WhiteboardButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="🎨" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Whiteboard" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
             <!-- Divider -->
             <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,4"/>
 

@@ -17,6 +17,7 @@ using WinWork.Core.Remote;
 using WinWork.Core.Utils;
 using WinWork.Core.AI;
 using WinWork.Core.AI.Providers;
+using WinWork.Core.Services;
 
 namespace WinWork.UI.Views
 {
@@ -474,13 +475,15 @@ public partial class SettingsWindow : Window
         new("Backup folder", "backup folder location retention", "Backup", "Backup", "Backup folder:"),
         new("Backup interval", "backup frequency hours", "Backup", "Backup", "Backup interval (hours):"),
         new("Import / Export data", "import export json csv html backup", "ImportExport", "Import/Export", ""),
+        new("System info and logs", "version upgrade installation migration diagnostics troubleshooting", "SystemInfo", "System Info & Logs", ""),
+        new("About WinWork", "version about support website", "About", "About", ""),
         // Advanced
         new("Performance", "performance speed optimization", "Performance", "Performance", ""),
         new("Security", "security password encryption", "Security", "Security", ""),
         new("Logging", "logs logging diagnostics troubleshoot", "Logging", "Logging", ""),
         new("AI Chat", "ai chat openai anthropic ollama assistant llm", "AiChat", "AI Chat", ""),
         new("MCP Server", "mcp server api integration model context protocol", "McpServer", "MCP Server", ""),
-        new("Development", "developer technical database schema tables credentials diagnostics storage locations", "Development", "Development", ""),
+        new("Development", "developer technical database schema tables credentials diagnostics storage locations", "Development", "Developer Tools", ""),
         new("About WinWork", "about version info credits", "About", "About", ""),
     };
 
@@ -785,6 +788,12 @@ public partial class SettingsWindow : Window
                 break;
             case "McpServer":
                 _ = LoadMcpServerSettingsAsync();
+                break;
+            case "Help":
+                LoadHelpOverview();
+                break;
+            case "SystemInfo":
+                _ = LoadSystemInfoSettingsAsync();
                 break;
             case "Development":
                 _ = LoadDevelopmentSettingsAsync();
@@ -1671,6 +1680,8 @@ public partial class SettingsWindow : Window
     {
         AddSectionHeader("Data & Storage");
         AddDescription("Manage your data storage and synchronization settings.");
+
+        AddButton("📋 System Info & Logs", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SystemInfo"));
         
         AddButton("📁 Open Data Folder", () => OpenDataFolder());
         AddButton("💾 Create Backup Now", async () => await CreateBackupNowAsync());
@@ -1725,6 +1736,10 @@ public partial class SettingsWindow : Window
             if (settingsService != null)
                 await settingsService.SetSettingAsync("Upgrade.AutoBackupBeforeMigration", value);
         });
+
+        AddSeparator();
+        AddDescription("Installation, upgrade, and diagnostic logs are on Help → System Info & Logs.");
+        AddButton("📋 Open System Info & Logs", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SystemInfo"));
 
         AddSeparator();
         AddSectionSubHeader("Database Information");
@@ -3471,65 +3486,153 @@ public partial class SettingsWindow : Window
         return null;
     }
 
+    private void LoadHelpOverview()
+    {
+        AddSectionHeader("Help & Troubleshooting");
+        AddDescription("Find version information, upgrade status, and log files when diagnosing installation or database issues.");
+
+        AddButton("📋 System Info & Logs", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SystemInfo"));
+        AddButton("ℹ️ About WinWork", () => SelectTreeNodeByTag(SettingsTreeView.Items, "About"));
+        AddSeparator();
+        AddDescription("Related settings:");
+        AddButton("💾 Backup Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "Backup"));
+        AddButton("🗄️ Database Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "Database"));
+        AddButton("📝 Logging Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "Logging"));
+    }
+
+    private async Task LoadSystemInfoSettingsAsync(bool forceRefresh = false)
+    {
+        AddSectionHeader("System Info & Logs");
+        AddDescription("Key information about your installation, database, upgrades, and where to find log files. Use this page when reporting issues or after upgrading WinWork.");
+
+        if (forceRefresh)
+            TryGetService<IInstallationDiagnosticsService>()?.InvalidateCache();
+
+        var diagnostics = TryGetService<IInstallationDiagnosticsService>();
+        InstallationDiagnosticsInfo info;
+        if (diagnostics != null)
+        {
+            try { info = await diagnostics.GatherAsync(forceRefresh); }
+            catch
+            {
+                info = new InstallationDiagnosticsInfo();
+            }
+        }
+        else
+        {
+            info = new InstallationDiagnosticsInfo();
+        }
+
+        string? webView2 = null;
+        try
+        {
+            webView2 = Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString();
+        }
+        catch
+        {
+            webView2 = "not installed";
+        }
+
+        AddSectionSubHeader("Application");
+        AddInfoSection("Version:", info.AppVersion);
+        AddInfoSection("Last launched version:", info.LastLaunchedVersion ?? "—");
+        AddInfoSection("Build:", $"{info.BuildCommit} ({info.BuildDate})");
+        AddInfoSection("Install path:", info.InstallPath);
+        AddInfoSection("Storage mode:", info.StorageMode);
+        AddInfoSection("WebView2:", webView2 ?? "—");
+
+        AddSeparator();
+        AddSectionSubHeader("Database & Upgrades");
+        AddInfoSection("Database:", info.DatabasePath);
+        AddInfoSection("Size / modified:", $"{info.DatabaseSize ?? "—"} / {info.DatabaseLastModified ?? "—"}");
+        AddInfoSection("Schema revision:", $"{info.StoredSchemaRevision} (stored) → {info.CurrentSchemaRevision} (app)");
+        AddInfoSection("Upgrade pending:", info.NeedsSchemaWork ? "Yes — schema work on next launch" : "No");
+        AddInfoSection("Integrity check:", info.IntegrityCheckResult ?? "—");
+        AddInfoSection("EF migrations (pending):", info.PendingMigrations.Count == 0 ? "none" : string.Join(", ", info.PendingMigrations));
+        AddInfoSection("EF migrations (applied):", info.AppliedMigrations.Count == 0 ? "none" : string.Join(", ", info.AppliedMigrations));
+        AddInfoSection("Last backup (UTC):", info.LastBackupUtc ?? "—");
+
+        AddSeparator();
+        AddSectionSubHeader("Log Files");
+        AddDescription("Open or export logs when troubleshooting startup, upgrades, or database errors.");
+
+        AddInfoSection("Startup / upgrade:", info.StartupLogPath);
+        AddButton("📄 View Startup / Upgrade Log", () => OpenFileWithDefaultApp(info.StartupLogPath));
+        AddButton("📂 Open Startup Log Folder", () => OpenFolderInExplorer(info.StartupLogFolder));
+
+        AddInfoSection("Database init:", info.DbInitLogPath);
+        AddButton("📄 View DB Init Log", () => OpenFileWithDefaultApp(info.DbInitLogPath));
+
+        if (!string.IsNullOrEmpty(info.TodayDebugLogPath))
+        {
+            AddInfoSection("Today's debug log:", info.TodayDebugLogPath);
+            AddButton("📄 View Today's Debug Log", () => OpenFileWithDefaultApp(info.TodayDebugLogPath!));
+        }
+        AddButton("📂 Open Debug Logs Folder", () => OpenFolderInExplorer(info.DebugLogFolder));
+
+        if (!string.IsNullOrEmpty(info.PublishLogPath))
+        {
+            AddInfoSection("Publish log:", info.PublishLogPath);
+            AddButton("📄 View Publish Log", () => OpenFileWithDefaultApp(info.PublishLogPath!));
+        }
+
+        if (!string.IsNullOrEmpty(info.SyncTrackingLogPath))
+            AddButton("📄 View Sync Tracking Log", () => OpenFileWithDefaultApp(info.SyncTrackingLogPath!));
+
+        AddSeparator();
+        AddSectionSubHeader("Data Folders");
+        AddButton("📂 Open Database Folder", () => OpenFolderInExplorer(Path.GetDirectoryName(info.DatabasePath) ?? info.DatabasePath));
+        AddButton("📂 Open App Data Folder", () => OpenFolderInExplorer(info.AppDataFolder));
+        AddButton("📂 Open Backups Folder", () => OpenFolderInExplorer(
+            string.IsNullOrWhiteSpace(info.BackupFolder) ? DatabaseBackupService.GetDefaultBackupFolder() : info.BackupFolder!));
+
+        AddSeparator();
+        AddButton("🔄 Refresh System Info", () =>
+        {
+            SettingsContentPanel.Children.Clear();
+            _ = LoadSystemInfoSettingsAsync(forceRefresh: true);
+        });
+        AddButton("💾 Save Diagnostics Report", () => SaveDiagnosticsReport(info.ToReportText()));
+        AddButton("📋 Copy Diagnostics to Clipboard", () => CopyDiagnosticsToClipboard(info.ToReportText()));
+        AddButton("🗄️ View Database Schema", () => OpenDatabaseSchemaWindow());
+    }
+
+    private static void SaveDiagnosticsReport(string report)
+    {
+        try
+        {
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinWork", "logs");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, $"system-info_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+            File.WriteAllText(path, report);
+            MessageBox.Show($"Diagnostics saved to:\n{path}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to save report: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static void CopyDiagnosticsToClipboard(string report)
+    {
+        try
+        {
+            Clipboard.SetText(report);
+            MessageBox.Show("Diagnostics copied to clipboard.", "Copied", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to copy: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private async Task LoadDevelopmentSettingsAsync()
     {
-        AddSectionHeader("Development");
-        AddDescription("Diagnostic and developer information for inspecting WinWork's internal state. These are read-only views intended for troubleshooting.");
+        AddSectionHeader("Developer Tools");
+        AddDescription("Advanced technical views for developers. For version, upgrade, and log information, use Help → System Info & Logs.");
 
-        // ─── Application & Runtime ──────────────────────────────
-        AddSectionSubHeader("Application & Runtime");
-        AddInfoSection("Build Commit:", GitVersionHelper.GetCommitHash());
-        AddInfoSection("Build Date:", GitVersionHelper.GetBuildDate());
-        AddInfoSection(".NET Runtime:", System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
-        AddInfoSection("OS:", System.Runtime.InteropServices.RuntimeInformation.OSDescription);
-        AddInfoSection("Install Path:", AppDomain.CurrentDomain.BaseDirectory);
-        AddInfoSection("Process ID:", Environment.ProcessId.ToString());
+        AddButton("📋 Go to System Info & Logs", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SystemInfo"));
 
-        // ─── Storage Locations ───────────────────────────────────
-        AddSeparator();
-        AddSectionSubHeader("Storage Locations");
-        AddDescription("Folders and files WinWork reads from and writes to on this machine.");
-
-        var dbPath = GetCurrentDatabasePath();
-        AddInfoSection("Database:", dbPath);
-        AddButton("📂 Open Database Folder", () => OpenFolderInExplorer(Path.GetDirectoryName(dbPath) ?? dbPath));
-
-        var appDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinWork");
-        AddInfoSection("App Data (Roaming):", appDataFolder);
-        AddButton("📂 Open App Data Folder", () => OpenFolderInExplorer(appDataFolder));
-
-        var localAppDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinWork");
-        AddInfoSection("Local App Data:", localAppDataFolder);
-        AddButton("📂 Open Local App Data Folder", () => OpenFolderInExplorer(localAppDataFolder));
-
-        var backupsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "WinWork", "Backups");
-        AddInfoSection("Backups:", backupsFolder);
-        AddButton("📂 Open Backups Folder", () => OpenFolderInExplorer(backupsFolder));
-
-        var logsFolder = FileLogger.GetLogsDirectory();
-        AddInfoSection("Logs:", logsFolder);
-        AddButton("📂 Open Logs Folder", () => OpenLogFolder());
-
-        // ─── Logs & Diagnostics ──────────────────────────────────
-        AddSeparator();
-        AddSectionSubHeader("Logs & Diagnostics");
-
-        var syncTrackingLogPath = Path.Combine(appDataFolder, "sync_tracking_debug.log");
-        var dbInitLogPath = Path.Combine(appDataFolder, "winwork_db_init.log");
-        var startupLogPath = StartupSessionLogger.LatestLogPath;
-        var startupLogFolder = StartupSessionLogger.LogDirectory;
-        AddButton("📄 View Sync Tracking Log", () => OpenFileWithDefaultApp(syncTrackingLogPath));
-        AddButton("📄 View DB Init Log", () => OpenFileWithDefaultApp(dbInitLogPath));
-        AddButton("📄 View Startup / Upgrade Log", () => OpenFileWithDefaultApp(startupLogPath));
-        AddButton("📂 Open Startup Log Folder", () => OpenFolderInExplorer(startupLogFolder));
-
-        // ─── Database ────────────────────────────────────────────
-        AddSeparator();
-        AddSectionSubHeader("Database");
-        AddDescription("Inspect the live schema and table contents of the WinWork SQLite database.");
-        AddButton("🗄️ View Database Schema", () => OpenDatabaseSchemaWindow());
-
-        // ─── Stored Credentials ──────────────────────────────────
         AddSeparator();
         AddSectionSubHeader("Stored Credentials (Windows Credential Manager)");
         AddDescription("WinWork stores server/terminal passwords and SSH passphrases in Windows Credential Manager, never in the database. This list shows what is stored — not the secret values.");
@@ -3629,19 +3732,23 @@ public partial class SettingsWindow : Window
     {
         AddSectionHeader("About WinWork");
         AddDescription("Information about this application.");
-        
-        // Get commit hash for build number
+
         string commitHash = GitVersionHelper.GetCommitHash();
         string buildDate = GitVersionHelper.GetBuildDate();
-        
-        AddInfoSection("Version:", "1.2.0");
+        var version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.2.0";
+
+        AddInfoSection("Version:", version);
         AddInfoSection("Build Number:", commitHash);
         AddInfoSection("Build Date:", buildDate);
         AddInfoSection("Framework:", ".NET 9");
         AddInfoSection("Database:", "SQLite");
-        
+
         AddTextArea("WinWork is a modern link management application designed to organize, search, and open any type of link including web URLs, file paths, folders, applications, and system locations.");
-        
+
+        AddSeparator();
+        AddDescription("Having trouble after an upgrade? Check Help → System Info & Logs for version, migration, and log file details.");
+        AddButton("📋 System Info & Logs", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SystemInfo"));
+
         AddButton("🌐 Visit Website", () => OpenWebsite());
         AddButton("🐛 Report Issue", () => ReportIssue());
         AddButton("📧 Contact Support", () => ContactSupport());

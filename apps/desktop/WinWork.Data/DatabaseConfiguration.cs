@@ -160,7 +160,12 @@ public static class DatabaseConfiguration
     /// Initialize the database, ensuring it exists and has the correct schema.
     /// Returns schema update results from <see cref="EnsureSchemaUpdatesAsync"/>.
     /// </summary>
-    public static async Task<SchemaUpdateResult> InitializeDatabaseAsync(WinWorkDbContext context)
+    public static Task<SchemaUpdateResult> InitializeDatabaseAsync(WinWorkDbContext context) =>
+        InitializeDatabaseAsync(context, DatabaseInitOptions.Full);
+
+    public static async Task<SchemaUpdateResult> InitializeDatabaseAsync(
+        WinWorkDbContext context,
+        DatabaseInitOptions options)
     {
         var schemaResult = new SchemaUpdateResult();
         try
@@ -181,77 +186,106 @@ public static class DatabaseConfiguration
             }
 
             await LogAsync("Starting database initialization...");
-            await LogAsync($"Database path: {dbPath}");
-            await LogAsync($"Database directory exists: {Directory.Exists(Path.GetDirectoryName(dbPath))}");
-            await LogAsync($"Database file exists: {File.Exists(dbPath)}");
+            if (options.VerboseLogging)
+            {
+                await LogAsync($"Database path: {dbPath}");
+                await LogAsync($"Database directory exists: {Directory.Exists(Path.GetDirectoryName(dbPath))}");
+                await LogAsync($"Database file exists: {File.Exists(dbPath)}");
+            }
+            else
+            {
+                await LogAsync("Fast-path database init (no pending schema work).");
+            }
 
             // First check if database exists and is accessible
-            await LogAsync("Checking database connection...");
             bool dbExists = await context.Database.CanConnectAsync();
-            await LogAsync($"Can connect to database: {dbExists}");
+            if (options.VerboseLogging)
+                await LogAsync($"Can connect to database: {dbExists}");
 
-            // Use migrations to bring database up-to-date without destructive operations
-            await LogAsync("Checking migrations available in assembly...");
-            try
+            IReadOnlyList<string> pendingMigrations = Array.Empty<string>();
+            if (options.VerboseLogging)
             {
-                var allMigrations = context.Database.GetMigrations();
-                var pending = context.Database.GetPendingMigrations();
-                await LogAsync($"All migrations: {string.Join(", ", allMigrations)}");
-                await LogAsync($"Pending migrations: {string.Join(", ", pending)}");
+                await LogAsync("Checking migrations available in assembly...");
+                try
+                {
+                    var allMigrations = context.Database.GetMigrations();
+                    pendingMigrations = context.Database.GetPendingMigrations().ToList();
+                    await LogAsync($"All migrations: {string.Join(", ", allMigrations)}");
+                    await LogAsync($"Pending migrations: {string.Join(", ", pendingMigrations)}");
+                }
+                catch (Exception ex)
+                {
+                    await LogAsync($"Warning: failed to enumerate migrations: {ex}");
+                }
             }
-            catch (Exception ex)
+            else
             {
-                await LogAsync($"Warning: failed to enumerate migrations: {ex.ToString()}");
+                try
+                {
+                    pendingMigrations = context.Database.GetPendingMigrations().ToList();
+                }
+                catch
+                {
+                    // Best-effort
+                }
             }
 
-            await LogAsync("Applying pending migrations (if any)...");
+            var needsMigrationLock = pendingMigrations.Count > 0 || options.RunManualSchemaUpdates;
+            if (options.VerboseLogging)
+                await LogAsync("Applying pending migrations (if any)...");
 
-            // Acquire a short file-based exclusive lock to avoid multiple app instances
-            // trying to apply migrations concurrently on the same DB file. This is a
-            // soft lock used only during startup migration application.
             var lockPath = Path.Combine(dbDir, "winwork_migrate.lock");
             const int maxAttempts = 6;
             const int delayMs = 2000;
             var migrated = false;
 
-            for (int attempt = 1; attempt <= maxAttempts; attempt++)
+            if (needsMigrationLock)
             {
-                FileStream? lockFs = null;
+                for (int attempt = 1; attempt <= maxAttempts; attempt++)
+                {
+                    FileStream? lockFs = null;
+                    try
+                    {
+                        if (!Directory.Exists(dbDir)) Directory.CreateDirectory(dbDir);
+
+                        lockFs = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                        await LogAsync($"Acquired migration lock (attempt {attempt}). Running MigrateAsync...");
+
+                        await context.Database.MigrateAsync();
+                        migrated = true;
+                        await LogAsync("Migrations applied successfully.");
+                        break;
+                    }
+                    catch (IOException)
+                    {
+                        await LogAsync($"Migration lock busy (attempt {attempt}). Waiting {delayMs}ms...");
+                        await Task.Delay(delayMs);
+                    }
+                    catch (Exception ex)
+                    {
+                        await LogAsync($"Warning: failed to apply migrations on attempt {attempt}: {ex}");
+                        break;
+                    }
+                    finally
+                    {
+                        try { lockFs?.Dispose(); } catch { }
+                    }
+                }
+
+                if (!migrated)
+                    await LogAsync("Migrations were not applied (lock contention or error). Continuing startup without destructive changes.");
+            }
+            else
+            {
                 try
                 {
-                    // Ensure directory exists
-                    if (!Directory.Exists(dbDir)) Directory.CreateDirectory(dbDir);
-
-                    lockFs = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                    await LogAsync($"Acquired migration lock (attempt {attempt}). Running MigrateAsync...");
-
-                    // Run migrations non-destructively. If migrations fail, we log and continue
-                    // so the user does not lose data. However, failures here should be investigated.
                     await context.Database.MigrateAsync();
                     migrated = true;
-                    await LogAsync("Migrations applied successfully.");
-                    break;
-                }
-                catch (IOException)
-                {
-                    await LogAsync($"Migration lock busy (attempt {attempt}). Waiting {delayMs}ms...");
-                    await Task.Delay(delayMs);
                 }
                 catch (Exception ex)
                 {
-                    await LogAsync($"Warning: failed to apply migrations on attempt {attempt}: {ex.ToString()}");
-                    // Don't throw here — we prefer the app to try to continue without data loss.
-                    break;
+                    await LogAsync($"Warning: fast-path MigrateAsync failed: {ex.Message}");
                 }
-                finally
-                {
-                    try { lockFs?.Dispose(); } catch { }
-                }
-            }
-
-            if (!migrated)
-            {
-                await LogAsync("Migrations were not applied (lock contention or error). Continuing startup without destructive changes.");
             }
 
             // Ensure Notifications table exists even if migrations are missing
@@ -280,6 +314,7 @@ public static class DatabaseConfiguration
 
             // Verify schema — if migrations did not create the tables, we need to generate
             // and execute the create script for missing tables.
+            if (options.RunTableVerification)
             try
             {
                 await LogAsync("Verifying database schema...");
@@ -377,6 +412,7 @@ public static class DatabaseConfiguration
             }
 
             // Optionally seed initial data only when key tables are empty
+            if (options.RunSeedProbes)
             try
             {
                 var anySettings = await context.AppSettings.AnyAsync();
@@ -407,9 +443,10 @@ public static class DatabaseConfiguration
             }
             catch (Exception ex)
             {
-                await LogAsync($"Warning: failed to probe database contents for seeding: {ex.ToString()}");
+                await LogAsync($"Warning: failed to probe database contents for seeding: {ex}");
             }
-            // Ensure critical schema updates for existing deployments
+
+            if (options.RunManualSchemaUpdates)
             try
             {
                 await LogAsync("Checking for required schema updates...");
@@ -428,6 +465,10 @@ public static class DatabaseConfiguration
             {
                 await LogAsync($"Schema update failed: {ex}");
                 schemaResult.AddFailure("EnsureSchemaUpdatesAsync", ex.Message);
+            }
+            else if (!options.VerboseLogging)
+            {
+                await LogAsync("Skipped manual schema updates (schema revision up to date).");
             }
             await LogAsync("Database initialization completed successfully.");
             return schemaResult;
@@ -476,6 +517,15 @@ public static class DatabaseConfiguration
 
         await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}");
         await connection.OpenAsync();
+
+        await using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "PRAGMA journal_mode;";
+            var mode = (await check.ExecuteScalarAsync())?.ToString();
+            if (string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+
         await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA journal_mode=WAL;";
         await command.ExecuteNonQueryAsync();

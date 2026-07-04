@@ -32,6 +32,13 @@ public partial class App : Application
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
     private WinWork.UI.Views.WidgetControlBar? _widgetControlBar;
     private WinWork.UI.Views.DockBarWindow? _dockBarWindow;
+    private PendingUpgradeNotification? _pendingUpgradeNotification;
+
+    private sealed class PendingUpgradeNotification
+    {
+        public string Title { get; init; } = "";
+        public string Message { get; init; } = "";
+    }
 
     // Exposed so Settings UI can apply display mode changes live.
     internal WinWork.UI.Views.TaskbarSearchBar?              ActiveSearchBar         => _desktopSearchBar;
@@ -236,7 +243,8 @@ public partial class App : Application
             dbContext, settingsService, backupChoice, backupPath);
 
         StartupSessionLogger.Log(
-            $"Upgrade: success={upgradeResult.Success}, backup={upgradeResult.BackupPath ?? backupPath ?? "none"}");
+            $"Upgrade: success={upgradeResult.Success}, backup={upgradeResult.BackupPath ?? backupPath ?? "none"}, " +
+            $"dbInit={upgradeResult.DatabaseInitPath} ({upgradeResult.DatabaseInitElapsedMs}ms)");
 
         if (upgradeResult.Cancelled)
         {
@@ -258,9 +266,40 @@ public partial class App : Application
         if (preflight.IsVersionUpgrade)
         {
             StartupSessionLogger.Log($"Version upgrade: {preflight.PreviousVersion} -> {preflight.CurrentVersion}");
+
+            var effectiveBackup = upgradeResult.BackupPath ?? backupPath;
+            var message = $"WinWork updated from {preflight.PreviousVersion} to {preflight.CurrentVersion}.";
+            if (!string.IsNullOrEmpty(effectiveBackup))
+                message += $"\nBackup: {effectiveBackup}";
+            message += "\nView details in Settings → Help → System Info & Logs.";
+            _pendingUpgradeNotification = new PendingUpgradeNotification
+            {
+                Title = "WinWork upgraded",
+                Message = message
+            };
         }
 
         return true;
+    }
+
+    private void ShowPendingUpgradeNotification()
+    {
+        if (_pendingUpgradeNotification == null)
+            return;
+
+        try
+        {
+            var toastService = _host?.Services.GetService<IToastService>();
+            toastService?.ShowReminder(_pendingUpgradeNotification.Title, _pendingUpgradeNotification.Message);
+        }
+        catch (Exception ex)
+        {
+            FileLogger.LogException(ex, "Failed to show upgrade notification");
+        }
+        finally
+        {
+            _pendingUpgradeNotification = null;
+        }
     }
 
     /// <summary>
@@ -1020,6 +1059,7 @@ public partial class App : Application
                         });
                     });
                     FileLogger.Log("Custom notification handler registered successfully");
+                    ShowPendingUpgradeNotification();
                 }
             }
             catch (Exception ex)
