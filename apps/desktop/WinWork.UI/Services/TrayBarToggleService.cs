@@ -12,11 +12,7 @@ public class TrayBarToggleService : ITrayBarToggleService
 {
     public bool IsControlBarVisible => OnDispatcher(app => app.IsWidgetControlBarVisible);
 
-    public bool IsDockBarVisible => OnDispatcher(app => app.IsDockBarVisible);
-
     public void ToggleControlBar() => OnDispatcher(app => { app.ToggleWidgetControlBar(); return true; });
-
-    public void ToggleDockBar() => OnDispatcher(app => { app.ToggleDockBar(); return true; });
 
     private static bool OnDispatcher(Func<App, bool> action)
     {

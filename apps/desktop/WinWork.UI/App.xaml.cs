@@ -31,7 +31,6 @@ public partial class App : Application
     private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
     private WinWork.UI.Views.WidgetControlBar? _widgetControlBar;
-    private WinWork.UI.Views.DockBarWindow? _dockBarWindow;
     private PendingUpgradeNotification? _pendingUpgradeNotification;
 
     // Currently registered configurable hotkeys, so re-applying from Settings can
@@ -50,7 +49,6 @@ public partial class App : Application
     internal WinWork.UI.Views.TerminalWorkspaceWidgetWindow? ActiveTerminalWidget     => _desktopTerminalWorkspaceWidget;
     internal WinWork.UI.Views.EdgeDockWindow?                ActiveEdgeDock           => _edgeDockWindow;
     internal WinWork.UI.Views.WidgetControlBar?              ActiveWidgetControlBar   => _widgetControlBar;
-    internal WinWork.UI.Views.DockBarWindow?                ActiveDockBar            => _dockBarWindow;
 
     // Windows API declarations for single instance functionality
     [DllImport("user32.dll")]
@@ -1091,12 +1089,11 @@ public partial class App : Application
                 if (widgetSettingsService != null)
                 {
                     bool widgetControlBarEnabled = await widgetSettingsService.GetWidgetControlBarEnabledAsync();
-                    bool horizontalDockEnabled = await widgetSettingsService.GetHorizontalDockEnabledAsync();
 
                     bool desktopSearchWidgetEnabled = await widgetSettingsService.GetDesktopSearchWidgetEnabledAsync();
-                    if (desktopSearchWidgetEnabled && !widgetControlBarEnabled && !horizontalDockEnabled)
+                    if (desktopSearchWidgetEnabled && !widgetControlBarEnabled)
                     {
-                        // Search is integrated into the WidgetControlBar and DockBarWindow;
+                        // Search is integrated into the Dock (WidgetControlBar);
                         // only show the standalone TaskbarSearchBar when neither is active.
                         ShowDesktopSearchWidget();
                     }
@@ -1110,11 +1107,6 @@ public partial class App : Application
                     if (widgetControlBarEnabled)
                     {
                         ShowWidgetControlBar();
-                    }
-
-                    if (horizontalDockEnabled)
-                    {
-                        ShowDockBar();
                     }
 
                     bool browserBodySearchEnabled = await widgetSettingsService.GetBrowserBodySearchEnabledAsync();
@@ -2706,20 +2698,12 @@ public partial class App : Application
         });
     }
 
-    /// <summary>Raised after the widget control bar is shown or hidden.</summary>
+    /// <summary>Raised after the widget control bar (Dock) is shown or hidden.</summary>
     public event EventHandler? WidgetControlBarVisibilityChanged;
-
-    /// <summary>Raised after the horizontal dock bar is shown or hidden.</summary>
-    public event EventHandler? DockBarVisibilityChanged;
 
     private void RaiseWidgetControlBarVisibilityChanged()
     {
         Dispatcher.BeginInvoke(() => WidgetControlBarVisibilityChanged?.Invoke(this, EventArgs.Empty));
-    }
-
-    private void RaiseDockBarVisibilityChanged()
-    {
-        Dispatcher.BeginInvoke(() => DockBarVisibilityChanged?.Invoke(this, EventArgs.Empty));
     }
 
     /// <summary>
@@ -2875,87 +2859,6 @@ public partial class App : Application
                 FileLogger.LogException(ex, "App.ShowGlobalSearch");
             }
         });
-    }
-
-    /// <summary>
-    /// Show the floating horizontal dock bar (a toolbar-style alternative to the edge dock).
-    /// </summary>
-    public void ShowDockBar()
-    {
-        Dispatcher.InvokeAsync(async () =>
-        {
-            try
-            {
-                var settingsSvc = Services?.GetService<WinWork.Core.Services.ISettingsService>();
-                if (_dockBarWindow == null)
-                {
-                    // One-time migration: wipe stale position + any stored "Normal" mode so
-                    // the bar defaults to bottom-right and stays Topmost on first run after update.
-                    if (settingsSvc != null)
-                    {
-                        var migDone = await settingsSvc.GetSettingAsync("DockBar.Migration.BottomRight.v1");
-                        if (string.IsNullOrEmpty(migDone))
-                        {
-                            await settingsSvc.SetSettingAsync("WindowState.DockBar", "{}");
-                            await settingsSvc.SetSettingAsync("Widget.DockBar.Mode", "");
-                            await settingsSvc.SetSettingAsync("DockBar.Migration.BottomRight.v1", "done");
-                        }
-                    }
-                    var vm = Services?.GetService<WinWork.UI.ViewModels.GlobalSearchViewModel>();
-                    _dockBarWindow = new WinWork.UI.Views.DockBarWindow(vm);
-                }
-                _dockBarWindow.Show();
-                if (settingsSvc != null)
-                {
-                    var mode = await settingsSvc.GetWidgetModeAsync("DockBar");
-                    WinWork.UI.Utils.WidgetDisplayMode.Apply(_dockBarWindow, mode);
-                }
-                RaiseDockBarVisibilityChanged();
-            }
-            catch (Exception ex)
-            {
-                FileLogger.LogException(ex, "App.ShowDockBar");
-            }
-        });
-    }
-
-    /// <summary>
-    /// Hide the floating horizontal dock bar.
-    /// </summary>
-    public void HideDockBar()
-    {
-        Dispatcher.Invoke(() =>
-        {
-            try
-            {
-                _dockBarWindow?.Hide();
-                RaiseDockBarVisibilityChanged();
-            }
-            catch (Exception ex) { FileLogger.LogException(ex, "App.HideDockBar"); }
-        });
-    }
-
-    /// <summary>True when the horizontal dock bar window exists and is visible.</summary>
-    public bool IsDockBarVisible =>
-        _dockBarWindow != null && _dockBarWindow.IsVisible;
-
-    /// <summary>Show or hide the dock bar and persist the enabled setting.</summary>
-    public async Task SetDockBarVisibleAsync(bool visible)
-    {
-        var settingsSvc = Services?.GetService<ISettingsService>();
-        if (settingsSvc != null)
-            await settingsSvc.SetHorizontalDockEnabledAsync(visible);
-
-        if (visible)
-            ShowDockBar();
-        else
-            HideDockBar();
-    }
-
-    /// <summary>Toggle dock bar visibility from the main window or tray.</summary>
-    public void ToggleDockBar()
-    {
-        _ = SetDockBarVisibleAsync(!IsDockBarVisible);
     }
 
     /// <summary>

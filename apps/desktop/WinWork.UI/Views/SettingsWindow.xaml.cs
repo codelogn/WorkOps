@@ -929,10 +929,8 @@ public partial class SettingsWindow : Window
         var searchBarMode      = settingsService != null ? await settingsService.GetWidgetModeAsync("SearchBar")        : "Topmost";
         var terminalWidgetMode = settingsService != null ? await settingsService.GetWidgetModeAsync("TerminalWorkspace") : "Topmost";
         var edgeDockMode       = settingsService != null ? await settingsService.GetWidgetModeAsync("EdgeDock")         : "Topmost";
-        var dockBarMode        = settingsService != null ? await settingsService.GetWidgetModeAsync("DockBar")          : "Topmost";
         var widgetControlBarEnabled  = settingsService != null ? await settingsService.GetWidgetControlBarEnabledAsync()  : false;
         var browserBodySearchEnabled = settingsService != null ? await settingsService.GetBrowserBodySearchEnabledAsync() : false;
-        var horizontalDockEnabled    = settingsService != null ? await settingsService.GetHorizontalDockEnabledAsync()    : false;
         string currentBg = settingsService != null ? (await settingsService.GetSettingAsync("BackgroundColor") ?? "") : "";
         string currentDropdownBg = settingsService != null ? await settingsService.GetDropdownBackgroundColorAsync() : "#E6000000";
         string currentTrayBg = settingsService != null ? await settingsService.GetTrayMenuBackgroundColorAsync() : "#1E1E1E";
@@ -1189,15 +1187,7 @@ public partial class SettingsWindow : Window
             if (app?.ActiveEdgeDock != null)
                 WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveEdgeDock, mode);
         });
-        AddCheckBox("Enable WinWork dock bar (horizontal, draggable)", horizontalDockEnabled);
-        AddComboBoxSetting("  Dock bar display mode:", new[] { "Topmost", "Normal", "Desktop" }, dockBarMode, async mode =>
-        {
-            if (settingsService != null) await settingsService.SetWidgetModeAsync("DockBar", mode);
-            var app = App.Current as App;
-            if (app?.ActiveDockBar != null)
-                WinWork.UI.Utils.WidgetDisplayMode.Apply(app.ActiveDockBar, mode);
-        });
-        AddCheckBox("Enable widget control bar (horizontal soundbar)", widgetControlBarEnabled);
+        AddCheckBox("Enable Dock (bottom toolbar)", widgetControlBarEnabled);
         AddCheckBox("Search Chrome tab page content (slower, opt-in)", browserBodySearchEnabled);
 
         // ── Group: Global Hotkeys ────────────────────────────────────────────
@@ -1206,7 +1196,7 @@ public partial class SettingsWindow : Window
         AddDescription("System-wide shortcuts that work even when WinWork is minimized. " +
                        "Format: modifiers + key, e.g. Ctrl+Shift+W. Modifiers: Ctrl, Shift, Alt, Win. Keys: A–Z, 0–9, F1–F24.");
         var searchHotkeyBox = AddTextSetting("Global search hotkey:", currentSearchHotkey);
-        var controlBarHotkeyBox = AddTextSetting("Toggle control bar hotkey:", currentControlBarHotkey);
+        var controlBarHotkeyBox = AddTextSetting("Toggle dock hotkey:", currentControlBarHotkey);
         AddButton("Apply hotkeys", async () =>
         {
             try
@@ -3946,9 +3936,6 @@ public partial class SettingsWindow : Window
             case "Use common style for all windows":
                 await settingsService.SetUseCommonWindowStyleAsync(value);
                 break;
-            case "Enable WinWork dock bar (horizontal, draggable)":
-                await settingsService.SetHorizontalDockEnabledAsync(value);
-                break;
         }
     }
 
@@ -4013,7 +4000,7 @@ public partial class SettingsWindow : Window
                 await settingsService.SetSettingAsync("EdgeDockEnabled", value);
                 ToggleEdgeDock(value);
                 break;
-            case "Enable widget control bar (horizontal soundbar)":
+            case "Enable Dock (bottom toolbar)":
                 await settingsService.SetWidgetControlBarEnabledAsync(value);
                 ToggleWidgetControlBar(value);
                 break;
@@ -4023,10 +4010,6 @@ public partial class SettingsWindow : Window
                 break;
             case "Use common style for all windows":
                 await settingsService.SetUseCommonWindowStyleAsync(value);
-                break;
-            case "Enable WinWork dock bar (horizontal, draggable)":
-                await settingsService.SetHorizontalDockEnabledAsync(value);
-                ToggleDockBar(value);
                 break;
         }
         }
@@ -4090,17 +4073,6 @@ public partial class SettingsWindow : Window
             app.ShowWidgetControlBar();
         else
             app.HideWidgetControlBar();
-    }
-
-    private void ToggleDockBar(bool enabled)
-    {
-        var app = Application.Current as App;
-        if (app == null) return;
-
-        if (enabled)
-            app.ShowDockBar();
-        else
-            app.HideDockBar();
     }
 
     private void ApplyBrowserBodySearchSetting(bool enabled)

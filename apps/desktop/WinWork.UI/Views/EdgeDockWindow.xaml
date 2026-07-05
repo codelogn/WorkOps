@@ -291,6 +291,15 @@
                     </Button>
 
                     <Button Style="{StaticResource DockButtonStyle}"
+                            ToolTip="Show / Hide Dock Bar" Click="ToggleDock_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#x2590;" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ToggleDockLbl" Text="Toggle Dock" Visibility="Collapsed"
+                                       Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource DockButtonStyle}"
                             ToolTip="Close Dock" Click="DockClose_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#x274C;" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>

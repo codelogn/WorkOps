@@ -133,7 +133,6 @@ namespace WinWork.UI.Views
 
             TerminalToggle.Tag = app.ActiveTerminalWidget?.IsVisible == true ? "active" : null;
             EdgeDockToggle.Tag = app.ActiveEdgeDock?.IsVisible  == true ? "active" : null;
-            DockBarToggle.Tag = app.ActiveDockBar?.IsVisible   == true ? "active" : null;
         }
 
         private void SubscribeToWidgetChanges()
@@ -149,7 +148,6 @@ namespace WinWork.UI.Views
 
             Subscribe(app.ActiveTerminalWidget);
             Subscribe(app.ActiveEdgeDock);
-            Subscribe(app.ActiveDockBar);
         }
 
         private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -299,18 +297,6 @@ namespace WinWork.UI.Views
                 app.HideEdgeDock();
             else
                 app.ShowEdgeDock();
-
-            Dispatcher.BeginInvoke(SyncButtonStates, System.Windows.Threading.DispatcherPriority.Background);
-        }
-
-        private void DockBarToggle_Click(object sender, RoutedEventArgs e)
-        {
-            var app = App.Current as App;
-            if (app == null) return;
-            if (app.ActiveDockBar?.IsVisible == true)
-                app.HideDockBar();
-            else
-                app.ShowDockBar();
 
             Dispatcher.BeginInvoke(SyncButtonStates, System.Windows.Threading.DispatcherPriority.Background);
         }

@@ -31,7 +31,6 @@ public class HotNavsTrayService : IDisposable
     private int _menuCacheOpacity = -1;
     private volatile bool _menuCacheInvalidated;
     private ToolStripMenuItem? _controlBarToggleItem;
-    private ToolStripMenuItem? _dockBarToggleItem;
     public static readonly TimeSpan MenuCacheTtl = TimeSpan.FromSeconds(60);
 
     public HotNavsTrayService(IServiceProvider serviceProvider)
@@ -187,9 +186,7 @@ public class HotNavsTrayService : IDisposable
         try
         {
             if (_controlBarToggleItem != null)
-                _controlBarToggleItem.Text = barToggles.IsControlBarVisible ? "📊 Hide Control Bar" : "📊 Show Control Bar";
-            if (_dockBarToggleItem != null)
-                _dockBarToggleItem.Text = barToggles.IsDockBarVisible ? "📎 Hide Dock Bar" : "📎 Show Dock Bar";
+                _controlBarToggleItem.Text = barToggles.IsControlBarVisible ? "🟰 Hide Dock" : "🟰 Show Dock";
         }
         catch { /* Toggle labels are cosmetic; never block the menu */ }
     }
@@ -401,13 +398,9 @@ public class HotNavsTrayService : IDisposable
         var barToggles = _serviceProvider.GetService<ITrayBarToggleService>();
         if (barToggles != null)
         {
-            _controlBarToggleItem = new ToolStripMenuItem("📊 Show Control Bar") { Padding = new Padding(8, 6, 8, 6) };
+            _controlBarToggleItem = new ToolStripMenuItem("🟰 Show Dock") { Padding = new Padding(8, 6, 8, 6) };
             _controlBarToggleItem.Click += (s, e) => { try { barToggles.ToggleControlBar(); } catch { } };
             menu.Items.Add(_controlBarToggleItem);
-
-            _dockBarToggleItem = new ToolStripMenuItem("📎 Show Dock Bar") { Padding = new Padding(8, 6, 8, 6) };
-            _dockBarToggleItem.Click += (s, e) => { try { barToggles.ToggleDockBar(); } catch { } };
-            menu.Items.Add(_dockBarToggleItem);
         }
 
         // Quick Launch and Main Menu items (reuse the single flat link load above)

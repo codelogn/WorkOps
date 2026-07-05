@@ -434,6 +434,13 @@ public partial class EdgeDockWindow : Window
         }
     }
 
+    private void ToggleDock_Click(object sender, RoutedEventArgs e)
+    {
+        var app = Application.Current as App;
+        if (app == null) return;
+        _ = app.SetWidgetControlBarVisibleAsync(!app.IsWidgetControlBarVisible);
+    }
+
     private void DockClose_Click(object sender, RoutedEventArgs e)
     {
         // Hide the dock (don't close — allow re-opening from settings)
