@@ -101,6 +101,30 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | StickyNoteFontSize | double? | Font size in points |
 | IsFavorite | bool | Whether the link is marked as favorite |
 | EventAutomationConfigJson | string? | JSON-serialized EventAutomationConfig |
+| WhiteboardConfigJson | string? | JSON: Excalidraw scene, checklist, template, background |
+| WhiteboardSearchText | string? | Denormalized searchable text from board content |
+
+`WhiteboardConfigJson` structure:
+
+| Field | Description |
+|-------|-------------|
+| excalidrawData | JSON string: elements, appState, files |
+| checklistItems | Array of `{ text, done }` |
+| selectedTemplate | First-open template key (`blank`, `kanban`, …) |
+| backgroundPattern | `grid`, `dots`, `none`, `transparent` |
+| backgroundColor | Hex color (e.g. `#f8f9fa`) |
+
+### WhiteboardSnapshots
+
+Named point-in-time saves for whiteboard links.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| Id | int (PK) | Snapshot id |
+| LinkId | int (FK) | Whiteboard link |
+| Name | string | User-defined snapshot name |
+| SceneJson | string | Full scene JSON at save time |
+| CreatedAt | DateTime | UTC timestamp |
 
 ### Tags
 
@@ -336,11 +360,25 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 - **ComponentInstances** → has many **InstanceVersions**
 - **HotNavs** → has many **HotNavRoots**
 
+## Performance indexes (Links)
+
+Applied automatically on startup via `EnsureSchemaUpdatesAsync`:
+
+| Index | Column(s) | Used by |
+|-------|-----------|---------|
+| `IX_Links_Type_StartAt` | Type, StartAt | Reminder polling |
+| `IX_Links_IsWinStartEnabled` | IsWinStartEnabled | Windows startup links |
+| `IX_Links_EnableCronSchedule` | EnableCronSchedule | Cron scheduler |
+| `IX_Links_StickyNotePinned` | StickyNotePinned | Pinned sticky notes at launch |
+| `IX_Links_IsHotclick` | IsHotclick | Hotclicks filtering |
+| `IX_Links_IsFavorite` | IsFavorite | Favorites bar |
+
 ## Migrations
 
 - Managed via EF Core `MigrateAsync()` plus manual `EnsureSchemaUpdatesAsync()` on every startup
 - Database auto-created on first run with seed data (sample folders and component types)
-- **Pre-migration backup**: automatic (default) or prompted when schema work is required
+- **Pre-migration backup**: automatic (default) or prompted when schema work is required; if backup fails, user must confirm before migration proceeds
+- Failed schema steps block startup (`Success=false`); `App.SchemaRevision` is not advanced until all steps succeed
 - Backup files: `winwork_bk_YYYYMMDD_HHmmss.db` in `Documents\WinWork\Backups` (or custom **BackupFolder**)
 - **Integrity check** (`PRAGMA integrity_check`) runs before migration; failures block DDL
 - **Logs**: `%AppData%\WinWork\winwork_db_init.log`, `%AppData%\WinWork\logs\startup\latest.log`

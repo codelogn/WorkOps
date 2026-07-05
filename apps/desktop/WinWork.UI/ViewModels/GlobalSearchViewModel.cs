@@ -193,7 +193,7 @@ namespace WinWork.UI.ViewModels
                 // Phase 3: fuzzy match — load all links, append those not yet shown.
                 if (isSingleWord)
                 {
-                    var allLinks = await _linkService.GetAllLinksAsync();
+                    var allLinks = await _linkService.GetAllLinksFlatAsync();
                     if (token.IsCancellationRequested) return;
 
                     var phase3 = allLinks

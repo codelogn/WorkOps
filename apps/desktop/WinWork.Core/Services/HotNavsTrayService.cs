@@ -23,6 +23,17 @@ public class HotNavsTrayService : IDisposable
     private ContextMenuStrip? _currentMenu;
     private DateTime _menuClosedTime = DateTime.MinValue;
 
+    // Cached menu: static structure is expensive to rebuild (link/hotnav queries),
+    // so reuse it across opens until data changes, settings change, or the TTL expires.
+    private ContextMenuStrip? _cachedMenu;
+    private DateTime _menuCacheBuiltAt = DateTime.MinValue;
+    private string _menuCacheColorHex = string.Empty;
+    private int _menuCacheOpacity = -1;
+    private volatile bool _menuCacheInvalidated;
+    private ToolStripMenuItem? _controlBarToggleItem;
+    private ToolStripMenuItem? _dockBarToggleItem;
+    public static readonly TimeSpan MenuCacheTtl = TimeSpan.FromSeconds(60);
+
     public HotNavsTrayService(IServiceProvider serviceProvider)
     {
         _serviceProvider = serviceProvider;
@@ -45,6 +56,15 @@ public class HotNavsTrayService : IDisposable
         _openTodaysLog = openTodaysLog;
         _openLogsDirectory = openLogsDirectory;
 
+        // Invalidate the cached menu whenever links or apps change so the
+        // WinWork / Hotclicks / Quick Launch sections stay fresh.
+        var changeNotifier = _serviceProvider.GetService<IDataChangeNotifier>();
+        if (changeNotifier != null)
+        {
+            changeNotifier.LinkChanged += (_, _) => _menuCacheInvalidated = true;
+            changeNotifier.AppChanged += (_, _) => _menuCacheInvalidated = true;
+        }
+
         _notifyIcon = new NotifyIcon
         {
             Icon = icon,
@@ -62,11 +82,10 @@ public class HotNavsTrayService : IDisposable
                     return;
                 }
                 
-                // Close any existing menu first
+                // Close any existing menu first (don't dispose — the menu is cached for reuse)
                 if (_currentMenu != null)
                 {
                     _currentMenu.Close();
-                    _currentMenu.Dispose();
                     _currentMenu = null;
                     return; // Just close, don't reopen
                 }
@@ -110,8 +129,6 @@ public class HotNavsTrayService : IDisposable
         if (_notifyIcon == null)
             return;
 
-        var menu = new ContextMenuStrip();
-        
         // Load main app background color/opacity settings (same as all windows)
         var settingsService = _serviceProvider.GetService<ISettingsService>();
         string trayMenuColorHex = "#2B2D30"; // Default matches app windows
@@ -122,7 +139,65 @@ public class HotNavsTrayService : IDisposable
             trayMenuColorHex = await settingsService.GetBackgroundColorAsync();
             trayMenuOpacity = await settingsService.GetBackgroundOpacityAsync();
         }
-        
+
+        if (!IsMenuCacheValid(
+                _cachedMenu != null && !_cachedMenu.IsDisposed, _menuCacheInvalidated,
+                _menuCacheBuiltAt, DateTime.Now, MenuCacheTtl,
+                _menuCacheColorHex, trayMenuColorHex, _menuCacheOpacity, trayMenuOpacity))
+        {
+            _cachedMenu?.Dispose();
+            _cachedMenu = await BuildMenuAsync(trayMenuColorHex, trayMenuOpacity);
+            _menuCacheBuiltAt = DateTime.Now;
+            _menuCacheColorHex = trayMenuColorHex;
+            _menuCacheOpacity = trayMenuOpacity;
+            _menuCacheInvalidated = false;
+        }
+
+        // Bar visibility can change between opens without invalidating the cache,
+        // so always refresh the Show/Hide labels just before displaying.
+        RefreshBarToggleLabels();
+
+        _currentMenu = _cachedMenu;
+        _cachedMenu!.Show(Cursor.Position);
+    }
+
+    /// <summary>
+    /// Pure cache-validity check for the tray menu: valid only when a menu exists,
+    /// no data change occurred, the TTL hasn't elapsed, and theme settings are unchanged.
+    /// </summary>
+    public static bool IsMenuCacheValid(
+        bool hasCachedMenu, bool invalidated,
+        DateTime builtAt, DateTime now, TimeSpan ttl,
+        string cachedColorHex, string currentColorHex,
+        int cachedOpacity, int currentOpacity)
+    {
+        if (!hasCachedMenu || invalidated)
+            return false;
+        if (now - builtAt >= ttl)
+            return false;
+        return cachedColorHex == currentColorHex && cachedOpacity == currentOpacity;
+    }
+
+    private void RefreshBarToggleLabels()
+    {
+        var barToggles = _serviceProvider.GetService<ITrayBarToggleService>();
+        if (barToggles == null)
+            return;
+
+        try
+        {
+            if (_controlBarToggleItem != null)
+                _controlBarToggleItem.Text = barToggles.IsControlBarVisible ? "📊 Hide Control Bar" : "📊 Show Control Bar";
+            if (_dockBarToggleItem != null)
+                _dockBarToggleItem.Text = barToggles.IsDockBarVisible ? "📎 Hide Dock Bar" : "📎 Show Dock Bar";
+        }
+        catch { /* Toggle labels are cosmetic; never block the menu */ }
+    }
+
+    private async Task<ContextMenuStrip> BuildMenuAsync(string trayMenuColorHex, int trayMenuOpacity)
+    {
+        var menu = new ContextMenuStrip();
+
         // Parse hex color and apply opacity
         Color baseColor = ColorTranslator.FromHtml(trayMenuColorHex);
         int alpha = (int)(trayMenuOpacity / 100.0 * 255);
@@ -150,8 +225,7 @@ public class HotNavsTrayService : IDisposable
         // Style dropdown recursively (covers all nested children)
         StyleDropdownRecursive(hotNavsHeader, menuColor, trayMenuOpacity / 100.0);
         
-        // Store reference and track close time
-        _currentMenu = menu;
+        // Track close time (the open-menu reference is assigned by ShowMenuAsync)
         menu.Closed += (s, e) => 
         { 
             _currentMenu = null; 
@@ -199,14 +273,29 @@ public class HotNavsTrayService : IDisposable
         // Add separator
         menu.Items.Add(new ToolStripSeparator());
 
-        // Add WinWork section (all links) if service is available
+        // Load all links once for WinWork tree, Quick Launch, and Main Menu sections.
+        IReadOnlyList<Link>? flatLinks = null;
+        ILookup<int?, Link>? childrenByParent = null;
+        ILinkOpenerService? sharedLinkOpener = null;
+
         using (var scope = _serviceProvider.CreateScope())
         {
             var linkService = scope.ServiceProvider.GetService<WinWork.Core.Interfaces.ILinkService>();
-            var linkOpenerService = scope.ServiceProvider.GetService<ILinkOpenerService>();
+            sharedLinkOpener = scope.ServiceProvider.GetService<ILinkOpenerService>();
             
-            if (linkService != null && linkOpenerService != null)
+            if (linkService != null && sharedLinkOpener != null)
             {
+                try
+                {
+                    flatLinks = await linkService.GetAllLinksFlatAsync();
+                    childrenByParent = LinkTreeBuilder.GroupByParentId(flatLinks);
+                }
+                catch
+                {
+                    flatLinks = null;
+                    childrenByParent = null;
+                }
+
                 var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") 
                 { 
                     Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
@@ -214,26 +303,25 @@ public class HotNavsTrayService : IDisposable
                     Padding = new Padding(8, 6, 8, 6)
                 };
                 
-                // Style dropdown recursively (covers all nested children)
                 StyleDropdownRecursive(winWorkHeader, menuColor, trayMenuOpacity / 100.0);
                 
                 try
                 {
-                    var rootLinks = await linkService.GetRootLinksAsync();
-                    foreach (var link in rootLinks.OrderBy(l => l.SortOrder))
+                    if (childrenByParent != null && sharedLinkOpener != null)
                     {
-                        var linkItem = await CreateLinkMenuItemAsync(link, linkService, linkOpenerService);
-                        winWorkHeader.DropDownItems.Add(linkItem);
+                        foreach (var link in childrenByParent[null].OrderBy(l => l.SortOrder))
+                        {
+                            winWorkHeader.DropDownItems.Add(
+                                CreateLinkMenuItemFromLookup(link, childrenByParent, sharedLinkOpener));
+                        }
                     }
                 }
                 catch { 
-                    // If there's an error, add an error item
                     winWorkHeader.DropDownItems.Add(new ToolStripMenuItem("Error loading links") { Enabled = false });
                 }
                 menu.Items.Add(winWorkHeader);
                 menu.Items.Add(new ToolStripSeparator());
 
-                // Add Hotclicks section (tags with hotclick links)
                 var hotclicksHeader = new ToolStripMenuItem("🔥 Hotclicks") 
                 { 
                     Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
@@ -241,7 +329,6 @@ public class HotNavsTrayService : IDisposable
                     Padding = new Padding(8, 6, 8, 6)
                 };
                 
-                // Style dropdown recursively (covers all nested children)
                 StyleDropdownRecursive(hotclicksHeader, menuColor, trayMenuOpacity / 100.0);
                 
                 try
@@ -249,7 +336,7 @@ public class HotNavsTrayService : IDisposable
                     var tagService = scope.ServiceProvider.GetService<ITagService>();
                     if (tagService != null)
                     {
-                        await CreateHotclicksTagMenuAsync(hotclicksHeader, tagService, linkOpenerService);
+                        await CreateHotclicksTagMenuAsync(hotclicksHeader, tagService, sharedLinkOpener);
                     }
                     else
                     {
@@ -257,7 +344,6 @@ public class HotNavsTrayService : IDisposable
                     }
                 }
                 catch { 
-                    // If there's an error, add an error item
                     hotclicksHeader.DropDownItems.Add(new ToolStripMenuItem("Error loading hotclicks") { Enabled = false });
                 }
                 menu.Items.Add(hotclicksHeader);
@@ -310,78 +396,66 @@ public class HotNavsTrayService : IDisposable
             menu.Items.Add(mainWindowItem);
         }
 
-        // Add Quick Launch submenu (items with TrayMenuPlacement = "QuickLaunch")
-        using (var qlScope = _serviceProvider.CreateScope())
+        // Show/Hide toggles for the floating bars; labels are refreshed on every
+        // menu open (see RefreshBarToggleLabels) since the menu itself is cached.
+        var barToggles = _serviceProvider.GetService<ITrayBarToggleService>();
+        if (barToggles != null)
         {
-            var qlLinkService = qlScope.ServiceProvider.GetService<WinWork.Core.Interfaces.ILinkService>();
-            var qlLinkOpenerService = qlScope.ServiceProvider.GetService<ILinkOpenerService>();
-            
-            if (qlLinkService != null)
-            {
-                try
-                {
-                    var allLinks = await qlLinkService.GetAllLinksAsync();
-                    var quickLaunchLinks = allLinks
-                        .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement) && 
-                                    l.TrayMenuPlacement.Trim().Equals("QuickLaunch", StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(l => l.SortOrder)
-                        .ToList();
-                    
-                    if (quickLaunchLinks.Count > 0)
-                    {
-                        var quickLaunchHeader = new ToolStripMenuItem("⚡ Quick Launch") 
-                        { 
-                            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-                            ForeColor = Color.FromArgb(96, 165, 250),
-                            Padding = new Padding(8, 6, 8, 6)
-                        };
-                        
-                        // Style dropdown recursively (covers all nested children)
-                        StyleDropdownRecursive(quickLaunchHeader, menuColor, trayMenuOpacity / 100.0);
-                        
-                        foreach (var link in quickLaunchLinks)
-                        {
-                            var linkItem = await CreateLinkMenuItemAsync(link, qlLinkService, qlLinkOpenerService);
-                            quickLaunchHeader.DropDownItems.Add(linkItem);
-                        }
-                        
-                        menu.Items.Add(quickLaunchHeader);
-                    }
-                }
-                catch { /* Ignore errors loading Quick Launch */ }
-            }
+            _controlBarToggleItem = new ToolStripMenuItem("📊 Show Control Bar") { Padding = new Padding(8, 6, 8, 6) };
+            _controlBarToggleItem.Click += (s, e) => { try { barToggles.ToggleControlBar(); } catch { } };
+            menu.Items.Add(_controlBarToggleItem);
+
+            _dockBarToggleItem = new ToolStripMenuItem("📎 Show Dock Bar") { Padding = new Padding(8, 6, 8, 6) };
+            _dockBarToggleItem.Click += (s, e) => { try { barToggles.ToggleDockBar(); } catch { } };
+            menu.Items.Add(_dockBarToggleItem);
         }
-        
-        // Add Main Menu items directly (items with TrayMenuPlacement = "MainMenu")
-        using (var mmScope = _serviceProvider.CreateScope())
+
+        // Quick Launch and Main Menu items (reuse the single flat link load above)
+        if (flatLinks != null && sharedLinkOpener != null && childrenByParent != null)
         {
-            var mmLinkService = mmScope.ServiceProvider.GetService<WinWork.Core.Interfaces.ILinkService>();
-            var mmLinkOpenerService = mmScope.ServiceProvider.GetService<ILinkOpenerService>();
-            
-            if (mmLinkService != null)
+            try
             {
-                try
+                var quickLaunchLinks = flatLinks
+                    .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement)
+                        && l.TrayMenuPlacement.Trim().Equals("QuickLaunch", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(l => l.SortOrder)
+                    .ToList();
+
+                if (quickLaunchLinks.Count > 0)
                 {
-                    var allLinks = await mmLinkService.GetAllLinksAsync();
-                    var mainMenuLinks = allLinks
-                        .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement) && 
-                                    l.TrayMenuPlacement.Trim().Equals("MainMenu", StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(l => l.SortOrder)
-                        .ToList();
-                    
-                    if (mainMenuLinks.Count > 0)
+                    var quickLaunchHeader = new ToolStripMenuItem("⚡ Quick Launch")
                     {
-                        menu.Items.Add(new ToolStripSeparator());
-                        
-                        foreach (var link in mainMenuLinks)
-                        {
-                            var linkItem = await CreateLinkMenuItemAsync(link, mmLinkService, mmLinkOpenerService);
-                            menu.Items.Add(linkItem);
-                        }
+                        Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                        ForeColor = Color.FromArgb(96, 165, 250),
+                        Padding = new Padding(8, 6, 8, 6)
+                    };
+                    StyleDropdownRecursive(quickLaunchHeader, menuColor, trayMenuOpacity / 100.0);
+
+                    foreach (var link in quickLaunchLinks)
+                    {
+                        quickLaunchHeader.DropDownItems.Add(
+                            CreateLinkMenuItemFromLookup(link, childrenByParent, sharedLinkOpener));
+                    }
+
+                    menu.Items.Add(quickLaunchHeader);
+                }
+
+                var mainMenuLinks = flatLinks
+                    .Where(l => !string.IsNullOrWhiteSpace(l.TrayMenuPlacement)
+                        && l.TrayMenuPlacement.Trim().Equals("MainMenu", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(l => l.SortOrder)
+                    .ToList();
+
+                if (mainMenuLinks.Count > 0)
+                {
+                    menu.Items.Add(new ToolStripSeparator());
+                    foreach (var link in mainMenuLinks)
+                    {
+                        menu.Items.Add(CreateLinkMenuItemFromLookup(link, childrenByParent, sharedLinkOpener));
                     }
                 }
-                catch { /* Ignore errors loading Main Menu items */ }
             }
+            catch { /* Ignore errors loading tray placement items */ }
         }
 
         if (_openSettings != null)
@@ -423,9 +497,7 @@ public class HotNavsTrayService : IDisposable
         };
         menu.Items.Add(exitItem);
 
-        // Show menu next to tray icon
-        var pos = Cursor.Position;
-        menu.Show(pos);
+        return menu;
     }
 
     private void ShowContextMenu()
@@ -542,6 +614,53 @@ public class HotNavsTrayService : IDisposable
             menuItem.ToolTipText = "Access denied";
         }
         catch { menuItem.Enabled = false; }
+    }
+
+    private ToolStripMenuItem CreateLinkMenuItemFromLookup(
+        Link link,
+        ILookup<int?, Link> childrenByParent,
+        ILinkOpenerService linkOpenerService)
+    {
+        var item = new ToolStripMenuItem(GetIconForLinkType(link.Type) + " " + link.Name);
+        item.Tag = link;
+
+        var children = childrenByParent[link.Id].OrderBy(l => l.SortOrder).ToList();
+        var hasChildren = children.Count > 0;
+
+        if (hasChildren)
+        {
+            item.DropDownOpening += (s, e) =>
+            {
+                if (item.DropDownItems.Count == 0)
+                {
+                    foreach (var child in children)
+                    {
+                        item.DropDownItems.Add(
+                            CreateLinkMenuItemFromLookup(child, childrenByParent, linkOpenerService));
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(link.Url))
+                    {
+                        var openParentItem = new ToolStripMenuItem("📂 Open This Folder");
+                        openParentItem.Click += async (s2, e2) =>
+                        {
+                            try { await linkOpenerService.OpenAsync(link); } catch { }
+                        };
+                        item.DropDownItems.Insert(0, openParentItem);
+                        item.DropDownItems.Insert(1, new ToolStripSeparator());
+                    }
+                }
+            };
+        }
+        else
+        {
+            item.Click += async (s, e) =>
+            {
+                try { await linkOpenerService.OpenAsync(link); } catch { }
+            };
+        }
+
+        return item;
     }
 
     private async Task<ToolStripMenuItem> CreateLinkMenuItemAsync(Link link, WinWork.Core.Interfaces.ILinkService linkService, ILinkOpenerService linkOpenerService)
@@ -742,6 +861,8 @@ public class HotNavsTrayService : IDisposable
 
     public void Dispose()
     {
+        _cachedMenu?.Dispose();
+        _cachedMenu = null;
         _notifyIcon?.Dispose();
         _notifyIcon = null;
     }

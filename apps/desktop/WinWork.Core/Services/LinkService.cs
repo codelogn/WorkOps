@@ -31,6 +31,31 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         return await _linkRepository.GetAllAsync();
     }
 
+    public async Task<IReadOnlyList<Link>> GetAllLinksFlatAsync()
+    {
+        return await _linkRepository.GetAllFlatAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetReminderCandidateLinksAsync()
+    {
+        return await _linkRepository.GetReminderCandidatesAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetCronEnabledLinksAsync()
+    {
+        return await _linkRepository.GetCronEnabledAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetPinnedStickyNotesAsync()
+    {
+        return await _linkRepository.GetPinnedStickyNotesAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetByTrayMenuPlacementAsync(string placement)
+    {
+        return await _linkRepository.GetByTrayMenuPlacementAsync(placement);
+    }
+
     public async Task<Link?> GetLinkAsync(int id)
     {
         return await _linkRepository.GetByIdAsync(id);
@@ -323,8 +348,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
 
     public async Task<IEnumerable<Link>> GetStartupEnabledLinksAsync()
     {
-        var allLinks = await _linkRepository.GetAllAsync();
-        return allLinks.Where(link => link.IsWinStartEnabled && link.Type != LinkType.Folder);
+        return await _linkRepository.GetStartupEnabledAsync();
     }
 
     public async Task<IEnumerable<Link>> GetFavoritesAsync()

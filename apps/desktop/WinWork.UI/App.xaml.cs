@@ -34,6 +34,11 @@ public partial class App : Application
     private WinWork.UI.Views.DockBarWindow? _dockBarWindow;
     private PendingUpgradeNotification? _pendingUpgradeNotification;
 
+    // Currently registered configurable hotkeys, so re-applying from Settings can
+    // unregister the old gestures before registering the new ones.
+    private (System.Windows.Input.Key Key, System.Windows.Input.ModifierKeys Modifiers)? _searchHotkey;
+    private (System.Windows.Input.Key Key, System.Windows.Input.ModifierKeys Modifiers)? _controlBarHotkey;
+
     private sealed class PendingUpgradeNotification
     {
         public string Title { get; init; } = "";
@@ -178,6 +183,40 @@ public partial class App : Application
         };
     }
 
+    private static bool PromptContinueAfterBackupFailed(bool autoBackupAttempted)
+    {
+        var intro = autoBackupAttempted
+            ? "WinWork could not create an automatic backup before upgrading your database."
+            : "WinWork could not create the backup you requested before upgrading your database.";
+
+        var result = MessageBox.Show(
+            $"{intro}\n\nContinuing without a backup may risk data loss if the upgrade fails.\n\nContinue anyway?",
+            "Backup Failed",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (result == MessageBoxResult.Yes)
+        {
+            StartupSessionLogger.Log("User chose to continue upgrade without backup after backup failure");
+            return true;
+        }
+
+        StartupSessionLogger.Log("User cancelled database upgrade after backup failure");
+        return false;
+    }
+
+    private static async Task RecordBackupSuccessAsync(ISettingsService settingsService, string backupPath)
+    {
+        try
+        {
+            await settingsService.SetSettingAsync("LastBackupUtc", DateTime.UtcNow.ToString("o"));
+        }
+        catch
+        {
+            // Best-effort
+        }
+    }
+
     private async Task<bool> InitializeDatabaseWithUpgradeAsync(IServiceScope scope)
     {
         var upgradeService = scope.ServiceProvider.GetRequiredService<IStartupUpgradeService>();
@@ -216,7 +255,21 @@ public partial class App : Application
                 StartupSessionLogger.Log(backupPath != null
                     ? $"Pre-migration auto-backup: {backupPath}"
                     : "Pre-migration auto-backup failed");
-                backupChoice = BackupGateChoice.BackupAndContinue;
+
+                if (backupPath != null)
+                {
+                    await RecordBackupSuccessAsync(settingsService, backupPath);
+                    backupChoice = BackupGateChoice.BackupAndContinue;
+                }
+                else if (!PromptContinueAfterBackupFailed(autoBackupAttempted: true))
+                {
+                    Shutdown(0);
+                    return false;
+                }
+                else
+                {
+                    backupChoice = BackupGateChoice.ContinueWithoutBackup;
+                }
             }
             else
             {
@@ -235,6 +288,20 @@ public partial class App : Application
                     StartupSessionLogger.Log(backupPath != null
                         ? $"Pre-migration backup: {backupPath}"
                         : "Pre-migration backup failed");
+
+                    if (backupPath != null)
+                    {
+                        await RecordBackupSuccessAsync(settingsService, backupPath);
+                    }
+                    else if (!PromptContinueAfterBackupFailed(autoBackupAttempted: false))
+                    {
+                        Shutdown(0);
+                        return false;
+                    }
+                    else
+                    {
+                        backupChoice = BackupGateChoice.ContinueWithoutBackup;
+                    }
                 }
             }
         }
@@ -254,13 +321,31 @@ public partial class App : Application
 
         if (!upgradeResult.Success)
         {
-            throw new ApplicationException(upgradeResult.ErrorMessage ?? "Database upgrade failed");
-        }
+            if (upgradeResult.SchemaUpdateResult?.HasFailures == true)
+            {
+                var failedSteps = upgradeResult.SchemaUpdateResult.Steps
+                    .Where(s => !s.Success && !s.Skipped)
+                    .ToList();
 
-        if (upgradeResult.SchemaUpdateResult?.HasFailures == true)
-        {
-            foreach (var failed in upgradeResult.SchemaUpdateResult.Steps.Where(s => !s.Success && !s.Skipped))
-                StartupSessionLogger.Log($"Schema warning [{failed.StepName}]: {failed.ErrorMessage}");
+                foreach (var failed in failedSteps)
+                    StartupSessionLogger.Log($"Schema failure [{failed.StepName}]: {failed.ErrorMessage}");
+
+                var detail = string.Join("\n", failedSteps.Select(f => $"- {f.StepName}: {f.ErrorMessage}"));
+                var backupHint = !string.IsNullOrEmpty(upgradeResult.BackupPath ?? backupPath)
+                    ? $"\n\nBackup: {upgradeResult.BackupPath ?? backupPath}"
+                    : "";
+
+                ShowErrorDialog(
+                    "Database Upgrade Failed",
+                    "WinWork could not complete all database schema updates.",
+                    $"Failed steps:\n{detail}{backupHint}\n\n" +
+                    "Try restoring from a backup in Documents\\WinWork\\Backups, then contact support with " +
+                    "Settings → Help → System Info & Logs.");
+                Shutdown(1);
+                return false;
+            }
+
+            throw new ApplicationException(upgradeResult.ErrorMessage ?? "Database upgrade failed");
         }
 
         if (preflight.IsVersionUpgrade)
@@ -462,6 +547,19 @@ public partial class App : Application
 
             // Check and install WebView2 Runtime if needed (required for App Designer)
             await EnsureWebView2RuntimeInstalled();
+
+            var missingAssets = StartupSessionLogger.LogInstallManifest(DatabaseConfiguration.GetDatabasePath());
+            if (missingAssets.Count > 0)
+            {
+                MessageBox.Show(
+                    "Some WinWork components are missing from the install folder:\n\n" +
+                    string.Join("\n", missingAssets.Select(a => $"• {a}")) +
+                    "\n\nWhiteboard and App Designer require the full publish folder (including wwwroot\\). " +
+                    "Re-extract the release zip or re-run run_and_publish.ps1.",
+                    "Incomplete Installation",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
 
             // Single instance check - prevent multiple WinWork instances
             bool isNewInstance;
@@ -1383,6 +1481,8 @@ public partial class App : Application
                 {
                     FileLogger.Log("Initializing system tray service...");
                     hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
+                    // Bar visibility/toggling is exposed to the tray via ITrayBarToggleService
+                    // (registered in AddWinWorkUI), so no delegates are needed here.
                     await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory);
                     FileLogger.Log("SUCCESS: System tray service initialized successfully");
                 }
@@ -1403,12 +1503,12 @@ public partial class App : Application
                         var globalHotkeyService = _host.Services.GetService<WinWork.UI.Services.IGlobalHotkeyService>();
                         if (globalHotkeyService != null)
                         {
-                            // Register Ctrl+Shift+W for global search
-                            globalHotkeyService.RegisterHotkey(
-                                System.Windows.Input.Key.W, 
-                                System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift, 
-                                openGlobalSearch);
-                            FileLogger.Log("Global hotkey service initialized successfully (Ctrl+Shift+W registered)");
+                            // Register the configurable hotkeys (search, control bar) from settings
+                            var hotkeyError = await ApplyGlobalHotkeysFromSettingsAsync();
+                            if (hotkeyError == null)
+                                FileLogger.Log("Global hotkey service initialized successfully (hotkeys registered from settings)");
+                            else
+                                FileLogger.Log($"WARNING: Global hotkey registration issue: {hotkeyError}", Microsoft.Extensions.Logging.LogLevel.Warning);
                         }
                         else
                         {
@@ -1462,10 +1562,7 @@ public partial class App : Application
                         var linkServiceForPins = _host.Services.GetService<WinWork.Core.Interfaces.ILinkService>();
                         if (linkServiceForPins != null)
                         {
-                            var allLinks = await linkServiceForPins.GetAllLinksAsync();
-                            var pinnedNotes = allLinks
-                                .Where(l => l.Type == WinWork.Models.LinkType.StickyNote && l.StickyNotePinned)
-                                .ToList();
+                            var pinnedNotes = await linkServiceForPins.GetPinnedStickyNotesAsync();
                             FileLogger.Log($"STARTUP: Found {pinnedNotes.Count} pinned sticky note(s) to reopen");
 
                             foreach (var link in pinnedNotes)
@@ -2609,6 +2706,22 @@ public partial class App : Application
         });
     }
 
+    /// <summary>Raised after the widget control bar is shown or hidden.</summary>
+    public event EventHandler? WidgetControlBarVisibilityChanged;
+
+    /// <summary>Raised after the horizontal dock bar is shown or hidden.</summary>
+    public event EventHandler? DockBarVisibilityChanged;
+
+    private void RaiseWidgetControlBarVisibilityChanged()
+    {
+        Dispatcher.BeginInvoke(() => WidgetControlBarVisibilityChanged?.Invoke(this, EventArgs.Empty));
+    }
+
+    private void RaiseDockBarVisibilityChanged()
+    {
+        Dispatcher.BeginInvoke(() => DockBarVisibilityChanged?.Invoke(this, EventArgs.Empty));
+    }
+
     /// <summary>
     /// Show the horizontal widget control bar.
     /// </summary>
@@ -2630,6 +2743,7 @@ public partial class App : Application
                     var mode = await settingsSvc.GetWidgetModeAsync("WidgetControlBar");
                     WinWork.UI.Utils.WidgetDisplayMode.Apply(_widgetControlBar, mode);
                 }
+                RaiseWidgetControlBarVisibilityChanged();
             }
             catch (Exception ex)
             {
@@ -2645,9 +2759,103 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
-            try { _widgetControlBar?.Hide(); }
+            try
+            {
+                _widgetControlBar?.Hide();
+                RaiseWidgetControlBarVisibilityChanged();
+            }
             catch (Exception ex) { FileLogger.LogException(ex, "App.HideWidgetControlBar"); }
         });
+    }
+
+    /// <summary>True when the widget control bar window exists and is visible.</summary>
+    public bool IsWidgetControlBarVisible =>
+        _widgetControlBar != null && _widgetControlBar.IsVisible;
+
+    /// <summary>Show or hide the widget control bar and persist the enabled setting.</summary>
+    public async Task SetWidgetControlBarVisibleAsync(bool visible)
+    {
+        var settingsSvc = Services?.GetService<ISettingsService>();
+        if (settingsSvc != null)
+            await settingsSvc.SetWidgetControlBarEnabledAsync(visible);
+
+        if (visible)
+            ShowWidgetControlBar();
+        else
+            HideWidgetControlBar();
+    }
+
+    /// <summary>Toggle widget control bar visibility from the main window or tray.</summary>
+    public void ToggleWidgetControlBar()
+    {
+        _ = SetWidgetControlBarVisibleAsync(!IsWidgetControlBarVisible);
+    }
+
+    /// <summary>
+    /// Read the configurable global hotkeys from settings, then (re)register them,
+    /// unregistering any previously registered gestures first. Called at startup and
+    /// from Settings → Interface → Global Hotkeys when the user applies new bindings.
+    /// Returns null on success, otherwise a user-displayable error summary.
+    /// </summary>
+    public async Task<string?> ApplyGlobalHotkeysFromSettingsAsync()
+    {
+        var hotkeyService = _host?.Services.GetService<IGlobalHotkeyService>();
+        var settingsService = Services?.GetService<ISettingsService>();
+        if (hotkeyService == null || settingsService == null)
+            return "Hotkey or settings service unavailable.";
+
+        var searchGestureText = await settingsService.GetSettingAsync("Hotkey.GlobalSearch") ?? "Ctrl+Shift+W";
+        var controlBarGestureText = await settingsService.GetSettingAsync("Hotkey.ToggleControlBar") ?? "Ctrl+Shift+B";
+
+        var errors = new List<string>();
+        _searchHotkey = RegisterConfigurableHotkey(
+            hotkeyService, searchGestureText, "global search", _searchHotkey,
+            () => ShowGlobalSearch(), errors);
+        _controlBarHotkey = RegisterConfigurableHotkey(
+            hotkeyService, controlBarGestureText, "control bar toggle", _controlBarHotkey,
+            ToggleWidgetControlBar, errors);
+
+        return errors.Count == 0 ? null : string.Join(" ", errors);
+    }
+
+    private static (System.Windows.Input.Key, System.Windows.Input.ModifierKeys)? RegisterConfigurableHotkey(
+        IGlobalHotkeyService hotkeyService, string gestureText, string label,
+        (System.Windows.Input.Key Key, System.Windows.Input.ModifierKeys Modifiers)? current,
+        Action callback, List<string> errors)
+    {
+        if (!WinWork.Core.Utils.HotkeyGestureParser.TryParse(gestureText, out var gesture)
+            || !TryConvertGesture(gesture!, out var key, out var modifiers))
+        {
+            errors.Add($"'{gestureText}' is not a valid {label} hotkey (expected e.g. Ctrl+Shift+W).");
+            return current;
+        }
+
+        if (current.HasValue && current.Value.Key == key && current.Value.Modifiers == modifiers)
+            return current; // unchanged — keep the existing registration
+
+        if (current.HasValue)
+            hotkeyService.UnregisterHotkey(current.Value.Key, current.Value.Modifiers);
+
+        if (!hotkeyService.RegisterHotkey(key, modifiers, callback))
+        {
+            errors.Add($"Could not register {label} hotkey '{gesture}' — it may already be in use by another application.");
+            return null;
+        }
+
+        FileLogger.Log($"Registered {label} hotkey: {gesture}");
+        return (key, modifiers);
+    }
+
+    private static bool TryConvertGesture(
+        WinWork.Core.Utils.HotkeyGesture gesture,
+        out System.Windows.Input.Key key, out System.Windows.Input.ModifierKeys modifiers)
+    {
+        modifiers = System.Windows.Input.ModifierKeys.None;
+        if (gesture.Control) modifiers |= System.Windows.Input.ModifierKeys.Control;
+        if (gesture.Shift) modifiers |= System.Windows.Input.ModifierKeys.Shift;
+        if (gesture.Alt) modifiers |= System.Windows.Input.ModifierKeys.Alt;
+        if (gesture.Windows) modifiers |= System.Windows.Input.ModifierKeys.Windows;
+        return Enum.TryParse(gesture.Key, ignoreCase: true, out key);
     }
 
     /// <summary>
@@ -2702,6 +2910,7 @@ public partial class App : Application
                     var mode = await settingsSvc.GetWidgetModeAsync("DockBar");
                     WinWork.UI.Utils.WidgetDisplayMode.Apply(_dockBarWindow, mode);
                 }
+                RaiseDockBarVisibilityChanged();
             }
             catch (Exception ex)
             {
@@ -2717,9 +2926,36 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
-            try { _dockBarWindow?.Hide(); }
+            try
+            {
+                _dockBarWindow?.Hide();
+                RaiseDockBarVisibilityChanged();
+            }
             catch (Exception ex) { FileLogger.LogException(ex, "App.HideDockBar"); }
         });
+    }
+
+    /// <summary>True when the horizontal dock bar window exists and is visible.</summary>
+    public bool IsDockBarVisible =>
+        _dockBarWindow != null && _dockBarWindow.IsVisible;
+
+    /// <summary>Show or hide the dock bar and persist the enabled setting.</summary>
+    public async Task SetDockBarVisibleAsync(bool visible)
+    {
+        var settingsSvc = Services?.GetService<ISettingsService>();
+        if (settingsSvc != null)
+            await settingsSvc.SetHorizontalDockEnabledAsync(visible);
+
+        if (visible)
+            ShowDockBar();
+        else
+            HideDockBar();
+    }
+
+    /// <summary>Toggle dock bar visibility from the main window or tray.</summary>
+    public void ToggleDockBar()
+    {
+        _ = SetDockBarVisibleAsync(!IsDockBarVisible);
     }
 
     /// <summary>

@@ -27,6 +27,158 @@
   white-space: nowrap;
 }
 
+/* Canvas background overlays (dots / transparent checkerboard) */
+.wb-root.wb-bg-dots {
+  --wb-dot-bg: #f8f9fa;
+  background-color: var(--wb-dot-bg);
+  background-image: radial-gradient(#adb5bd 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.wb-root.wb-bg-transparent {
+  background-color: #dee2e6;
+  background-image:
+    linear-gradient(45deg, #ced4da 25%, transparent 25%),
+    linear-gradient(-45deg, #ced4da 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ced4da 75%),
+    linear-gradient(-45deg, transparent 75%, #ced4da 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.wb-background-picker {
+  right: 12px;
+  top: 60px;
+  width: 260px;
+}
+
+.wb-bg-section {
+  margin-bottom: 12px;
+}
+
+.wb-bg-label {
+  display: block;
+  font-size: 11px;
+  opacity: 0.65;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.wb-bg-pattern-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.wb-bg-pattern-btn {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.wb-bg-pattern-btn.active {
+  background: rgba(25, 113, 194, 0.35);
+  border-color: rgba(116, 192, 252, 0.8);
+}
+
+.wb-bg-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.wb-bg-swatch {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+}
+
+.wb-bg-swatch:hover {
+  background: rgba(255,255,255,0.08);
+}
+
+.wb-bg-swatch-color {
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 4px;
+  height: 24px;
+  width: 100%;
+}
+
+.wb-bg-swatch-label {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.wb-bg-custom {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.wb-bg-custom input[type=color] {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  height: 32px;
+  padding: 0;
+  width: 40px;
+}
+
+.wb-bg-custom input[type=text] {
+  flex: 1;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.wb-screenshot-menu {
+  right: 12px;
+  top: 60px;
+  width: 220px;
+}
+
+.wb-screenshot-menu button {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  margin-bottom: 4px;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.wb-screenshot-menu button:hover {
+  background: rgba(255,255,255,0.1);
+}
+
+.wb-screenshot-menu button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.wb-screenshot-menu button:disabled:hover {
+  background: transparent;
+}
+
 /* Floating panels */
 .wb-panel {
   position: fixed;

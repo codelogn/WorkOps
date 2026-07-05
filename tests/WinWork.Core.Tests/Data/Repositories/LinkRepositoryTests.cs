@@ -315,4 +315,64 @@ public class LinkRepositoryTests
         var result = await sut.MoveAsync(9999, null, 0);
         Assert.False(result);
     }
+
+    [Fact]
+    public async Task GetAllFlatAsync_ReturnsLinksWithoutTracking()
+    {
+        using var ctx = DbContextFactory.Create();
+        ctx.Links.AddRange(MakeLink("A"), MakeLink("B"));
+        ctx.SaveChanges();
+
+        var sut = CreateSut(ctx);
+        var result = await sut.GetAllFlatAsync();
+        Assert.Equal(2, result.Count);
+    }
+
+    [Fact]
+    public async Task GetStartupEnabledAsync_FiltersCorrectly()
+    {
+        using var ctx = DbContextFactory.Create();
+        var enabled = MakeLink("Start");
+        enabled.IsWinStartEnabled = true;
+        var disabled = MakeLink("Skip");
+        ctx.Links.AddRange(enabled, disabled);
+        ctx.SaveChanges();
+
+        var sut = CreateSut(ctx);
+        var result = await sut.GetStartupEnabledAsync();
+        Assert.Single(result);
+        Assert.Equal("Start", result[0].Name);
+    }
+
+    [Fact]
+    public async Task GetReminderCandidatesAsync_OnlyToDoWithStartAt()
+    {
+        using var ctx = DbContextFactory.Create();
+        var todo = MakeLink("Due", LinkType.ToDo);
+        todo.StartAt = DateTime.UtcNow.AddHours(1);
+        var plain = MakeLink("Plain", LinkType.WebUrl);
+        ctx.Links.AddRange(todo, plain);
+        ctx.SaveChanges();
+
+        var sut = CreateSut(ctx);
+        var result = await sut.GetReminderCandidatesAsync();
+        Assert.Single(result);
+        Assert.Equal(LinkType.ToDo, result[0].Type);
+    }
+
+    [Fact]
+    public async Task GetPinnedStickyNotesAsync_OnlyPinned()
+    {
+        using var ctx = DbContextFactory.Create();
+        var pinned = MakeLink("Pin", LinkType.StickyNote);
+        pinned.StickyNotePinned = true;
+        var unpinned = MakeLink("No", LinkType.StickyNote);
+        ctx.Links.AddRange(pinned, unpinned);
+        ctx.SaveChanges();
+
+        var sut = CreateSut(ctx);
+        var result = await sut.GetPinnedStickyNotesAsync();
+        Assert.Single(result);
+        Assert.True(result[0].StickyNotePinned);
+    }
 }

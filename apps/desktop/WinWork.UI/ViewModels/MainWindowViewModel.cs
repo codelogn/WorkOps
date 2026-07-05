@@ -335,18 +335,18 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            var rootLinks = await _linkService.GetRootLinksAsync();
-            
-            // Ensure UI updates happen on UI thread
+            var flatLinks = await _linkService.GetAllLinksFlatAsync();
+            var tree = WinWork.Core.Utils.LinkTreeBuilder.BuildTree(flatLinks);
+
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
                 RootLinks.Clear();
             });
-            
-            foreach (var link in rootLinks)
+
+            foreach (var node in tree)
             {
-                var viewModel = await CreateLinkTreeItemAsync(link);
-                
+                var viewModel = CreateLinkTreeItemFromNode(node);
+
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     RootLinks.Add(viewModel);
@@ -424,12 +424,10 @@ public class MainWindowViewModel : ViewModelBase
         _isCheckingReminders = true;
         try
         {
-            var allLinks = await _linkService.GetAllLinksAsync();
+            var dueLinks = await _linkService.GetReminderCandidateLinksAsync();
             var now = DateTime.Now;
-            foreach (var link in allLinks)
+            foreach (var link in dueLinks)
             {
-                // ToDo items carry the schedule/reminder (the former Time type was merged into ToDo).
-                if (link.Type != LinkType.ToDo) continue;
                 if (!link.StartAt.HasValue) continue;
 
                 var effectiveNotifyTime = ReminderEvaluator.EffectiveNotifyTime(link);
@@ -503,6 +501,21 @@ public class MainWindowViewModel : ViewModelBase
         {
             DisplayErrorMessage($"Failed to show reminder overlay: {ex.Message}");
         }
+    }
+
+    private LinkTreeItemViewModel CreateLinkTreeItemFromNode(WinWork.Core.Utils.LinkTreeBuilder.LinkTreeNode node)
+    {
+        var childViewModels = node.Children
+            .Select(CreateLinkTreeItemFromNode)
+            .ToList();
+
+        var treeItem = new LinkTreeItemViewModel(node.Link, childViewModels);
+        treeItem.ExpansionStateChanged += OnTreeItemExpansionChanged;
+
+        foreach (var childVM in treeItem.Children)
+            childVM.Parent = treeItem;
+
+        return treeItem;
     }
 
     private async Task<LinkTreeItemViewModel> CreateLinkTreeItemAsync(Link link)

@@ -26,6 +26,75 @@ public class LinkRepository : ILinkRepository
             .ToListAsync();
     }
 
+    public async Task<IReadOnlyList<Link>> GetAllFlatAsync()
+    {
+        return await _context.Links
+            .AsNoTracking()
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
+            .OrderBy(l => l.ParentId)
+            .ThenBy(l => l.SortOrder)
+            .ThenBy(l => l.Name)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetStartupEnabledAsync()
+    {
+        return await _context.Links
+            .AsNoTracking()
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
+            .Where(l => l.IsWinStartEnabled && l.Type != LinkType.Folder)
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetCronEnabledAsync()
+    {
+        return await _context.Links
+            .AsNoTracking()
+            .Where(l => l.EnableCronSchedule
+                && !string.IsNullOrWhiteSpace(l.CronSchedule)
+                && (l.Type == LinkType.Terminal || l.Type == LinkType.EventAutomation))
+            .OrderBy(l => l.SortOrder)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetReminderCandidatesAsync()
+    {
+        return await _context.Links
+            .AsNoTracking()
+            .Where(l => l.Type == LinkType.ToDo && l.StartAt != null)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetPinnedStickyNotesAsync()
+    {
+        return await _context.Links
+            .AsNoTracking()
+            .Where(l => l.Type == LinkType.StickyNote && l.StickyNotePinned)
+            .OrderBy(l => l.SortOrder)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetByTrayMenuPlacementAsync(string placement)
+    {
+        if (string.IsNullOrWhiteSpace(placement))
+            return Array.Empty<Link>();
+
+        var normalized = placement.Trim();
+        return await _context.Links
+            .AsNoTracking()
+            .Include(l => l.LinkTags)
+                .ThenInclude(lt => lt.Tag)
+            .Where(l => l.TrayMenuPlacement != null
+                && l.TrayMenuPlacement.Trim().ToLower() == normalized.ToLower())
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name)
+            .ToListAsync();
+    }
+
     public async Task<Link?> GetByIdAsync(int id)
     {
         return await _context.Links
@@ -37,47 +106,25 @@ public class LinkRepository : ILinkRepository
 
     public async Task<IEnumerable<Link>> GetRootLinksAsync()
     {
-        
-        var totalCount = await _context.Links.CountAsync();
-        
-        // Check for orphaned items (items whose ParentId points to non-existent parents)
-        var orphanedItems = await _context.Links
-            .Where(l => l.ParentId != null && !_context.Links.Any(parent => parent.Id == l.ParentId))
-            .ToListAsync();
-        
-        if (orphanedItems.Any())
-        {
-            foreach (var orphan in orphanedItems)
-            {
-            }
-        }
-        
-        var rootCount = await _context.Links.Where(l => l.ParentId == null).CountAsync();
-        
-        // Get only true root items (ParentId == null) - orphaned items should be handled separately
-        var result = await _context.Links
-            .Include(l => l.Children.OrderBy(c => c.SortOrder))
+        return await _context.Links
+            .AsNoTracking()
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
             .Where(l => l.ParentId == null)
             .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name)
             .ToListAsync();
-            
-        foreach (var link in result)
-        {
-        }
-        
-        return result;
     }
 
     public async Task<IEnumerable<Link>> GetChildrenAsync(int parentId)
     {
         return await _context.Links
-            .Include(l => l.Children.OrderBy(c => c.SortOrder))
+            .AsNoTracking()
             .Include(l => l.LinkTags)
                 .ThenInclude(lt => lt.Tag)
             .Where(l => l.ParentId == parentId)
             .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name)
             .ToListAsync();
     }
 

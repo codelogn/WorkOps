@@ -406,7 +406,7 @@ public class LinkServiceTests
         var webUrl = new LinkBuilder().WithType(LinkType.WebUrl).WithId(2).Build();
         webUrl.IsWinStartEnabled = true;
 
-        _repo.Setup(r => r.GetAllAsync()).ReturnsAsync(new[] { folder, webUrl });
+        _repo.Setup(r => r.GetStartupEnabledAsync()).ReturnsAsync(new[] { webUrl });
 
         var result = (await _sut.GetStartupEnabledLinksAsync()).ToList();
         Assert.Single(result);
@@ -421,7 +421,7 @@ public class LinkServiceTests
         var disabled = new LinkBuilder().WithType(LinkType.WebUrl).WithId(2).Build();
         disabled.IsWinStartEnabled = false;
 
-        _repo.Setup(r => r.GetAllAsync()).ReturnsAsync(new[] { enabled, disabled });
+        _repo.Setup(r => r.GetStartupEnabledAsync()).ReturnsAsync(new[] { enabled });
 
         var result = (await _sut.GetStartupEnabledLinksAsync()).ToList();
         Assert.Single(result);

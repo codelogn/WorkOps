@@ -46,6 +46,18 @@ dotnet run --project apps/desktop/WinWork.UI
 dotnet build --configuration Release
 ```
 
+### Whiteboard React app
+
+The Excalidraw UI is a separate Vite/React package. Rebuild after changing `wwwroot/whiteboard-app/src/`:
+
+```powershell
+cd apps/desktop/WinWork.UI/wwwroot/whiteboard-app
+npm install
+npm run build
+```
+
+Output: `dist/` (built automatically during `dotnet build`; **not committed to git** — see `.gitignore`). See [WHITEBOARD.md](WHITEBOARD.md).
+
 ### Database Management
 
 ```bash
@@ -219,6 +231,26 @@ Remove-Item linker.db
 ### Database Initialization
 - Seeding logic only runs when the database is empty
 - Does not clear user data on startup
+
+---
+
+## Performance (link queries & settings)
+
+The desktop app avoids loading the full link graph on hot paths:
+
+| Area | Approach |
+|------|----------|
+| **Main link tree** | One flat query (`GetAllFlatAsync`) + in-memory `LinkTreeBuilder` (no per-folder N+1) |
+| **Reminders (30s)** | `GetReminderCandidatesAsync` — ToDo rows with `StartAt` only |
+| **Cron (60s)** | `GetCronEnabledAsync` — filtered SQL, not full table |
+| **Startup links / pinned stickies** | Targeted queries with indexes on `IsWinStartEnabled`, `StickyNotePinned` |
+| **Global search fuzzy phase** | Uses flat link list (no `Children` include cartesian explosion) |
+| **Tray menu rebuild** | Single flat load per cache build; in-memory child lookup |
+| **Settings reads** | In-memory cache in `SettingsService` after first load; invalidated on `SetSettingAsync` / reset |
+
+Indexes are applied at startup via `EnsureSchemaUpdatesAsync` (see `docs/database.md`).
+
+Unit tests: `LinkTreeBuilderTests`, extended `LinkRepositoryTests`.
 
 ---
 

@@ -369,17 +369,12 @@ public partial class DockBarWindow : Window
         }
     }
 
-    private void DockClose_Click(object sender, RoutedEventArgs e)
+    private async void DockClose_Click(object sender, RoutedEventArgs e)
     {
-        // Hide and persist the disabled state so it doesn't reappear next launch.
-        Hide();
-        try
-        {
-            var settingsService = (App.Current as App)?.Services?.GetService<ISettingsService>();
-            if (settingsService != null)
-                _ = settingsService.SetHorizontalDockEnabledAsync(false);
-        }
-        catch { }
+        if (App.Current is App app)
+            await app.SetDockBarVisibleAsync(false);
+        else
+            Hide();
     }
 
     #endregion

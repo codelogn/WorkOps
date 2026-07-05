@@ -9,7 +9,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
 - **[User Manual](USER_MANUAL.md)** — Complete usage guide
   - Getting started, interface overview
   - Managing links, folders, and tags
-  - All 14 link types (Web URL, File, Folder, Application, Notes, Terminal, Time, ToDo, WebView, Slideshow, Sticky Note, etc.)
+  - All 14 link types (Web URL, File, Folder, Application, Notes, Terminal, Time, ToDo, WebView, Slideshow, Sticky Note, Whiteboard, etc.)
   - Search (tree + global taskbar search)
   - Import/export, system tray, startup
   - Apps Management (workflow automation)
@@ -43,6 +43,13 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Desktop search widget (taskbar-adjacent quick search)
   - Desktop terminal workspace widget (launch terminal workspaces from the desktop)
   - Edge dock (screen-edge launcher). All restored on startup when enabled.
+  - **Widget control bar** — horizontal toolbar; hide with ✕, restore from Main window **📊 Show/Hide Control Bar** or tray menu
+  - **Dock bar** — horizontal emoji toolbar; hide with ✕, restore from Main window **📎 Show/Hide Dock Bar** or tray menu
+  - **[Whiteboard](WHITEBOARD.md)** — Excalidraw canvas link type with AI, snips, and templates
+
+- **[Whiteboard](WHITEBOARD.md)** — Excalidraw-based infinite canvas
+  - Background patterns, screen snip, selection export, snapshots, AI diagram/summary
+  - Stored in `WhiteboardConfigJson`; WebView2 + React app (build with `npm run build`)
 
 ## For Developers
 
@@ -59,8 +66,9 @@ Welcome to the WinWork documentation. This index helps you find the information 
 - **[Database Schema](database.md)** — Tables and relationships
   - All tables (Links, Tags, Apps, AppSteps, StepConnections, AppTriggers, Notifications, HotNavs, etc.)
   - Entity models and migrations
+  - Performance indexes on Links (reminders, startup, cron)
 
-- **[Development Guide](DEVELOPMENT.md)** — Setup and workflow
+- **[Development Guide](DEVELOPMENT.md)** — Setup, workflow, and performance notes
   - Prerequisites (.NET 9 SDK)
   - Building, running, testing
   - Database management (EF Core + SQLite)

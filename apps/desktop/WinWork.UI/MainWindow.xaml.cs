@@ -67,9 +67,37 @@ public partial class MainWindow : Window
         this.Loaded += MainWindow_Loaded;
     }
 
-    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        await LoadGoToAppMenuAsync();
+        if (App.Current is App app)
+        {
+            app.WidgetControlBarVisibilityChanged += (_, _) => RefreshFloatingBarButtonLabels();
+            app.DockBarVisibilityChanged += (_, _) => RefreshFloatingBarButtonLabels();
+        }
+        RefreshFloatingBarButtonLabels();
+        _ = LoadGoToAppMenuAsync();
+    }
+
+    private void RefreshFloatingBarButtonLabels()
+    {
+        if (App.Current is not App app)
+            return;
+
+        var controlVisible = app.IsWidgetControlBarVisible;
+        ControlBarNavButton.Content = controlVisible ? "📊 Hide Control Bar" : "📊 Show Control Bar";
+        ControlBarNavButton.ToolTip = controlVisible
+            ? "Hide the horizontal widget control bar"
+            : "Show the horizontal widget control bar";
+        SidebarControlBarLbl.Text = controlVisible ? "Hide Control Bar" : "Show Control Bar";
+        SidebarControlBarBtn.ToolTip = controlVisible ? "Hide Control Bar" : "Show Control Bar";
+
+        var dockVisible = app.IsDockBarVisible;
+        DockBarNavButton.Content = dockVisible ? "📎 Hide Dock Bar" : "📎 Show Dock Bar";
+        DockBarNavButton.ToolTip = dockVisible
+            ? "Hide the horizontal dock bar"
+            : "Show the horizontal dock bar";
+        SidebarDockBarLbl.Text = dockVisible ? "Hide Dock Bar" : "Show Dock Bar";
+        SidebarDockBarBtn.ToolTip = dockVisible ? "Hide Dock Bar" : "Show Dock Bar";
     }
 
     private async System.Threading.Tasks.Task LoadGoToAppMenuAsync()
@@ -430,6 +458,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ControlBar_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Current is App app)
+            app.ToggleWidgetControlBar();
+    }
+
+    private void DockBar_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Current is App app)
+            app.ToggleDockBar();
+    }
+
     private void Apps_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -641,6 +681,8 @@ public partial class MainWindow : Window
         SidebarToDoLbl.Visibility = visibility;
         SidebarTodoListLbl.Visibility = visibility;
         SidebarAppsLbl.Visibility = visibility;
+        SidebarControlBarLbl.Visibility = visibility;
+        SidebarDockBarLbl.Visibility = visibility;
         SidebarFavsLbl.Visibility = visibility;
         SidebarRecentLbl.Visibility = visibility;
         SidebarExportLbl.Visibility = visibility;

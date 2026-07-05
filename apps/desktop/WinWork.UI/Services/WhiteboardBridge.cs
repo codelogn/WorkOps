@@ -29,6 +29,8 @@ public class WhiteboardBridge : IDisposable
     private Timer? _autoSaveDebounceTimer;
     private string? _pendingSceneJson;
     private string? _pendingChecklistJson;
+    private string? _pendingBackgroundPattern;
+    private string? _pendingBackgroundColor;
     private bool _disposed;
 
     private static readonly JsonSerializerOptions _jsonOpts = new()
@@ -38,6 +40,7 @@ public class WhiteboardBridge : IDisposable
     };
 
     public event EventHandler<ExportRequestEventArgs>? ExportRequested;
+    public event EventHandler? ScreenSnipRequested;
 
     public WhiteboardBridge(
         WebView2 webView,
@@ -90,7 +93,14 @@ public class WhiteboardBridge : IDisposable
     {
         var config = WhiteboardConfig.FromJson(_link.WhiteboardConfigJson) ?? WhiteboardConfig.CreateDefault();
         var checklistJson = JsonSerializer.Serialize(config.ChecklistItems, _jsonOpts);
-        var script = $"window.loadBoard({EscapeForJs(config.ExcalidrawData)}, {EscapeForJs(checklistJson)}, {EscapeForJs(config.SelectedTemplate)});";
+        var backgroundJson = JsonSerializer.Serialize(new
+        {
+            pattern = config.BackgroundPattern,
+            color = config.BackgroundColor
+        }, _jsonOpts);
+        var script =
+            $"window.loadBoard({EscapeForJs(config.ExcalidrawData)}, {EscapeForJs(checklistJson)}, " +
+            $"{EscapeForJs(config.SelectedTemplate)}, {EscapeForJs(backgroundJson)});";
         try
         {
             await _webView.CoreWebView2.ExecuteScriptAsync(script);
@@ -192,6 +202,10 @@ public class WhiteboardBridge : IDisposable
                 case "openLink":
                     HandleOpenLink(msg.Data);
                     break;
+
+                case "screenSnip":
+                    HandleScreenSnipRequest();
+                    break;
             }
         }
         catch (Exception ex)
@@ -205,6 +219,13 @@ public class WhiteboardBridge : IDisposable
         if (data is not JsonElement je) return;
         _pendingSceneJson = je.TryGetProperty("excalidrawData", out var ed) ? ed.GetString() : null;
         _pendingChecklistJson = je.TryGetProperty("checklistItems", out var cl) ? cl.GetRawText() : "[]";
+        if (je.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.Object)
+        {
+            if (bg.TryGetProperty("pattern", out var pattern) && pattern.ValueKind == JsonValueKind.String)
+                _pendingBackgroundPattern = pattern.GetString();
+            if (bg.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String)
+                _pendingBackgroundColor = color.GetString();
+        }
 
         // Debounce: reset 2-second timer on every change
         _autoSaveDebounceTimer?.Change(2000, Timeout.Infinite);
@@ -223,12 +244,16 @@ public class WhiteboardBridge : IDisposable
             if (sceneJson == null) return;
 
             var config = WhiteboardConfig.FromJson(_link.WhiteboardConfigJson) ?? WhiteboardConfig.CreateDefault();
-            config.ExcalidrawData = sceneJson;
+            config.ExcalidrawData = StripLegacySceneMetadata(sceneJson);
             try
             {
                 config.ChecklistItems = JsonSerializer.Deserialize<System.Collections.Generic.List<WhiteboardChecklistItem>>(checklistJson ?? "[]", _jsonOpts) ?? new();
             }
             catch { /* ignore bad checklist JSON */ }
+            if (!string.IsNullOrWhiteSpace(_pendingBackgroundPattern))
+                config.BackgroundPattern = _pendingBackgroundPattern;
+            if (!string.IsNullOrWhiteSpace(_pendingBackgroundColor))
+                config.BackgroundColor = _pendingBackgroundColor;
             _link.WhiteboardConfigJson = config.ToJson();
             _link.WhiteboardSearchText = config.GetSearchText();
             _link.UpdatedAt = DateTime.UtcNow;
@@ -306,6 +331,11 @@ public class WhiteboardBridge : IDisposable
             _ = Task.Run(async () => { try { await _linkService.OpenLinkAsync(linkId); } catch { } });
     }
 
+    private void HandleScreenSnipRequest()
+    {
+        _webView.Dispatcher.Invoke(() => ScreenSnipRequested?.Invoke(this, EventArgs.Empty));
+    }
+
     private async Task ExecuteScriptSafeAsync(string script)
     {
         try { await _webView.CoreWebView2.ExecuteScriptAsync(script); }
@@ -317,6 +347,35 @@ public class WhiteboardBridge : IDisposable
         if (value == null) return "null";
         var escaped = JsonSerializer.Serialize(value);
         return escaped;
+    }
+
+    /// <summary>Remove legacy winworkBackground from scene JSON (now stored on WhiteboardConfig).</summary>
+    private static string StripLegacySceneMetadata(string? sceneJson)
+    {
+        if (string.IsNullOrWhiteSpace(sceneJson)) return sceneJson ?? "{}";
+        try
+        {
+            using var doc = JsonDocument.Parse(sceneJson);
+            if (!doc.RootElement.TryGetProperty("winworkBackground", out _))
+                return sceneJson;
+
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                writer.WriteStartObject();
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    if (prop.NameEquals("winworkBackground")) continue;
+                    prop.WriteTo(writer);
+                }
+                writer.WriteEndObject();
+            }
+            return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        }
+        catch
+        {
+            return sceneJson;
+        }
     }
 
     private static string GetDistPath()
@@ -349,6 +408,13 @@ public class WhiteboardBridge : IDisposable
                         _pendingSceneJson = ed.GetString();
                     if (root.TryGetProperty("checklistItems", out var cl))
                         _pendingChecklistJson = cl.GetRawText();
+                    if (root.TryGetProperty("background", out var bg) && bg.ValueKind == JsonValueKind.Object)
+                    {
+                        if (bg.TryGetProperty("pattern", out var pattern) && pattern.ValueKind == JsonValueKind.String)
+                            _pendingBackgroundPattern = pattern.GetString();
+                        if (bg.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String)
+                            _pendingBackgroundColor = color.GetString();
+                    }
                 }
             }
         }

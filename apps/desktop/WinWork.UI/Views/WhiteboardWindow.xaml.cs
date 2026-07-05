@@ -48,6 +48,7 @@ public partial class WhiteboardWindow : Window
             _bridge.ExportRequested += OnExportRequested;
             _bridge.AiDiagramRequested += OnAiDiagramRequested;
             _bridge.AiSummarizeRequested += OnAiSummarizeRequested;
+            _bridge.ScreenSnipRequested += (_, _) => RunScreenSnipAsync();
             await _bridge.InitializeAsync();
         }
         catch (Exception ex)
@@ -223,7 +224,9 @@ public partial class WhiteboardWindow : Window
         }
     }
 
-    private async void Snip_Click(object sender, RoutedEventArgs e)
+    private async void Snip_Click(object sender, RoutedEventArgs e) => await RunScreenSnipAsync();
+
+    private async Task RunScreenSnipAsync()
     {
         try
         {
@@ -250,7 +253,7 @@ public partial class WhiteboardWindow : Window
         }
         catch (Exception ex)
         {
-            FileLogger.LogException(ex, "WhiteboardWindow.Snip_Click", Microsoft.Extensions.Logging.LogLevel.Warning);
+            FileLogger.LogException(ex, "WhiteboardWindow.RunScreenSnipAsync", Microsoft.Extensions.Logging.LogLevel.Warning);
             MessageBox.Show($"Screen capture failed: {ex.Message}", "Snip Error", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

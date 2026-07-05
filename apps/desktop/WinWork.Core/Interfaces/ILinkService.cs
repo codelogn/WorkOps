@@ -7,6 +7,11 @@ namespace WinWork.Core.Interfaces
     public interface ILinkService
     {
     Task<IEnumerable<Link>> GetAllLinksAsync();
+    Task<IReadOnlyList<Link>> GetAllLinksFlatAsync();
+    Task<IReadOnlyList<Link>> GetReminderCandidateLinksAsync();
+    Task<IReadOnlyList<Link>> GetCronEnabledLinksAsync();
+    Task<IReadOnlyList<Link>> GetPinnedStickyNotesAsync();
+    Task<IReadOnlyList<Link>> GetByTrayMenuPlacementAsync(string placement);
     Task<Link?> GetLinkAsync(int id);
     Task<IEnumerable<Link>> GetRootLinksAsync();
     Task<IEnumerable<Link>> GetChildLinksAsync(int parentId);

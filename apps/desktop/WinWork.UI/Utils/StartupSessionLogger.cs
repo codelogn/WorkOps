@@ -80,6 +80,43 @@ public static class StartupSessionLogger
         Log($"ERROR [{context}]: {ex}");
     }
 
+    /// <summary>
+    /// Logs bundled asset presence and first-run hints at startup (before DI is available).
+    /// </summary>
+    public static IReadOnlyList<string> LogInstallManifest(string? databasePath = null)
+    {
+        var missing = new List<string>();
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+
+        Log("=== Install manifest ===");
+        Log($"Install folder: {baseDir}");
+
+        CheckBundledAsset(baseDir, Path.Combine("wwwroot", "whiteboard-app", "dist", "index.html"), "Whiteboard UI", missing);
+        CheckBundledAsset(baseDir, Path.Combine("wwwroot", "workflow-designer", "dist", "index.html"), "Workflow designer UI", missing);
+        CheckBundledAsset(baseDir, "MicrosoftEdgeWebview2Setup.exe", "WebView2 bootstrapper", missing);
+
+        if (!string.IsNullOrEmpty(databasePath))
+            Log($"Database: {(File.Exists(databasePath) ? databasePath : "not yet created (first run)")}");
+        else
+            Log("Database: path not yet resolved");
+
+        if (missing.Count == 0)
+            Log("Bundled assets: all present");
+        else
+            Log($"Bundled assets missing: {string.Join(", ", missing)}");
+
+        return missing;
+    }
+
+    private static void CheckBundledAsset(string baseDir, string relativePath, string label, List<string> missing)
+    {
+        var fullPath = Path.Combine(baseDir, relativePath);
+        var ok = File.Exists(fullPath);
+        Log($"{label}: {(ok ? "OK" : "MISSING")} ({fullPath})");
+        if (!ok)
+            missing.Add(label);
+    }
+
     private static string GetAppVersion()
     {
         return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "unknown";

@@ -112,7 +112,7 @@ WinWork.sln
 
 | Interface | Purpose |
 |-----------|---------|
-| `ILinkService` | Link CRUD, tree operations, search, startup items |
+| `ILinkService` | Link CRUD, tree operations, search, startup items; flat load + `LinkTreeBuilder` for main tree |
 | `ITagService` | Tag CRUD, link-tag associations |
 | `ILinkOpenerService` | Opens links by type (fires UI events for Notes/WebView/Slideshow) |
 | `INotificationService` | Activity logging, unread count, mark-read |
@@ -218,6 +218,9 @@ WinWork.sln
 | 11 | WebView | Embedded browser (WebView2) |
 | 12 | Slideshow | Multi-panel URL slideshow |
 | 13 | StickyNote | Floating sticky note with custom color/font |
+| 14 | Whiteboard | Excalidraw canvas (WebView2 React app) |
+
+**Whiteboard architecture:** `WhiteboardWindow` hosts WebView2 → virtual host `whiteboard.local` → `wwwroot/whiteboard-app/dist`. `WhiteboardBridge` handles auto-save, snapshots, export, screen snip, and AI callbacks. Config in `WhiteboardConfigJson`; see [WHITEBOARD.md](WHITEBOARD.md).
 
 ---
 

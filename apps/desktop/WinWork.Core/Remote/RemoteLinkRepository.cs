@@ -22,6 +22,48 @@ public class RemoteLinkRepository : ILinkRepository
         return resp.Success ? DeserializeLinks(resp.Data!.GetProperty("links")) : Enumerable.Empty<Link>();
     }
 
+    public async Task<IReadOnlyList<Link>> GetAllFlatAsync()
+    {
+        var all = await GetAllAsync();
+        return all.OrderBy(l => l.ParentId).ThenBy(l => l.SortOrder).ThenBy(l => l.Name).ToList();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetStartupEnabledAsync()
+    {
+        var all = await GetAllAsync();
+        return all.Where(l => l.IsWinStartEnabled && l.Type != LinkType.Folder).ToList();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetCronEnabledAsync()
+    {
+        var all = await GetAllAsync();
+        return all.Where(l => l.EnableCronSchedule
+            && !string.IsNullOrWhiteSpace(l.CronSchedule)
+            && (l.Type == LinkType.Terminal || l.Type == LinkType.EventAutomation)).ToList();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetReminderCandidatesAsync()
+    {
+        var all = await GetAllAsync();
+        return all.Where(l => l.Type == LinkType.ToDo && l.StartAt != null).ToList();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetPinnedStickyNotesAsync()
+    {
+        var all = await GetAllAsync();
+        return all.Where(l => l.Type == LinkType.StickyNote && l.StickyNotePinned).ToList();
+    }
+
+    public async Task<IReadOnlyList<Link>> GetByTrayMenuPlacementAsync(string placement)
+    {
+        if (string.IsNullOrWhiteSpace(placement))
+            return Array.Empty<Link>();
+        var normalized = placement.Trim();
+        var all = await GetAllAsync();
+        return all.Where(l => l.TrayMenuPlacement != null
+            && l.TrayMenuPlacement.Trim().Equals(normalized, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
     public async Task<Link?> GetByIdAsync(int id)
     {
         var resp = await _api.GetJsonAsync($"api/links/{id}");

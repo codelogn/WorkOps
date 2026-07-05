@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using WinWork.Models;
 using WinWork.Data.Repositories;
 using Microsoft.Win32;
@@ -10,12 +11,16 @@ namespace WinWork.Core.Services;
 public class SettingsService : ISettingsService
 {
     private readonly ISettingsRepository _settingsRepository;
+    private ConcurrentDictionary<string, string>? _cache;
+    private readonly SemaphoreSlim _cacheLock = new(1, 1);
     
     // Default settings
     private readonly Dictionary<string, string> _defaults = new()
     {
         { "Theme", "Dark" },
         { "GlobalHotkey", "Ctrl+Alt+L" },
+        { "Hotkey.GlobalSearch", "Ctrl+Shift+W" },
+        { "Hotkey.ToggleControlBar", "Ctrl+Shift+B" },
         { "MinimizeToTray", "true" },
         { "StartWithWindows", "false" },
         { "ShowNotifications", "true" },
@@ -228,38 +233,92 @@ public class SettingsService : ISettingsService
         _settingsRepository = settingsRepository;
     }
 
+    private async Task EnsureCacheLoadedAsync()
+    {
+        if (_cache != null)
+            return;
+
+        await _cacheLock.WaitAsync();
+        try
+        {
+            if (_cache != null)
+                return;
+
+            var all = await _settingsRepository.GetAllAsync();
+            _cache = new ConcurrentDictionary<string, string>(
+                all.ToDictionary(s => s.Key, s => s.Value ?? string.Empty, StringComparer.Ordinal));
+        }
+        finally
+        {
+            _cacheLock.Release();
+        }
+    }
+
+    private void UpdateCache(string key, string value)
+    {
+        _cache?.AddOrUpdate(key, value, (_, _) => value);
+    }
+
+    private void InvalidateCache()
+    {
+        _cache = null;
+    }
+
     public async Task<T?> GetSettingAsync<T>(string key) where T : struct
     {
+        await EnsureCacheLoadedAsync();
+
+        if (_cache!.TryGetValue(key, out var cached) && TryConvertStruct<T>(cached, out var parsed))
+            return parsed;
+
         var value = await _settingsRepository.GetValueAsync<T>(key);
         
         // If not found, try to get and convert default value
         if (!value.HasValue && _defaults.TryGetValue(key, out var defaultValue))
         {
-            // Set the default value in the database and return it
             await _settingsRepository.SetValueAsync(key, defaultValue);
+            UpdateCache(key, defaultValue);
             return await _settingsRepository.GetValueAsync<T>(key);
         }
+
+        if (value.HasValue && _cache.ContainsKey(key) == false)
+            UpdateCache(key, value.Value.ToString() ?? string.Empty);
 
         return value;
     }
 
     public async Task<string?> GetSettingAsync(string key)
     {
+        await EnsureCacheLoadedAsync();
+
+        if (_cache!.TryGetValue(key, out var cached))
+            return cached;
+
         var value = await _settingsRepository.GetValueAsync(key);
         
         // If not found, use default and save it
         if (value == null && _defaults.TryGetValue(key, out var defaultValue))
         {
             await _settingsRepository.SetValueAsync(key, defaultValue);
+            UpdateCache(key, defaultValue);
             return defaultValue;
         }
+
+        if (value != null)
+            UpdateCache(key, value);
 
         return value;
     }
 
     public async Task<bool> SetSettingAsync<T>(string key, T value) where T : struct
     {
-        return await _settingsRepository.SetValueAsync(key, value);
+        var result = await _settingsRepository.SetValueAsync(key, value);
+        if (result)
+        {
+            await EnsureCacheLoadedAsync();
+            UpdateCache(key, FormatStructValue(value));
+        }
+        return result;
     }
 
     public async Task<bool> SetSettingAsync(string key, string value)
@@ -267,7 +326,58 @@ public class SettingsService : ISettingsService
         if (string.IsNullOrWhiteSpace(key))
             return false;
 
-        return await _settingsRepository.SetValueAsync(key, value ?? string.Empty);
+        var result = await _settingsRepository.SetValueAsync(key, value ?? string.Empty);
+        if (result)
+        {
+            await EnsureCacheLoadedAsync();
+            UpdateCache(key, value ?? string.Empty);
+        }
+        return result;
+    }
+
+    private static bool TryConvertStruct<T>(string value, out T result) where T : struct
+    {
+        result = default;
+        if (string.IsNullOrEmpty(value))
+            return false;
+
+        try
+        {
+            if (typeof(T) == typeof(bool) && bool.TryParse(value, out var b))
+            {
+                result = (T)(object)b;
+                return true;
+            }
+            if (typeof(T) == typeof(int) && int.TryParse(value, out var i))
+            {
+                result = (T)(object)i;
+                return true;
+            }
+            if (typeof(T) == typeof(double) && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
+            {
+                result = (T)(object)d;
+                return true;
+            }
+            if (typeof(T) == typeof(DateTime) && DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dt))
+            {
+                result = (T)(object)dt;
+                return true;
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
+    private static string FormatStructValue<T>(T value) where T : struct
+    {
+        if (typeof(T) == typeof(bool))
+            return value.ToString()?.ToLower() ?? "false";
+        if (typeof(T) == typeof(double))
+            return ((double)(object)value).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (typeof(T) == typeof(DateTime))
+            return ((DateTime)(object)value).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        return value.ToString() ?? string.Empty;
     }
 
     public async Task<IEnumerable<AppSettings>> GetAllSettingsAsync()
@@ -283,6 +393,7 @@ public class SettingsService : ISettingsService
             {
                 await _settingsRepository.SetValueAsync(key, value);
             }
+            InvalidateCache();
             return true;
         }
         catch

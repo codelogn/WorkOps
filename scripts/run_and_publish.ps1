@@ -119,7 +119,7 @@ $readmeContent = @"
 WebView2 Runtime Requirement
 =============================
 
-WinWork requires Microsoft Edge WebView2 Runtime for the workflow designer feature.
+WinWork requires Microsoft Edge WebView2 Runtime for the whiteboard, App Designer, and slideshow features.
 
 INSTALLATION:
 1. Run MicrosoftEdgeWebview2Setup.exe (included in this folder)
@@ -148,6 +148,7 @@ Write-Host "Application has been published successfully!" -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "Location: C:\bin\WinWork"
 Write-Host "Main executable: WinWork.UI.exe (~180MB with full .NET 9 runtime included)"
+Write-Host "Web assets: wwwroot\ (whiteboard + workflow designer - required beside the exe)"
 Write-Host "WebView2 Runtime: MicrosoftEdgeWebview2Setup.exe (included)"
 Write-Host "Build includes commit hash: $GitCommitHash"
 Write-Host ""

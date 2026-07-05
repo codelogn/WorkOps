@@ -66,12 +66,7 @@ public class CronSchedulerService
             var linkService = scope.ServiceProvider.GetRequiredService<ILinkService>();
             var linkOpenerService = scope.ServiceProvider.GetRequiredService<ILinkOpenerService>();
 
-            var all = await linkService.GetAllLinksAsync();
-            var cronEnabled = all.Where(l => 
-                (l.Type == LinkType.Terminal || l.Type == LinkType.EventAutomation) && 
-                l.EnableCronSchedule && 
-                !string.IsNullOrWhiteSpace(l.CronSchedule))
-                .ToList();
+            var cronEnabled = await linkService.GetCronEnabledLinksAsync();
             
             var now = DateTime.UtcNow;
             Log($"[CronScheduler] Checking {cronEnabled.Count} enabled cron schedule(s)");

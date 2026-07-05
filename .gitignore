@@ -406,6 +406,10 @@ appsettings.Development.json
 logs/
 temp/
 
+# Frontend build outputs (npm run build during dotnet build/publish)
+apps/desktop/WinWork.UI/wwwroot/whiteboard-app/dist/
+apps/desktop/WinWork.UI/wwwroot/workflow-designer/dist/
+
 # Secrets
 .env
 apps/web/.env

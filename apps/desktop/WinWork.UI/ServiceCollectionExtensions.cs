@@ -18,6 +18,7 @@ public static class ServiceCollectionExtensions
     {
         // Register UI services
         services.AddSingleton<IGlobalHotkeyService, GlobalHotkeyService>();
+        services.AddSingleton<ITrayBarToggleService, TrayBarToggleService>();
         services.AddSingleton<IModalService, ModalService>();
         services.AddSingleton<IToolService, ToolService>();
         services.AddSingleton<IBrowserTabService, BrowserTabService>();

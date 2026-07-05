@@ -360,7 +360,7 @@
             <!-- Hide button -->
             <Button x:Name="CloseButton"
                     Style="{StaticResource CloseButtonStyle}"
-                    ToolTip="Hide control bar"
+                    ToolTip="Hide control bar (restore from Main window → Control Bar or Settings → Interface)"
                     Click="CloseButton_Click">
                 <TextBlock Text="✕" VerticalAlignment="Center"/>
             </Button>

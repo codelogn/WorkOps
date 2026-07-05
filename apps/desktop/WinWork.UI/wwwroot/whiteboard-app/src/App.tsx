@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Excalidraw, exportToBlob, exportToSvg, getSceneVersion } from '@excalidraw/excalidraw';
 import './App.css';
 import {
@@ -10,6 +10,7 @@ import {
   requestExport,
   requestAiDiagram,
   requestAiSummary,
+  requestScreenSnip,
   type ChecklistItem,
   type WhiteboardSnapshot,
   type LinkCard,
@@ -20,8 +21,18 @@ import { SnapshotPanel } from './components/SnapshotPanel';
 import { AiPromptBar } from './components/AiPromptBar';
 import { AiSummaryPanel } from './components/AiSummaryPanel';
 import { ExportMenu } from './components/ExportMenu';
+import { BackgroundPicker } from './components/BackgroundPicker';
+import { ScreenshotMenu } from './components/ScreenshotMenu';
+import {
+  buildAppStatePatch,
+  patternCssClass,
+  parseBoardBackground,
+  resolveLoadedBackground,
+  type BoardBackground,
+} from './background';
+import { blobToBase64, exportBoardToBlob, getExportableElements, invalidateExportCacheOnSceneChange, type ExportScope } from './exportBoard';
 
-// Use any for Excalidraw's imperative API since the types aren't re-exported from the package main
+// Use any for Excalidraw's imperative API
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ExcalidrawAPI = any;
 
@@ -37,6 +48,9 @@ export default function App() {
   const [aiSummaryText, setAiSummaryText] = useState('');
   const [showChecklist, setShowChecklist] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showBackgroundPicker, setShowBackgroundPicker] = useState(false);
+  const [showScreenshotMenu, setShowScreenshotMenu] = useState(false);
+  const [boardBackground, setBoardBackground] = useState<BoardBackground>({ pattern: 'grid', color: '#f8f9fa' });
   const [isPresentationMode, setIsPresentationMode] = useState(false);
   const [presentationFrameIndex, setPresentationFrameIndex] = useState(0);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,9 +74,9 @@ export default function App() {
 
   const doAutoSave = useCallback(() => {
     const sceneJson = getSceneJson();
-    notifyBoardChanged(sceneJson, checklistRef.current);
+    notifyBoardChanged(sceneJson, checklistRef.current, boardBackground);
     setSaveStatus('saving');
-  }, [getSceneJson]);
+  }, [getSceneJson, boardBackground]);
 
   const scheduleAutoSave = useCallback(() => {
     setSaveStatus('unsaved');
@@ -77,7 +91,8 @@ export default function App() {
 
   const handleChange = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (elements: readonly any[]) => {
+    (elements: readonly any[], appState: any) => {
+      invalidateExportCacheOnSceneChange(elements, appState);
       const version = getSceneVersion(elements as any[]);
       if (version !== lastSavedVersion.current) {
         lastSavedVersion.current = version;
@@ -183,6 +198,59 @@ export default function App() {
     [excalidrawAPI]
   );
 
+  const applyBoardBackground = useCallback(
+    (background: BoardBackground) => {
+      if (!excalidrawAPI) return;
+      setBoardBackground(background);
+      excalidrawAPI.updateScene({ appState: buildAppStatePatch(background) });
+      invalidateExportCacheOnSceneChange(excalidrawAPI.getSceneElements(), excalidrawAPI.getAppState());
+      scheduleAutoSave();
+    },
+    [excalidrawAPI, scheduleAutoSave]
+  );
+
+  const exportBoardPng = useCallback(
+    async (scope: ExportScope) => exportBoardToBlob(excalidrawAPI, scope),
+    [excalidrawAPI]
+  );
+
+  const handleSaveBoardPng = useCallback(
+    async (scope: ExportScope) => {
+      try {
+        const blob = await exportBoardPng(scope);
+        if (!blob) {
+          alert(scope === 'selection' ? 'Select one or more items on the board first.' : 'Nothing to export.');
+          return;
+        }
+        requestExport('png', await blobToBase64(blob));
+      } catch (err) {
+        console.error('Board PNG export failed:', err);
+      }
+    },
+    [exportBoardPng]
+  );
+
+  const handleCopyBoardPng = useCallback(
+    async (scope: ExportScope) => {
+      try {
+        const blob = await exportBoardPng(scope);
+        if (!blob) {
+          alert(scope === 'selection' ? 'Select one or more items on the board first.' : 'Nothing to copy.');
+          return;
+        }
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      } catch (err) {
+        console.error('Copy board failed:', err);
+        alert('Could not copy board to clipboard.');
+      }
+    },
+    [exportBoardPng]
+  );
+
+  const hasSelection = excalidrawAPI
+    ? getExportableElements(excalidrawAPI, 'selection').length > 0
+    : false;
+
   const handleAddLinkCard = useCallback(
     (card: LinkCard) => {
       if (!excalidrawAPI) return;
@@ -265,19 +333,22 @@ export default function App() {
   // Initialize bridge once API is available
   useEffect(() => {
     initializeBridge({
-      onLoadBoard: (excalidrawData, items, template) => {
+      onLoadBoard: (excalidrawData, items, template, configBackground) => {
         setChecklistItems(items);
         if (!excalidrawAPI) return;
         if (!excalidrawData || excalidrawData === '{}') {
+          const initialBackground = parseBoardBackground(configBackground) ?? { pattern: 'grid', color: '#f8f9fa' };
+          setBoardBackground(initialBackground);
+          excalidrawAPI.updateScene({ appState: buildAppStatePatch(initialBackground) });
           if (template !== 'blank') { setPendingTemplate(template); setShowTemplateOverlay(true); }
           return;
         }
         try {
           const data = JSON.parse(excalidrawData);
-          // Keep the mapping-board grid on for boards saved before the grid default existed
-          const appState = { ...data.appState };
-          if (appState.gridSize == null) appState.gridSize = 20;
+          const loadedBackground = resolveLoadedBackground(configBackground, data);
+          const appState = { ...data.appState, ...buildAppStatePatch(loadedBackground) };
           excalidrawAPI.updateScene({ elements: data.elements ?? [], appState });
+          setBoardBackground(loadedBackground);
           if (data.files) excalidrawAPI.addFiles(Object.values(data.files));
         } catch { /* bad JSON */ }
       },
@@ -302,8 +373,12 @@ export default function App() {
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).getBoardData = () =>
-      JSON.stringify({ excalidrawData: getSceneJson(), checklistItems: checklistRef.current });
-  }, [getSceneJson]);
+      JSON.stringify({
+        excalidrawData: getSceneJson(),
+        checklistItems: checklistRef.current,
+        background: boardBackground,
+      });
+  }, [getSceneJson, boardBackground]);
 
   // Screen snip: C# sends a captured region as a data URL; place it as an image element
   useEffect(() => {
@@ -368,6 +443,10 @@ export default function App() {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); handleForceSave(); }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'S' || e.key === 's')) {
+        e.preventDefault();
+        requestScreenSnip();
+      }
       if (e.key === 'Escape' && isPresentationMode) setIsPresentationMode(false);
       if (e.key === 'ArrowRight' && isPresentationMode) handlePresentationNext();
       if (e.key === 'ArrowLeft' && isPresentationMode) handlePresentationPrev();
@@ -377,16 +456,31 @@ export default function App() {
   }, [handleForceSave, isPresentationMode, handlePresentationNext, handlePresentationPrev]);
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div
+      className={`wb-root ${patternCssClass(boardBackground.pattern)}`}
+      style={{
+        width: '100%',
+        height: '100%',
+        position: 'relative',
+        ...(boardBackground.pattern === 'dots'
+          ? ({ '--wb-dot-bg': boardBackground.color } as CSSProperties)
+          : {}),
+      }}
+    >
       <Excalidraw
-        excalidrawAPI={setExcalidrawAPI}
+        excalidrawAPI={(api) => {
+          setExcalidrawAPI(api);
+        }}
         onChange={handleChange}
-        initialData={{ appState: { gridSize: 20, viewBackgroundColor: '#f8f9fa' } }}
+        initialData={{ appState: buildAppStatePatch({ pattern: 'grid', color: '#f8f9fa' }) }}
         renderTopRightUI={() => (
           <div className="wb-toolbar">
+            <button className="wb-btn" title="Canvas background" onClick={() => { setShowBackgroundPicker((v) => !v); setShowScreenshotMenu(false); setShowExportMenu(false); }}>🎨</button>
+            <button className="wb-btn" title="Screen snip" onClick={requestScreenSnip}>✂</button>
+            <button className="wb-btn" title="Screenshot tools" onClick={() => { setShowScreenshotMenu((v) => !v); setShowBackgroundPicker(false); setShowExportMenu(false); }}>📷</button>
             <button className="wb-btn" title="Sticky note" onClick={handleAddStickyNote}>📌</button>
             <button className="wb-btn" title="Present frames" onClick={handleStartPresentation}>▶</button>
-            <button className="wb-btn" title="Export" onClick={() => setShowExportMenu((v) => !v)}>⬇</button>
+            <button className="wb-btn" title="Export" onClick={() => { setShowExportMenu((v) => !v); setShowBackgroundPicker(false); setShowScreenshotMenu(false); }}>⬇</button>
             <button className="wb-btn" title="Checklist" onClick={() => setShowChecklist((v) => !v)}>☑</button>
             <button className="wb-btn" title="Version history" onClick={() => { requestSnapshots(); setShowSnapshotPanel((v) => !v); }}>🕐</button>
             <button className="wb-btn" title="AI diagram" onClick={() => setShowAiPrompt((v) => !v)}>✨</button>
@@ -399,6 +493,24 @@ export default function App() {
       />
 
       {excalidrawAPI && <Minimap excalidrawAPI={excalidrawAPI} />}
+
+      {showBackgroundPicker && (
+        <BackgroundPicker
+          current={boardBackground}
+          onApply={applyBoardBackground}
+          onClose={() => setShowBackgroundPicker(false)}
+        />
+      )}
+
+      {showScreenshotMenu && (
+        <ScreenshotMenu
+          hasSelection={hasSelection}
+          onScreenSnip={requestScreenSnip}
+          onSaveBoardPng={handleSaveBoardPng}
+          onCopyBoardPng={handleCopyBoardPng}
+          onClose={() => setShowScreenshotMenu(false)}
+        />
+      )}
 
       {showExportMenu && <ExportMenu onExport={handleExport} onClose={() => setShowExportMenu(false)} />}
 

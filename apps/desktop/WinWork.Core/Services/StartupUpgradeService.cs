@@ -171,13 +171,21 @@ public class StartupUpgradeService : IStartupUpgradeService
                 "Startup DB init completed ({InitPath} path) in {ElapsedMs}ms",
                 initPath, sw.ElapsedMilliseconds);
 
-            await settings.SetSettingAsync("App.LastLaunchedVersion", GetCurrentAppVersion());
-            await settings.SetSettingAsync("App.SchemaRevision", DatabaseConfiguration.SchemaRevision);
+            if (!schemaResult.HasFailures)
+            {
+                await settings.SetSettingAsync("App.LastLaunchedVersion", GetCurrentAppVersion());
+                await settings.SetSettingAsync("App.SchemaRevision", DatabaseConfiguration.SchemaRevision);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "Schema update had failures; App.SchemaRevision not advanced (stored={Stored}, target={Target})",
+                    storedRevision, DatabaseConfiguration.SchemaRevision);
+            }
 
             return new StartupUpgradeResult
             {
-                // Non-critical schema steps may fail; log and continue (historical behavior).
-                Success = true,
+                Success = !schemaResult.HasFailures,
                 BackupPath = backupPath,
                 SchemaUpdateResult = schemaResult,
                 DatabaseInitPath = initPath,

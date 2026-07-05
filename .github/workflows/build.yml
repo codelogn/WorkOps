@@ -29,11 +29,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: apps/desktop/WinWork.UI/wwwroot/workflow-designer/package-lock.json
 
       - name: Build React workflow designer
         working-directory: apps/desktop/WinWork.UI/wwwroot/workflow-designer
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build React whiteboard app
+        working-directory: apps/desktop/WinWork.UI/wwwroot/whiteboard-app
         run: |
           npm ci
           npm run build
@@ -76,7 +80,7 @@ jobs:
       # Remove PDB files to keep artifact lean
       - name: Strip debug symbols
         shell: pwsh
-        run: Remove-Item publish\*.pdb -ErrorAction SilentlyContinue
+        run: Get-ChildItem publish -Recurse -Filter *.pdb | Remove-Item -Force -ErrorAction SilentlyContinue
 
       # Bundle WebView2 bootstrapper for first-run install (matches run_and_publish.ps1)
       - name: Bundle WebView2 bootstrapper
@@ -89,12 +93,14 @@ jobs:
           WebView2 Runtime Requirement
           =============================
 
-          WinWork requires Microsoft Edge WebView2 Runtime for the workflow designer feature.
+          WinWork requires Microsoft Edge WebView2 Runtime (whiteboard, App Designer, slideshows).
 
           Run MicrosoftEdgeWebview2Setup.exe (included) or download from:
           https://go.microsoft.com/fwlink/p/?LinkId=2124703
 
           WebView2 is auto-installed on first launch when the bootstrapper is beside WinWork.UI.exe.
+
+          Keep the entire publish folder together — WinWork.UI.exe needs wwwroot\ beside it.
           "@ | Set-Content -Path "publish\WebView2-README.txt" -Encoding UTF8
 
       # ── Upload artifact (every build) ────────────────────────────────────────
@@ -102,10 +108,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WinWork-${{ github.sha }}
-          path: |
-            publish/WinWork.UI.exe
-            publish/MicrosoftEdgeWebview2Setup.exe
-            publish/WebView2-README.txt
+          path: publish/
           retention-days: 30
 
       # ── GitHub Release (tag builds only) ─────────────────────────────────────
@@ -113,13 +116,13 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          Compress-Archive -Path publish\WinWork.UI.exe, publish\MicrosoftEdgeWebview2Setup.exe, publish\WebView2-README.txt `
-            -DestinationPath "WinWork-${{ github.ref_name }}-win-x64.zip"
+          Compress-Archive -Path publish\* `
+            -DestinationPath "WinWork-${{ github.ref_name }}-win-x64-portable.zip"
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: WinWork-${{ github.ref_name }}-win-x64.zip
+          files: WinWork-${{ github.ref_name }}-win-x64-portable.zip
           generate_release_notes: true
           fail_on_unmatched_files: true

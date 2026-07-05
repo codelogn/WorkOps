@@ -47,6 +47,19 @@ public class WhiteboardConfig
     [JsonPropertyName("selectedTemplate")]
     public string SelectedTemplate { get; set; } = "blank";
 
+    /// <summary>
+    /// Canvas background pattern: grid, dots, none, transparent.
+    /// Stored separately from Excalidraw scene JSON for faster load/save.
+    /// </summary>
+    [JsonPropertyName("backgroundPattern")]
+    public string BackgroundPattern { get; set; } = "grid";
+
+    /// <summary>
+    /// Canvas background color (hex). Ignored when pattern is transparent.
+    /// </summary>
+    [JsonPropertyName("backgroundColor")]
+    public string BackgroundColor { get; set; } = "#f8f9fa";
+
     public string ToJson() => JsonSerializer.Serialize(this, _opts);
 
     public static WhiteboardConfig? FromJson(string? json)

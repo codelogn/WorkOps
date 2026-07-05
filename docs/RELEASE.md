@@ -114,17 +114,18 @@ The pipeline lives at [`.github/workflows/build.yml`](../.github/workflows/build
 5. **Restore NuGet packages** — `dotnet restore WinWork.sln`.
 6. **Run tests** — `dotnet test tests/WinWork.Core.Tests/...`.
 7. **Stamp build metadata** — captures the short commit hash and UTC timestamp.
-8. **Publish** — single-file self-contained `win-x64` exe with commit hash and date embedded.
+8. **Publish** — single-file self-contained `win-x64` exe with commit hash and date embedded; `wwwroot\` copied beside the exe.
 9. **Strip PDB files** — keeps the artifact lean.
-10. **Upload artifact** — `WinWork.UI.exe` stored for 30 days, downloadable from the Actions run page.
-11. *(Tag builds only)* **Zip + create GitHub Release** — `WinWork-v1.0.0-win-x64.zip` attached to the release with auto-generated notes.
+10. **Bundle WebView2 bootstrapper** — `MicrosoftEdgeWebview2Setup.exe` beside the exe.
+11. **Upload artifact** — full `publish/` folder stored for 30 days, downloadable from the Actions run page.
+12. *(Tag builds only)* **Zip + create GitHub Release** — `WinWork-v1.0.0-win-x64-portable.zip` attached to the release with auto-generated notes.
 
 ### Downloading a build artifact
 
 1. Go to **Actions** tab on GitHub.
 2. Click the workflow run for the commit you want.
 3. Scroll to **Artifacts** at the bottom of the run summary.
-4. Download `WinWork-<sha>` — it contains `WinWork.UI.exe`.
+4. Download `WinWork-<sha>` — extract the full folder (exe + `wwwroot\` + bootstrapper).
 
 ---
 
@@ -148,7 +149,7 @@ git push origin v1.0.0
 GitHub Actions will:
 - Build the project on a `windows-latest` runner
 - Run all tests (build aborts if tests fail)
-- Produce `WinWork-v1.0.0-win-x64.zip`
+- Produce `WinWork-v1.0.0-win-x64-portable.zip`
 - Create a GitHub Release at `https://github.com/codelogn/WinWork/releases/tag/v1.0.0`
 - Attach the zip as a downloadable asset
 - Auto-generate release notes from commits since the previous tag
@@ -182,24 +183,26 @@ pipeline can create a new one with the same tag name.
 ## 7. Packaging & branding notes
 
 - The published `.exe` is self-contained — users do not need .NET installed.
+- **Deploy the full publish folder**, not the exe alone. WebView2 features (whiteboard, App Designer, slideshows) load from `wwwroot\` beside the exe.
 - The executable includes a multi-size `.ico` for full Windows integration (Explorer, taskbar, alt-tab).
 - If the icon does not appear after copying the exe, clear the Windows icon cache:
   ```powershell
   ie4uinit.exe -show
   ```
-- The zip produced by the pipeline contains only `WinWork.UI.exe`. If you want to bundle
-  sample data, add `linker.db` to the zip manually before attaching it to the release.
+- GitHub release zip: `WinWork-vX.Y.Z-win-x64-portable.zip` contains the entire `publish/` output (exe, `wwwroot\`, WebView2 bootstrapper, and sidecar files).
 
 ---
 
 ## 8. Installation instructions (end users)
 
 1. Go to the [Releases page](https://github.com/<owner>/<repo>/releases) and download the
-   latest `WinWork-vX.Y.Z-win-x64.zip`.
-2. Extract the zip anywhere (e.g. `C:\Tools\WinWork\`).
+   latest `WinWork-vX.Y.Z-win-x64-portable.zip`.
+2. Extract the **entire zip** to a folder (e.g. `C:\Tools\WinWork\`). Keep `wwwroot\` beside `WinWork.UI.exe`.
 3. Double-click `WinWork.UI.exe` — no installer or .NET runtime needed.
-4. On first run the app creates its SQLite database automatically.
-5. The app appears in the system tray. Use the dock bar or system tray icon to open the main window.
+4. **WebView2** installs automatically on first launch when `MicrosoftEdgeWebview2Setup.exe` is in the same folder.
+5. On first run the app creates its SQLite database automatically in `%AppData%\WinWork\`.
+6. Startup and upgrade details are logged to `%AppData%\WinWork\logs\startup\latest.log`.
+7. The app appears in the system tray. Use the dock bar or system tray icon to open the main window.
 
 ---
 

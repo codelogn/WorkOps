@@ -17,6 +17,24 @@ public class WhiteboardConfigTests
         Assert.Equal("{}", config.ExcalidrawData);
         Assert.Empty(config.ChecklistItems);
         Assert.Equal("blank", config.SelectedTemplate);
+        Assert.Equal("grid", config.BackgroundPattern);
+        Assert.Equal("#f8f9fa", config.BackgroundColor);
+    }
+
+    [Fact]
+    public void RoundTrip_PreservesBackgroundSettings()
+    {
+        var original = new WhiteboardConfig
+        {
+            BackgroundPattern = "dots",
+            BackgroundColor = "#fff3bf"
+        };
+
+        var restored = WhiteboardConfig.FromJson(original.ToJson());
+
+        Assert.NotNull(restored);
+        Assert.Equal("dots", restored!.BackgroundPattern);
+        Assert.Equal("#fff3bf", restored.BackgroundColor);
     }
 
     // ── ToJson / FromJson round-trip ─────────────────────────────────────────

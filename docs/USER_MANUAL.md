@@ -24,15 +24,16 @@ Complete reference for all WinWork features and functionality.
 14. [WebView](#webview)
 15. [Slideshow](#slideshow)
 16. [Sticky Notes](#sticky-notes)
-17. [Import & Export](#import--export)
-18. [Notifications](#notifications)
-19. [Global Hotkeys](#global-hotkeys)
-20. [Event Automation](#event-automation)
-21. [Settings](#settings)
-21. [Apps (Workflow Automation)](#apps-workflow-automation)
-22. [Keyboard Shortcuts](#keyboard-shortcuts)
-23. [Deployment & Publishing](#deployment--publishing)
-24. [Troubleshooting](#troubleshooting)
+17. [Whiteboard](#whiteboard)
+18. [Import & Export](#import--export)
+19. [Notifications](#notifications)
+20. [Global Hotkeys](#global-hotkeys)
+21. [Event Automation](#event-automation)
+22. [Settings](#settings)
+23. [Apps (Workflow Automation)](#apps-workflow-automation)
+24. [Keyboard Shortcuts](#keyboard-shortcuts)
+25. [Deployment & Publishing](#deployment--publishing)
+26. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -43,11 +44,11 @@ Complete reference for all WinWork features and functionality.
 - ~50 MB disk space (self-contained build includes .NET runtime)
 
 ### First Launch
-1. Extract the release zip (includes `WinWork.UI.exe`, `MicrosoftEdgeWebview2Setup.exe`, and `WebView2-README.txt`) or run from `C:\bin\WinWork` after `run_and_publish.ps1`
+1. Extract the release zip to a folder — keep **the full publish folder** together (`WinWork.UI.exe`, `wwwroot\`, `MicrosoftEdgeWebview2Setup.exe`)
 2. Run **WinWork.UI.exe** — the app is self-contained (no separate .NET install)
 3. **WebView2** is installed automatically on first launch if missing (requires the bootstrapper beside the exe)
-4. The SQLite database (`%AppData%\WinWork\winwork.db`) is created automatically; schema updates run on every startup
-5. A startup/upgrade log is written to `%AppData%\WinWork\logs\startup\latest.log`
+4. The SQLite database (`%AppData%\WinWork\winwork.db`) is created automatically; schema updates run when needed
+5. A startup/upgrade log is written to `%AppData%\WinWork\logs\startup\latest.log` (includes an install manifest on each launch)
 6. Sample folders and links are pre-populated for quick exploration
 
 No additional setup is needed — the app is ready to use immediately.
@@ -367,6 +368,24 @@ Each item has a **TrayMenuPlacement** property:
 
 ---
 
+## Whiteboard
+
+WinWork whiteboards are infinite canvases powered by **Excalidraw** (WebView2 + React). See [WHITEBOARD.md](WHITEBOARD.md) for full technical detail.
+
+1. Create an item with **Type = Whiteboard**, or click **🎨 Whiteboard** on the widget control bar.
+2. On first open, choose a template (blank, mindmap, retrospective, kanban, meeting) or start blank.
+3. Draw with Excalidraw tools; use the WinWork toolbar (top-right of canvas):
+   - **🎨** — Background: grid, dots, solid color, or transparent
+   - **✂** / `Ctrl+Shift+S` — Screen snip (capture region from anywhere on screen)
+   - **📷** — Save or copy full board or **selection only** as PNG
+   - **🔗 Insert Link** (title bar) — Place WinWork item cards on the canvas
+4. Changes auto-save to the link; force save with **💾 Save** or `Ctrl+S`.
+5. **Version history** (🕐) stores named snapshots; **AI** (✨ / 📋) needs AI Chat configured in Settings.
+
+Window title shows `{name}: Whiteboard` in the taskbar when minimized.
+
+---
+
 ## Import & Export
 
 ### Importing
@@ -410,6 +429,10 @@ Import/Export is accessible from the toolbar menu.
 - Configurable modifier keys: Ctrl, Alt, Shift, Win
 - Use hotkeys to show/hide WinWork or trigger specific actions
 - Apps can also bind **hotkey triggers** for workflow execution
+- **Rebindable built-ins** — **Settings → Interface → Global Hotkeys** lets you change:
+  - **Global search** (default `Ctrl+Shift+W`)
+  - **Toggle control bar** (default `Ctrl+Shift+B`)
+  - Format: modifiers + key (e.g. `Ctrl+Alt+F5`); changes apply immediately, no restart needed
 
 ---
 
@@ -513,6 +536,26 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 ### General
 - **Theme**: Dark / Light mode
 - **Start with Windows**: auto-launch on login
+
+### Interface & desktop widgets
+- **Settings → Interface** — theme colors, widget display modes (Topmost / Normal / Desktop)
+- **Widget control bar** — horizontal toolbar with search, shortcuts, Whiteboard, Terminal, Dock toggles
+  - Hide with **✕** on the bar; restore via **Main window → 📊 Show/Hide Control Bar**, the global hotkey `Ctrl+Shift+B`, or re-enable in Interface settings
+  - **Dock bar** (horizontal emoji toolbar): hide with **✕**; restore via **Main window → 📎 Show/Hide Dock Bar** or Interface settings
+  - **System tray menu** includes **Show/Hide Control Bar** and **Show/Hide Dock Bar** when the main window is minimized
+- **Dock bar** — draggable emoji toolbar; hide with **✕**; restore in Interface settings
+- **Edge dock**, desktop search widget, desktop terminal widget — independent toggles
+
+### Help & Troubleshooting
+- **Settings → Help & Troubleshooting → System Info & Logs** — version, database, migrations, integrity check, log file shortcuts, diagnostics export
+- **Settings → Help & Troubleshooting → About** — app info with links to System Info
+- **Settings → Advanced → Developer Tools** — credentials viewer, background services (moved from old Development page)
+
+### Database & upgrades
+- **Settings → Database** — backup folder, auto-backup before upgrades
+- **Settings → Backup** — manual backup/restore
+- Startup/upgrade log: `%AppData%\WinWork\logs\startup\latest.log`
+- After a version upgrade, a one-time notification may show the backup path and link to System Info
 
 ---
 
@@ -667,6 +710,10 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 | Escape | Cancel current edit / close dialog |
 | Tab | Navigate between form fields |
 | F11 | Toggle slideshow full-screen |
+| `Ctrl+S` | Force save (whiteboard window) |
+| `Ctrl+Shift+S` | Screen snip (whiteboard window) |
+| `Ctrl+Shift+W` | Open global search (system-wide, rebindable in Settings → Interface) |
+| `Ctrl+Shift+B` | Show / hide the widget control bar (system-wide, rebindable in Settings → Interface) |
 | Global hotkeys | Configurable in Settings |
 
 ---
@@ -685,11 +732,12 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 - To transfer data: copy `winwork.db` or use **Settings → Backup**
 
 ### Upgrades
-- Replace `WinWork.UI.exe` in place (keep `MicrosoftEdgeWebview2Setup.exe` for first-time WebView2 on new machines)
-- On startup, WinWork detects schema changes and prompts to back up before migrating (unless **Auto-backup before database upgrades** is enabled in Settings → Database)
+- Replace the **entire publish folder** (or at minimum `WinWork.UI.exe` and `wwwroot\`) — user data in `%AppData%\WinWork\` is preserved
+- On startup, WinWork auto-backs up before migrating (default) or prompts you (when **Auto-backup before database upgrades** is off in Settings → Database)
+- If backup fails, WinWork asks before continuing without a backup
 - Automatic backups go to `Documents\WinWork\Backups` by default (`winwork_bk_YYYYMMDD_HHmmss.db`)
-- View the upgrade log: **Settings → Development → View Startup / Upgrade Log**
-- View installation details: **Settings → Help & Troubleshooting → System Info & Logs**
+- Failed schema updates block startup and show the backup path when available
+- View the upgrade log: **Settings → Help → System Info & Logs → View Startup / Upgrade Log**
 
 ---
 
@@ -705,7 +753,7 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 - Check disk space
 - Restore from `Documents\WinWork\Backups` if needed
 - Manual backup: **Settings → Backup → Create Backup Now**
-- Integrity failures block migration — check **Settings → Development → View Startup / Upgrade Log**
+- Integrity failures block migration — see **Settings → Help → System Info & Logs**
 
 ### Links Won't Open
 - Verify the file/URL still exists at the specified path

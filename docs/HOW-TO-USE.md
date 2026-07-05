@@ -222,11 +222,32 @@ Desktop Widgets**, and choose a **display mode** for each: *Topmost* (floats abo
 - **Dock bar** — a floating **horizontal toolbar** with the same menu actions as the edge dock.
   **Drag it anywhere** by its handle (☰) and WinWork remembers its position. Enable it with
   *Enable WinWork dock bar (horizontal, draggable)*.
-- **Widget control bar** — a compact "soundbar" with toggle buttons to show/hide the Search
-  widget, Terminal workspace, Edge dock, and Dock bar. Active widgets are highlighted.
+- **Widget control bar** — a compact horizontal "soundbar" with Home, Add, To Do, **Whiteboard**, Terminal, Dock, Bar, Settings, and integrated search. **Hide** it with the ✕ on the bar; **restore** it from **Main window → 📊 Show/Hide Control Bar** (label reflects current state), the **system tray menu**, or **Settings → Interface → Enable widget control bar**. Active sub-widgets are highlighted on the bar.
+- **Dock bar** — alternate horizontal toolbar; hide with ✕, restore from **Main window → 📎 Show/Hide Dock Bar** or the **system tray menu**.
 - **Desktop search widget** and **Desktop terminal workspace** — standalone floating widgets.
 
 All of these can run independently — enable any combination you like.
+
+### Hiding and restoring the control bar
+
+1. Click **✕** on the right of the widget control bar to hide it (setting is saved).
+2. To bring it back:
+   - Press **`Ctrl+Shift+B`** (global hotkey, works from anywhere in Windows; rebindable under **Settings → Interface → Global Hotkeys**), or
+   - **Main window** → **📊 Show/Hide Control Bar** in the top navigation bar (label updates with visibility), or
+   - Hover the left edge for the sidebar → **Show/Hide Control Bar**, or
+   - **System tray menu** → **Show/Hide Control Bar**, or
+   - **Settings → Interface** → enable **Widget control bar (horizontal soundbar)**
+
+The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **Settings → Interface → Enable WinWork dock bar**.
+
+---
+
+## Whiteboard (quick start)
+
+1. Add a **Whiteboard** link or click **🎨 Whiteboard** on the control bar.
+2. Use **🎨** in the canvas toolbar for grid / dots / solid / transparent backgrounds.
+3. Use **✂** or `Ctrl+Shift+S` for screen snips; **📷** for PNG export (full board or selection).
+4. See [Whiteboard guide](WHITEBOARD.md) for templates, AI, snapshots, and build instructions.
 
 ---
 

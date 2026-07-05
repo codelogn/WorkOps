@@ -1,5 +1,7 @@
 // Bridge for communication between WPF (C#) and the Whiteboard React app
 
+import type { BoardBackground } from './background';
+
 export interface WhiteboardSnapshot {
   id: number;
   name: string;
@@ -14,7 +16,12 @@ export interface LinkCard {
 }
 
 interface MessageHandlers {
-  onLoadBoard?: (excalidrawData: string, checklistItems: ChecklistItem[], template: string) => void;
+  onLoadBoard?: (
+    excalidrawData: string,
+    checklistItems: ChecklistItem[],
+    template: string,
+    background: BoardBackground | null
+  ) => void;
   onLoadSnapshot?: (sceneJson: string) => void;
   onSnapshotSaved?: (snapshot: WhiteboardSnapshot) => void;
   onSnapshotsLoaded?: (snapshots: WhiteboardSnapshot[]) => void;
@@ -35,11 +42,20 @@ export function initializeBridge(h: MessageHandlers) {
   handlers = h;
 
   // C# → JS: load existing board data on window open
-  (window as any).loadBoard = (excalidrawData: string, checklistItemsJson: string, template: string) => {
+  (window as any).loadBoard = (
+    excalidrawData: string,
+    checklistItemsJson: string,
+    template: string,
+    backgroundJson?: string
+  ) => {
     const items: ChecklistItem[] = (() => {
       try { return JSON.parse(checklistItemsJson || '[]'); } catch { return []; }
     })();
-    handlers.onLoadBoard?.(excalidrawData, items, template);
+    let background: BoardBackground | null = null;
+    if (backgroundJson) {
+      try { background = JSON.parse(backgroundJson); } catch { /* ignore */ }
+    }
+    handlers.onLoadBoard?.(excalidrawData, items, template, background);
   };
 
   // C# → JS: restore a named snapshot
@@ -92,7 +108,12 @@ export function initializeBridge(h: MessageHandlers) {
 function handleMessage(message: any) {
   switch (message?.type) {
     case 'loadBoard':
-      handlers.onLoadBoard?.(message.data.excalidrawData, message.data.checklistItems, message.data.template);
+      handlers.onLoadBoard?.(
+        message.data.excalidrawData,
+        message.data.checklistItems,
+        message.data.template,
+        message.data.background ?? null
+      );
       break;
     case 'loadSnapshot':
       handlers.onLoadSnapshot?.(message.data.sceneJson);
@@ -119,8 +140,12 @@ export function sendToWPF(type: string, data: unknown) {
 }
 
 // Typed helpers for common messages
-export function notifyBoardChanged(excalidrawData: string, checklistItems: ChecklistItem[]) {
-  sendToWPF('boardChanged', { excalidrawData, checklistItems });
+export function notifyBoardChanged(
+  excalidrawData: string,
+  checklistItems: ChecklistItem[],
+  background: BoardBackground
+) {
+  sendToWPF('boardChanged', { excalidrawData, checklistItems, background });
 }
 
 export function requestSaveSnapshot(name: string, sceneJson: string) {
@@ -147,6 +172,10 @@ export function requestAiSummary(texts: string[]) {
   sendToWPF('aiSummarize', { texts });
 }
 
+export function requestScreenSnip() {
+  sendToWPF('screenSnip', {});
+}
+
 export function openWinWorkLink(linkId: number) {
   sendToWPF('openLink', { linkId });
 }
@@ -160,7 +189,7 @@ declare global {
         addEventListener: (event: string, callback: (event: any) => void) => void;
       };
     };
-    loadBoard: (excalidrawData: string, checklistItemsJson: string, template: string) => void;
+    loadBoard: (excalidrawData: string, checklistItemsJson: string, template: string, backgroundJson?: string) => void;
     loadSnapshot: (sceneJson: string) => void;
     onSnapshotSaved: (snapshot: WhiteboardSnapshot) => void;
     onSnapshotsLoaded: (snapshots: WhiteboardSnapshot[]) => void;

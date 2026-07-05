@@ -416,9 +416,15 @@ namespace WinWork.UI.Views
             catch { }
         }
 
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
+        private async void CloseButton_Click(object sender, RoutedEventArgs e)
         {
             Hide();
+            try
+            {
+                if (App.Current is App app)
+                    await app.SetWidgetControlBarVisibleAsync(false);
+            }
+            catch { }
         }
     }
 }

@@ -940,6 +940,8 @@ public partial class SettingsWindow : Window
         int currentWebViewOpacity = settingsService != null ? await settingsService.GetWebViewOpacityAsync() : 100;
         int currentAiChatOpacity = settingsService != null ? await settingsService.GetAiChatOpacityAsync() : 95;
         string currentAiChatBg = settingsService != null ? await settingsService.GetAiChatBackgroundColorAsync() : "";
+        var currentSearchHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.GlobalSearch") ?? "Ctrl+Shift+W") : "Ctrl+Shift+W";
+        var currentControlBarHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.ToggleControlBar") ?? "Ctrl+Shift+B") : "Ctrl+Shift+B";
 
         // ── Group 1: Appearance & Theme ─────────────────────────────────────
         AddSeparator();
@@ -1197,6 +1199,66 @@ public partial class SettingsWindow : Window
         });
         AddCheckBox("Enable widget control bar (horizontal soundbar)", widgetControlBarEnabled);
         AddCheckBox("Search Chrome tab page content (slower, opt-in)", browserBodySearchEnabled);
+
+        // ── Group: Global Hotkeys ────────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("Global Hotkeys");
+        AddDescription("System-wide shortcuts that work even when WinWork is minimized. " +
+                       "Format: modifiers + key, e.g. Ctrl+Shift+W. Modifiers: Ctrl, Shift, Alt, Win. Keys: A–Z, 0–9, F1–F24.");
+        var searchHotkeyBox = AddTextSetting("Global search hotkey:", currentSearchHotkey);
+        var controlBarHotkeyBox = AddTextSetting("Toggle control bar hotkey:", currentControlBarHotkey);
+        AddButton("Apply hotkeys", async () =>
+        {
+            try
+            {
+                if (settingsService == null)
+                {
+                    System.Windows.MessageBox.Show("Settings service unavailable.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                if (!WinWork.Core.Utils.HotkeyGestureParser.TryParse(searchHotkeyBox.Text, out var searchGesture))
+                {
+                    System.Windows.MessageBox.Show($"'{searchHotkeyBox.Text}' is not a valid hotkey. Use e.g. Ctrl+Shift+W.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (!WinWork.Core.Utils.HotkeyGestureParser.TryParse(controlBarHotkeyBox.Text, out var controlBarGesture))
+                {
+                    System.Windows.MessageBox.Show($"'{controlBarHotkeyBox.Text}' is not a valid hotkey. Use e.g. Ctrl+Shift+B.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (searchGesture!.ToString() == controlBarGesture!.ToString())
+                {
+                    System.Windows.MessageBox.Show("The two hotkeys must be different.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                await settingsService.SetSettingAsync("Hotkey.GlobalSearch", searchGesture.ToString());
+                await settingsService.SetSettingAsync("Hotkey.ToggleControlBar", controlBarGesture.ToString());
+
+                var error = Application.Current is App app
+                    ? await app.ApplyGlobalHotkeysFromSettingsAsync()
+                    : "Application unavailable.";
+
+                if (error == null)
+                {
+                    // Show the canonical form (e.g. "ctrl + shift+w" → "Ctrl+Shift+W")
+                    searchHotkeyBox.Text = searchGesture.ToString();
+                    controlBarHotkeyBox.Text = controlBarGesture.ToString();
+                    System.Windows.MessageBox.Show(
+                        $"Hotkeys applied:\nGlobal search: {searchGesture}\nToggle control bar: {controlBarGesture}",
+                        "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    System.Windows.MessageBox.Show(error, "Hotkey registration", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Failed to apply hotkeys: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        });
 
         // ── Group 6: Save ────────────────────────────────────────────────────
         AddDescription("Click Save Interface Settings to persist appearance and widget options.");

@@ -9,6 +9,13 @@ namespace WinWork.Data.Repositories;
 public interface ILinkRepository
 {
     Task<IEnumerable<Link>> GetAllAsync();
+    /// <summary>All links with tags, without eager-loading the Children graph.</summary>
+    Task<IReadOnlyList<Link>> GetAllFlatAsync();
+    Task<IReadOnlyList<Link>> GetStartupEnabledAsync();
+    Task<IReadOnlyList<Link>> GetCronEnabledAsync();
+    Task<IReadOnlyList<Link>> GetReminderCandidatesAsync();
+    Task<IReadOnlyList<Link>> GetPinnedStickyNotesAsync();
+    Task<IReadOnlyList<Link>> GetByTrayMenuPlacementAsync(string placement);
     Task<Link?> GetByIdAsync(int id);
     Task<IEnumerable<Link>> GetRootLinksAsync();
     Task<IEnumerable<Link>> GetChildrenAsync(int parentId);

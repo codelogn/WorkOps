@@ -623,6 +623,15 @@ public static class DatabaseConfiguration
             context.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE Links ADD COLUMN WhiteboardSearchText TEXT NULL"));
 
+        await ExecuteSchemaStepAsync(result, context, "Links performance indexes", () =>
+            context.Database.ExecuteSqlRawAsync(@"
+                CREATE INDEX IF NOT EXISTS IX_Links_IsWinStartEnabled ON Links (IsWinStartEnabled);
+                CREATE INDEX IF NOT EXISTS IX_Links_EnableCronSchedule ON Links (EnableCronSchedule);
+                CREATE INDEX IF NOT EXISTS IX_Links_StickyNotePinned ON Links (StickyNotePinned);
+                CREATE INDEX IF NOT EXISTS IX_Links_Type_StartAt ON Links (Type, StartAt);
+                CREATE INDEX IF NOT EXISTS IX_Links_IsHotclick ON Links (IsHotclick);
+                CREATE INDEX IF NOT EXISTS IX_Links_IsFavorite ON Links (IsFavorite);"));
+
         await ExecuteSchemaStepAsync(result, context, "WhiteboardSnapshots table", () =>
             context.Database.ExecuteSqlRawAsync(@"
                 CREATE TABLE IF NOT EXISTS WhiteboardSnapshots (
