@@ -104,6 +104,40 @@ public partial class BulkTodoWindow : Window
         }
     }
 
+    /// <summary>
+    /// Single-click to begin editing (Excel-style) — skip header/filter chrome and delete buttons.
+    /// </summary>
+    private void TodoGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source)
+            return;
+
+        // Don't steal clicks from filter boxes, combos, or the delete button
+        if (FindAncestor<TextBox>(source) != null && FindAncestor<DataGridCell>(source) == null)
+            return;
+        if (FindAncestor<ComboBox>(source) != null && FindAncestor<DataGridCell>(source) == null)
+            return;
+        if (FindAncestor<Button>(source) != null)
+            return;
+        if (FindAncestor<DataGridColumnHeader>(source) != null)
+            return;
+
+        var cell = FindAncestor<DataGridCell>(source);
+        if (cell == null || cell.IsEditing || cell.IsReadOnly)
+            return;
+
+        // Delete column has no editing template
+        if (cell.Column is DataGridTemplateColumn templateCol &&
+            templateCol.CellEditingTemplate == null)
+            return;
+
+        if (!cell.IsFocused)
+            cell.Focus();
+
+        TodoGrid.CurrentCell = new DataGridCellInfo(cell);
+        TodoGrid.BeginEdit();
+    }
+
     private void TodoGrid_RowEditEnding(object sender, DataGridRowEditEndingEventArgs e)
     {
         if (e.EditAction != DataGridEditAction.Commit) return;
@@ -118,21 +152,20 @@ public partial class BulkTodoWindow : Window
 
     private void TodoGrid_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // Enter on the last row (with content) commits it and spawns a fresh row for rapid entry
+        // Enter on a filled row commits and moves to the next blank (or creates one)
         if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None)
             return;
 
         if (TodoGrid.CurrentItem is not BulkTodoRowViewModel current)
             return;
 
-        var rows = ViewModel.AllRows;
-        bool isLast = rows.Count > 0 && ReferenceEquals(rows[rows.Count - 1], current);
-        if (!isLast || string.IsNullOrWhiteSpace(current.Name))
-            return; // let default Enter behavior (move down) happen otherwise
+        if (string.IsNullOrWhiteSpace(current.Name))
+            return; // let default Enter behavior happen on blank rows
 
         TodoGrid.CommitEdit(DataGridEditingUnit.Cell, true);
         TodoGrid.CommitEdit(DataGridEditingUnit.Row, true);
-        ViewModel.AddRow(); // RowAdded → FocusNameCell
+        ViewModel.EnsureBlankRows();
+        ViewModel.AddRow(); // focuses first blank / newly added blank
         e.Handled = true;
     }
 
@@ -162,6 +195,16 @@ public partial class BulkTodoWindow : Window
 
             var result = FindVisualChild<T>(child);
             if (result != null) return result;
+        }
+        return null;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current != null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
         }
         return null;
     }

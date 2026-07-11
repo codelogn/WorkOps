@@ -9,8 +9,8 @@ Welcome to the WinWork documentation. This index helps you find the information 
 - **[User Manual](USER_MANUAL.md)** — Complete usage guide
   - Getting started, interface overview
   - Managing links, folders, and tags
-  - All 14 link types (Web URL, File, Folder, Application, Notes, Terminal, Time, ToDo, WebView, Slideshow, Sticky Note, Whiteboard, etc.)
-  - Search (tree + global taskbar search)
+  - Link types including Web URL, File, Folder, Application, Notes, Terminal, ToDo, WebView, Slideshow, Sticky Note, Whiteboard, Spreadsheet, Terminals, Server, and more
+  - Search (tree + global / desktop / Control Bar / dock — 400px result surfaces)
   - Import/export, system tray, startup
   - Apps Management (workflow automation)
 
@@ -51,6 +51,10 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Background patterns, screen snip, selection export, snapshots, AI diagram/summary
   - Stored in `WhiteboardConfigJson`; WebView2 + React app (build with `npm run build`)
 
+- **Spreadsheet** (link type 19) — Excel-like free-form grid with sheet tabs
+  - Documented in [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet)
+  - Sparse cells stored in `SpreadsheetConfigJson`; native WPF window (not WebView)
+
 ## For Developers
 
 - **[Architecture](ARCHITECTURE.md)** — System design
@@ -60,7 +64,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 - **[API Documentation](API.md)** — Service layer reference
   - All service interfaces (ILinkService, IAppService, ISyncService, IMcpServerService, etc.)
-  - LinkType enum (14 values)
+  - LinkType enum (including Spreadsheet = 19)
   - Method signatures
 
 - **[Database Schema](database.md)** — Tables and relationships

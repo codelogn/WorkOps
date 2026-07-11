@@ -124,6 +124,8 @@ public class BulkTodoRowViewModel : ViewModelBase
 
 public class BulkTodoViewModel : ViewModelBase
 {
+    private const int BlankRowPoolSize = 8;
+
     private readonly ILinkService _linkService;
     private readonly ITagService _tagService;
 
@@ -150,6 +152,9 @@ public class BulkTodoViewModel : ViewModelBase
 
     // Any row with unsaved content; drives the * indicators
     public bool HasPendingChanges => AllRows.Any(r => r.IsPendingSave);
+
+    /// <summary>Persisted + named pending rows (excludes empty placeholder rows).</summary>
+    public int PersistedRowCount => AllRows.Count(r => !IsBlankPlaceholder(r));
 
     public string TitleText => HasPendingChanges ? "📋 ToDo List *" : "📋 ToDo List";
 
@@ -209,6 +214,11 @@ public class BulkTodoViewModel : ViewModelBase
                 _autoSaveTimer.Stop();
                 _autoSaveTimer.Start();
             }
+
+            // Typing into a blank placeholder turns it into a real pending ToDo —
+            // keep at least one empty row ready at the bottom (Excel-style).
+            if (e.PropertyName == nameof(BulkTodoRowViewModel.Name) && !IsBlankPlaceholder(row))
+                EnsureBlankRows();
         }
 
         // Keep the * indicators in sync
@@ -218,6 +228,7 @@ public class BulkTodoViewModel : ViewModelBase
         {
             OnPropertyChanged(nameof(HasPendingChanges));
             OnPropertyChanged(nameof(TitleText));
+            OnPropertyChanged(nameof(PersistedRowCount));
         }
     }
 
@@ -230,6 +241,7 @@ public class BulkTodoViewModel : ViewModelBase
             await SaveRowAsync(row);
         OnPropertyChanged(nameof(HasPendingChanges));
         OnPropertyChanged(nameof(TitleText));
+        OnPropertyChanged(nameof(PersistedRowCount));
     }
 
     // ── Filter properties ──────────────────────────────────────────────────
@@ -329,9 +341,13 @@ public class BulkTodoViewModel : ViewModelBase
                 Subscribe(row);
             }
 
+            // Excel-style: precreated blank rows ready for click-and-type
+            EnsureBlankRows(BlankRowPoolSize);
+
             StatusMessage = $"{todos.Count} item(s) loaded";
             OnPropertyChanged(nameof(HasPendingChanges));
             OnPropertyChanged(nameof(TitleText));
+            OnPropertyChanged(nameof(PersistedRowCount));
         }
         catch (Exception ex)
         {
@@ -375,8 +391,10 @@ public class BulkTodoViewModel : ViewModelBase
                 }
             }
 
+            EnsureBlankRows();
             StatusMessage = $"Saved: {created} created, {updated} updated";
             DataChanged?.Invoke(this, EventArgs.Empty);
+            OnPropertyChanged(nameof(PersistedRowCount));
         }
         catch (Exception ex)
         {
@@ -429,6 +447,7 @@ public class BulkTodoViewModel : ViewModelBase
                 return; // nothing to persist
             }
 
+            EnsureBlankRows();
             StatusMessage = $"Auto-saved \"{row.Name}\" at {DateTime.Now:HH:mm:ss}";
             DataChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -441,6 +460,7 @@ public class BulkTodoViewModel : ViewModelBase
             _saveLock.Release();
             OnPropertyChanged(nameof(HasPendingChanges));
             OnPropertyChanged(nameof(TitleText));
+            OnPropertyChanged(nameof(PersistedRowCount));
         }
     }
 
@@ -448,15 +468,51 @@ public class BulkTodoViewModel : ViewModelBase
 
     public BulkTodoRowViewModel AddRow()
     {
-        var row = new BulkTodoRowViewModel
+        // Prefer focusing an existing blank placeholder; otherwise append one.
+        var blank = AllRows.FirstOrDefault(IsBlankPlaceholder);
+        if (blank != null)
         {
-            Status = "Not Started"
-        };
+            RowAdded?.Invoke(this, blank);
+            return blank;
+        }
+
+        var row = CreateBlankRow();
         AllRows.Add(row);
         Subscribe(row);
+        EnsureBlankRows();
         RowAdded?.Invoke(this, row);
         return row;
     }
+
+    /// <summary>
+    /// Ensures there are enough empty placeholder rows at the bottom for click-and-type entry.
+    /// Always keeps at least one blank row.
+    /// </summary>
+    public void EnsureBlankRows(int targetCount = 1)
+    {
+        if (targetCount < 1) targetCount = 1;
+
+        var blankCount = AllRows.Count(IsBlankPlaceholder);
+        while (blankCount < targetCount)
+        {
+            var row = CreateBlankRow();
+            AllRows.Add(row);
+            Subscribe(row);
+            blankCount++;
+        }
+
+        OnPropertyChanged(nameof(PersistedRowCount));
+    }
+
+    private static BulkTodoRowViewModel CreateBlankRow()
+    {
+        var row = new BulkTodoRowViewModel();
+        row.IsModified = false;
+        return row;
+    }
+
+    private static bool IsBlankPlaceholder(BulkTodoRowViewModel row) =>
+        row.IsNew && string.IsNullOrWhiteSpace(row.Name);
 
     private async Task DeleteRowAsync(BulkTodoRowViewModel? row)
     {
@@ -475,9 +531,11 @@ public class BulkTodoViewModel : ViewModelBase
         Unsubscribe(row);
         _pendingRows.Remove(row);
         AllRows.Remove(row);
+        EnsureBlankRows();
         StatusMessage = row.IsNew ? "Row removed" : $"\"{row.Name}\" deleted";
         OnPropertyChanged(nameof(HasPendingChanges));
         OnPropertyChanged(nameof(TitleText));
+        OnPropertyChanged(nameof(PersistedRowCount));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
@@ -600,6 +658,10 @@ public class BulkTodoViewModel : ViewModelBase
     private bool RowFilter(object obj)
     {
         if (obj is not BulkTodoRowViewModel row) return false;
+
+        // Always show empty placeholder rows so the grid stays Excel-like for entry
+        if (IsBlankPlaceholder(row))
+            return true;
 
         if (!string.IsNullOrEmpty(_nameFilter) &&
             !row.Name.Contains(_nameFilter, StringComparison.OrdinalIgnoreCase))

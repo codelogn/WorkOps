@@ -25,15 +25,16 @@ Complete reference for all WinWork features and functionality.
 15. [Slideshow](#slideshow)
 16. [Sticky Notes](#sticky-notes)
 17. [Whiteboard](#whiteboard)
-18. [Import & Export](#import--export)
-19. [Notifications](#notifications)
-20. [Global Hotkeys](#global-hotkeys)
-21. [Event Automation](#event-automation)
-22. [Settings](#settings)
-23. [Apps (Workflow Automation)](#apps-workflow-automation)
-24. [Keyboard Shortcuts](#keyboard-shortcuts)
-25. [Deployment & Publishing](#deployment--publishing)
-26. [Troubleshooting](#troubleshooting)
+18. [Spreadsheet](#spreadsheet)
+19. [Import & Export](#import--export)
+20. [Notifications](#notifications)
+21. [Global Hotkeys](#global-hotkeys)
+22. [Event Automation](#event-automation)
+23. [Settings](#settings)
+24. [Apps (Workflow Automation)](#apps-workflow-automation)
+25. [Keyboard Shortcuts](#keyboard-shortcuts)
+26. [Deployment & Publishing](#deployment--publishing)
+27. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -127,6 +128,8 @@ WinWork supports 14 item types:
 | 11 | **WebView** | Embedded browser panel (WebView2) | Any URL |
 | 12 | **Slideshow** | Multi-panel URL rotator | Layout + panels with URLs |
 | 13 | **Sticky Note** | Floating sticky note | Color, font, and content |
+| 18 | **Whiteboard** | Infinite Excalidraw canvas | Drawing, templates, snips |
+| 19 | **Spreadsheet** | Excel-like free-form grid with sheet tabs | Cells + sheets (JSON on the link) |
 
 ---
 
@@ -219,6 +222,8 @@ code --new-window --goto package.json:25
 - **Case-insensitive**, partial matching
 - Clear the search box to show all items
 - **Global Search** hotkey opens a search overlay from anywhere
+- **Result width** — desktop search, Control Bar quick search, edge-dock results, and Global Search use a **400px**-wide results surface so names are easier to read
+- **Background** — when **Settings → Interface → Use common style for all windows** is on, search popups use the same **Application background color** and opacity as other WinWork windows
 
 ---
 
@@ -322,6 +327,17 @@ Each item has a **TrayMenuPlacement** property:
 4. Optionally enable interval reminders with notification type
 5. Track task progress and due dates from the **Tasks & Reminders** window
 
+### ToDo List (bulk grid)
+
+Open the **ToDo List** window for an Excel-style grid of your tasks (Name, Parent, Tags, Status, Due):
+
+- Full cell borders (horizontal and vertical grid lines)
+- **Single-click** a cell to start editing
+- Extra **blank rows** at the bottom stay ready to type into; typing creates a new ToDo, and another empty row appears so you can keep entering
+- Use **Save All** to persist changes; filters and group-by still apply
+
+This is a view of existing **ToDo** items — separate from the **Spreadsheet** link type.
+
 ---
 
 ## WebView
@@ -383,6 +399,20 @@ WinWork whiteboards are infinite canvases powered by **Excalidraw** (WebView2 + 
 5. **Version history** (🕐) stores named snapshots; **AI** (✨ / 📋) needs AI Chat configured in Settings.
 
 Window title shows `{name}: Whiteboard` in the taskbar when minimized.
+
+---
+
+## Spreadsheet
+
+WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, numbered rows) with multiple sheet tabs. Data is stored as JSON on the link (`SpreadsheetConfigJson`); only non-empty cells are persisted. The window uses the same WinWork transparent chrome and **Settings → Interface** background color/opacity as other windows (not opaque Excel chrome).
+
+1. Create an item with **Type = Spreadsheet**, or use the Spreadsheet quick-create on the widget control bar / main window (same pattern as Whiteboard).
+2. Double-click to open the spreadsheet window.
+3. Click any cell to type; use the sheet tabs at the bottom to switch sheets, or add / rename / delete sheets.
+4. Extend the grid with toolbar **Add row** / **Add column** as needed (default grid is about 26 columns × 50 rows).
+5. Changes save to the link (Save / autosave); empty cells are not stored.
+
+**v1 does not include** formulas, cell formatting, freeze panes, or Excel/CSV file import-export.
 
 ---
 
@@ -539,7 +569,8 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 
 ### Interface & desktop widgets
 - **Settings → Interface** — theme colors, widget display modes (Topmost / Normal / Desktop)
-- **Widget control bar** — horizontal toolbar with search, shortcuts, Whiteboard, Terminal, Dock toggles
+  - **Application background color** and opacity apply to all windows when **Use common style for all windows** is on — including search popups (desktop search, Control Bar, edge dock) and Spreadsheet
+- **Widget control bar** — horizontal toolbar with search, shortcuts, Whiteboard, Spreadsheet, Terminal, Dock toggles
   - Hide with **✕** on the bar; restore via **Main window → 📊 Show/Hide Control Bar**, the global hotkey `Ctrl+Shift+B`, or re-enable in Interface settings
   - **Dock bar** (horizontal emoji toolbar): hide with **✕**; restore via **Main window → 📎 Show/Hide Dock Bar** or Interface settings
   - **System tray menu** includes **Show/Hide Control Bar** and **Show/Hide Dock Bar** when the main window is minimized

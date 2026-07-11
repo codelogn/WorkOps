@@ -58,6 +58,11 @@ public class LinkOpenerService : ILinkOpenerService
     /// </summary>
     public event EventHandler<WhiteboardOpenRequestEventArgs>? WhiteboardOpenRequested;
 
+    /// <summary>
+    /// Event fired when a Spreadsheet link needs to be opened (requires UI interaction)
+    /// </summary>
+    public event EventHandler<SpreadsheetOpenRequestEventArgs>? SpreadsheetOpenRequested;
+
     // Convert a Windows path (C:\...) to a MSYS-style path (/c/...) for bash/mintty
     private static string ConvertToMsysPath(string windowsPath)
     {
@@ -146,6 +151,12 @@ public class LinkOpenerService : ILinkOpenerService
             WhiteboardOpenRequested?.Invoke(this, new WhiteboardOpenRequestEventArgs(link, config));
             success = true;
         }
+        else if (link.Type == LinkType.Spreadsheet)
+        {
+            var config = SpreadsheetConfig.FromJson(link.SpreadsheetConfigJson) ?? SpreadsheetConfig.CreateDefault();
+            SpreadsheetOpenRequested?.Invoke(this, new SpreadsheetOpenRequestEventArgs(link, config));
+            success = true;
+        }
         else if (!string.IsNullOrWhiteSpace(link.Url))
         {
             success = await OpenAsync(link.Url, link.Type);
@@ -212,6 +223,7 @@ public class LinkOpenerService : ILinkOpenerService
             LinkType.Terminals => true,
             LinkType.Server => true,
             LinkType.Whiteboard => true,
+            LinkType.Spreadsheet => true,
             _ => false
         };
     }
@@ -221,7 +233,7 @@ public class LinkOpenerService : ILinkOpenerService
         if (string.IsNullOrWhiteSpace(url))
         {
             // These types don't require a URL
-            return type == LinkType.Notes || type == LinkType.StickyNote || type == LinkType.Whiteboard;
+            return type == LinkType.Notes || type == LinkType.StickyNote || type == LinkType.Whiteboard || type == LinkType.Spreadsheet;
         }
 
         return type switch

@@ -216,6 +216,12 @@ public class Link
     /// </summary>
     public string? WhiteboardSearchText { get; set; }
 
+    /// <summary>
+    /// JSON-serialized spreadsheet configuration (sheets + sparse cells).
+    /// Only used when Type == LinkType.Spreadsheet.
+    /// </summary>
+    public string? SpreadsheetConfigJson { get; set; }
+
     // Navigation properties
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; } = new List<Link>();

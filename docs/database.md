@@ -46,11 +46,17 @@ The database contains 18 tables:
 | 6 | SystemLocation | System location (Control Panel, Settings, shell:) |
 | 7 | Notes | Freeform text notes |
 | 8 | Terminal | Execute shell commands |
-| 9 | Time | Time/Reminder with scheduled notifications |
+| 9 | Time | Deprecated — merged into ToDo; retained for back-compat |
 | 10 | ToDo | Task item with completion tracking |
 | 11 | WebView | Embedded mini-browser window |
 | 12 | Slideshow | Multi-panel URL cycling with transitions |
 | 13 | StickyNote | Floating sticky note with custom color/font |
+| 14 | EventAutomation | Event monitor with response actions |
+| 15 | WebService | Custom HTTP API calls |
+| 16 | Terminals | Multi-session tabbed terminal workspace |
+| 17 | Server | SSH / RDP connection profile |
+| 18 | Whiteboard | Excalidraw infinite canvas |
+| 19 | Spreadsheet | Excel-like free-form grid with sheet tabs |
 
 ---
 
@@ -103,6 +109,7 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | EventAutomationConfigJson | string? | JSON-serialized EventAutomationConfig |
 | WhiteboardConfigJson | string? | JSON: Excalidraw scene, checklist, template, background |
 | WhiteboardSearchText | string? | Denormalized searchable text from board content |
+| SpreadsheetConfigJson | string? | JSON: sheets, active sheet, sparse cells (Spreadsheet links) |
 
 `WhiteboardConfigJson` structure:
 
@@ -113,6 +120,15 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | selectedTemplate | First-open template key (`blank`, `kanban`, …) |
 | backgroundPattern | `grid`, `dots`, `none`, `transparent` |
 | backgroundColor | Hex color (e.g. `#f8f9fa`) |
+
+`SpreadsheetConfigJson` structure:
+
+| Field | Description |
+|-------|-------------|
+| sheets | Array of sheets (`id`, `name`, `cells`, `columnCount`, `rowCount`) |
+| activeSheetId | Id of the currently active sheet tab |
+| cells (per sheet) | Sparse list of `{ r, c, value }` — only non-empty cells; row/col are 0-based |
+| columnCount / rowCount | Grid size (defaults: 26 × 50) |
 
 ### WhiteboardSnapshots
 
@@ -377,6 +393,7 @@ Applied automatically on startup via `EnsureSchemaUpdatesAsync`:
 
 - Managed via EF Core `MigrateAsync()` plus manual `EnsureSchemaUpdatesAsync()` on every startup
 - Database auto-created on first run with seed data (sample folders and component types)
+- **SchemaRevision** — `DatabaseConfiguration.SchemaRevision` is currently **2** (adds `Links.SpreadsheetConfigJson` among other steps). Stored in the `App.SchemaRevision` setting so pending manual schema work is detected on upgrade
 - **Pre-migration backup**: automatic (default) or prompted when schema work is required; if backup fails, user must confirm before migration proceeds
 - Failed schema steps block startup (`Success=false`); `App.SchemaRevision` is not advanced until all steps succeed
 - Backup files: `winwork_bk_YYYYMMDD_HHmmss.db` in `Documents\WinWork\Backups` (or custom **BackupFolder**)

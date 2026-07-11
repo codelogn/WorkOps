@@ -515,6 +515,11 @@ namespace WinWork.UI.ViewModels
             LinkType.EventAutomation => "⚡",
             LinkType.Slideshow => "🖼️",
             LinkType.WebView => "🪟",
+            LinkType.WebService => "🌍",
+            LinkType.Terminals => "🖥️",
+            LinkType.Server => "🗄️",
+            LinkType.Whiteboard => "🎨",
+            LinkType.Spreadsheet => "📊",
             _ => "🔗"
         };
 
@@ -534,6 +539,11 @@ namespace WinWork.UI.ViewModels
             LinkType.EventAutomation => "Automation",
             LinkType.Slideshow => "Slideshow",
             LinkType.WebView => "WebView",
+            LinkType.WebService => "WebService",
+            LinkType.Terminals => "Terminals",
+            LinkType.Server => "Server",
+            LinkType.Whiteboard => "Whiteboard",
+            LinkType.Spreadsheet => "Spreadsheet",
             _ => "Link"
         };
     }

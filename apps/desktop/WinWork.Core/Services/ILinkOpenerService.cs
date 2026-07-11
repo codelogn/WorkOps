@@ -102,6 +102,21 @@ public class WhiteboardOpenRequestEventArgs : EventArgs
 }
 
 /// <summary>
+/// Event args for a Spreadsheet opening request
+/// </summary>
+public class SpreadsheetOpenRequestEventArgs : EventArgs
+{
+    public Link Link { get; }
+    public SpreadsheetConfig Config { get; }
+
+    public SpreadsheetOpenRequestEventArgs(Link link, SpreadsheetConfig config)
+    {
+        Link = link;
+        Config = config;
+    }
+}
+
+/// <summary>
 /// Service interface for opening various types of links
 /// </summary>
 public interface ILinkOpenerService
@@ -140,6 +155,11 @@ public interface ILinkOpenerService
     /// Event fired when a Whiteboard link needs to be opened (requires UI interaction)
     /// </summary>
     event EventHandler<WhiteboardOpenRequestEventArgs>? WhiteboardOpenRequested;
+
+    /// <summary>
+    /// Event fired when a Spreadsheet link needs to be opened (requires UI interaction)
+    /// </summary>
+    event EventHandler<SpreadsheetOpenRequestEventArgs>? SpreadsheetOpenRequested;
 
     Task<bool> OpenAsync(Link link);
     Task<bool> OpenAsync(string url, LinkType type);

@@ -437,8 +437,8 @@ public partial class SettingsWindow : Window
         new("Show tree view icons", "icons tree sidebar", "Interface", "Interface", "Show tree view icons"),
         new("Auto-save changes", "autosave save automatically", "Interface", "Interface", "Auto-save changes"),
         // Interface — Window Colours & Transparency
-        new("Use common style for all windows", "common color theme all windows shared", "Interface", "Interface", "Use common style for all windows"),
-        new("Application background color", "background colour hex window", "Interface", "Interface", "Application background color (CSS/Hex):"),
+        new("Use common style for all windows", "common color theme all windows shared search popups", "Interface", "Interface", "Use common style for all windows"),
+        new("Application background color", "background colour hex window search popups", "Interface", "Interface", "Application background color (CSS/Hex):"),
         new("Window transparency", "opacity transparent see through", "Interface", "Interface", "Window transparency (%):"),
         new("Dropdown background color", "popup dropdown colour menu", "Interface", "Interface", "Dropdown/popup background color (Hex):"),
         // Interface — System Tray
@@ -952,7 +952,7 @@ public partial class SettingsWindow : Window
         // ── Group 2: Window Colors & Transparency ────────────────────────────
         AddSeparator();
         AddSectionSubHeader("Window Colors & Transparency");
-        AddDescription("Enable 'common style' to apply one color and transparency to all windows. Uncheck to configure each window independently.");
+        AddDescription("Enable 'common style' to apply one color and transparency to all windows — including search popups (desktop search, control bar, edge dock). Uncheck to configure each window independently.");
 
         AddCheckBox("Use common style for all windows", useCommonStyle, async val =>
         {
@@ -963,6 +963,7 @@ public partial class SettingsWindow : Window
 
         if (useCommonStyle)
         {
+            AddDescription("Application background color applies to every window and search popup when common style is on.");
             var bgTextBox = AddTextSetting("Application background color (CSS/Hex):", currentBg);
             AddButton("Pick background color", async () =>
             {

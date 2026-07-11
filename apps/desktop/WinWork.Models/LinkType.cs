@@ -102,5 +102,10 @@ public enum LinkType
     /// <summary>
     /// Whiteboard - infinite canvas for freehand drawing, shapes, text, and diagrams
     /// </summary>
-    Whiteboard = 18
+    Whiteboard = 18,
+
+    /// <summary>
+    /// Spreadsheet - Excel-like free-form grid with multiple sheet tabs
+    /// </summary>
+    Spreadsheet = 19
 }

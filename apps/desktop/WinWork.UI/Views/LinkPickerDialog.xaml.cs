@@ -76,6 +76,7 @@ public partial class LinkPickerDialog : Window
         LinkType.Terminals => "🖥️",
         LinkType.Server => "🗄️",
         LinkType.Whiteboard => "🎨",
+        LinkType.Spreadsheet => "📊",
         _ => "🔗"
     };
 }

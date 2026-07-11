@@ -1480,6 +1480,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void NewSpreadsheet_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await WinWork.UI.Services.SpreadsheetLauncher.CreateAndOpenAsync();
+            if (DataContext is MainWindowViewModel vm)
+                await vm.LoadLinksAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Failed to create spreadsheet: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void AddNew_Click(object sender, RoutedEventArgs e)
     {
         try

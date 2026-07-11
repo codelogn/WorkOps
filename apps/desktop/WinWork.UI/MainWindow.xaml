@@ -480,6 +480,12 @@
                                     ToolTip="New Whiteboard"
                                     Click="NewWhiteboard_Click"/>
 
+                            <Button Content="📊"
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Margin="4,0"
+                                    ToolTip="New Spreadsheet"
+                                    Click="NewSpreadsheet_Click"/>
+
                             <Button Content="🔄"
                                     Style="{StaticResource ModernButtonStyle}"
                                     Margin="4,0"

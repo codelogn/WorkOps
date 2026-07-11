@@ -222,7 +222,7 @@ Desktop Widgets**, and choose a **display mode** for each: *Topmost* (floats abo
 - **Dock bar** — a floating **horizontal toolbar** with the same menu actions as the edge dock.
   **Drag it anywhere** by its handle (☰) and WinWork remembers its position. Enable it with
   *Enable WinWork dock bar (horizontal, draggable)*.
-- **Widget control bar** — a compact horizontal "soundbar" with Home, Add, To Do, **Whiteboard**, Terminal, Dock, Bar, Settings, and integrated search. **Hide** it with the ✕ on the bar; **restore** it from **Main window → 📊 Show/Hide Control Bar** (label reflects current state), the **system tray menu**, or **Settings → Interface → Enable widget control bar**. Active sub-widgets are highlighted on the bar.
+- **Widget control bar** — a compact horizontal "soundbar" with Home, Add, To Do, **Whiteboard**, **Spreadsheet**, Terminal, Dock, Bar, Settings, and integrated search. **Hide** it with the ✕ on the bar; **restore** it from **Main window → 📊 Show/Hide Control Bar** (label reflects current state), the **system tray menu**, or **Settings → Interface → Enable widget control bar**. Active sub-widgets are highlighted on the bar.
 - **Dock bar** — alternate horizontal toolbar; hide with ✕, restore from **Main window → 📎 Show/Hide Dock Bar** or the **system tray menu**.
 - **Desktop search widget** and **Desktop terminal workspace** — standalone floating widgets.
 
@@ -248,6 +248,15 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 2. Use **🎨** in the canvas toolbar for grid / dots / solid / transparent backgrounds.
 3. Use **✂** or `Ctrl+Shift+S` for screen snips; **📷** for PNG export (full board or selection).
 4. See [Whiteboard guide](WHITEBOARD.md) for templates, AI, snapshots, and build instructions.
+
+---
+
+## Spreadsheet (quick start)
+
+1. Add a **Spreadsheet** link or click **Spreadsheet** on the control bar / main window.
+2. Click cells to type; use sheet tabs to switch, add, rename, or delete sheets.
+3. Use **Add row** / **Add column** to grow the grid (default ~26×50). Empty cells are not stored.
+4. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet) for details (v1 has no formulas or Excel import/export).
 
 ---
 

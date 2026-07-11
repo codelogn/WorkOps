@@ -131,11 +131,12 @@
                            PopupAnimation="Slide"
                            StaysOpen="True"
                            Grid.Column="0" Grid.ColumnSpan="2">
-                        <Border Background="#F0000000"
+                        <Border x:Name="QuickSearchResultsBorder"
+                                Background="#F0000000"
                                 BorderBrush="#44FFFFFF"
                                 BorderThickness="1"
                                 CornerRadius="8"
-                                MinWidth="230"
+                                MinWidth="400"
                                 MaxHeight="360">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="16" ShadowDepth="3" Color="Black" Opacity="0.5"/>
@@ -212,11 +213,11 @@
                                                     <TextBlock Text="{Binding Name}"
                                                                Foreground="White" FontSize="11"
                                                                TextTrimming="CharacterEllipsis"
-                                                               MaxWidth="180"/>
+                                                               MaxWidth="340"/>
                                                     <TextBlock Text="{Binding Url}"
                                                                Foreground="#AAFFFFFF" FontSize="9"
                                                                TextTrimming="CharacterEllipsis"
-                                                               MaxWidth="180"/>
+                                                               MaxWidth="340"/>
                                                 </StackPanel>
                                             </StackPanel>
                                         </Grid>
@@ -304,6 +305,17 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="🎨" Margin="0,0,4,0" VerticalAlignment="Center"/>
                     <TextBlock Text="Whiteboard" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- Spreadsheet -->
+            <Button x:Name="SpreadsheetButton"
+                    Style="{StaticResource BarButtonStyle}"
+                    ToolTip="New Spreadsheet"
+                    Click="SpreadsheetButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="📊" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Spreadsheet" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
 

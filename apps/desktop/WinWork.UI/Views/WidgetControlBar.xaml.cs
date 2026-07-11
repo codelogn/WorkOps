@@ -381,6 +381,19 @@ namespace WinWork.UI.Views
             }
         }
 
+        private async void SpreadsheetButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await WinWork.UI.Services.SpreadsheetLauncher.CreateAndOpenAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to create spreadsheet: {ex.Message}", "Error",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
             try

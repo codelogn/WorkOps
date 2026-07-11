@@ -614,11 +614,39 @@ public enum LinkType
     SystemLocation  = 6,   // Control Panel / Settings URI
     Notes           = 7,   // Rich-text notes (no URL required)
     Terminal        = 8,   // Execute commands in PowerShell/Git Bash/CMD
-    Time            = 9,   // Scheduled reminder with recurrence
+    Time            = 9,   // Deprecated — merged into ToDo (kept for back-compat)
     ToDo            = 10,  // Task item with status tracking
     WebView         = 11,  // Embedded mini browser window (WebView2)
     Slideshow       = 12,  // Multi-panel URL slideshow with transitions
-    StickyNote      = 13   // Floating sticky note with custom color/font
+    StickyNote      = 13,  // Floating sticky note with custom color/font
+    EventAutomation = 14,  // Event monitor + response actions
+    WebService      = 15,  // Custom HTTP API calls
+    Terminals       = 16,  // Multi-session terminal workspace
+    Server          = 17,  // SSH / RDP connection details
+    Whiteboard      = 18,  // Excalidraw infinite canvas
+    Spreadsheet     = 19   // Excel-like free-form grid (SpreadsheetConfigJson)
+}
+```
+
+### SpreadsheetConfig (JSON-serialized in Link.SpreadsheetConfigJson)
+
+Sparse grid: only non-empty cells are stored. Defaults: 26 columns × 50 rows per sheet.
+
+```csharp
+public class SpreadsheetConfig
+{
+    public List<SpreadsheetSheet> Sheets { get; set; }
+    public string? ActiveSheetId { get; set; }
+    // ToJson() / FromJson() / CreateDefault() / CompactEmptyCells()
+}
+
+public class SpreadsheetSheet
+{
+    public string Id { get; set; }
+    public string Name { get; set; }
+    public List<SpreadsheetCell> Cells { get; set; }  // { r, c, value } — 0-based
+    public int ColumnCount { get; set; }  // default 26
+    public int RowCount { get; set; }     // default 50
 }
 ```
 

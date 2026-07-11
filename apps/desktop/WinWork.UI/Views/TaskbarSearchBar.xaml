@@ -135,11 +135,12 @@
                PopupAnimation="Slide"
                StaysOpen="True">
             
-            <Border Background="#E6000000" 
+            <Border x:Name="SearchResultsBorder"
+                    Background="#E6000000" 
                     BorderBrush="#33FFFFFF" 
                     BorderThickness="1"
                     CornerRadius="8"
-                    MinWidth="300"
+                    MinWidth="400"
                     MaxHeight="420">
                 
                 <Border.Effect>

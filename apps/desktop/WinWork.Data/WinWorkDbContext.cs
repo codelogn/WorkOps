@@ -254,6 +254,7 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.WebServiceConfigJson).HasMaxLength(20000);
             entity.Property(e => e.TerminalsConfigJson).HasMaxLength(20000);
             entity.Property(e => e.ServerConfigJson).HasMaxLength(20000);
+            entity.Property(e => e.SpreadsheetConfigJson).HasMaxLength(100000);
 
             // Self-referencing relationship for hierarchical structure
             entity.HasOne(e => e.Parent)

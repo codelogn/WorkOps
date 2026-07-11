@@ -173,6 +173,15 @@ public class LinkTreeItemViewModel : INotifyPropertyChanged
         LinkType.Notes => "📝",
         LinkType.Terminal => "🖥️",
         LinkType.ToDo => "☑️",
+        LinkType.WebView => "🌐",
+        LinkType.Slideshow => "🖼️",
+        LinkType.StickyNote => "📌",
+        LinkType.EventAutomation => "🤖",
+        LinkType.WebService => "🌍",
+        LinkType.Terminals => "🖥️",
+        LinkType.Server => "🗄️",
+        LinkType.Whiteboard => "🎨",
+        LinkType.Spreadsheet => "📊",
         _ => "🔗"
     };
 

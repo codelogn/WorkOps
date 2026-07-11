@@ -128,18 +128,19 @@
             </Style.Triggers>
         </Style>
 
-        <!-- DataGrid base style -->
+        <!-- DataGrid base style — Excel-like full grid lines -->
         <Style TargetType="DataGrid">
             <Setter Property="Background" Value="#11111E"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#66FFFFFF"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#22FFFFFF"/>
+            <Setter Property="GridLinesVisibility" Value="All"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#55FFFFFF"/>
+            <Setter Property="VerticalGridLinesBrush" Value="#55FFFFFF"/>
             <Setter Property="RowBackground" Value="#11111E"/>
             <Setter Property="AlternatingRowBackground" Value="#1A1A2E"/>
             <Setter Property="SelectionMode" Value="Single"/>
-            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="SelectionUnit" Value="Cell"/>
             <Setter Property="CanUserAddRows" Value="False"/>
             <Setter Property="CanUserDeleteRows" Value="False"/>
             <Setter Property="AutoGenerateColumns" Value="False"/>
@@ -162,30 +163,36 @@
             </Style.Triggers>
         </Style>
 
-        <!-- DataGrid cell style -->
+        <!-- DataGrid cell style — visible cell borders like Excel -->
         <Style TargetType="DataGridCell">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="BorderBrush" Value="#55FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Padding" Value="0"/>
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Background" Value="#335B9BD5"/>
+                    <Setter Property="BorderBrush" Value="#AA5B9BD5"/>
+                    <Setter Property="BorderThickness" Value="1"/>
                 </Trigger>
                 <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="#885B9BD5"/>
+                    <Setter Property="BorderBrush" Value="#CC5B9BD5"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                </Trigger>
+                <Trigger Property="IsEditing" Value="True">
+                    <Setter Property="BorderBrush" Value="#CC5B9BD5"/>
                     <Setter Property="BorderThickness" Value="1"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
-        <!-- Column header style with filter area -->
+        <!-- Column header style with filter area — stronger vertical + horizontal borders -->
         <Style TargetType="DataGridColumnHeader">
             <Setter Property="Background" Value="#0D0D1A"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#44FFFFFF"/>
-            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="BorderBrush" Value="#77FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0,0,1,2"/>
             <Setter Property="Padding" Value="8,6"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <!-- Stretch the header content so the filter boxes fill the full column width
@@ -380,6 +387,7 @@
                   Grid.Row="2"
                   ItemsSource="{Binding Rows}"
                   Margin="0"
+                  PreviewMouseLeftButtonDown="TodoGrid_PreviewMouseLeftButtonDown"
                   PreviewKeyDown="TodoGrid_PreviewKeyDown"
                   RowEditEnding="TodoGrid_RowEditEnding">
 
@@ -622,10 +630,10 @@
                 <TextBlock DockPanel.Dock="Right"
                            Foreground="#66FFFFFF" FontSize="11"
                            VerticalAlignment="Center"
-                           Text="Double-click a cell to edit  •  Click ➕ to add a row  •  💾 Save All to persist changes"/>
+                           Text="Click a cell to edit  •  Blank rows at bottom are ready to type  •  💾 Save All to persist changes"/>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Foreground="#AAFFFFFF" FontSize="11" VerticalAlignment="Center"
-                               Text="{Binding AllRows.Count, StringFormat='Total: {0} rows'}"/>
+                               Text="{Binding PersistedRowCount, StringFormat='Total: {0} items'}"/>
                     <!-- Loading indicator -->
                     <TextBlock Foreground="#FFAA44" FontSize="11" VerticalAlignment="Center"
                                Margin="12,0,0,0" Text="⏳ Loading…">

@@ -23,6 +23,7 @@ public static class LinkTypeProvider
         new(LinkType.WebService, "🌍 Web Service", "Custom HTTP API calls with headers, body, and auth"),
         new(LinkType.Terminals, "🖥️ Terminal Workspace", "Multi-session tabbed terminal workspace"),
         new(LinkType.Server, "🗄️ Server", "SSH or RDP server with stored credentials"),
-        new(LinkType.Whiteboard, "🎨 Whiteboard", "Infinite canvas for drawings, diagrams, and notes")
+        new(LinkType.Whiteboard, "🎨 Whiteboard", "Infinite canvas for drawings, diagrams, and notes"),
+        new(LinkType.Spreadsheet, "📊 Spreadsheet", "Excel-like grid with multiple sheet tabs")
     };
 }

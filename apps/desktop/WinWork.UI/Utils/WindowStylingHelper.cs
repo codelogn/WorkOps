@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 using WinWork.Core.Services;
@@ -65,6 +66,65 @@ public static class WindowStylingHelper
         catch { }
     }
 
+    /// <summary>
+    /// Resolves the Settings Application background brush (cached) for Default profile windows/popups.
+    /// Safe for SpreadsheetWindow and other callers that need the same brush without full window chrome.
+    /// </summary>
+    public static async Task<Brush> GetResolvedBackgroundBrushAsync(ISettingsService? settingsService)
+    {
+        if (settingsService == null)
+            return GetDefaultBrush();
+
+        try
+        {
+            var useCommonStyle = await settingsService.GetUseCommonWindowStyleAsync();
+            var brush = await ResolveBackgroundBrushAsync(settingsService, WindowStyleProfile.Default, useCommonStyle);
+            return brush ?? GetDefaultBrush();
+        }
+        catch
+        {
+            return GetDefaultBrush();
+        }
+    }
+
+    /// <summary>
+    /// Applies a background brush to named borders under a root, including Popup children
+    /// (which are not always reachable via VisualTreeHelper).
+    /// </summary>
+    public static void ApplyBrushToNamedBorders(DependencyObject? root, Brush background, params string[] borderNames)
+    {
+        if (root == null || background == null || borderNames == null || borderNames.Length == 0)
+            return;
+
+        try
+        {
+            var names = new HashSet<string>(borderNames, StringComparer.Ordinal);
+            WalkLogicalTree(root, names, background);
+        }
+        catch { }
+    }
+
+    private static void WalkLogicalTree(DependencyObject current, HashSet<string> names, Brush background)
+    {
+        if (current is FrameworkElement fe &&
+            !string.IsNullOrEmpty(fe.Name) &&
+            names.Contains(fe.Name) &&
+            fe is System.Windows.Controls.Border namedBorder)
+        {
+            namedBorder.Background = background;
+        }
+
+        // Popup.Child is not in the visual tree until open, but is available on the logical Popup
+        if (current is System.Windows.Controls.Primitives.Popup popup && popup.Child is DependencyObject popupChild)
+            WalkLogicalTree(popupChild, names, background);
+
+        foreach (var child in LogicalTreeHelper.GetChildren(current))
+        {
+            if (child is DependencyObject childDo)
+                WalkLogicalTree(childDo, names, background);
+        }
+    }
+
     public static async void ApplyConsistentStyling(Window window, ISettingsService? settingsService)
     {
         await ApplyConsistentStylingAsync(window, settingsService);
@@ -87,7 +147,11 @@ public static class WindowStylingHelper
             {
                 window.Opacity = 0.95;
                 if (window.Content is FrameworkElement content)
-                    ApplyBackgroundToContent(content, GetDefaultBrush());
+                {
+                    var fallback = GetDefaultBrush();
+                    ApplyBackgroundToContent(content, fallback);
+                    ApplyBrushToNamedBorders(content, fallback, "SearchResultsBorder", "QuickSearchResultsBorder");
+                }
                 return;
             }
 
@@ -102,6 +166,8 @@ public static class WindowStylingHelper
             if (brush != null && window.Content is FrameworkElement root)
             {
                 ApplyBackgroundToContent(root, brush);
+                // Search result popups (Taskbar / Control Bar) use dedicated named borders
+                ApplyBrushToNamedBorders(root, brush, "SearchResultsBorder", "QuickSearchResultsBorder");
 
                 var timer = new System.Windows.Threading.DispatcherTimer
                 {
@@ -111,6 +177,7 @@ public static class WindowStylingHelper
                 {
                     timer.Stop();
                     ApplyBackgroundToContent(root, brush);
+                    ApplyBrushToNamedBorders(root, brush, "SearchResultsBorder", "QuickSearchResultsBorder");
                 };
                 timer.Start();
             }
@@ -244,7 +311,7 @@ public static class WindowStylingHelper
                 return;
             }
 
-            string[] knownBorderNames = { "DockPanel", "Root" };
+            string[] knownBorderNames = { "DockPanel", "Root", "SearchResultsBorder", "QuickSearchResultsBorder" };
             foreach (var name in knownBorderNames)
             {
                 var namedBorder = FindChildByName<System.Windows.Controls.Border>(content, name);

@@ -286,6 +286,7 @@ public partial class WhiteboardWindow : Window
         LinkType.Terminals => "🖥️",
         LinkType.Server => "🗄️",
         LinkType.Whiteboard => "🎨",
+        LinkType.Spreadsheet => "📊",
         _ => "🔗"
     };
 

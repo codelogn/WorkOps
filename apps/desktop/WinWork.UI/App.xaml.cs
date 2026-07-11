@@ -27,6 +27,7 @@ public partial class App : Application
     private static bool _toastRegistrationAttempted;
     private WinWork.UI.Views.EdgeDockWindow? _edgeDockWindow;
     private readonly Dictionary<int, WinWork.UI.Views.WhiteboardWindow> _openWhiteboards = new();
+    private readonly Dictionary<int, WinWork.UI.Views.SpreadsheetWindow> _openSpreadsheets = new();
     private WinWork.UI.Views.ToolDockWindow? _toolDockWindow;
     private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
@@ -1526,7 +1527,8 @@ public partial class App : Application
                             linkOpenerService.TerminalsOpenRequested += OnTerminalsOpenRequested;
                             linkOpenerService.ServerSshOpenRequested += OnServerSshOpenRequested;
                             linkOpenerService.WhiteboardOpenRequested += OnWhiteboardOpenRequested;
-                            FileLogger.Log("Notes, WebView, Slideshow, StickyNote, Terminals, Server, and Whiteboard window handlers setup successfully");
+                            linkOpenerService.SpreadsheetOpenRequested += OnSpreadsheetOpenRequested;
+                            FileLogger.Log("Notes, WebView, Slideshow, StickyNote, Terminals, Server, Whiteboard, and Spreadsheet window handlers setup successfully");
                         }
 
                         // Wire up rule engine screen flash handler
@@ -1995,6 +1997,7 @@ public partial class App : Application
                 services.AddTransient<WinWork.UI.ViewModels.ToDoViewModel>();
                 services.AddTransient<WinWork.UI.Views.BulkTodoWindow>();
                 services.AddTransient<WinWork.UI.ViewModels.BulkTodoViewModel>();
+                // SpreadsheetWindow/ViewModel require Link + config — constructed in OnSpreadsheetOpenRequested
                 // NotesWindow is not registered in DI since it requires specific Link parameter
             })
             .Build();
@@ -2438,6 +2441,45 @@ public partial class App : Application
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to handle Whiteboard open request: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Handle Spreadsheet open request by creating and showing Spreadsheet window.
+    /// Re-focuses the existing window if this spreadsheet is already open.
+    /// </summary>
+    private void OnSpreadsheetOpenRequested(object? sender, WinWork.Core.Services.SpreadsheetOpenRequestEventArgs e)
+    {
+        try
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    if (_host?.Services != null)
+                    {
+                        if (_openSpreadsheets.TryGetValue(e.Link.Id, out var existing) && existing.IsLoaded)
+                        {
+                            existing.Activate();
+                            return;
+                        }
+
+                        var linkService = _host.Services.GetRequiredService<WinWork.Core.Interfaces.ILinkService>();
+                        var window = new WinWork.UI.Views.SpreadsheetWindow(linkService, e.Link, e.Config);
+                        _openSpreadsheets[e.Link.Id] = window;
+                        window.Closed += (_, _) => _openSpreadsheets.Remove(e.Link.Id);
+                        window.Show();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ShowErrorDialog("Spreadsheet Error", "Failed to open spreadsheet window.", ex.ToString());
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to handle Spreadsheet open request: {ex.Message}");
         }
     }
 
