@@ -638,6 +638,7 @@ public class SpreadsheetConfig
     public List<SpreadsheetSheet> Sheets { get; set; }
     public string? ActiveSheetId { get; set; }
     // ToJson() / FromJson() / CreateDefault() / CompactEmptyCells()
+    // GetSearchText() / FindFirstMatch(query) / FindAllMatches(query)
 }
 
 public class SpreadsheetSheet
@@ -650,6 +651,7 @@ public class SpreadsheetSheet
 }
 ```
 
+`Link.SpreadsheetSearchText` is a denormalized plain-text index of cell values, regenerated on every spreadsheet save for `SearchByNameAsync` / global search. Opening a spreadsheet hit can pass `SpreadsheetOpenContext { SheetId, Row, Col }` so the window navigates to the matching cell.
 ---
 
 ### SlideshowConfig (JSON-serialized in Link.SlideshowConfigJson)

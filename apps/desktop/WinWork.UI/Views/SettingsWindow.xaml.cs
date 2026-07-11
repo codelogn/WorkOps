@@ -407,6 +407,11 @@ public partial class SettingsWindow : Window
         Close();
     }
 
+    private void HelpButton_Click(object sender, RoutedEventArgs e)
+    {
+        WinWork.UI.Help.HelpLauncher.Show("settings");
+    }
+
 
     #endregion
 
@@ -578,6 +583,14 @@ public partial class SettingsWindow : Window
         {
             _suppressSearchEvents = false;
         }
+    }
+
+    /// <summary>Selects a settings category by tree Tag (e.g. "Interface").</summary>
+    public void NavigateToCategory(string categoryTag)
+    {
+        if (string.IsNullOrWhiteSpace(categoryTag)) return;
+        if (!SelectTreeNodeByTag(SettingsTreeView.Items, categoryTag))
+            LoadSettingsContent(categoryTag);
     }
 
     private bool SelectTreeNodeByTag(System.Windows.Controls.ItemCollection items, string tag)
@@ -1068,8 +1081,7 @@ public partial class SettingsWindow : Window
                         var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
                         dropdownTextBox.Text = hex;
                         if (settingsService != null) await settingsService.SetDropdownBackgroundColorAsync(hex);
-                        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(sel.A, sel.R, sel.G, sel.B));
-                        Application.Current.Resources["DropdownBackgroundBrush"] = brush;
+                        WindowStylingHelper.TrySetDropdownBackgroundBrushFromHex(hex);
                         System.Windows.MessageBox.Show($"Dropdown background color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 }
@@ -1335,9 +1347,7 @@ public partial class SettingsWindow : Window
                     try
                     {
                         await settingsService.SetDropdownBackgroundColorAsync(dropdownBackgroundColor);
-                        var conv = System.Windows.Media.ColorConverter.ConvertFromString(dropdownBackgroundColor) as System.Windows.Media.Color?;
-                        if (conv.HasValue)
-                            Application.Current.Resources["DropdownBackgroundBrush"] = new System.Windows.Media.SolidColorBrush(conv.Value);
+                        WindowStylingHelper.TrySetDropdownBackgroundBrushFromHex(dropdownBackgroundColor);
                     }
                     catch (Exception ex)
                     {

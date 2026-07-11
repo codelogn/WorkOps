@@ -10,12 +10,13 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Getting started, interface overview
   - Managing links, folders, and tags
   - Link types including Web URL, File, Folder, Application, Notes, Terminal, ToDo, WebView, Slideshow, Sticky Note, Whiteboard, Spreadsheet, Terminals, Server, and more
-  - Search (tree + global / desktop / Control Bar / dock — 400px result surfaces)
+  - Search (tree + global / desktop / Control Bar / dock — includes spreadsheet cell text)
+  - In-app Help (**?** buttons) and WW-#### startup error codes
   - Import/export, system tray, startup
   - Apps Management (workflow automation)
 
 - **[How to Use](HOW-TO-USE.md)** — Quick-start reference
-  - Common tasks and tips
+  - Common tasks, in-app Help, spreadsheet Find/filters
   - Link type examples
 
 - **[Apps Management](APPS_MANAGEMENT.md)** — Workflow automation
@@ -53,7 +54,8 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 - **Spreadsheet** (link type 19) — Excel-like free-form grid with sheet tabs
   - Documented in [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet)
-  - Sparse cells stored in `SpreadsheetConfigJson`; native WPF window (not WebView)
+  - Sparse cells in `SpreadsheetConfigJson`; `SpreadsheetSearchText` indexes cells for global search (open-at-cell)
+  - Find (Ctrl+F), column filters, cell/sheet context menus; native WPF window (not WebView)
 
 ## For Developers
 
@@ -99,8 +101,9 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 ## Support
 
-- **[Troubleshooting](TROUBLESHOOTING.md)** — Common issues and solutions
+- **[Troubleshooting](TROUBLESHOOTING.md)** — Common issues, [WW-#### error codes](TROUBLESHOOTING.md#ww-error-codes), and solutions
 - **[Debug Guide](DEBUG.md)** — Debug console and logging
+- In-app Help — **?** on major windows (topics ship with the app under `WinWork.UI/Help/topics/`)
 
 ## Deployment
 
@@ -130,6 +133,6 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 ---
 
-**Last Updated:** June 2026  
+**Last Updated:** July 2026  
 **Platform:** .NET 9 / WPF / SQLite  
 **Repository layout:** `apps/desktop` (WPF app), `apps/web` (Flask + React), `docs/`, `scripts/`, `tests/`, `tools/`

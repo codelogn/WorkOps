@@ -63,12 +63,12 @@
         </Style>
 
         <!-- Context menu for individual terminal profiles -->
-        <ContextMenu x:Key="ProfileContextMenu">
+        <ContextMenu x:Key="ProfileContextMenu" Style="{StaticResource DarkContextMenuStyle}">
             <MenuItem Header="Open This Terminal" Click="OpenSingleProfile_Click"/>
         </ContextMenu>
 
         <!-- Context menu for workspace header in tree view -->
-        <ContextMenu x:Key="WorkspaceContextMenu">
+        <ContextMenu x:Key="WorkspaceContextMenu" Style="{StaticResource DarkContextMenuStyle}">
             <MenuItem Header="Open All Terminals" Click="OpenWorkspaceFromContext_Click"/>
             <Separator/>
             <MenuItem Header="Add Terminal Profile" Click="AddProfileFromContext_Click"/>
@@ -78,7 +78,7 @@
         </ContextMenu>
 
         <!-- Context menu for workspace items in workspace (group) view -->
-        <ContextMenu x:Key="WorkspaceItemContextMenu">
+        <ContextMenu x:Key="WorkspaceItemContextMenu" Style="{StaticResource DarkContextMenuStyle}">
             <MenuItem Header="Open All Terminals" Click="OpenWorkspaceItemFromContext_Click"/>
             <Separator/>
             <MenuItem Header="Add Terminal Profile" Click="AddProfileToWorkspaceItem_Click"/>

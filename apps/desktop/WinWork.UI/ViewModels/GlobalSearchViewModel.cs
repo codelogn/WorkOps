@@ -152,7 +152,7 @@ namespace WinWork.UI.ViewModels
                 if (token.IsCancellationRequested) return;
 
                 var phase1 = SortLinks(nameLinks, term)
-                    .Select(l => SearchResultItemViewModel.FromLink(l))
+                    .Select(l => EnrichSpreadsheetResult(SearchResultItemViewModel.FromLink(l), l, term))
                     .ToList();
 
                 if (phase1.Count > 0)
@@ -172,7 +172,7 @@ namespace WinWork.UI.ViewModels
                 if (token.IsCancellationRequested) return;
 
                 var phase2 = SortLinks(urlLinks, term)
-                    .Select(l => SearchResultItemViewModel.FromLink(l))
+                    .Select(l => EnrichSpreadsheetResult(SearchResultItemViewModel.FromLink(l), l, term))
                     .ToList();
 
                 if (phase2.Count > 0)
@@ -200,7 +200,7 @@ namespace WinWork.UI.ViewModels
                         .Where(l => !shownIds.Contains(l.Id) && FuzzyScore(l.Name, term) > 0)
                         .OrderByDescending(l => FuzzyScore(l.Name, term))
                         .ThenByDescending(l => l.AccessCount)
-                        .Select(l => SearchResultItemViewModel.FromLink(l, isFuzzyMatch: true))
+                        .Select(l => EnrichSpreadsheetResult(SearchResultItemViewModel.FromLink(l, isFuzzyMatch: true), l, term))
                         .ToList();
 
                     if (phase3.Count > 0)
@@ -246,6 +246,26 @@ namespace WinWork.UI.ViewModels
                                        : 0)
                  .ThenByDescending(l => FuzzyScore(l.Name, term))
                  .ThenByDescending(l => l.AccessCount);
+
+        /// <summary>
+        /// For spreadsheet hits, attach the first matching cell so the subtitle shows a snippet
+        /// and opening navigates to that cell.
+        /// </summary>
+        private static SearchResultItemViewModel EnrichSpreadsheetResult(
+            SearchResultItemViewModel item, Link link, string term)
+        {
+            if (link.Type != LinkType.Spreadsheet)
+                return item;
+
+            var config = SpreadsheetConfig.FromJson(link.SpreadsheetConfigJson);
+            var match = config?.FindFirstMatch(term);
+            if (match == null)
+                return item;
+
+            item.SpreadsheetMatch = match;
+            item.SearchQuery = term;
+            return item;
+        }
 
         /// <summary>
         /// Subsequence fuzzy score. Returns the number of matched characters if every
@@ -335,7 +355,10 @@ namespace WinWork.UI.ViewModels
 
         public string Description => IsSectionHeader
             ? string.Empty
-            : Tool?.Description ?? (BrowserTab != null ? ExtractDomain(BrowserTab.Url, BrowserTab.BrowserName) : Link?.Description) ?? string.Empty;
+            : SpreadsheetMatch?.FormatSubtitle()
+              ?? Tool?.Description
+              ?? (BrowserTab != null ? ExtractDomain(BrowserTab.Url, BrowserTab.BrowserName) : Link?.Description)
+              ?? string.Empty;
 
         public string Url => IsSectionHeader
             ? string.Empty
@@ -352,6 +375,12 @@ namespace WinWork.UI.ViewModels
             : Tool != null ? Tool.Category : BrowserTab != null ? "Browser Tab" : GetDisplayNameForLinkType(Link?.Type ?? LinkType.WebUrl);
 
         public bool IsFuzzyMatch { get; }
+
+        /// <summary>First matching spreadsheet cell when this result came from cell content search.</summary>
+        public SpreadsheetCellMatch? SpreadsheetMatch { get; set; }
+
+        /// <summary>Search term used to produce this result (for open-at-cell fallback).</summary>
+        public string? SearchQuery { get; set; }
 
         private bool _isKeyboardSelected;
         public bool IsKeyboardSelected
@@ -438,6 +467,17 @@ namespace WinWork.UI.ViewModels
                         return;
                     }
                 }
+
+                if (Link.Type == LinkType.Spreadsheet &&
+                    (SpreadsheetMatch != null || !string.IsNullOrWhiteSpace(SearchQuery)))
+                {
+                    await linkOpenerService.OpenAsync(
+                        Link,
+                        SpreadsheetMatch?.ToOpenContext(),
+                        SearchQuery);
+                    return;
+                }
+
                 await linkOpenerService.OpenAsync(Link);
             }
             else if (Tool != null)

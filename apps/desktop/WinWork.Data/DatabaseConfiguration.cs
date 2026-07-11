@@ -20,7 +20,7 @@ public static class DatabaseConfiguration
     /// Increment when <see cref="EnsureSchemaUpdatesAsync"/> gains new required steps.
     /// Stored in App.SchemaRevision setting to detect pending manual schema work.
     /// </summary>
-    public const int SchemaRevision = 2;
+    public const int SchemaRevision = 3;
 
     /// <summary>
     /// Configuration file name for database path override
@@ -626,6 +626,10 @@ public static class DatabaseConfiguration
         await ExecuteSchemaStepAsync(result, context, "Links.SpreadsheetConfigJson", () =>
             context.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE Links ADD COLUMN SpreadsheetConfigJson TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.SpreadsheetSearchText", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN SpreadsheetSearchText TEXT NULL"));
 
         await ExecuteSchemaStepAsync(result, context, "Links performance indexes", () =>
             context.Database.ExecuteSqlRawAsync(@"

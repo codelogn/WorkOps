@@ -222,6 +222,9 @@ public partial class BulkTodoWindow : Window
     private void MinimizeButton_Click(object sender, RoutedEventArgs e)
         => WindowState = WindowState.Minimized;
 
+    private void HelpButton_Click(object sender, RoutedEventArgs e)
+        => WinWork.UI.Help.HelpLauncher.Show("todo-list");
+
     private void MaximizeButton_Click(object sender, RoutedEventArgs e)
         => ToggleMaximize();
 

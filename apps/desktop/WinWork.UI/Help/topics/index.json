@@ -1,0 +1,52 @@
+{
+  "topics": [
+    {
+      "id": "getting-started",
+      "title": "Getting started",
+      "tags": ["intro", "overview", "home"],
+      "file": "getting-started.md"
+    },
+    {
+      "id": "spreadsheet",
+      "title": "Spreadsheet",
+      "tags": ["spreadsheet", "cells", "sheets", "grid"],
+      "file": "spreadsheet.md"
+    },
+    {
+      "id": "todo-list",
+      "title": "ToDo List",
+      "tags": ["todo", "tasks", "bulk", "list"],
+      "file": "todo-list.md"
+    },
+    {
+      "id": "search",
+      "title": "Search",
+      "tags": ["search", "global", "find", "quick"],
+      "file": "search.md"
+    },
+    {
+      "id": "control-bar",
+      "title": "Widget Control Bar",
+      "tags": ["control bar", "soundbar", "widgets", "home"],
+      "file": "control-bar.md"
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "tags": ["settings", "interface", "theme", "widgets"],
+      "file": "settings.md"
+    },
+    {
+      "id": "whiteboard",
+      "title": "Whiteboard",
+      "tags": ["whiteboard", "drawing", "board"],
+      "file": "whiteboard.md"
+    },
+    {
+      "id": "troubleshooting",
+      "title": "Troubleshooting & error codes",
+      "tags": ["error", "WW-", "install", "database", "webview2", "logs", "startup"],
+      "file": "troubleshooting.md"
+    }
+  ]
+}

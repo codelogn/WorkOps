@@ -27,6 +27,11 @@ namespace WinWork.UI.Views
             // Apply consistent styling to match other windows
             ApplyConsistentStyling();
         }
+
+        private void HelpButton_Click(object sender, RoutedEventArgs e)
+        {
+            WinWork.UI.Help.HelpLauncher.Show("search");
+        }
         
         private async void ApplyConsistentStyling()
         {

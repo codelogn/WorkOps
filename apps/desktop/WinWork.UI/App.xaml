@@ -10,7 +10,7 @@
                 <ResourceDictionary Source="Styles/ModernStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             
-            <!-- Centralized dropdown/popup background brush -->
+            <!-- Centralized dropdown/popup background brush (Settings → Interface → Dropdown/popup background) -->
             <SolidColorBrush x:Key="DropdownBackgroundBrush" Color="#E6000000"/>
 
             <!-- Centralized form-field (ComboBox/TextBox/DatePicker) background brush — matches the window background -->
@@ -23,6 +23,72 @@
             <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="White"/>
             <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#3D3D40"/>
             <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="White"/>
+
+            <!-- Menu separators (ContextMenu / Menu) — translucent chrome -->
+            <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Separator">
+                            <Border Height="1"
+                                    Background="#44FFFFFF"
+                                    Margin="8,4"
+                                    SnapsToDevicePixels="True"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Shared MenuItem style — white text, translucent hover -->
+            <Style x:Key="DarkMenuItemStyle" TargetType="MenuItem">
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Padding" Value="10,6"/>
+                <Setter Property="Margin" Value="1"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Style.Triggers>
+                    <Trigger Property="IsHighlighted" Value="True">
+                        <Setter Property="Background" Value="#44FFFFFF"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="#66FFFFFF"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- Implicit MenuItem so code-created and XAML menus pick up dark chrome -->
+            <Style TargetType="MenuItem" BasedOn="{StaticResource DarkMenuItemStyle}"/>
+
+            <!-- Shared ContextMenu — semi-transparent via DropdownBackgroundBrush -->
+            <Style x:Key="DarkContextMenuStyle" TargetType="ContextMenu">
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="HasDropShadow" Value="False"/>
+                <Setter Property="Background" Value="{DynamicResource DropdownBackgroundBrush}"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="BorderBrush" Value="#66FFFFFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="4"/>
+                <Setter Property="Grid.IsSharedSizeScope" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ContextMenu">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="6"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <StackPanel IsItemsHost="True"
+                                            KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Implicit ContextMenu so Spreadsheet and other menus inherit without per-window styles -->
+            <Style TargetType="ContextMenu" BasedOn="{StaticResource DarkContextMenuStyle}"/>
 
             <!-- Keyed dark ToggleButton style for ComboBox chrome (eliminates Aero2 light blue) -->
             <Style x:Key="ComboBoxToggleButtonStyle" TargetType="ToggleButton">

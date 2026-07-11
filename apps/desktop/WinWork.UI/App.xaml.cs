@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.EntityFrameworkCore;
 using WinWork.Data;
 using WinWork.Core;
+using WinWork.Core.Errors;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Remote;
 using WinWork.UI.Services;
@@ -11,6 +12,7 @@ using WinWork.UI.ViewModels;
 using WinWork.Core.Services;
 using System.Runtime.InteropServices;
 using WinWork.UI.Utils;
+using WinWork.UI.Help;
 using System.IO;
 using Microsoft.Toolkit.Uwp.Notifications;
 using WinWork.UI.Notifications;
@@ -196,11 +198,13 @@ public partial class App : Application
 
         if (result == MessageBoxResult.Yes)
         {
-            StartupSessionLogger.Log("User chose to continue upgrade without backup after backup failure");
+            StartupSessionLogger.Log(WinWorkError.DatabaseBackupFailed.FormatForLog(
+                "User chose to continue upgrade without backup after backup failure"));
             return true;
         }
 
-        StartupSessionLogger.Log("User cancelled database upgrade after backup failure");
+        StartupSessionLogger.Log(WinWorkError.DatabaseBackupFailed.FormatForLog(
+            "User cancelled database upgrade after backup failure"));
         return false;
     }
 
@@ -231,8 +235,7 @@ public partial class App : Application
         if (preflight.DatabaseExists && !preflight.IntegrityOk)
         {
             ShowErrorDialog(
-                "Database Integrity Error",
-                "WinWork detected a problem with your database file. Migration has been blocked to prevent data loss.",
+                WinWorkError.DatabaseIntegrity,
                 $"Integrity check: {preflight.IntegrityMessage}\n\nDatabase: {dbPath}\n\n" +
                 "Try restoring from a backup in Documents\\WinWork\\Backups.");
             Shutdown(1);
@@ -335,8 +338,7 @@ public partial class App : Application
                     : "";
 
                 ShowErrorDialog(
-                    "Database Upgrade Failed",
-                    "WinWork could not complete all database schema updates.",
+                    WinWorkError.DatabaseSchema,
                     $"Failed steps:\n{detail}{backupHint}\n\n" +
                     "Try restoring from a backup in Documents\\WinWork\\Backups, then contact support with " +
                     "Settings → Help → System Info & Logs.");
@@ -421,13 +423,11 @@ public partial class App : Application
             if (!File.Exists(bootstrapperPath))
             {
                 FileLogger.Log($"WebView2 installer not found at: {bootstrapperPath}", Microsoft.Extensions.Logging.LogLevel.Error);
-                MessageBox.Show(
-                    "WebView2 Runtime is required but the installer was not found.\n\n" +
+                ShowErrorDialog(
+                    WinWorkError.WebView2InstallerMissing,
+                    $"Expected installer at:\n{bootstrapperPath}\n\n" +
                     "Please download and install Microsoft Edge WebView2 Runtime from:\n" +
-                    "https://go.microsoft.com/fwlink/p/?LinkId=2124703",
-                    "WebView2 Runtime Required",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    "https://go.microsoft.com/fwlink/p/?LinkId=2124703");
                 return;
             }
 
@@ -522,16 +522,14 @@ public partial class App : Application
         {
             FileLogger.LogException(ex, "Failed to install WebView2 Runtime");
             StartupSessionLogger.LogException(ex, "WebView2 install");
-            
-            MessageBox.Show(
-                $"Failed to install WebView2 Runtime automatically.\n\n" +
+
+            ShowErrorDialog(
+                WinWorkError.WebView2InstallFailed,
                 $"Error: {ex.Message}\n\n" +
                 "Please install it manually from:\n" +
                 "https://go.microsoft.com/fwlink/p/?LinkId=2124703\n\n" +
                 "The App Designer will not work without it.",
-                "WebView2 Installation Failed",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+                ex.ToString());
         }
     }
 
@@ -550,14 +548,12 @@ public partial class App : Application
             var missingAssets = StartupSessionLogger.LogInstallManifest(DatabaseConfiguration.GetDatabasePath());
             if (missingAssets.Count > 0)
             {
-                MessageBox.Show(
+                ShowErrorDialog(
+                    WinWorkError.IncompleteInstall,
                     "Some WinWork components are missing from the install folder:\n\n" +
                     string.Join("\n", missingAssets.Select(a => $"• {a}")) +
                     "\n\nWhiteboard and App Designer require the full publish folder (including wwwroot\\). " +
-                    "Re-extract the release zip or re-run run_and_publish.ps1.",
-                    "Incomplete Installation",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    "Re-extract the release zip or re-run run_and_publish.ps1.");
             }
 
             // Single instance check - prevent multiple WinWork instances
@@ -661,7 +657,7 @@ public partial class App : Application
                     }
                     catch (Exception fallbackEx)
                     {
-                        ShowErrorDialog("Application Startup Error",
+                        ShowErrorDialog(WinWorkError.StartupFallbackFailed,
                             "Failed to start even in Local-Only fallback mode.",
                             $"Original error:\n{hostEx}\n\nFallback error:\n{fallbackEx}");
                         Shutdown(1);
@@ -670,7 +666,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    ShowErrorDialog("Application Startup Error",
+                    ShowErrorDialog(WinWorkError.StartupHostFailed,
                         $"Failed to initialize application services: {hostEx.GetBaseException().Message}",
                         hostEx.ToString());
                     Shutdown(1);
@@ -698,7 +694,7 @@ public partial class App : Application
                     }
                     catch (Exception fallbackEx)
                     {
-                        ShowErrorDialog("Application Startup Error",
+                        ShowErrorDialog(WinWorkError.StartupFallbackFailed,
                             "Failed to start even in Local-Only fallback mode.",
                             $"Original error:\n{startEx}\n\nFallback error:\n{fallbackEx}");
                         Shutdown(1);
@@ -707,7 +703,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    ShowErrorDialog("Application Startup Error",
+                    ShowErrorDialog(WinWorkError.StartupHostFailed,
                         $"Application host failed to start: {startEx.GetBaseException().Message}",
                         startEx.ToString());
                     Shutdown(1);
@@ -723,19 +719,11 @@ public partial class App : Application
                 {
                     await WinWork.UI.Utils.FileLogger.InitializeAsync(settingsService);
 
-                    // Initialize centralized dropdown background brush from saved setting
+                    // Initialize centralized dropdown/popup background brush from saved setting
                     try
                     {
                         var dropdownBg = await settingsService.GetDropdownBackgroundColorAsync();
-                        if (!string.IsNullOrWhiteSpace(dropdownBg))
-                        {
-                            var conv = new System.Windows.Media.BrushConverter();
-                            var brush = conv.ConvertFromString(dropdownBg) as System.Windows.Media.Brush;
-                            if (brush != null)
-                            {
-                                Resources["DropdownBackgroundBrush"] = brush;
-                            }
-                        }
+                        WindowStylingHelper.TrySetDropdownBackgroundBrushFromHex(dropdownBg);
                     }
                     catch { }
                 }
@@ -896,7 +884,7 @@ public partial class App : Application
                             try { setupWindow?.Close(); } catch { }
 
                             ShowErrorDialog(
-                                "Database Initialization Error",
+                                WinWorkError.DatabaseInit,
                                 $"Failed to initialize database at {dbPath}. The application will now exit.",
                                 $"Error details:\n{dbEx.Message}\n\nStack trace:\n{dbEx.StackTrace}");
                             Shutdown(1);
@@ -918,7 +906,7 @@ public partial class App : Application
                     else
                     {
                         ShowErrorDialog(
-                            "Service Configuration Error",
+                            WinWorkError.StartupServiceConfig,
                             "Failed to configure application services. The application will now exit.",
                             $"Error details:\n{scopeEx.Message}\n\nStack trace:\n{scopeEx.StackTrace}");
                         Shutdown(1);
@@ -959,7 +947,7 @@ public partial class App : Application
                 }
                 catch (Exception rebuildEx)
                 {
-                    ShowErrorDialog("Application Startup Error",
+                    ShowErrorDialog(WinWorkError.StartupFallbackFailed,
                         "Failed to fall back to Local-Only mode.",
                         $"Fallback reason: {fallbackReason}\n\nRebuild error:\n{rebuildEx}");
                     Shutdown(1);
@@ -1913,7 +1901,8 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            ShowErrorDialog("Application Startup Error", $"Application startup failed: {ex.Message}", ex.ToString());
+            ShowErrorDialog(WinWorkError.StartupGeneric,
+                $"Application startup failed: {ex.Message}", ex.ToString());
             Shutdown(1);
         }
     }
@@ -2004,15 +1993,24 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Shows an error dialog with selectable and copyable text content
+    /// Shows an error dialog with selectable/copyable details, optional WW-#### code, and log/help actions.
     /// </summary>
     public static void ShowErrorDialog(string title, string message, string details)
+        => ShowErrorDialog(title, message, details, error: null);
+
+    public static void ShowErrorDialog(WinWorkError error, string? messageOverride = null, string? details = null)
+        => ShowErrorDialog(error.Name.Replace('_', ' '), messageOverride ?? error.DefaultMessage, details ?? error.LogHint ?? "", error);
+
+    public static void ShowErrorDialog(string title, string message, string details, WinWorkError? error)
     {
+        if (error != null)
+            StartupSessionLogger.Log(error.FormatForLog(message));
+
         var errorWindow = new Window
         {
-            Title = $"Error - {title}",
-            Width = 700,
-            Height = 500,
+            Title = error != null ? $"Error {error.Code} - {title}" : $"Error - {title}",
+            Width = 720,
+            Height = 520,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             ResizeMode = ResizeMode.CanResize,
             ShowInTaskbar = false,
@@ -2023,16 +2021,17 @@ public partial class App : Application
         var grid = new System.Windows.Controls.Grid();
         grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
         grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
+        grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
         grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new System.Windows.GridLength(1, System.Windows.GridUnitType.Star) });
         grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
 
         // Error Icon and Message
-        var headerPanel = new System.Windows.Controls.StackPanel 
-        { 
+        var headerPanel = new System.Windows.Controls.StackPanel
+        {
             Orientation = System.Windows.Controls.Orientation.Horizontal,
             Margin = new Thickness(15, 15, 15, 10)
         };
-        
+
         var errorIcon = new System.Windows.Controls.TextBlock
         {
             Text = "⚠️",
@@ -2041,7 +2040,7 @@ public partial class App : Application
             Margin = new Thickness(0, 0, 10, 0)
         };
         headerPanel.Children.Add(errorIcon);
-        
+
         var messageTextBlock = new System.Windows.Controls.TextBlock
         {
             Text = message,
@@ -2052,9 +2051,30 @@ public partial class App : Application
             VerticalAlignment = VerticalAlignment.Center
         };
         headerPanel.Children.Add(messageTextBlock);
-        
+
         System.Windows.Controls.Grid.SetRow(headerPanel, 0);
         grid.Children.Add(headerPanel);
+
+        // Error code / name row
+        if (error != null)
+        {
+            var codePanel = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                Margin = new Thickness(15, 0, 15, 8)
+            };
+            var codeLabel = new System.Windows.Controls.TextBlock
+            {
+                Text = error.FormatHeader(),
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 200, 100)),
+                FontFamily = new System.Windows.Media.FontFamily("Consolas, Courier New"),
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold
+            };
+            codePanel.Children.Add(codeLabel);
+            System.Windows.Controls.Grid.SetRow(codePanel, 1);
+            grid.Children.Add(codePanel);
+        }
 
         // "Error Details" Label
         var detailsLabel = new System.Windows.Controls.TextBlock
@@ -2065,13 +2085,17 @@ public partial class App : Application
             Margin = new Thickness(15, 5, 15, 5),
             FontSize = 12
         };
-        System.Windows.Controls.Grid.SetRow(detailsLabel, 1);
+        System.Windows.Controls.Grid.SetRow(detailsLabel, 2);
         grid.Children.Add(detailsLabel);
+
+        var detailsBody = error != null
+            ? $"Code: {error.Code}\nName: {error.Name}\n\nError: {message}\n\nDetails:\n{details}"
+            : $"Error: {message}\n\nDetails:\n{details}";
 
         // Details in scrollable, selectable textbox
         var detailsTextBox = new System.Windows.Controls.TextBox
         {
-            Text = $"Error: {message}\n\nDetails:\n{details}",
+            Text = detailsBody,
             Margin = new Thickness(15, 5, 15, 10),
             IsReadOnly = true,
             VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
@@ -2087,12 +2111,12 @@ public partial class App : Application
             AcceptsReturn = true,
             AcceptsTab = true
         };
-        
+
         // Auto-select all text when clicked for easy copying
         detailsTextBox.GotFocus += (s, e) => detailsTextBox.SelectAll();
         detailsTextBox.MouseDoubleClick += (s, e) => detailsTextBox.SelectAll();
-        
-        System.Windows.Controls.Grid.SetRow(detailsTextBox, 2);
+
+        System.Windows.Controls.Grid.SetRow(detailsTextBox, 3);
         grid.Children.Add(detailsTextBox);
 
         // Button panel
@@ -2102,7 +2126,76 @@ public partial class App : Application
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(15, 10, 15, 15)
         };
-        
+
+        // Open debug logs
+        var logsButton = new System.Windows.Controls.Button
+        {
+            Content = "📂 Open debug logs",
+            Width = 150,
+            Height = 32,
+            Margin = new Thickness(0, 0, 10, 0),
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(60, 60, 60)),
+            Foreground = System.Windows.Media.Brushes.White,
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 100, 100)),
+            BorderThickness = new Thickness(1),
+            FontWeight = FontWeights.Medium,
+            ToolTip = StartupSessionLogger.LatestLogPath
+        };
+        logsButton.Click += (s, e) =>
+        {
+            try
+            {
+                var logPath = StartupSessionLogger.LatestLogPath;
+                var folder = StartupSessionLogger.LogDirectory;
+                Directory.CreateDirectory(folder);
+                if (File.Exists(logPath))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = logPath,
+                        UseShellExecute = true
+                    });
+                }
+                else
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = folder,
+                        UseShellExecute = true
+                    });
+                }
+            }
+            catch
+            {
+                logsButton.Content = "❌ Failed";
+            }
+        };
+        buttonPanel.Children.Add(logsButton);
+
+        // Learn more → Help
+        if (error?.HelpTopicId != null)
+        {
+            var helpButton = new System.Windows.Controls.Button
+            {
+                Content = "📖 Learn more",
+                Width = 120,
+                Height = 32,
+                Margin = new Thickness(0, 0, 10, 0),
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 100, 160)),
+                Foreground = System.Windows.Media.Brushes.White,
+                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 80, 140)),
+                BorderThickness = new Thickness(1),
+                FontWeight = FontWeights.Medium
+            };
+            var helpTopicId = error.HelpTopicId;
+            helpButton.Click += (s, e) =>
+            {
+                try { HelpLauncher.Show(helpTopicId); }
+                catch { }
+            };
+            buttonPanel.Children.Add(helpButton);
+        }
+
         // Copy button
         var copyButton = new System.Windows.Controls.Button
         {
@@ -2116,28 +2209,28 @@ public partial class App : Application
             BorderThickness = new Thickness(1),
             FontWeight = FontWeights.Medium
         };
-        copyButton.Click += (s, e) => 
+        copyButton.Click += (s, e) =>
         {
-            try 
+            try
             {
                 System.Windows.Clipboard.SetText(detailsTextBox.Text);
                 copyButton.Content = "✅ Copied!";
                 var timer = new System.Windows.Threading.DispatcherTimer();
                 timer.Interval = TimeSpan.FromSeconds(2);
-                timer.Tick += (sender, args) => 
+                timer.Tick += (sender, args) =>
                 {
                     copyButton.Content = "📋 Copy Error";
                     timer.Stop();
                 };
                 timer.Start();
             }
-            catch 
+            catch
             {
                 copyButton.Content = "❌ Failed";
             }
         };
         buttonPanel.Children.Add(copyButton);
-        
+
         // OK button
         var okButton = new System.Windows.Controls.Button
         {
@@ -2153,8 +2246,8 @@ public partial class App : Application
         };
         okButton.Click += (s, e) => errorWindow.Close();
         buttonPanel.Children.Add(okButton);
-        
-        System.Windows.Controls.Grid.SetRow(buttonPanel, 3);
+
+        System.Windows.Controls.Grid.SetRow(buttonPanel, 4);
         grid.Children.Add(buttonPanel);
 
         errorWindow.Content = grid;
@@ -2458,9 +2551,19 @@ public partial class App : Application
                 {
                     if (_host?.Services != null)
                     {
+                        var openContext = e.OpenContext;
+                        if (openContext == null && !string.IsNullOrWhiteSpace(e.SearchQuery))
+                        {
+                            var match = e.Config.FindFirstMatch(e.SearchQuery);
+                            if (match != null)
+                                openContext = match.ToOpenContext();
+                        }
+
                         if (_openSpreadsheets.TryGetValue(e.Link.Id, out var existing) && existing.IsLoaded)
                         {
                             existing.Activate();
+                            if (openContext != null)
+                                existing.NavigateToCell(openContext);
                             return;
                         }
 
@@ -2469,6 +2572,8 @@ public partial class App : Application
                         _openSpreadsheets[e.Link.Id] = window;
                         window.Closed += (_, _) => _openSpreadsheets.Remove(e.Link.Id);
                         window.Show();
+                        if (openContext != null)
+                            window.NavigateToCell(openContext);
                     }
                 }
                 catch (Exception ex)

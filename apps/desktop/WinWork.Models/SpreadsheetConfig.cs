@@ -138,4 +138,166 @@ public class SpreadsheetConfig
                 .ToList();
         }
     }
+
+    /// <summary>
+    /// Extract all non-empty cell values into one newline-separated string for the search index.
+    /// Returns null when the workbook contains no searchable text.
+    /// </summary>
+    public string? GetSearchText()
+    {
+        var parts = new List<string>();
+        foreach (var sheet in Sheets)
+        {
+            foreach (var cell in sheet.Cells)
+            {
+                if (!string.IsNullOrWhiteSpace(cell.Value))
+                    parts.Add(cell.Value.Trim());
+            }
+        }
+
+        return parts.Count > 0 ? string.Join("\n", parts) : null;
+    }
+
+    /// <summary>
+    /// Find the first cell whose value contains <paramref name="query"/> (case-insensitive).
+    /// Prefers the active sheet, then remaining sheets; within a sheet scans by row then column.
+    /// </summary>
+    public SpreadsheetCellMatch? FindFirstMatch(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return null;
+
+        var term = query.Trim();
+        foreach (var sheet in OrderedSheetsForSearch())
+        {
+            foreach (var cell in sheet.Cells.OrderBy(c => c.R).ThenBy(c => c.C))
+            {
+                if (string.IsNullOrEmpty(cell.Value))
+                    continue;
+                if (!cell.Value.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                return new SpreadsheetCellMatch
+                {
+                    SheetId = sheet.Id,
+                    SheetName = sheet.Name,
+                    Row = cell.R,
+                    Col = cell.C,
+                    Value = cell.Value,
+                    Snippet = BuildSnippet(cell.Value, term)
+                };
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Find all cells matching <paramref name="query"/> across sheets (active sheet first).
+    /// Used by in-window Find Next/Prev.
+    /// </summary>
+    public IReadOnlyList<SpreadsheetCellMatch> FindAllMatches(string? query)
+    {
+        var results = new List<SpreadsheetCellMatch>();
+        if (string.IsNullOrWhiteSpace(query))
+            return results;
+
+        var term = query.Trim();
+        foreach (var sheet in OrderedSheetsForSearch())
+        {
+            foreach (var cell in sheet.Cells.OrderBy(c => c.R).ThenBy(c => c.C))
+            {
+                if (string.IsNullOrEmpty(cell.Value))
+                    continue;
+                if (!cell.Value.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                results.Add(new SpreadsheetCellMatch
+                {
+                    SheetId = sheet.Id,
+                    SheetName = sheet.Name,
+                    Row = cell.R,
+                    Col = cell.C,
+                    Value = cell.Value,
+                    Snippet = BuildSnippet(cell.Value, term)
+                });
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>Excel-style column letters (0 → A, 25 → Z, 26 → AA).</summary>
+    public static string ColumnLetter(int index)
+    {
+        if (index < 0) return "?";
+        var n = index;
+        var result = string.Empty;
+        do
+        {
+            result = (char)('A' + (n % 26)) + result;
+            n = n / 26 - 1;
+        } while (n >= 0);
+        return result;
+    }
+
+    private IEnumerable<SpreadsheetSheet> OrderedSheetsForSearch()
+    {
+        var active = Sheets.FirstOrDefault(s => s.Id == ActiveSheetId);
+        if (active == null)
+            return Sheets;
+
+        return new[] { active }.Concat(Sheets.Where(s => s.Id != active.Id));
+    }
+
+    private static string BuildSnippet(string value, string term)
+    {
+        const int maxLen = 80;
+        if (value.Length <= maxLen)
+            return value;
+
+        var idx = value.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
+            return value.Length <= maxLen ? value : value[..(maxLen - 1)] + "…";
+
+        var start = Math.Max(0, idx - 20);
+        var len = Math.Min(maxLen, value.Length - start);
+        var snippet = value.Substring(start, len);
+        if (start > 0) snippet = "…" + snippet;
+        if (start + len < value.Length) snippet += "…";
+        return snippet;
+    }
+}
+
+/// <summary>
+/// A cell match from spreadsheet search (global or in-window Find).
+/// </summary>
+public sealed class SpreadsheetCellMatch
+{
+    public string SheetId { get; init; } = string.Empty;
+    public string SheetName { get; init; } = string.Empty;
+    public int Row { get; init; }
+    public int Col { get; init; }
+    public string Value { get; init; } = string.Empty;
+    public string Snippet { get; init; } = string.Empty;
+
+    public string FormatSubtitle() =>
+        $"{SheetName}!{SpreadsheetConfig.ColumnLetter(Col)}{Row + 1}: {Snippet}";
+
+    public SpreadsheetOpenContext ToOpenContext() => new()
+    {
+        SheetId = SheetId,
+        Row = Row,
+        Col = Col
+    };
+}
+
+/// <summary>
+/// Optional navigation target when opening a spreadsheet from search.
+/// </summary>
+public sealed class SpreadsheetOpenContext
+{
+    public string? SheetId { get; init; }
+    public int Row { get; init; }
+    public int Col { get; init; }
 }

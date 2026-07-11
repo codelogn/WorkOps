@@ -222,7 +222,7 @@ Desktop Widgets**, and choose a **display mode** for each: *Topmost* (floats abo
 - **Dock bar** — a floating **horizontal toolbar** with the same menu actions as the edge dock.
   **Drag it anywhere** by its handle (☰) and WinWork remembers its position. Enable it with
   *Enable WinWork dock bar (horizontal, draggable)*.
-- **Widget control bar** — a compact horizontal "soundbar" with Home, Add, To Do, **Whiteboard**, **Spreadsheet**, Terminal, Dock, Bar, Settings, and integrated search. **Hide** it with the ✕ on the bar; **restore** it from **Main window → 📊 Show/Hide Control Bar** (label reflects current state), the **system tray menu**, or **Settings → Interface → Enable widget control bar**. Active sub-widgets are highlighted on the bar.
+- **Widget control bar** — a compact horizontal "soundbar" with Home, Add, To Do, **Whiteboard**, **Spreadsheet**, Terminal Workspace, Settings, **?** Help, and integrated search (Dock / WinWork buttons are not on the bar — use Settings or the tray for Dock). **Hide** it with the ✕ on the bar; **restore** it from **Main window → 📊 Show/Hide Control Bar** (label reflects current state), the **system tray menu**, or **Settings → Interface → Enable widget control bar**. Active sub-widgets are highlighted on the bar.
 - **Dock bar** — alternate horizontal toolbar; hide with ✕, restore from **Main window → 📎 Show/Hide Dock Bar** or the **system tray menu**.
 - **Desktop search widget** and **Desktop terminal workspace** — standalone floating widgets.
 
@@ -254,8 +254,8 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 ## Spreadsheet (quick start)
 
 1. Add a **Spreadsheet** link or click **Spreadsheet** on the control bar / main window.
-2. Click cells to type; use sheet tabs to switch, add, rename, or delete sheets.
-3. Use **Add row** / **Add column** to grow the grid (default ~26×50). Empty cells are not stored.
+2. Click cells to type; use sheet tabs to switch, add, rename, or delete sheets. **Ctrl+F** finds text; column-header ▽ filters rows.
+3. Right-click cells or sheet tabs for Cut/Copy/Paste, insert/delete row/column, or rename/duplicate/move sheets. Global search matches cell text and opens the hit cell.
 4. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet) for details (v1 has no formulas or Excel import/export).
 
 ---
@@ -275,6 +275,15 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 
 ---
 
+## In-app Help
+
+1. Click **?** on the main window, widget control bar, Spreadsheet, To Do List, Settings, Global Search, or Whiteboard.
+2. Browse topics (Getting started, Spreadsheet, Search, Control bar, Settings, Troubleshooting) or use the Help search box.
+3. Follow in-topic links to open Spreadsheet, Settings, the startup log, and other surfaces.
+4. For install/startup failures, note the **WW-####** code and use **Open debug logs** / **Learn more** on the dialog — see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ww-error-codes).
+
+---
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
@@ -285,6 +294,7 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 | Space | Expand/collapse folder |
 | Escape | Close dialog / cancel |
 | F11 | Toggle slideshow full-screen |
+| Ctrl+F | Find in Spreadsheet |
 | Global hotkeys | Configurable in settings |
 
 ---
@@ -293,7 +303,7 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 
 - **Icon not showing?** Clear Windows icon cache or rename the exe
 - **Links won't open?** Verify the path/URL still exists
-- **Database errors?** Check file permissions; try running as Administrator
+- **Database errors?** Check file permissions; try running as Administrator; note any **WW-####** code
 - **Publish fails?** Close running WinWork instances before publishing
 
 See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed solutions.

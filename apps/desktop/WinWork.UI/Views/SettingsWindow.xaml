@@ -168,6 +168,8 @@
                     
                     <!-- Window Controls -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Name="HelpButton" Content="?" ToolTip="Documentation / Help"
+                                Style="{StaticResource WindowControlButtonStyle}" Click="HelpButton_Click"/>
                         <Button Name="CloseButton" Content="✕" Style="{StaticResource WindowControlButtonStyle}" Click="CloseButton_Click"/>
                     </StackPanel>
                 </Grid>

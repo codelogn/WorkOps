@@ -181,4 +181,95 @@ public class SpreadsheetConfigTests
         Assert.Equal(SpreadsheetSheet.DefaultRowCount, sheet.RowCount);
         Assert.Empty(sheet.Cells);
     }
+
+    // ── GetSearchText / FindFirstMatch ───────────────────────────────────────
+
+    [Fact]
+    public void GetSearchText_EmptyWorkbook_ReturnsNull()
+    {
+        var config = SpreadsheetConfig.CreateDefault();
+        Assert.Null(config.GetSearchText());
+    }
+
+    [Fact]
+    public void GetSearchText_JoinsNonEmptyCellValues()
+    {
+        var config = SpreadsheetConfig.CreateDefault();
+        config.Sheets[0].Cells.Add(new SpreadsheetCell { R = 0, C = 0, Value = "Alpha" });
+        config.Sheets[0].Cells.Add(new SpreadsheetCell { R = 1, C = 2, Value = "  Beta  " });
+        config.Sheets[0].Cells.Add(new SpreadsheetCell { R = 2, C = 0, Value = "   " });
+
+        Assert.Equal("Alpha\nBeta", config.GetSearchText());
+    }
+
+    [Fact]
+    public void FindFirstMatch_NoMatch_ReturnsNull()
+    {
+        var config = SpreadsheetConfig.CreateDefault();
+        config.Sheets[0].Cells.Add(new SpreadsheetCell { R = 0, C = 0, Value = "Hello" });
+
+        Assert.Null(config.FindFirstMatch("xyz"));
+        Assert.Null(config.FindFirstMatch(""));
+        Assert.Null(config.FindFirstMatch(null));
+    }
+
+    [Fact]
+    public void FindFirstMatch_PrefersActiveSheet()
+    {
+        var config = SpreadsheetConfig.CreateDefault();
+        config.Sheets[0].Cells.Add(new SpreadsheetCell { R = 0, C = 0, Value = "shared" });
+
+        var sheet2 = SpreadsheetConfig.CreateDefaultSheet("Sheet2");
+        sheet2.Cells.Add(new SpreadsheetCell { R = 5, C = 3, Value = "shared elsewhere" });
+        config.Sheets.Add(sheet2);
+        config.ActiveSheetId = sheet2.Id;
+
+        var match = config.FindFirstMatch("shared");
+
+        Assert.NotNull(match);
+        Assert.Equal(sheet2.Id, match!.SheetId);
+        Assert.Equal("Sheet2", match.SheetName);
+        Assert.Equal(5, match.Row);
+        Assert.Equal(3, match.Col);
+        Assert.Contains("Sheet2!D6", match.FormatSubtitle());
+    }
+
+    [Fact]
+    public void FindFirstMatch_FallsBackToOtherSheets()
+    {
+        var config = SpreadsheetConfig.CreateDefault();
+        var sheet2 = SpreadsheetConfig.CreateDefaultSheet("Data");
+        sheet2.Cells.Add(new SpreadsheetCell { R = 1, C = 1, Value = "needle" });
+        config.Sheets.Add(sheet2);
+        // Active remains Sheet1 which has no match
+
+        var match = config.FindFirstMatch("NEEDLE");
+
+        Assert.NotNull(match);
+        Assert.Equal(sheet2.Id, match!.SheetId);
+        Assert.Equal(1, match.Row);
+        Assert.Equal(1, match.Col);
+    }
+
+    [Fact]
+    public void FindFirstMatch_ScansRowThenColOnActiveSheet()
+    {
+        var config = SpreadsheetConfig.CreateDefault();
+        config.Sheets[0].Cells.Add(new SpreadsheetCell { R = 2, C = 0, Value = "hit" });
+        config.Sheets[0].Cells.Add(new SpreadsheetCell { R = 0, C = 5, Value = "hit" });
+
+        var match = config.FindFirstMatch("hit");
+
+        Assert.NotNull(match);
+        Assert.Equal(0, match!.Row);
+        Assert.Equal(5, match.Col);
+    }
+
+    [Fact]
+    public void ColumnLetter_ProducesExcelStyleLetters()
+    {
+        Assert.Equal("A", SpreadsheetConfig.ColumnLetter(0));
+        Assert.Equal("Z", SpreadsheetConfig.ColumnLetter(25));
+        Assert.Equal("AA", SpreadsheetConfig.ColumnLetter(26));
+    }
 }

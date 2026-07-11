@@ -45,6 +45,46 @@ public static class WindowStylingHelper
         _cachedAiChatBackgroundBrush = null;
     }
 
+    /// <summary>
+    /// Updates the app-wide <c>DropdownBackgroundBrush</c> used by ComboBox popups and ContextMenus.
+    /// Call after Settings changes the dropdown/popup background color so open DynamicResource consumers refresh.
+    /// </summary>
+    public static void SetDropdownBackgroundBrush(Brush? brush)
+    {
+        if (brush == null || Application.Current == null)
+            return;
+
+        try
+        {
+            if (brush.CanFreeze && !brush.IsFrozen)
+                brush.Freeze();
+            Application.Current.Resources["DropdownBackgroundBrush"] = brush;
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Parses a hex/CSS color and applies it as <c>DropdownBackgroundBrush</c>.
+    /// </summary>
+    public static bool TrySetDropdownBackgroundBrushFromHex(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+            return false;
+
+        try
+        {
+            var conv = new BrushConverter();
+            if (conv.ConvertFromString(hex) is Brush brush)
+            {
+                SetDropdownBackgroundBrush(brush);
+                return true;
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
     public static void ApplyModernChrome(Window window)
     {
         if (window == null) return;

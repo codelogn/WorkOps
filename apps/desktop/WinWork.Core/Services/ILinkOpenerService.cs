@@ -108,11 +108,19 @@ public class SpreadsheetOpenRequestEventArgs : EventArgs
 {
     public Link Link { get; }
     public SpreadsheetConfig Config { get; }
+    public SpreadsheetOpenContext? OpenContext { get; }
+    public string? SearchQuery { get; }
 
-    public SpreadsheetOpenRequestEventArgs(Link link, SpreadsheetConfig config)
+    public SpreadsheetOpenRequestEventArgs(
+        Link link,
+        SpreadsheetConfig config,
+        SpreadsheetOpenContext? openContext = null,
+        string? searchQuery = null)
     {
         Link = link;
         Config = config;
+        OpenContext = openContext;
+        SearchQuery = searchQuery;
     }
 }
 
@@ -162,6 +170,7 @@ public interface ILinkOpenerService
     event EventHandler<SpreadsheetOpenRequestEventArgs>? SpreadsheetOpenRequested;
 
     Task<bool> OpenAsync(Link link);
+    Task<bool> OpenAsync(Link link, SpreadsheetOpenContext? spreadsheetOpenContext, string? searchQuery);
     Task<bool> OpenAsync(string url, LinkType type);
     bool CanOpen(LinkType type);
     bool ValidateLink(string url, LinkType type);

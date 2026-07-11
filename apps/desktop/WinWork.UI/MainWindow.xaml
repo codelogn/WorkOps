@@ -33,29 +33,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/ModernStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-        
-        <!-- Context Menu Style -->
-        <Style x:Key="DarkContextMenuStyle" TargetType="ContextMenu">
-            <Setter Property="Background" Value="#CC000000"/>
-            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="2"/>
-        </Style>
-        
-        <!-- Menu Item Style -->
-        <Style x:Key="DarkMenuItemStyle" TargetType="MenuItem">
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="Margin" Value="1"/>
-            <Style.Triggers>
-                <Trigger Property="IsHighlighted" Value="True">
-                    <Setter Property="Background" Value="#2D2D30"/>
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Foreground" Value="#66FFFFFF"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+            <!-- DarkContextMenuStyle / DarkMenuItemStyle live in App.xaml (DropdownBackgroundBrush) -->
         </ResourceDictionary>
     </Window.Resources>
     
@@ -112,6 +90,12 @@
                     <!-- Window Controls -->
                     <StackPanel Grid.Column="1" 
                                 Orientation="Horizontal">
+
+                        <Button Name="HelpButton"
+                                Content="?"
+                                ToolTip="Documentation / Help"
+                                Style="{StaticResource WindowControlButtonStyle}"
+                                Click="HelpButton_Click"/>
                         
                         <Button Name="MinimizeButton"
                                 Content="🗕"

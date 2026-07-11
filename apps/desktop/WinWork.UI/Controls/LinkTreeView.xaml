@@ -186,29 +186,21 @@
                   DragOver="TreeView_DragOver">
             
             <TreeView.ContextMenu>
-                <ContextMenu Background="#CC000000" 
-                             BorderBrush="#33FFFFFF" 
-                             BorderThickness="1" 
+                <ContextMenu Style="{StaticResource DarkContextMenuStyle}"
                              x:Name="TreeViewContextMenu">
                     <MenuItem Header="Add Item" 
-                              Foreground="White" 
                               Click="AddLink_Click"/>
                     <MenuItem Header="Add Folder" 
-                              Foreground="White" 
                               Click="AddFolder_Click"/>
-                    <Separator Background="#33FFFFFF"/>
+                    <Separator/>
                     <MenuItem Header="Edit" 
-                              Foreground="White" 
                               Command="{Binding EditCommand}"/>
                     <MenuItem Header="Delete" 
-                              Foreground="White" 
                               Command="{Binding DeleteCommand}"/>
-                    <Separator Background="#33FFFFFF"/>
+                    <Separator/>
                     <MenuItem Header="Copy URL" 
-                              Foreground="White" 
                               Command="{Binding CopyUrlCommand}"/>
                     <MenuItem Header="Open in Browser" 
-                              Foreground="White" 
                               Command="{Binding OpenInBrowserCommand}"/>
                 </ContextMenu>
             </TreeView.ContextMenu>

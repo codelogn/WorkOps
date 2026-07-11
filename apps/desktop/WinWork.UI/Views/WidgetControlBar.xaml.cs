@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Services;
+using WinWork.UI.Help;
 using WinWork.UI.Utils;
 using WinWork.UI.ViewModels;
 
@@ -132,7 +133,6 @@ namespace WinWork.UI.Views
             if (app == null) return;
 
             TerminalToggle.Tag = app.ActiveTerminalWidget?.IsVisible == true ? "active" : null;
-            EdgeDockToggle.Tag = app.ActiveEdgeDock?.IsVisible  == true ? "active" : null;
         }
 
         private void SubscribeToWidgetChanges()
@@ -147,7 +147,6 @@ namespace WinWork.UI.Views
             }
 
             Subscribe(app.ActiveTerminalWidget);
-            Subscribe(app.ActiveEdgeDock);
         }
 
         private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -258,25 +257,6 @@ namespace WinWork.UI.Views
             (App.Current as App)?.ShowGlobalSearch(query);
         }
 
-        private void WinWorkButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var mainWindow = Application.Current.MainWindow;
-                if (mainWindow == null) return;
-                if (mainWindow.IsVisible)
-                {
-                    mainWindow.Activate();
-                    mainWindow.Focus();
-                }
-                else
-                {
-                    mainWindow.Show();
-                }
-            }
-            catch { }
-        }
-
         private void TerminalToggle_Click(object sender, RoutedEventArgs e)
         {
             var app = App.Current as App;
@@ -289,33 +269,21 @@ namespace WinWork.UI.Views
             Dispatcher.BeginInvoke(SyncButtonStates, System.Windows.Threading.DispatcherPriority.Background);
         }
 
-        private void EdgeDockToggle_Click(object sender, RoutedEventArgs e)
-        {
-            var app = App.Current as App;
-            if (app == null) return;
-            if (app.ActiveEdgeDock?.IsVisible == true)
-                app.HideEdgeDock();
-            else
-                app.ShowEdgeDock();
-
-            Dispatcher.BeginInvoke(SyncButtonStates, System.Windows.Threading.DispatcherPriority.Background);
-        }
-
         private void HomeButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 var mainWindow = Application.Current.MainWindow;
                 if (mainWindow == null) return;
-                if (mainWindow.IsVisible)
-                {
-                    mainWindow.Activate();
-                    mainWindow.Focus();
-                }
-                else
-                {
+
+                if (mainWindow.WindowState == WindowState.Minimized)
+                    mainWindow.WindowState = WindowState.Normal;
+
+                if (!mainWindow.IsVisible)
                     mainWindow.Show();
-                }
+
+                mainWindow.Activate();
+                mainWindow.Focus();
             }
             catch { }
         }
@@ -411,6 +379,15 @@ namespace WinWork.UI.Views
             {
                 var win = new SettingsWindow { Topmost = true };
                 win.Show();
+            }
+            catch { }
+        }
+
+        private void HelpButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                HelpLauncher.Show("control-bar");
             }
             catch { }
         }

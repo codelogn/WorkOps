@@ -404,7 +404,7 @@ Window title shows `{name}: Whiteboard` in the taskbar when minimized.
 
 ## Spreadsheet
 
-WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, numbered rows) with multiple sheet tabs. Data is stored as JSON on the link (`SpreadsheetConfigJson`); only non-empty cells are persisted. The window uses the same WinWork transparent chrome and **Settings → Interface** background color/opacity as other windows (not opaque Excel chrome).
+WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, numbered rows) with multiple sheet tabs. Data is stored as JSON on the link (`SpreadsheetConfigJson`); only non-empty cells are persisted. The window uses the same WinWork transparent chrome and **Settings → Interface** background color/opacity as other windows (not opaque Excel chrome). Cell and sheet-tab right-click menus use the same semi-transparent **Dropdown/popup background** color as ComboBox dropdowns.
 
 1. Create an item with **Type = Spreadsheet**, or use the Spreadsheet quick-create on the widget control bar / main window (same pattern as Whiteboard).
 2. Double-click to open the spreadsheet window.
@@ -412,7 +412,16 @@ WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, n
 4. Extend the grid with toolbar **Add row** / **Add column** as needed (default grid is about 26 columns × 50 rows).
 5. Changes save to the link (Save / autosave); empty cells are not stored.
 
-**v1 does not include** formulas, cell formatting, freeze panes, or Excel/CSV file import-export.
+### Find, filters, and menus
+- **Find** — toolbar **Find** or **Ctrl+F**; Next / Previous (Enter / Shift+Enter) selects and scrolls to matching cells across sheets.
+- **Column filters** — click the ▽ on a column header; pick distinct values and **(Blanks)**; **Clear Filters** on the toolbar removes all filters. Filtered-out rows stay in the workbook and are still saved.
+- **Cell right-click** — Cut, Copy, Paste, Clear Contents, Insert/Delete row, Insert/Delete column.
+- **Sheet tab right-click** — Rename, Insert, Duplicate, Delete, Move left/right.
+
+### Global search
+Cell text is indexed on save (`SpreadsheetSearchText`). Searching from the taskbar, control bar, dock, or Global Search finds spreadsheet content; opening a hit jumps to the matching sheet and cell (subtitle shows e.g. `Sheet1!B12: …`).
+
+**v1 does not include** formulas, Replace All, cell formatting, freeze panes, or Excel/CSV file import-export.
 
 ---
 
@@ -570,7 +579,8 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 ### Interface & desktop widgets
 - **Settings → Interface** — theme colors, widget display modes (Topmost / Normal / Desktop)
   - **Application background color** and opacity apply to all windows when **Use common style for all windows** is on — including search popups (desktop search, Control Bar, edge dock) and Spreadsheet
-- **Widget control bar** — horizontal toolbar with search, shortcuts, Whiteboard, Spreadsheet, Terminal, Dock toggles
+  - **Dropdown/popup background color** styles ComboBox dropdowns and in-app context menus (tree, Spreadsheet cells/tabs, etc.); changes apply immediately via the shared brush
+- **Widget control bar** — horizontal toolbar with search, Home, Add, To Do, Whiteboard, Spreadsheet, Terminal Workspace, Settings, and **?** Help (no WinWork or Dock buttons on the bar; use Settings / tray for Dock)
   - Hide with **✕** on the bar; restore via **Main window → 📊 Show/Hide Control Bar**, the global hotkey `Ctrl+Shift+B`, or re-enable in Interface settings
   - **Dock bar** (horizontal emoji toolbar): hide with **✕**; restore via **Main window → 📎 Show/Hide Dock Bar** or Interface settings
   - **System tray menu** includes **Show/Hide Control Bar** and **Show/Hide Dock Bar** when the main window is minimized
@@ -578,9 +588,11 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **Edge dock**, desktop search widget, desktop terminal widget — independent toggles
 
 ### Help & Troubleshooting
+- **In-app Documentation** — click **?** on the main window, control bar, Spreadsheet, To Do List, Settings, Global Search, or Whiteboard to open the Help window (embedded topics with search and links that open Spreadsheet, Settings, logs, etc.)
 - **Settings → Help & Troubleshooting → System Info & Logs** — version, database, migrations, integrity check, log file shortcuts, diagnostics export
 - **Settings → Help & Troubleshooting → About** — app info with links to System Info
 - **Settings → Advanced → Developer Tools** — credentials viewer, background services (moved from old Development page)
+- Startup / install failures show a **WW-####** error code with **Open debug logs** and **Learn more** (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ww-error-codes))
 
 ### Database & upgrades
 - **Settings → Database** — backup folder, auto-backup before upgrades
@@ -778,13 +790,14 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 - Verify Windows 10/11
 - Try running as Administrator
 - Check that no other instance is running with a lock on the database
+- Note the **WW-####** code on the error dialog; use **Open debug logs** or see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ww-error-codes)
 
 ### Database Errors
 - Ensure write permissions to `%AppData%\WinWork\`
 - Check disk space
 - Restore from `Documents\WinWork\Backups` if needed
 - Manual backup: **Settings → Backup → Create Backup Now**
-- Integrity failures block migration — see **Settings → Help → System Info & Logs**
+- Integrity failures block migration (**WW-2001**) — see **Settings → Help → System Info & Logs**
 
 ### Links Won't Open
 - Verify the file/URL still exists at the specified path

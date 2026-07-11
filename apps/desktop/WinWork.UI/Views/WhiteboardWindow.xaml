@@ -94,6 +94,8 @@
 
                     <!-- Window controls -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button Content="?" Style="{StaticResource WindowControlButtonStyle}"
+                                ToolTip="Documentation / Help" Click="HelpButton_Click"/>
                         <Button Content="🗕" Style="{StaticResource WindowControlButtonStyle}" Click="MinimizeButton_Click"/>
                         <Button Content="🗗" Style="{StaticResource WindowControlButtonStyle}" Click="MaximizeButton_Click"/>
                         <Button Content="✕" Style="{StaticResource WindowControlButtonStyle}" Click="CloseButton_Click"/>

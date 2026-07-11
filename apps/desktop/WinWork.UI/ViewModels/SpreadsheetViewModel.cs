@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using WinWork.Core.Interfaces;
@@ -25,8 +28,8 @@ public class SpreadsheetCellViewModel : INotifyPropertyChanged
         _value = value ?? string.Empty;
     }
 
-    public int RowIndex { get; }
-    public int ColIndex { get; }
+    public int RowIndex { get; private set; }
+    public int ColIndex { get; private set; }
 
     public string Value
     {
@@ -39,6 +42,12 @@ public class SpreadsheetCellViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             ValueChanged?.Invoke(this);
         }
+    }
+
+    internal void Reindex(int rowIndex, int colIndex)
+    {
+        RowIndex = rowIndex;
+        ColIndex = colIndex;
     }
 
     public event Action<SpreadsheetCellViewModel>? ValueChanged;
@@ -66,9 +75,17 @@ public class SpreadsheetRowViewModel
         }
     }
 
-    public int RowIndex { get; }
-    public int RowNumber { get; }
+    public int RowIndex { get; private set; }
+    public int RowNumber { get; private set; }
     public ObservableCollection<SpreadsheetCellViewModel> Cells { get; }
+
+    internal void Reindex(int rowIndex)
+    {
+        RowIndex = rowIndex;
+        RowNumber = rowIndex + 1;
+        for (int c = 0; c < Cells.Count; c++)
+            Cells[c].Reindex(rowIndex, c);
+    }
 }
 
 /// <summary>
@@ -102,6 +119,38 @@ public class SpreadsheetSheetTabViewModel : ViewModelBase
 }
 
 /// <summary>
+/// One distinct value option in a column filter dropdown.
+/// </summary>
+public class ColumnFilterOptionViewModel : ViewModelBase
+{
+    private bool _isSelected;
+
+    public ColumnFilterOptionViewModel(string display, string? valueKey, bool isSelected, Action onChanged)
+    {
+        Display = display;
+        ValueKey = valueKey;
+        _isSelected = isSelected;
+        _onChanged = onChanged;
+    }
+
+    private readonly Action _onChanged;
+
+    public string Display { get; }
+    /// <summary>null = blank cells.</summary>
+    public string? ValueKey { get; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (SetProperty(ref _isSelected, value))
+                _onChanged();
+        }
+    }
+}
+
+/// <summary>
 /// ViewModel for SpreadsheetWindow — Excel-like grid with sheet tabs and debounced autosave.
 /// </summary>
 public class SpreadsheetViewModel : ViewModelBase
@@ -119,6 +168,17 @@ public class SpreadsheetViewModel : ViewModelBase
     private int _rowCount = SpreadsheetSheet.DefaultRowCount;
     private bool _suppressDirty;
 
+    // Find
+    private bool _isFindBarVisible;
+    private string _findText = string.Empty;
+    private string _findStatus = string.Empty;
+    private int _findIndex = -1;
+    private List<SpreadsheetCellMatch> _findMatches = new();
+
+    // Column filters: colIndex → selected value keys (null key = blanks). Missing entry = no filter.
+    private readonly Dictionary<int, HashSet<string?>> _columnFilters = new();
+    private int _filterPopupColumn = -1;
+
     public SpreadsheetViewModel(ILinkService linkService, Link link, SpreadsheetConfig config)
     {
         _linkService = linkService;
@@ -128,6 +188,9 @@ public class SpreadsheetViewModel : ViewModelBase
 
         Rows = new ObservableCollection<SpreadsheetRowViewModel>();
         SheetTabs = new ObservableCollection<SpreadsheetSheetTabViewModel>();
+        FilterOptions = new ObservableCollection<ColumnFilterOptionViewModel>();
+        RowsView = CollectionViewSource.GetDefaultView(Rows);
+        RowsView.Filter = FilterRow;
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => _isDirty && !_isSaving);
         AddSheetCommand = new RelayCommand(AddSheet);
@@ -136,6 +199,34 @@ public class SpreadsheetViewModel : ViewModelBase
         AddRowCommand = new RelayCommand(AddRow);
         AddColumnCommand = new RelayCommand(AddColumn);
         SelectSheetCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(SelectSheet);
+
+        ShowFindCommand = new RelayCommand(ShowFindBar);
+        HideFindCommand = new RelayCommand(HideFindBar);
+        FindNextCommand = new RelayCommand(FindNext, () => !string.IsNullOrWhiteSpace(FindText));
+        FindPreviousCommand = new RelayCommand(FindPrevious, () => !string.IsNullOrWhiteSpace(FindText));
+
+        ClearAllFiltersCommand = new RelayCommand(ClearAllFilters, () => HasActiveFilters);
+        ApplyColumnFilterCommand = new RelayCommand(ApplyColumnFilterFromPopup);
+        SelectAllFilterOptionsCommand = new RelayCommand(() => SetAllFilterOptions(true));
+        ClearFilterOptionsCommand = new RelayCommand(() => SetAllFilterOptions(false));
+
+        CutCellCommand = new RelayCommand(CutCell);
+        CopyCellCommand = new RelayCommand(CopyCell);
+        PasteCellCommand = new RelayCommand(PasteCell);
+        ClearCellCommand = new RelayCommand(ClearCell);
+        InsertRowAboveCommand = new RelayCommand(() => InsertRow(above: true));
+        InsertRowBelowCommand = new RelayCommand(() => InsertRow(above: false));
+        DeleteRowCommand = new RelayCommand(DeleteCurrentRow, () => Rows.Count > 1);
+        InsertColumnLeftCommand = new RelayCommand(() => InsertColumn(left: true));
+        InsertColumnRightCommand = new RelayCommand(() => InsertColumn(left: false));
+        DeleteColumnCommand = new RelayCommand(DeleteCurrentColumn, () => ColumnCount > 1);
+
+        RenameSheetTabCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(RenameSheetTab);
+        InsertSheetTabCommand = new RelayCommand(AddSheet);
+        DuplicateSheetTabCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(DuplicateSheet);
+        DeleteSheetTabCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(DeleteSheetTab, t => SheetTabs.Count > 1);
+        MoveSheetLeftCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(t => MoveSheet(t, -1));
+        MoveSheetRightCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(t => MoveSheet(t, 1));
 
         _autosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
         _autosaveTimer.Tick += async (_, _) =>
@@ -150,7 +241,9 @@ public class SpreadsheetViewModel : ViewModelBase
 
     public Link Link => _link;
     public ObservableCollection<SpreadsheetRowViewModel> Rows { get; }
+    public ICollectionView RowsView { get; }
     public ObservableCollection<SpreadsheetSheetTabViewModel> SheetTabs { get; }
+    public ObservableCollection<ColumnFilterOptionViewModel> FilterOptions { get; }
 
     public ICommand SaveCommand { get; }
     public ICommand AddSheetCommand { get; }
@@ -160,8 +253,43 @@ public class SpreadsheetViewModel : ViewModelBase
     public ICommand AddColumnCommand { get; }
     public ICommand SelectSheetCommand { get; }
 
+    public ICommand ShowFindCommand { get; }
+    public ICommand HideFindCommand { get; }
+    public ICommand FindNextCommand { get; }
+    public ICommand FindPreviousCommand { get; }
+
+    public ICommand ClearAllFiltersCommand { get; }
+    public ICommand ApplyColumnFilterCommand { get; }
+    public ICommand SelectAllFilterOptionsCommand { get; }
+    public ICommand ClearFilterOptionsCommand { get; }
+
+    public ICommand CutCellCommand { get; }
+    public ICommand CopyCellCommand { get; }
+    public ICommand PasteCellCommand { get; }
+    public ICommand ClearCellCommand { get; }
+    public ICommand InsertRowAboveCommand { get; }
+    public ICommand InsertRowBelowCommand { get; }
+    public ICommand DeleteRowCommand { get; }
+    public ICommand InsertColumnLeftCommand { get; }
+    public ICommand InsertColumnRightCommand { get; }
+    public ICommand DeleteColumnCommand { get; }
+
+    public ICommand RenameSheetTabCommand { get; }
+    public ICommand InsertSheetTabCommand { get; }
+    public ICommand DuplicateSheetTabCommand { get; }
+    public ICommand DeleteSheetTabCommand { get; }
+    public ICommand MoveSheetLeftCommand { get; }
+    public ICommand MoveSheetRightCommand { get; }
+
     /// <summary>Raised when column count changes so the window can rebuild DataGrid columns.</summary>
     public event EventHandler? ColumnsChanged;
+
+    /// <summary>Raised when the window should select/scroll to a cell.</summary>
+    public event EventHandler<SpreadsheetOpenContext>? NavigateToCellRequested;
+
+    /// <summary>Current cell for context-menu ops (set by window).</summary>
+    public int ContextRow { get; set; }
+    public int ContextCol { get; set; }
 
     public int ColumnCount
     {
@@ -208,17 +336,226 @@ public class SpreadsheetViewModel : ViewModelBase
         }
     }
 
-    public static string ColumnLetter(int index)
+    public bool IsFindBarVisible
     {
-        if (index < 0) return "?";
-        var n = index;
-        var result = string.Empty;
-        do
+        get => _isFindBarVisible;
+        set => SetProperty(ref _isFindBarVisible, value);
+    }
+
+    public string FindText
+    {
+        get => _findText;
+        set
         {
-            result = (char)('A' + (n % 26)) + result;
-            n = n / 26 - 1;
-        } while (n >= 0);
-        return result;
+            if (SetProperty(ref _findText, value))
+            {
+                _findIndex = -1;
+                _findMatches.Clear();
+                FindStatus = string.Empty;
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    public string FindStatus
+    {
+        get => _findStatus;
+        private set => SetProperty(ref _findStatus, value);
+    }
+
+    public bool HasActiveFilters => _columnFilters.Count > 0;
+
+    public bool IsFilterPopupOpen => _filterPopupColumn >= 0;
+
+    public int FilterPopupColumn => _filterPopupColumn;
+
+    public string FilterPopupTitle =>
+        _filterPopupColumn >= 0 ? $"Filter {ColumnLetter(_filterPopupColumn)}" : "Filter";
+
+    public static string ColumnLetter(int index) => SpreadsheetConfig.ColumnLetter(index);
+
+    public bool IsColumnFiltered(int colIndex) => _columnFilters.ContainsKey(colIndex);
+
+    public void NavigateToCell(SpreadsheetOpenContext context)
+    {
+        if (context == null) return;
+
+        if (!string.IsNullOrWhiteSpace(context.SheetId) &&
+            context.SheetId != _config.ActiveSheetId &&
+            SheetTabs.Any(t => t.Id == context.SheetId))
+        {
+            ActivateSheet(context.SheetId);
+        }
+
+        ContextRow = Math.Clamp(context.Row, 0, Math.Max(0, Rows.Count - 1));
+        ContextCol = Math.Clamp(context.Col, 0, Math.Max(0, ColumnCount - 1));
+        NavigateToCellRequested?.Invoke(this, new SpreadsheetOpenContext
+        {
+            SheetId = _config.ActiveSheetId,
+            Row = ContextRow,
+            Col = ContextCol
+        });
+    }
+
+    public void OpenColumnFilter(int colIndex)
+    {
+        if (colIndex < 0 || colIndex >= ColumnCount) return;
+        _filterPopupColumn = colIndex;
+        RebuildFilterOptions(colIndex);
+        OnPropertyChanged(nameof(IsFilterPopupOpen));
+        OnPropertyChanged(nameof(FilterPopupColumn));
+        OnPropertyChanged(nameof(FilterPopupTitle));
+    }
+
+    public void CloseColumnFilter()
+    {
+        if (_filterPopupColumn < 0) return;
+        _filterPopupColumn = -1;
+        OnPropertyChanged(nameof(IsFilterPopupOpen));
+        OnPropertyChanged(nameof(FilterPopupColumn));
+    }
+
+    private void RebuildFilterOptions(int colIndex)
+    {
+        FilterOptions.Clear();
+        var distinct = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hasBlank = false;
+        foreach (var row in Rows)
+        {
+            var val = colIndex < row.Cells.Count ? row.Cells[colIndex].Value : string.Empty;
+            if (string.IsNullOrEmpty(val))
+                hasBlank = true;
+            else
+                distinct.Add(val);
+        }
+
+        var active = _columnFilters.TryGetValue(colIndex, out var selected) ? selected : null;
+        var allSelected = active == null;
+
+        void OnOptChanged() { /* selection only applied on Apply */ }
+
+        if (hasBlank)
+        {
+            FilterOptions.Add(new ColumnFilterOptionViewModel(
+                "(Blanks)", null,
+                allSelected || (active != null && active.Contains(null)),
+                OnOptChanged));
+        }
+
+        foreach (var value in distinct)
+        {
+            FilterOptions.Add(new ColumnFilterOptionViewModel(
+                value, value,
+                allSelected || (active != null && active.Contains(value)),
+                OnOptChanged));
+        }
+    }
+
+    private void SetAllFilterOptions(bool selected)
+    {
+        foreach (var opt in FilterOptions)
+            opt.IsSelected = selected;
+    }
+
+    private void ApplyColumnFilterFromPopup()
+    {
+        if (_filterPopupColumn < 0) return;
+        var col = _filterPopupColumn;
+        var selected = FilterOptions.Where(o => o.IsSelected).Select(o => o.ValueKey).ToHashSet();
+        if (selected.Count == 0 || selected.Count == FilterOptions.Count)
+            _columnFilters.Remove(col);
+        else
+            _columnFilters[col] = selected;
+
+        RefreshFilters();
+        CloseColumnFilter();
+    }
+
+    private void ClearAllFilters()
+    {
+        _columnFilters.Clear();
+        RefreshFilters();
+    }
+
+    private void RefreshFilters()
+    {
+        RowsView.Refresh();
+        OnPropertyChanged(nameof(HasActiveFilters));
+        CommandManager.InvalidateRequerySuggested();
+        ColumnsChanged?.Invoke(this, EventArgs.Empty); // refresh filter icons on headers
+    }
+
+    private bool FilterRow(object obj)
+    {
+        if (obj is not SpreadsheetRowViewModel row) return false;
+        if (_columnFilters.Count == 0) return true;
+
+        foreach (var (col, allowed) in _columnFilters)
+        {
+            var val = col < row.Cells.Count ? row.Cells[col].Value : string.Empty;
+            if (string.IsNullOrEmpty(val))
+            {
+                if (!allowed.Contains(null))
+                    return false;
+            }
+            else if (!allowed.Contains(val))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void ShowFindBar()
+    {
+        IsFindBarVisible = true;
+    }
+
+    private void HideFindBar()
+    {
+        IsFindBarVisible = false;
+        FindStatus = string.Empty;
+    }
+
+    private void EnsureFindMatches()
+    {
+        PersistActiveSheetToConfig();
+        _findMatches = _config.FindAllMatches(FindText).ToList();
+        if (_findIndex >= _findMatches.Count)
+            _findIndex = -1;
+    }
+
+    private void FindNext()
+    {
+        EnsureFindMatches();
+        if (_findMatches.Count == 0)
+        {
+            FindStatus = "No matches";
+            return;
+        }
+
+        _findIndex = (_findIndex + 1) % _findMatches.Count;
+        GoToFindMatch(_findMatches[_findIndex]);
+    }
+
+    private void FindPrevious()
+    {
+        EnsureFindMatches();
+        if (_findMatches.Count == 0)
+        {
+            FindStatus = "No matches";
+            return;
+        }
+
+        _findIndex = _findIndex <= 0 ? _findMatches.Count - 1 : _findIndex - 1;
+        GoToFindMatch(_findMatches[_findIndex]);
+    }
+
+    private void GoToFindMatch(SpreadsheetCellMatch match)
+    {
+        FindStatus = $"{_findIndex + 1} of {_findMatches.Count}";
+        NavigateToCell(match.ToOpenContext());
     }
 
     private void LoadFromConfig()
@@ -258,6 +595,7 @@ public class SpreadsheetViewModel : ViewModelBase
         foreach (var tab in SheetTabs)
             tab.IsActive = tab.Id == sheet.Id;
 
+        _columnFilters.Clear();
         _suppressDirty = true;
         try
         {
@@ -279,6 +617,8 @@ public class SpreadsheetViewModel : ViewModelBase
         {
             _suppressDirty = false;
         }
+
+        RefreshFilters();
     }
 
     private void OnCellValueChanged(SpreadsheetCellViewModel _)
@@ -300,6 +640,9 @@ public class SpreadsheetViewModel : ViewModelBase
         WindowTitle = IsDirty ? $"{_link.Name}: Spreadsheet *" : $"{_link.Name}: Spreadsheet";
     }
 
+    /// <summary>
+    /// Persist the full in-memory matrix (including filtered-out rows) into config.
+    /// </summary>
     private void PersistActiveSheetToConfig()
     {
         var sheetId = _config.ActiveSheetId ?? SheetTabs.FirstOrDefault()?.Id;
@@ -310,7 +653,7 @@ public class SpreadsheetViewModel : ViewModelBase
 
         sheet.RowCount = Rows.Count;
         sheet.ColumnCount = ColumnCount;
-        sheet.Cells = new System.Collections.Generic.List<SpreadsheetCell>();
+        sheet.Cells = new List<SpreadsheetCell>();
 
         for (int r = 0; r < Rows.Count; r++)
         {
@@ -336,6 +679,7 @@ public class SpreadsheetViewModel : ViewModelBase
         {
             PersistActiveSheetToConfig();
             _link.SpreadsheetConfigJson = _config.ToJson();
+            _link.SpreadsheetSearchText = _config.GetSearchText();
             await _linkService.UpdateLinkAsync(_link);
             IsDirty = false;
             StatusText = $"Saved {DateTime.Now:HH:mm:ss}";
@@ -387,9 +731,10 @@ public class SpreadsheetViewModel : ViewModelBase
         ActivateSheet(sheet.Id);
     }
 
-    private void RenameActiveSheet()
+    private void RenameActiveSheet() => RenameSheetTab(SheetTabs.FirstOrDefault(t => t.Id == _config.ActiveSheetId));
+
+    private void RenameSheetTab(SpreadsheetSheetTabViewModel? tab)
     {
-        var tab = SheetTabs.FirstOrDefault(t => t.Id == _config.ActiveSheetId);
         if (tab == null) return;
 
         var input = Microsoft.VisualBasic.Interaction.InputBox(
@@ -403,26 +748,74 @@ public class SpreadsheetViewModel : ViewModelBase
         MarkDirty();
     }
 
-    private void DeleteActiveSheet()
-    {
-        if (SheetTabs.Count <= 1) return;
-        var activeId = _config.ActiveSheetId;
-        if (activeId == null) return;
+    private void DeleteActiveSheet() =>
+        DeleteSheetTab(SheetTabs.FirstOrDefault(t => t.Id == _config.ActiveSheetId));
 
-        var idx = _config.Sheets.FindIndex(s => s.Id == activeId);
+    private void DeleteSheetTab(SpreadsheetSheetTabViewModel? tab)
+    {
+        if (tab == null || SheetTabs.Count <= 1) return;
+
+        PersistActiveSheetToConfig();
+        var sheet = _config.Sheets.FirstOrDefault(s => s.Id == tab.Id);
+        var hasContent = sheet != null && sheet.Cells.Any(c => !string.IsNullOrEmpty(c.Value));
+        if (hasContent)
+        {
+            var result = MessageBox.Show(
+                $"Sheet \"{tab.Name}\" is not empty. Delete it?",
+                "Delete Sheet",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes) return;
+        }
+
+        var idx = _config.Sheets.FindIndex(s => s.Id == tab.Id);
         if (idx < 0) return;
 
         _config.Sheets.RemoveAt(idx);
-        var tab = SheetTabs.FirstOrDefault(t => t.Id == activeId);
-        if (tab != null)
-            SheetTabs.Remove(tab);
-
+        SheetTabs.Remove(tab);
         CommandManager.InvalidateRequerySuggested();
 
         var next = SheetTabs.ElementAtOrDefault(Math.Min(idx, SheetTabs.Count - 1)) ?? SheetTabs[0];
         LoadSheetMatrix(next.Id);
         _selectedTab = next;
         OnPropertyChanged(nameof(SelectedTab));
+        MarkDirty();
+    }
+
+    private void DuplicateSheet(SpreadsheetSheetTabViewModel? tab)
+    {
+        if (tab == null) return;
+        PersistActiveSheetToConfig();
+        var source = _config.Sheets.FirstOrDefault(s => s.Id == tab.Id);
+        if (source == null) return;
+
+        var copy = SpreadsheetConfig.CreateDefaultSheet($"{source.Name} Copy");
+        copy.ColumnCount = source.ColumnCount;
+        copy.RowCount = source.RowCount;
+        copy.Cells = source.Cells
+            .Select(c => new SpreadsheetCell { R = c.R, C = c.C, Value = c.Value })
+            .ToList();
+
+        var srcIdx = _config.Sheets.FindIndex(s => s.Id == tab.Id);
+        _config.Sheets.Insert(srcIdx + 1, copy);
+        var newTab = new SpreadsheetSheetTabViewModel(copy.Id, copy.Name, false);
+        SheetTabs.Insert(srcIdx + 1, newTab);
+        CommandManager.InvalidateRequerySuggested();
+        ActivateSheet(copy.Id);
+    }
+
+    private void MoveSheet(SpreadsheetSheetTabViewModel? tab, int delta)
+    {
+        if (tab == null) return;
+        var idx = SheetTabs.IndexOf(tab);
+        var newIdx = idx + delta;
+        if (idx < 0 || newIdx < 0 || newIdx >= SheetTabs.Count) return;
+
+        PersistActiveSheetToConfig();
+        SheetTabs.Move(idx, newIdx);
+        var sheet = _config.Sheets[idx];
+        _config.Sheets.RemoveAt(idx);
+        _config.Sheets.Insert(newIdx, sheet);
         MarkDirty();
     }
 
@@ -436,20 +829,132 @@ public class SpreadsheetViewModel : ViewModelBase
 
     private void AddColumn()
     {
+        InsertColumnAt(ColumnCount);
+    }
+
+    private void CutCell()
+    {
+        CopyCell();
+        ClearCell();
+    }
+
+    private void CopyCell()
+    {
+        if (!TryGetContextCell(out var cell)) return;
+        try { Clipboard.SetText(cell.Value ?? string.Empty); }
+        catch { }
+    }
+
+    private void PasteCell()
+    {
+        if (!TryGetContextCell(out var cell)) return;
+        try
+        {
+            if (Clipboard.ContainsText())
+                cell.Value = Clipboard.GetText() ?? string.Empty;
+        }
+        catch { }
+    }
+
+    private void ClearCell()
+    {
+        if (!TryGetContextCell(out var cell)) return;
+        cell.Value = string.Empty;
+    }
+
+    private bool TryGetContextCell(out SpreadsheetCellViewModel cell)
+    {
+        cell = null!;
+        if (ContextRow < 0 || ContextRow >= Rows.Count) return false;
+        if (ContextCol < 0 || ContextCol >= Rows[ContextRow].Cells.Count) return false;
+        cell = Rows[ContextRow].Cells[ContextCol];
+        return true;
+    }
+
+    private void InsertRow(bool above)
+    {
+        var at = Math.Clamp(ContextRow, 0, Rows.Count);
+        if (!above) at = Math.Min(at + 1, Rows.Count);
+        var row = new SpreadsheetRowViewModel(at, ColumnCount, OnCellValueChanged);
+        Rows.Insert(at, row);
+        ReindexAllRows();
+        _rowCount = Rows.Count;
+        MarkDirty();
+    }
+
+    private void DeleteCurrentRow()
+    {
+        if (Rows.Count <= 1) return;
+        var at = Math.Clamp(ContextRow, 0, Rows.Count - 1);
+        Rows.RemoveAt(at);
+        ReindexAllRows();
+        _rowCount = Rows.Count;
+        MarkDirty();
+    }
+
+    private void InsertColumn(bool left)
+    {
+        var at = Math.Clamp(ContextCol, 0, ColumnCount);
+        if (!left) at = Math.Min(at + 1, ColumnCount);
+        InsertColumnAt(at);
+    }
+
+    private void InsertColumnAt(int at)
+    {
         PersistActiveSheetToConfig();
-        ColumnCount++;
+        var newCount = ColumnCount + 1;
+        at = Math.Clamp(at, 0, ColumnCount);
+
+        var values = new string[Rows.Count, newCount];
+        for (int r = 0; r < Rows.Count; r++)
+        {
+            for (int c = 0; c < Rows[r].Cells.Count; c++)
+            {
+                var dest = c >= at ? c + 1 : c;
+                values[r, dest] = Rows[r].Cells[c].Value;
+            }
+        }
+
+        ColumnCount = newCount;
         var sheet = _config.Sheets.FirstOrDefault(s => s.Id == _config.ActiveSheetId);
         if (sheet != null)
             sheet.ColumnCount = ColumnCount;
 
-        // Rebuild rows preserving values
-        var values = new string[Rows.Count, ColumnCount];
+        RebuildMatrixFromValues(values);
+        ShiftColumnFiltersAfterInsert(at);
+        MarkDirty();
+    }
+
+    private void DeleteCurrentColumn()
+    {
+        if (ColumnCount <= 1) return;
+        var at = Math.Clamp(ContextCol, 0, ColumnCount - 1);
+        PersistActiveSheetToConfig();
+
+        var newCount = ColumnCount - 1;
+        var values = new string[Rows.Count, newCount];
         for (int r = 0; r < Rows.Count; r++)
         {
             for (int c = 0; c < Rows[r].Cells.Count; c++)
-                values[r, c] = Rows[r].Cells[c].Value;
+            {
+                if (c == at) continue;
+                var dest = c > at ? c - 1 : c;
+                values[r, dest] = Rows[r].Cells[c].Value;
+            }
         }
 
+        ColumnCount = newCount;
+        var sheet = _config.Sheets.FirstOrDefault(s => s.Id == _config.ActiveSheetId);
+        if (sheet != null)
+            sheet.ColumnCount = ColumnCount;
+
+        RebuildMatrixFromValues(values);
+        ShiftColumnFiltersAfterDelete(at);
+        MarkDirty();
+    }
+
+    private void RebuildMatrixFromValues(string[,] values)
+    {
         _suppressDirty = true;
         try
         {
@@ -467,6 +972,38 @@ public class SpreadsheetViewModel : ViewModelBase
             _suppressDirty = false;
         }
 
-        MarkDirty();
+        RefreshFilters();
+    }
+
+    private void ReindexAllRows()
+    {
+        for (int r = 0; r < Rows.Count; r++)
+            Rows[r].Reindex(r);
+        RowsView.Refresh();
+    }
+
+    private void ShiftColumnFiltersAfterInsert(int at)
+    {
+        var next = new Dictionary<int, HashSet<string?>>();
+        foreach (var (col, set) in _columnFilters)
+            next[col >= at ? col + 1 : col] = set;
+        _columnFilters.Clear();
+        foreach (var kv in next)
+            _columnFilters[kv.Key] = kv.Value;
+        RefreshFilters();
+    }
+
+    private void ShiftColumnFiltersAfterDelete(int at)
+    {
+        var next = new Dictionary<int, HashSet<string?>>();
+        foreach (var (col, set) in _columnFilters)
+        {
+            if (col == at) continue;
+            next[col > at ? col - 1 : col] = set;
+        }
+        _columnFilters.Clear();
+        foreach (var kv in next)
+            _columnFilters[kv.Key] = kv.Value;
+        RefreshFilters();
     }
 }

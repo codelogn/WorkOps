@@ -60,7 +60,7 @@ Output: `dist/` (built automatically during `dotnet build`; **not committed to g
 
 ### Spreadsheet (native WPF)
 
-Spreadsheet links (`LinkType.Spreadsheet = 19`) use a native WPF window (`SpreadsheetWindow` / `SpreadsheetViewModel`), not WebView2. Grid data lives in `Link.SpreadsheetConfigJson` (`SpreadsheetConfig` in `WinWork.Models`). Schema column is added via `EnsureSchemaUpdatesAsync` — do not create EF migrations. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet) and [database.md](database.md).
+Spreadsheet links (`LinkType.Spreadsheet = 19`) use a native WPF window (`SpreadsheetWindow` / `SpreadsheetViewModel`), not WebView2. Grid data lives in `Link.SpreadsheetConfigJson` (`SpreadsheetConfig` in `WinWork.Models`). Plain cell text is denormalized into `Link.SpreadsheetSearchText` on save for global search (same pattern as `WhiteboardSearchText`). Schema columns are added via `EnsureSchemaUpdatesAsync` — do not create EF migrations. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet) and [database.md](database.md).
 
 ### Database Management
 

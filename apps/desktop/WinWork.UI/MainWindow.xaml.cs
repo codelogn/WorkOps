@@ -269,6 +269,11 @@ public partial class MainWindow : Window
         WindowState = WindowState.Minimized;
     }
 
+    private void HelpButton_Click(object sender, RoutedEventArgs e)
+    {
+        WinWork.UI.Help.HelpLauncher.Show("getting-started");
+    }
+
     private void MaximizeButton_Click(object sender, RoutedEventArgs e)
     {
         ToggleMaximize();
@@ -1975,184 +1980,61 @@ public partial class MainWindow : Window
     {
         if (dataContext == null) return;
 
-        // Create context menu
-        var contextMenu = new ContextMenu
-        {
-            Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#CC000000")),
-            BorderBrush = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")),
-            BorderThickness = new Thickness(1)
-        };
+        var contextMenu = new ContextMenu();
+        if (TryFindResource("DarkContextMenuStyle") is Style contextMenuStyle)
+            contextMenu.Style = contextMenuStyle;
 
-        // Edit menu item
-        var editMenuItem = new MenuItem
+        MenuItem CreateItem(string header, RoutedEventHandler click, bool enabled = true)
         {
-            Header = "✏️ Edit",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext
-        };
-        editMenuItem.Click += EditItem_Click;
-        contextMenu.Items.Add(editMenuItem);
-
-        // Rename menu item (inline rename in the tree)
-        var renameMenuItem = new MenuItem
-        {
-            Header = "🔤 Rename",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext
-        };
-        renameMenuItem.Click += Rename_Click;
-        contextMenu.Items.Add(renameMenuItem);
-
-        // Open menu item (only for items that can be opened - not folders)
-        if (dataContext.Link.Type != LinkType.Folder)
-        {
-            var openMenuItem = new MenuItem
+            var menuItem = new MenuItem
             {
-                Header = "🚀 Open",
-                Foreground = System.Windows.Media.Brushes.White,
-                Padding = new Thickness(8, 4, 8, 4),
-                Margin = new Thickness(1),
-                DataContext = dataContext
+                Header = header,
+                DataContext = dataContext,
+                IsEnabled = enabled
             };
-            openMenuItem.Click += OpenItem_Click;
-            contextMenu.Items.Add(openMenuItem);
+            if (TryFindResource("DarkMenuItemStyle") is Style menuItemStyle)
+                menuItem.Style = menuItemStyle;
+            menuItem.Click += click;
+            return menuItem;
         }
 
-        // Copy URL menu item (only for web URLs)
+        contextMenu.Items.Add(CreateItem("✏️ Edit", EditItem_Click));
+        contextMenu.Items.Add(CreateItem("🔤 Rename", Rename_Click));
+
+        if (dataContext.Link.Type != LinkType.Folder)
+            contextMenu.Items.Add(CreateItem("🚀 Open", OpenItem_Click));
+
         if (dataContext.Link.Type == LinkType.WebUrl)
-        {
-            var copyMenuItem = new MenuItem
-            {
-                Header = "📋 Copy URL",
-                Foreground = System.Windows.Media.Brushes.White,
-                Padding = new Thickness(8, 4, 8, 4),
-                Margin = new Thickness(1),
-                DataContext = dataContext
-            };
-            copyMenuItem.Click += CopyUrl_Click;
-            contextMenu.Items.Add(copyMenuItem);
-        }
+            contextMenu.Items.Add(CreateItem("📋 Copy URL", CopyUrl_Click));
 
-        // Toggle Favorite menu item (only for non-folder items)
         if (dataContext.Link.Type != LinkType.Folder)
         {
-            var favoriteMenuItem = new MenuItem
-            {
-                Header = dataContext.Link.IsFavorite ? "⭐ Remove from Favorites" : "⭐ Add to Favorites",
-                Foreground = System.Windows.Media.Brushes.White,
-                Padding = new Thickness(8, 4, 8, 4),
-                Margin = new Thickness(1),
-                DataContext = dataContext
-            };
-            favoriteMenuItem.Click += ToggleFavorite_Click;
-            contextMenu.Items.Add(favoriteMenuItem);
+            contextMenu.Items.Add(CreateItem(
+                dataContext.Link.IsFavorite ? "⭐ Remove from Favorites" : "⭐ Add to Favorites",
+                ToggleFavorite_Click));
         }
 
-        // Separator
-        contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
+        contextMenu.Items.Add(new Separator());
+        contextMenu.Items.Add(CreateItem("✂️ Cut", Cut_Click));
+        contextMenu.Items.Add(CreateItem("📑 Copy", CopyItem_Click));
+        contextMenu.Items.Add(CreateItem("📋 Paste", Paste_Click, enabled: _clipboardItem != null));
+        contextMenu.Items.Add(new Separator());
 
-        // Cut menu item
-        var cutMenuItem = new MenuItem
-        {
-            Header = "✂️ Cut",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext
-        };
-        cutMenuItem.Click += Cut_Click;
-        contextMenu.Items.Add(cutMenuItem);
-
-        // Copy menu item (deep copy of the item / folder subtree)
-        var copyItemMenuItem = new MenuItem
-        {
-            Header = "📑 Copy",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext
-        };
-        copyItemMenuItem.Click += CopyItem_Click;
-        contextMenu.Items.Add(copyItemMenuItem);
-
-        // Paste menu item (only meaningful when something is on the clipboard)
-        var pasteMenuItem = new MenuItem
-        {
-            Header = "📋 Paste",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext,
-            IsEnabled = _clipboardItem != null
-        };
-        pasteMenuItem.Click += Paste_Click;
-        contextMenu.Items.Add(pasteMenuItem);
-
-        // Separator
-        contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
-
-        // Add New menu item
-        var addMenuItem = new MenuItem
-        {
-            Header = "➕ Add New",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext,
-            Tag = dataContext  // Double-set using Tag as backup
-        };
-        addMenuItem.Click += AddItem_Click;
+        var addMenuItem = CreateItem("➕ Add New", AddItem_Click);
+        addMenuItem.Tag = dataContext;
         contextMenu.Items.Add(addMenuItem);
 
-        // Delete menu item
-        var deleteMenuItem = new MenuItem
-        {
-            Header = "🗑️ Delete",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext
-        };
-        deleteMenuItem.Click += DeleteItem_Click;
-        contextMenu.Items.Add(deleteMenuItem);
+        contextMenu.Items.Add(CreateItem("🗑️ Delete", DeleteItem_Click));
 
-        // Manage Rules menu item (only for non-folder items)
         if (dataContext.Link.Type != LinkType.Folder)
         {
-            contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
-
-            var rulesMenuItem = new MenuItem
-            {
-                Header = "📜 Manage Rules...",
-                Foreground = System.Windows.Media.Brushes.White,
-                Padding = new Thickness(8, 4, 8, 4),
-                Margin = new Thickness(1),
-                DataContext = dataContext
-            };
-            rulesMenuItem.Click += ManageRules_Click;
-            contextMenu.Items.Add(rulesMenuItem);
+            contextMenu.Items.Add(new Separator());
+            contextMenu.Items.Add(CreateItem("📜 Manage Rules...", ManageRules_Click));
         }
 
-        // Separator
-        contextMenu.Items.Add(new Separator { Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#33FFFFFF")) });
+        contextMenu.Items.Add(new Separator());
+        contextMenu.Items.Add(CreateItem("🔄 Refresh", RefreshTree_Click));
 
-        // Refresh menu item (reloads the tree)
-        var refreshMenuItem = new MenuItem
-        {
-            Header = "🔄 Refresh",
-            Foreground = System.Windows.Media.Brushes.White,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(1),
-            DataContext = dataContext
-        };
-        refreshMenuItem.Click += RefreshTree_Click;
-        contextMenu.Items.Add(refreshMenuItem);
-
-        // Assign context menu to item
         item.ContextMenu = contextMenu;
     }
     

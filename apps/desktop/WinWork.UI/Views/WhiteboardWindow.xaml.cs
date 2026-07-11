@@ -299,6 +299,8 @@ public partial class WhiteboardWindow : Window
 
     private void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void MaximizeButton_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
+    private void HelpButton_Click(object sender, RoutedEventArgs e) =>
+        WinWork.UI.Help.HelpLauncher.Show("whiteboard");
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 
     private void ToggleMaximize()

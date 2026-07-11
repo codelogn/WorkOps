@@ -110,6 +110,7 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | WhiteboardConfigJson | string? | JSON: Excalidraw scene, checklist, template, background |
 | WhiteboardSearchText | string? | Denormalized searchable text from board content |
 | SpreadsheetConfigJson | string? | JSON: sheets, active sheet, sparse cells (Spreadsheet links) |
+| SpreadsheetSearchText | string? | Denormalized searchable cell text (regenerated on spreadsheet save) |
 
 `WhiteboardConfigJson` structure:
 
@@ -393,7 +394,7 @@ Applied automatically on startup via `EnsureSchemaUpdatesAsync`:
 
 - Managed via EF Core `MigrateAsync()` plus manual `EnsureSchemaUpdatesAsync()` on every startup
 - Database auto-created on first run with seed data (sample folders and component types)
-- **SchemaRevision** — `DatabaseConfiguration.SchemaRevision` is currently **2** (adds `Links.SpreadsheetConfigJson` among other steps). Stored in the `App.SchemaRevision` setting so pending manual schema work is detected on upgrade
+- **SchemaRevision** — `DatabaseConfiguration.SchemaRevision` is currently **3** (adds `Links.SpreadsheetSearchText` for cell-content search; revision 2 added `Links.SpreadsheetConfigJson`). Stored in the `App.SchemaRevision` setting so pending manual schema work is detected on upgrade
 - **Pre-migration backup**: automatic (default) or prompted when schema work is required; if backup fails, user must confirm before migration proceeds
 - Failed schema steps block startup (`Success=false`); `App.SchemaRevision` is not advanced until all steps succeed
 - Backup files: `winwork_bk_YYYYMMDD_HHmmss.db` in `Documents\WinWork\Backups` (or custom **BackupFolder**)

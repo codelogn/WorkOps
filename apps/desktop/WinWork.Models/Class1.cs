@@ -222,6 +222,13 @@ public class Link
     /// </summary>
     public string? SpreadsheetConfigJson { get; set; }
 
+    /// <summary>
+    /// Plain-text content extracted from spreadsheet cells, regenerated on every save
+    /// so global search can match cell values without scanning SpreadsheetConfigJson.
+    /// Only used when Type == LinkType.Spreadsheet.
+    /// </summary>
+    public string? SpreadsheetSearchText { get; set; }
+
     // Navigation properties
     public virtual Link? Parent { get; set; }
     public virtual ICollection<Link> Children { get; set; } = new List<Link>();

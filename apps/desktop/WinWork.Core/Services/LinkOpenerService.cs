@@ -83,7 +83,10 @@ public class LinkOpenerService : ILinkOpenerService
             return windowsPath;
         }
     }
-    public async Task<bool> OpenAsync(Link link)
+    public async Task<bool> OpenAsync(Link link) =>
+        await OpenAsync(link, spreadsheetOpenContext: null, searchQuery: null);
+
+    public async Task<bool> OpenAsync(Link link, SpreadsheetOpenContext? spreadsheetOpenContext, string? searchQuery)
     {
         if (link == null)
             return false;
@@ -154,7 +157,8 @@ public class LinkOpenerService : ILinkOpenerService
         else if (link.Type == LinkType.Spreadsheet)
         {
             var config = SpreadsheetConfig.FromJson(link.SpreadsheetConfigJson) ?? SpreadsheetConfig.CreateDefault();
-            SpreadsheetOpenRequested?.Invoke(this, new SpreadsheetOpenRequestEventArgs(link, config));
+            SpreadsheetOpenRequested?.Invoke(this, new SpreadsheetOpenRequestEventArgs(
+                link, config, spreadsheetOpenContext, searchQuery));
             success = true;
         }
         else if (!string.IsNullOrWhiteSpace(link.Url))

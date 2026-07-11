@@ -78,10 +78,16 @@
                                Foreground="{DynamicResource SearchResultIconBrush}"/>
                     
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" 
-                                   FontSize="14" 
-                                   FontWeight="Medium"
-                                   Foreground="White"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Name}"
+                                       FontSize="14"
+                                       FontWeight="Medium"
+                                       Foreground="White"/>
+                            <TextBlock Text="{Binding TypeDisplayName, StringFormat=' · {0}'}"
+                                       Foreground="#88FFFFFF" FontSize="12"
+                                       VerticalAlignment="Center"
+                                       Margin="4,0,0,0"/>
+                        </StackPanel>
                         <TextBlock Text="{Binding Description}" 
                                    FontSize="12" 
                                    Foreground="#CCFFFFFF"
@@ -93,17 +99,6 @@
                                    Margin="0,1,0,0"
                                    TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    
-                    <Border Grid.Column="2" 
-                            Background="#33FFFFFF"
-                            CornerRadius="3"
-                            Padding="6,2"
-                            VerticalAlignment="Center"
-                            Margin="8,0,0,0">
-                        <TextBlock Text="{Binding TypeDisplayName}" 
-                                   FontSize="10" 
-                                   Foreground="#CCFFFFFF"/>
-                    </Border>
                     
                     <Grid.ToolTip>
                         <ToolTip Background="#1A1A1A" BorderBrush="#44FFFFFF" BorderThickness="1"
@@ -155,14 +150,21 @@
             </Grid.RowDefinitions>
             
             <!-- Header -->
-            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
-                <TextBlock Text="🔍" FontSize="24" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource SearchResultIconBrush}"/>
-                <TextBlock Text="Search WinWork" 
-                           FontSize="18" 
-                           FontWeight="Medium"
-                           Foreground="White" 
-                           VerticalAlignment="Center"/>
-            </StackPanel>
+            <Grid Grid.Row="0" Margin="0,0,0,16">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <TextBlock Text="🔍" FontSize="24" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource SearchResultIconBrush}"/>
+                    <TextBlock Text="Search WinWork" 
+                               FontSize="18" 
+                               FontWeight="Medium"
+                               Foreground="White" 
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Content="?" ToolTip="Documentation / Help"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Width="28" Height="28" FontWeight="Bold"
+                        Background="Transparent" Foreground="White" BorderThickness="0"
+                        Click="HelpButton_Click" Cursor="Hand"/>
+            </Grid>
             
             <!-- Search Box -->
             <Border Grid.Row="1" 
