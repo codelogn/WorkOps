@@ -41,7 +41,7 @@ The database contains 18 tables:
 | 1 | WebUrl | Web URL (HTTP/HTTPS) |
 | 2 | FilePath | Local file path |
 | 3 | Application | Application executable |
-| 4 | FolderPath | Folder path (opens in Explorer) |
+| 4 | FolderPath | Folder path (opens in Explorer and/or shells) |
 | 5 | WindowsStoreApp | Windows Store app |
 | 6 | SystemLocation | System location (Control Panel, Settings, shell:) |
 | 7 | Notes | Freeform text notes |
@@ -100,6 +100,7 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | Status | string? | Item status (e.g., ToDo completion) |
 | TrayMenuPlacement | string | Tray menu position |
 | MenuPlacement | string | Comma-separated placements (e.g., "Dock") |
+| FolderOpenTargets | string? | Comma-separated Folder Path open targets (e.g. `Explorer,PowerShell`); null/empty = Explorer only |
 | SlideshowConfigJson | string? | JSON-serialized SlideshowConfig |
 | StickyNoteColor | string? | Background color hex (e.g., #FFFACD) |
 | StickyNoteFontColor | string? | Font/text color hex (e.g., #333311) |
@@ -394,7 +395,7 @@ Applied automatically on startup via `EnsureSchemaUpdatesAsync`:
 
 - Managed via EF Core `MigrateAsync()` plus manual `EnsureSchemaUpdatesAsync()` on every startup
 - Database auto-created on first run with seed data (sample folders and component types)
-- **SchemaRevision** — `DatabaseConfiguration.SchemaRevision` is currently **3** (adds `Links.SpreadsheetSearchText` for cell-content search; revision 2 added `Links.SpreadsheetConfigJson`). Stored in the `App.SchemaRevision` setting so pending manual schema work is detected on upgrade
+- **SchemaRevision** — `DatabaseConfiguration.SchemaRevision` is currently **4** (adds `Links.FolderOpenTargets` for multi-select Folder Path open targets; revision 3 added `Links.SpreadsheetSearchText`; revision 2 added `Links.SpreadsheetConfigJson`). Stored in the `App.SchemaRevision` setting so pending manual schema work is detected on upgrade
 - **Pre-migration backup**: automatic (default) or prompted when schema work is required; if backup fails, user must confirm before migration proceeds
 - Failed schema steps block startup (`Success=false`); `App.SchemaRevision` is not advanced until all steps succeed
 - Backup files: `winwork_bk_YYYYMMDD_HHmmss.db` in `Documents\WinWork\Backups` (or custom **BackupFolder**)

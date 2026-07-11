@@ -192,7 +192,7 @@ WinWork.sln
 - Common: Id, Name, Url, Type, Description, Notes, ParentId, SortOrder, IconPath
 - Tracking: CreatedAt, UpdatedAt, LastAccessedAt, AccessCount
 - UI State: IsExpanded, IsSelected
-- Features: IsHotclick, IsWinStartEnabled, TrayMenuPlacement, MenuPlacement
+- Features: IsHotclick, IsWinStartEnabled, TrayMenuPlacement, MenuPlacement, FolderOpenTargets
 - Terminal: Command, TerminalType, CronSchedule, EnableCronSchedule
 - Time: StartAt, PreviousStartAt, RecurrenceKind, NotifyBeforeMinutes, SnoozedUntil
 - Reminder: EnableReminder, MinutesInterval, NotificationType
@@ -208,7 +208,7 @@ WinWork.sln
 | 1 | WebUrl | HTTP/HTTPS URL → browser |
 | 2 | FilePath | Local file → default app |
 | 3 | Application | Executable → launch with args |
-| 4 | FolderPath | Directory → Windows Explorer |
+| 4 | FolderPath | Directory → Explorer and/or shells (FolderOpenTargets) |
 | 5 | WindowsStoreApp | UWP app URI |
 | 6 | SystemLocation | Control Panel / Settings URI |
 | 7 | Notes | Rich-text notes (no URL) |

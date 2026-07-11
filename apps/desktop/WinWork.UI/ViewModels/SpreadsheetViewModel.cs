@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -168,8 +169,7 @@ public class SpreadsheetViewModel : ViewModelBase
     private int _rowCount = SpreadsheetSheet.DefaultRowCount;
     private bool _suppressDirty;
 
-    // Find
-    private bool _isFindBarVisible;
+    // Find (always-visible field; Ctrl+F focuses it)
     private string _findText = string.Empty;
     private string _findStatus = string.Empty;
     private int _findIndex = -1;
@@ -178,6 +178,27 @@ public class SpreadsheetViewModel : ViewModelBase
     // Column filters: colIndex → selected value keys (null key = blanks). Missing entry = no filter.
     private readonly Dictionary<int, HashSet<string?>> _columnFilters = new();
     private int _filterPopupColumn = -1;
+
+    // Undo / redo (active-sheet matrix snapshots)
+    private const int MaxUndoLevels = 20;
+    private readonly Stack<SheetSnapshot> _undoStack = new();
+    private readonly Stack<SheetSnapshot> _redoStack = new();
+    private bool _cellEditSnapshotPushed;
+
+    private string _activeRibbonTab = "Home";
+    private string _selectionStatsText = string.Empty;
+
+    /// <summary>Optional themed prompt: (title, prompt, default) → result or null if cancelled.</summary>
+    public Func<string, string, string, string?>? PromptForText { get; set; }
+
+    /// <summary>Optional themed confirm: (title, message) → true if Yes.</summary>
+    public Func<string, string, bool>? ConfirmAction { get; set; }
+
+    /// <summary>Optional Find/Replace dialog: (findText) → runs replace via callback.</summary>
+    public Action<string>? ShowReplaceDialog { get; set; }
+
+    /// <summary>Optional import file picker: returns path or null.</summary>
+    public Func<string?>? PickImportCsvPath { get; set; }
 
     public SpreadsheetViewModel(ILinkService linkService, Link link, SpreadsheetConfig config)
     {
@@ -200,8 +221,7 @@ public class SpreadsheetViewModel : ViewModelBase
         AddColumnCommand = new RelayCommand(AddColumn);
         SelectSheetCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(SelectSheet);
 
-        ShowFindCommand = new RelayCommand(ShowFindBar);
-        HideFindCommand = new RelayCommand(HideFindBar);
+        FocusFindCommand = new RelayCommand(() => FocusFindRequested?.Invoke(this, EventArgs.Empty));
         FindNextCommand = new RelayCommand(FindNext, () => !string.IsNullOrWhiteSpace(FindText));
         FindPreviousCommand = new RelayCommand(FindPrevious, () => !string.IsNullOrWhiteSpace(FindText));
 
@@ -220,6 +240,30 @@ public class SpreadsheetViewModel : ViewModelBase
         InsertColumnLeftCommand = new RelayCommand(() => InsertColumn(left: true));
         InsertColumnRightCommand = new RelayCommand(() => InsertColumn(left: false));
         DeleteColumnCommand = new RelayCommand(DeleteCurrentColumn, () => ColumnCount > 1);
+
+        MoveRowUpCommand = new RelayCommand(() => MoveRow(-1), () => ContextRow > 0);
+        MoveRowDownCommand = new RelayCommand(() => MoveRow(1), () => ContextRow < Rows.Count - 1);
+        MoveColumnLeftCommand = new RelayCommand(() => MoveColumn(-1), () => ContextCol > 0);
+        MoveColumnRightCommand = new RelayCommand(() => MoveColumn(1), () => ContextCol < ColumnCount - 1);
+        ClearRowCommand = new RelayCommand(ClearCurrentRow);
+        ClearColumnCommand = new RelayCommand(ClearCurrentColumn);
+        DuplicateRowCommand = new RelayCommand(DuplicateCurrentRow);
+        FillDownCommand = new RelayCommand(FillDown, () => ContextRow < Rows.Count - 1);
+        FillRightCommand = new RelayCommand(FillRight, () => ContextCol < ColumnCount - 1);
+        SortAscendingCommand = new RelayCommand(() => SortCurrentColumn(ascending: true));
+        SortDescendingCommand = new RelayCommand(() => SortCurrentColumn(ascending: false));
+
+        UndoCommand = new RelayCommand(Undo, () => _undoStack.Count > 0);
+        RedoCommand = new RelayCommand(Redo, () => _redoStack.Count > 0);
+        ReplaceCommand = new RelayCommand(OpenReplace);
+        ImportCsvCommand = new RelayCommand(ImportCsv);
+        SelectRibbonTabCommand = new RelayCommand<string>(SelectRibbonTab);
+
+        ExportCsvCommand = new RelayCommand(ExportCsv);
+        ExportCsvAllCommand = new RelayCommand(ExportCsvAll);
+        ExportXlsxCommand = new RelayCommand(ExportXlsx);
+        ExportPdfCommand = new RelayCommand(ExportPdf);
+        ExportPdfAllCommand = new RelayCommand(ExportPdfAll);
 
         RenameSheetTabCommand = new RelayCommand<SpreadsheetSheetTabViewModel>(RenameSheetTab);
         InsertSheetTabCommand = new RelayCommand(AddSheet);
@@ -253,8 +297,7 @@ public class SpreadsheetViewModel : ViewModelBase
     public ICommand AddColumnCommand { get; }
     public ICommand SelectSheetCommand { get; }
 
-    public ICommand ShowFindCommand { get; }
-    public ICommand HideFindCommand { get; }
+    public ICommand FocusFindCommand { get; }
     public ICommand FindNextCommand { get; }
     public ICommand FindPreviousCommand { get; }
 
@@ -274,6 +317,30 @@ public class SpreadsheetViewModel : ViewModelBase
     public ICommand InsertColumnRightCommand { get; }
     public ICommand DeleteColumnCommand { get; }
 
+    public ICommand MoveRowUpCommand { get; }
+    public ICommand MoveRowDownCommand { get; }
+    public ICommand MoveColumnLeftCommand { get; }
+    public ICommand MoveColumnRightCommand { get; }
+    public ICommand ClearRowCommand { get; }
+    public ICommand ClearColumnCommand { get; }
+    public ICommand DuplicateRowCommand { get; }
+    public ICommand FillDownCommand { get; }
+    public ICommand FillRightCommand { get; }
+    public ICommand SortAscendingCommand { get; }
+    public ICommand SortDescendingCommand { get; }
+
+    public ICommand UndoCommand { get; }
+    public ICommand RedoCommand { get; }
+    public ICommand ReplaceCommand { get; }
+    public ICommand ImportCsvCommand { get; }
+    public ICommand SelectRibbonTabCommand { get; }
+
+    public ICommand ExportCsvCommand { get; }
+    public ICommand ExportCsvAllCommand { get; }
+    public ICommand ExportXlsxCommand { get; }
+    public ICommand ExportPdfCommand { get; }
+    public ICommand ExportPdfAllCommand { get; }
+
     public ICommand RenameSheetTabCommand { get; }
     public ICommand InsertSheetTabCommand { get; }
     public ICommand DuplicateSheetTabCommand { get; }
@@ -281,11 +348,41 @@ public class SpreadsheetViewModel : ViewModelBase
     public ICommand MoveSheetLeftCommand { get; }
     public ICommand MoveSheetRightCommand { get; }
 
+    public bool IsHomeRibbon => ActiveRibbonTab == "Home";
+    public bool IsInsertRibbon => ActiveRibbonTab == "Insert";
+    public bool IsDataRibbon => ActiveRibbonTab == "Data";
+
+    public string ActiveRibbonTab
+    {
+        get => _activeRibbonTab;
+        private set
+        {
+            if (SetProperty(ref _activeRibbonTab, value))
+            {
+                OnPropertyChanged(nameof(IsHomeRibbon));
+                OnPropertyChanged(nameof(IsInsertRibbon));
+                OnPropertyChanged(nameof(IsDataRibbon));
+            }
+        }
+    }
+
+    public string SelectionStatsText
+    {
+        get => _selectionStatsText;
+        private set => SetProperty(ref _selectionStatsText, value);
+    }
+
     /// <summary>Raised when column count changes so the window can rebuild DataGrid columns.</summary>
     public event EventHandler? ColumnsChanged;
 
     /// <summary>Raised when the window should select/scroll to a cell.</summary>
     public event EventHandler<SpreadsheetOpenContext>? NavigateToCellRequested;
+
+    /// <summary>Raised when Ctrl+F / Focus Find should focus the always-visible Find box.</summary>
+    public event EventHandler? FocusFindRequested;
+
+    /// <summary>Raised when the window should run a file export (kind, allSheets).</summary>
+    public event EventHandler<SpreadsheetExportRequest>? ExportRequested;
 
     /// <summary>Current cell for context-menu ops (set by window).</summary>
     public int ContextRow { get; set; }
@@ -334,12 +431,6 @@ public class SpreadsheetViewModel : ViewModelBase
                 CommandManager.InvalidateRequerySuggested();
             }
         }
-    }
-
-    public bool IsFindBarVisible
-    {
-        get => _isFindBarVisible;
-        set => SetProperty(ref _isFindBarVisible, value);
     }
 
     public string FindText
@@ -505,17 +596,6 @@ public class SpreadsheetViewModel : ViewModelBase
         }
 
         return true;
-    }
-
-    private void ShowFindBar()
-    {
-        IsFindBarVisible = true;
-    }
-
-    private void HideFindBar()
-    {
-        IsFindBarVisible = false;
-        FindStatus = string.Empty;
     }
 
     private void EnsureFindMatches()
@@ -713,10 +793,18 @@ public class SpreadsheetViewModel : ViewModelBase
         if (sheetId == _config.ActiveSheetId && Rows.Count > 0) return;
 
         PersistActiveSheetToConfig();
+        ClearUndoStacks();
         LoadSheetMatrix(sheetId);
         _selectedTab = SheetTabs.FirstOrDefault(t => t.Id == sheetId);
         OnPropertyChanged(nameof(SelectedTab));
         MarkDirty();
+    }
+
+    private void SelectRibbonTab(string? tab)
+    {
+        if (string.IsNullOrWhiteSpace(tab)) return;
+        if (tab is not ("Home" or "Insert" or "Data")) return;
+        ActiveRibbonTab = tab;
     }
 
     private void AddSheet()
@@ -737,8 +825,12 @@ public class SpreadsheetViewModel : ViewModelBase
     {
         if (tab == null) return;
 
-        var input = Microsoft.VisualBasic.Interaction.InputBox(
-            "Sheet name:", "Rename Sheet", tab.Name);
+        string? input;
+        if (PromptForText != null)
+            input = PromptForText("Rename Sheet", "Sheet name:", tab.Name);
+        else
+            input = Microsoft.VisualBasic.Interaction.InputBox("Sheet name:", "Rename Sheet", tab.Name);
+
         if (string.IsNullOrWhiteSpace(input) || input == tab.Name) return;
 
         tab.Name = input.Trim();
@@ -760,12 +852,19 @@ public class SpreadsheetViewModel : ViewModelBase
         var hasContent = sheet != null && sheet.Cells.Any(c => !string.IsNullOrEmpty(c.Value));
         if (hasContent)
         {
-            var result = MessageBox.Show(
-                $"Sheet \"{tab.Name}\" is not empty. Delete it?",
-                "Delete Sheet",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (result != MessageBoxResult.Yes) return;
+            bool confirmed;
+            if (ConfirmAction != null)
+                confirmed = ConfirmAction("Delete Sheet", $"Sheet \"{tab.Name}\" is not empty. Delete it?");
+            else
+            {
+                var result = MessageBox.Show(
+                    $"Sheet \"{tab.Name}\" is not empty. Delete it?",
+                    "Delete Sheet",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                confirmed = result == MessageBoxResult.Yes;
+            }
+            if (!confirmed) return;
         }
 
         var idx = _config.Sheets.FindIndex(s => s.Id == tab.Id);
@@ -821,6 +920,7 @@ public class SpreadsheetViewModel : ViewModelBase
 
     private void AddRow()
     {
+        PushUndoSnapshot();
         var row = new SpreadsheetRowViewModel(Rows.Count, ColumnCount, OnCellValueChanged);
         Rows.Add(row);
         _rowCount = Rows.Count;
@@ -834,8 +934,9 @@ public class SpreadsheetViewModel : ViewModelBase
 
     private void CutCell()
     {
+        PushUndoSnapshot();
         CopyCell();
-        ClearCell();
+        ClearCellWithoutUndo();
     }
 
     private void CopyCell()
@@ -847,16 +948,36 @@ public class SpreadsheetViewModel : ViewModelBase
 
     private void PasteCell()
     {
-        if (!TryGetContextCell(out var cell)) return;
+        string text;
         try
         {
-            if (Clipboard.ContainsText())
-                cell.Value = Clipboard.GetText() ?? string.Empty;
+            if (!Clipboard.ContainsText()) return;
+            text = Clipboard.GetText() ?? string.Empty;
         }
-        catch { }
+        catch { return; }
+
+        if (text.Contains('\t') || text.Contains('\n') || text.Contains('\r'))
+        {
+            var parsed = SpreadsheetExportHelper.ParseTsv(text);
+            if (parsed.Count == 0) return;
+            PushUndoSnapshot();
+            PasteMatrixAt(parsed, ContextRow, ContextCol);
+            return;
+        }
+
+        if (!TryGetContextCell(out var cell)) return;
+        PushUndoSnapshot();
+        cell.Value = text;
     }
 
     private void ClearCell()
+    {
+        if (!TryGetContextCell(out _)) return;
+        PushUndoSnapshot();
+        ClearCellWithoutUndo();
+    }
+
+    private void ClearCellWithoutUndo()
     {
         if (!TryGetContextCell(out var cell)) return;
         cell.Value = string.Empty;
@@ -873,6 +994,7 @@ public class SpreadsheetViewModel : ViewModelBase
 
     private void InsertRow(bool above)
     {
+        PushUndoSnapshot();
         var at = Math.Clamp(ContextRow, 0, Rows.Count);
         if (!above) at = Math.Min(at + 1, Rows.Count);
         var row = new SpreadsheetRowViewModel(at, ColumnCount, OnCellValueChanged);
@@ -885,6 +1007,7 @@ public class SpreadsheetViewModel : ViewModelBase
     private void DeleteCurrentRow()
     {
         if (Rows.Count <= 1) return;
+        PushUndoSnapshot();
         var at = Math.Clamp(ContextRow, 0, Rows.Count - 1);
         Rows.RemoveAt(at);
         ReindexAllRows();
@@ -901,6 +1024,7 @@ public class SpreadsheetViewModel : ViewModelBase
 
     private void InsertColumnAt(int at)
     {
+        PushUndoSnapshot();
         PersistActiveSheetToConfig();
         var newCount = ColumnCount + 1;
         at = Math.Clamp(at, 0, ColumnCount);
@@ -928,6 +1052,7 @@ public class SpreadsheetViewModel : ViewModelBase
     private void DeleteCurrentColumn()
     {
         if (ColumnCount <= 1) return;
+        PushUndoSnapshot();
         var at = Math.Clamp(ContextCol, 0, ColumnCount - 1);
         PersistActiveSheetToConfig();
 
@@ -982,6 +1107,372 @@ public class SpreadsheetViewModel : ViewModelBase
         RowsView.Refresh();
     }
 
+    private void MoveRow(int delta)
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        if (!SpreadsheetMatrixOps.TryMoveRow(matrix, ContextRow, delta))
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+        ContextRow = Math.Clamp(ContextRow + delta, 0, Rows.Count - 1);
+        MarkDirty();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void MoveColumn(int delta)
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        if (!SpreadsheetMatrixOps.TryMoveColumn(matrix, ContextCol, delta))
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+
+        var shifted = SpreadsheetMatrixOps.ShiftFiltersAfterColumnMove(_columnFilters, ContextCol, delta);
+        _columnFilters.Clear();
+        foreach (var kv in shifted)
+            _columnFilters[kv.Key] = kv.Value;
+
+        ContextCol = Math.Clamp(ContextCol + delta, 0, ColumnCount - 1);
+        RefreshFilters();
+        MarkDirty();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ClearCurrentRow()
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        if (!SpreadsheetMatrixOps.TryClearRow(matrix, ContextRow))
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+        MarkDirty();
+    }
+
+    private void ClearCurrentColumn()
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        if (!SpreadsheetMatrixOps.TryClearColumn(matrix, ContextCol))
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+        MarkDirty();
+    }
+
+    private void DuplicateCurrentRow()
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        var newIdx = SpreadsheetMatrixOps.TryDuplicateRow(matrix, ContextRow);
+        if (newIdx < 0)
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+        _rowCount = Rows.Count;
+        ContextRow = newIdx;
+        MarkDirty();
+    }
+
+    private void FillDown()
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        if (!SpreadsheetMatrixOps.TryFillDown(matrix, ContextCol, ContextRow, Rows.Count - 1))
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+        MarkDirty();
+    }
+
+    private void FillRight()
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        if (!SpreadsheetMatrixOps.TryFillRight(matrix, ContextRow, ContextCol, ColumnCount - 1))
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+        MarkDirty();
+    }
+
+    private void SortCurrentColumn(bool ascending)
+    {
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        if (!SpreadsheetMatrixOps.TrySortByColumn(matrix, ContextCol, ascending))
+        {
+            PopUndoWithoutApply();
+            return;
+        }
+        ApplyMatrix(matrix);
+        MarkDirty();
+    }
+
+    private void OpenReplace()
+    {
+        if (ShowReplaceDialog != null)
+            ShowReplaceDialog(FindText);
+        else
+            ReplaceAllInSheet(FindText, string.Empty);
+    }
+
+    /// <summary>Replace all occurrences of find with replace on the active sheet. Returns cells changed.</summary>
+    public int ReplaceAllInSheet(string find, string replace)
+    {
+        if (string.IsNullOrEmpty(find)) return 0;
+        PushUndoSnapshot();
+        var matrix = CaptureMatrix();
+        var changed = SpreadsheetMatrixOps.TryReplaceAll(matrix, find, replace);
+        if (changed == 0)
+        {
+            PopUndoWithoutApply();
+            return 0;
+        }
+        ApplyMatrix(matrix);
+        MarkDirty();
+        StatusText = $"Replaced in {changed} cell(s)";
+        return changed;
+    }
+
+    private void ImportCsv()
+    {
+        var path = PickImportCsvPath?.Invoke();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+
+        string text;
+        try { text = File.ReadAllText(path); }
+        catch (Exception ex)
+        {
+            StatusText = $"Import failed: {ex.Message}";
+            return;
+        }
+
+        var parsed = SpreadsheetExportHelper.ParseCsv(text);
+        if (parsed.Count == 0)
+        {
+            StatusText = "Import: empty file";
+            return;
+        }
+
+        PushUndoSnapshot();
+        PasteMatrixAt(parsed, ContextRow, ContextCol);
+        StatusText = $"Imported {Path.GetFileName(path)}";
+    }
+
+    private void PasteMatrixAt(List<List<string>> parsed, int startRow, int startCol)
+    {
+        startRow = Math.Max(0, startRow);
+        startCol = Math.Max(0, startCol);
+        var needRows = startRow + parsed.Count;
+        var needCols = startCol + parsed.Max(r => r.Count);
+
+        var targetCols = Math.Max(ColumnCount, needCols);
+        var targetRows = Math.Max(Rows.Count, needRows);
+        var values = new string[targetRows, targetCols];
+
+        for (int r = 0; r < Rows.Count; r++)
+        {
+            for (int c = 0; c < Rows[r].Cells.Count; c++)
+                values[r, c] = Rows[r].Cells[c].Value ?? string.Empty;
+        }
+
+        for (int r = 0; r < parsed.Count; r++)
+        {
+            for (int c = 0; c < parsed[r].Count; c++)
+                values[startRow + r, startCol + c] = parsed[r][c] ?? string.Empty;
+        }
+
+        ColumnCount = targetCols;
+        _rowCount = targetRows;
+        var sheet = _config.Sheets.FirstOrDefault(s => s.Id == _config.ActiveSheetId);
+        if (sheet != null)
+            sheet.ColumnCount = ColumnCount;
+
+        RebuildMatrixFromValues(values);
+        MarkDirty();
+    }
+
+    /// <summary>Call when the user begins editing a cell so typing can be undone as one step.</summary>
+    public void BeginCellEditSnapshot()
+    {
+        if (_cellEditSnapshotPushed) return;
+        PushUndoSnapshot();
+        _cellEditSnapshotPushed = true;
+    }
+
+    public void EndCellEditSnapshot()
+    {
+        _cellEditSnapshotPushed = false;
+    }
+
+    public void UpdateSelectionStats(IEnumerable<string?> values)
+    {
+        var stats = SpreadsheetMatrixOps.ComputeNumericStats(values);
+        if (stats.Count == 0)
+        {
+            SelectionStatsText = string.Empty;
+            return;
+        }
+
+        SelectionStatsText =
+            $"Count: {stats.Count}   Sum: {stats.Sum:0.##}   Avg: {stats.Average:0.##}";
+    }
+
+    private void Undo()
+    {
+        if (_undoStack.Count == 0) return;
+        _redoStack.Push(CaptureSnapshot());
+        var snap = _undoStack.Pop();
+        ApplySnapshot(snap);
+        MarkDirty();
+        CommandManager.InvalidateRequerySuggested();
+        StatusText = "Undone";
+    }
+
+    private void Redo()
+    {
+        if (_redoStack.Count == 0) return;
+        _undoStack.Push(CaptureSnapshot());
+        var snap = _redoStack.Pop();
+        ApplySnapshot(snap);
+        MarkDirty();
+        CommandManager.InvalidateRequerySuggested();
+        StatusText = "Redone";
+    }
+
+    private void PushUndoSnapshot()
+    {
+        _undoStack.Push(CaptureSnapshot());
+        if (_undoStack.Count > MaxUndoLevels)
+        {
+            var keep = _undoStack.Take(MaxUndoLevels).Reverse().ToList();
+            _undoStack.Clear();
+            foreach (var item in keep)
+                _undoStack.Push(item);
+        }
+        _redoStack.Clear();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void PopUndoWithoutApply()
+    {
+        if (_undoStack.Count > 0)
+            _undoStack.Pop();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ClearUndoStacks()
+    {
+        _undoStack.Clear();
+        _redoStack.Clear();
+        _cellEditSnapshotPushed = false;
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private SheetSnapshot CaptureSnapshot()
+    {
+        var rows = new List<List<string>>(Rows.Count);
+        foreach (var row in Rows)
+            rows.Add(row.Cells.Select(c => c.Value ?? string.Empty).ToList());
+        return new SheetSnapshot(ColumnCount, rows);
+    }
+
+    private void ApplySnapshot(SheetSnapshot snap)
+    {
+        ColumnCount = Math.Max(1, snap.ColumnCount);
+        var values = new string[snap.Rows.Count, ColumnCount];
+        for (int r = 0; r < snap.Rows.Count; r++)
+        {
+            for (int c = 0; c < ColumnCount; c++)
+                values[r, c] = c < snap.Rows[r].Count ? snap.Rows[r][c] ?? string.Empty : string.Empty;
+        }
+        _rowCount = snap.Rows.Count;
+        RebuildMatrixFromValues(values);
+        var sheet = _config.Sheets.FirstOrDefault(s => s.Id == _config.ActiveSheetId);
+        if (sheet != null)
+            sheet.ColumnCount = ColumnCount;
+    }
+
+    private sealed class SheetSnapshot
+    {
+        public SheetSnapshot(int columnCount, List<List<string>> rows)
+        {
+            ColumnCount = columnCount;
+            Rows = rows;
+        }
+
+        public int ColumnCount { get; }
+        public List<List<string>> Rows { get; }
+    }
+
+    private List<IList<string>> CaptureMatrix()
+    {
+        var matrix = new List<IList<string>>(Rows.Count);
+        foreach (var row in Rows)
+            matrix.Add(row.Cells.Select(c => c.Value ?? string.Empty).ToList());
+        return matrix;
+    }
+
+    private void ApplyMatrix(IList<IList<string>> matrix)
+    {
+        var values = new string[matrix.Count, ColumnCount];
+        for (int r = 0; r < matrix.Count; r++)
+        {
+            for (int c = 0; c < ColumnCount; c++)
+                values[r, c] = c < matrix[r].Count ? matrix[r][c] ?? string.Empty : string.Empty;
+        }
+        RebuildMatrixFromValues(values);
+    }
+
+    private void ExportCsv() =>
+        ExportRequested?.Invoke(this, new SpreadsheetExportRequest(SpreadsheetExportKind.Csv, allSheets: false));
+
+    private void ExportCsvAll() =>
+        ExportRequested?.Invoke(this, new SpreadsheetExportRequest(SpreadsheetExportKind.Csv, allSheets: true));
+
+    private void ExportXlsx() =>
+        ExportRequested?.Invoke(this, new SpreadsheetExportRequest(SpreadsheetExportKind.Xlsx, allSheets: true));
+
+    private void ExportPdf() =>
+        ExportRequested?.Invoke(this, new SpreadsheetExportRequest(SpreadsheetExportKind.Pdf, allSheets: false));
+
+    private void ExportPdfAll() =>
+        ExportRequested?.Invoke(this, new SpreadsheetExportRequest(SpreadsheetExportKind.Pdf, allSheets: true));
+
+    /// <summary>Snapshot config for exporters (persists active sheet first).</summary>
+    public SpreadsheetConfig GetConfigForExport()
+    {
+        PersistActiveSheetToConfig();
+        return _config;
+    }
+
+    public void NotifyExportComplete(string path)
+    {
+        StatusText = $"Exported {Path.GetFileName(path)}";
+    }
+
+    public void NotifyExportFailed(string message)
+    {
+        StatusText = $"Export failed: {message}";
+    }
+
     private void ShiftColumnFiltersAfterInsert(int at)
     {
         var next = new Dictionary<int, HashSet<string?>>();
@@ -1006,4 +1497,23 @@ public class SpreadsheetViewModel : ViewModelBase
             _columnFilters[kv.Key] = kv.Value;
         RefreshFilters();
     }
+}
+
+public enum SpreadsheetExportKind
+{
+    Csv,
+    Xlsx,
+    Pdf
+}
+
+public sealed class SpreadsheetExportRequest
+{
+    public SpreadsheetExportRequest(SpreadsheetExportKind kind, bool allSheets)
+    {
+        Kind = kind;
+        AllSheets = allSheets;
+    }
+
+    public SpreadsheetExportKind Kind { get; }
+    public bool AllSheets { get; }
 }

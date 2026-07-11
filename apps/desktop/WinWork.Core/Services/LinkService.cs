@@ -278,6 +278,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         Status = source.Status,
         TrayMenuPlacement = source.TrayMenuPlacement,
         MenuPlacement = source.MenuPlacement,
+        FolderOpenTargets = source.FolderOpenTargets,
         SlideshowConfigJson = source.SlideshowConfigJson,
         StickyNoteColor = source.StickyNoteColor,
         StickyNoteFontColor = source.StickyNoteFontColor,

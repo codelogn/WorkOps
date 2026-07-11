@@ -119,7 +119,7 @@ WinWork supports 14 item types:
 | 1 | **Web URL** | Opens in default browser | `https://github.com` |
 | 2 | **File Path** | Opens file with default app | `C:\Docs\report.pdf` |
 | 3 | **Application** | Launches an executable (with args) | `code --new-window` |
-| 4 | **Folder Path** | Opens directory in Explorer | `C:\Users\Name\Documents` |
+| 4 | **Folder Path** | Opens directory in Explorer and/or shells (PowerShell, Git Bash, CMD) | `C:\Users\Name\Documents` |
 | 5 | **Windows Store App** | Launches UWP / Store app | `ms-windows-store://pdp/?productid=...` |
 | 6 | **System Location** | Opens Settings / Control Panel | `ms-settings:display`, `shell:desktop` |
 | 7 | **Notes** | Rich-text notes (no URL needed) | Free-form text |
@@ -162,7 +162,7 @@ WinWork supports 14 item types:
 For file-based types, the edit form includes **Browse** buttons:
 - **Application** → file dialog filtered for `.exe`, `.bat`, `.cmd`
 - **File Path** → general file picker
-- **Folder Path** → folder picker dialog
+- **Folder Path** → folder picker dialog; optional **Open with** checkboxes (Explorer, PowerShell, Git Bash, CMD) — click opens every checked target at that folder (default: Explorer only)
 
 You can still type or paste paths manually.
 
@@ -404,24 +404,44 @@ Window title shows `{name}: Whiteboard` in the taskbar when minimized.
 
 ## Spreadsheet
 
-WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, numbered rows) with multiple sheet tabs. Data is stored as JSON on the link (`SpreadsheetConfigJson`); only non-empty cells are persisted. The window uses the same WinWork transparent chrome and **Settings → Interface** background color/opacity as other windows (not opaque Excel chrome). Cell and sheet-tab right-click menus use the same semi-transparent **Dropdown/popup background** color as ComboBox dropdowns.
+WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, numbered rows) with multiple sheet tabs. Data is stored as JSON on the link (`SpreadsheetConfigJson`); only non-empty cells are persisted. The window uses the same WinWork transparent chrome and **Settings → Interface** background color/opacity as other windows (not opaque Excel chrome). Layout follows Excel structure: **File** menu + **Home / Insert / Data** ribbon tabs, sheet tabs with **＋** after the last tab, and a status bar with selection stats. Cell and sheet-tab right-click menus use the same semi-transparent **Dropdown/popup background** color as ComboBox dropdowns.
 
 1. Create an item with **Type = Spreadsheet**, or use the Spreadsheet quick-create on the widget control bar / main window (same pattern as Whiteboard).
 2. Double-click to open the spreadsheet window.
-3. Click any cell to type; use the sheet tabs at the bottom to switch sheets, or add / rename / delete sheets.
-4. Extend the grid with toolbar **Add row** / **Add column** as needed (default grid is about 26 columns × 50 rows).
-5. Changes save to the link (Save / autosave); empty cells are not stored.
+3. Click any cell to type; use the sheet tabs at the bottom (or the **＋** button right after the last tab) to switch or add sheets.
+4. Use **File** and the ribbon tabs as needed. Default grid is about 26 columns × 50 rows.
+5. Changes save to the link (Save All / autosave); empty cells are not stored.
 
-### Find, filters, and menus
-- **Find** — toolbar **Find** or **Ctrl+F**; Next / Previous (Enter / Shift+Enter) selects and scrolls to matching cells across sheets.
-- **Column filters** — click the ▽ on a column header; pick distinct values and **(Blanks)**; **Clear Filters** on the toolbar removes all filters. Filtered-out rows stay in the workbook and are still saved.
-- **Cell right-click** — Cut, Copy, Paste, Clear Contents, Insert/Delete row, Insert/Delete column.
-- **Sheet tab right-click** — Rename, Insert, Duplicate, Delete, Move left/right.
+### File menu
+- **Save** — persist the workbook (**Ctrl+S**).
+- **Import CSV…** — paste a CSV file into the sheet starting at the current cell (grid expands as needed).
+- **Export** — CSV (active or all), Excel (.xlsx, all sheets), PDF (active or all).
+- **Close** — close the window.
+
+### Ribbon tabs
+- **Home** — Undo/Redo (**Ctrl+Z** / **Ctrl+Y**), Clipboard, Fill Down / Fill Right (**Ctrl+D** / **Ctrl+R**), Clear, Find (**Ctrl+F**) + Replace (**Ctrl+H**), Save.
+- **Insert** — Insert/delete/move rows and columns; Add / Rename / Delete sheet.
+- **Data** — Sort A→Z / Z→A (blanks last), Clear Filters, Import CSV, Export.
+
+### Multi-line cells
+Cell text wraps. While editing, **Shift+Enter** inserts a newline; **Enter** commits the cell and moves down (Excel-like). Newlines are stored in the sparse cell value JSON.
+
+### Find, filters, paste, and menus
+- **Find / Replace** — Find on the Home ribbon; **Ctrl+H** opens Find and Replace (Replace All on the active sheet).
+- **Paste TSV** — pasting tab-separated text (e.g. from Excel) fills a block starting at the current cell.
+- **Column filters** — click the ▽ on a column header; pick distinct values and **(Blanks)**; **Clear Filters** on the Data ribbon removes all filters. Filtered-out rows stay in the workbook and are still saved.
+- **Cell right-click** — Cut, Copy, Paste, Clear Contents; insert/delete/move/clear/duplicate row; insert/delete/move/clear column; Fill Down / Fill Right; Sort A→Z / Z→A.
+- **Column header right-click** — Move, Insert, Clear, Delete, Sort.
+- **Sheet tab right-click** — Rename, Insert, Duplicate, Delete, Move left/right. The **＋** control immediately after the last tab also adds a sheet.
+
+### Shortcuts and status bar
+- **Shift+Space** — select entire row; **Ctrl+Space** — select entire column; **Ctrl+Home** — go to A1.
+- Status bar shows **Count / Sum / Avg** for numeric cells in a multi-cell selection, or for the active column when a single cell is selected.
 
 ### Global search
-Cell text is indexed on save (`SpreadsheetSearchText`). Searching from the taskbar, control bar, dock, or Global Search finds spreadsheet content; opening a hit jumps to the matching sheet and cell (subtitle shows e.g. `Sheet1!B12: …`).
+Cell text is indexed on save (`SpreadsheetSearchText`). Searching from the taskbar, control bar, dock, or Global Search finds spreadsheet content; opening a hit jumps to the matching sheet and cell (subtitle shows e.g. `Sheet1!B12: …`). Control Bar and taskbar search show a spinner while loading and **No results** when a query returns nothing.
 
-**v1 does not include** formulas, Replace All, cell formatting, freeze panes, or Excel/CSV file import-export.
+**Not included (yet):** formulas, charts, pivot, merge, freeze panes, full font formatting.
 
 ---
 
@@ -432,13 +452,15 @@ Cell text is indexed on save (`SpreadsheetSearchText`). Searching from the taskb
 - **Firefox Bookmarks** — imports from Firefox HTML export
 - **Edge Bookmarks** — imports from Edge bookmark format
 - **JSON** — imports WinWork's own JSON export format
+- **Spreadsheet CSV** — File → Import CSV… (or Data ribbon) into the open spreadsheet; paste TSV from the clipboard
 
 ### Exporting
 - **JSON** — complete data with all metadata, tags, and relationships
 - **HTML** — browser-compatible bookmarks format
-- **CSV** — spreadsheet format
+- **CSV** — spreadsheet format (also from Spreadsheet File / Data ribbon)
+- **Excel / PDF** — from Spreadsheet File menu / Data ribbon
 
-Import/Export is accessible from the toolbar menu.
+Import/Export is accessible from the toolbar menu (and Spreadsheet File / Data ribbon for sheet data).
 
 ---
 

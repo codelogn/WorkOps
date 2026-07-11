@@ -15,6 +15,7 @@ public static class LinkToolMapper
         "isFavorite", "isHotclick", "isWinStartEnabled", "startAt", "previousStartAt",
         "recurrenceKind", "notifyBeforeMinutes", "snoozedUntil", "enableReminder",
         "minutesInterval", "notificationType", "status", "trayMenuPlacement", "menuPlacement",
+        "folderOpenTargets",
         "stickyNoteColor", "stickyNoteFontColor", "stickyNoteFontFamily", "stickyNoteFontSize",
         "stickyNotePinned"
     };
@@ -101,6 +102,7 @@ public static class LinkToolMapper
             link.NotificationType,
             link.TrayMenuPlacement,
             link.MenuPlacement,
+            link.FolderOpenTargets,
             link.StickyNoteColor,
             link.StickyNoteFontColor,
             link.StickyNoteFontFamily,
@@ -164,6 +166,7 @@ public static class LinkToolMapper
             case "status": link.Status = value.ValueKind == JsonValueKind.Null ? null : value.GetString(); break;
             case "traymenuplacement": link.TrayMenuPlacement = value.GetString() ?? string.Empty; break;
             case "menuplacement": link.MenuPlacement = value.GetString() ?? string.Empty; break;
+            case "folderopentargets": link.FolderOpenTargets = value.GetString(); break;
             case "stickynotecolor": link.StickyNoteColor = value.ValueKind == JsonValueKind.Null ? null : value.GetString(); break;
             case "stickynotefontcolor": link.StickyNoteFontColor = value.ValueKind == JsonValueKind.Null ? null : value.GetString(); break;
             case "stickynotefontfamily": link.StickyNoteFontFamily = value.ValueKind == JsonValueKind.Null ? null : value.GetString(); break;

@@ -40,6 +40,10 @@ public class LinkDialogViewModel : ViewModelBase
     private bool _isWinStartEnabled = false;
     private string _trayMenuPlacement = "";
     private string _menuPlacement = "";
+    private bool _openWithExplorer = true;
+    private bool _openWithPowerShell = false;
+    private bool _openWithGitBash = false;
+    private bool _openWithCmd = false;
     private string _validationMessage = string.Empty;
     private int _sortOrder = 0;
     // Time dialog fields
@@ -436,11 +440,20 @@ public class LinkDialogViewModel : ViewModelBase
                         OnPropertyChanged(nameof(IsWebServiceType));
                         OnPropertyChanged(nameof(IsTerminalsType));
                         OnPropertyChanged(nameof(IsServerType));
+                        OnPropertyChanged(nameof(IsFolderPathType));
+                        OnPropertyChanged(nameof(FolderOpenTargetsPanelVisibility));
 
                         // Initialize slideshow panels when switching to Slideshow type
                         if (value == LinkType.Slideshow && _slideshowPanels.Count == 0)
                         {
                             RebuildSlideshowPanels();
+                        }
+
+                        // New Folder Path links default to Explorer; keep existing checkbox state when switching away/back in edit
+                        if (value == LinkType.FolderPath && _originalLink == null
+                            && !_openWithExplorer && !_openWithPowerShell && !_openWithGitBash && !_openWithCmd)
+                        {
+                            OpenWithExplorer = true;
                         }
                     }
                     catch (Exception ex)
@@ -497,6 +510,9 @@ public class LinkDialogViewModel : ViewModelBase
     public Visibility BrowseFileVisibility => SelectedLinkType == LinkType.FilePath ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BrowseFolderVisibility => SelectedLinkType == LinkType.FolderPath ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BrowseApplicationVisibility => SelectedLinkType == LinkType.Application ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool IsFolderPathType => SelectedLinkType == LinkType.FolderPath;
+    public Visibility FolderOpenTargetsPanelVisibility => IsFolderPathType ? Visibility.Visible : Visibility.Collapsed;
 
     public bool IsTerminalType => SelectedLinkType == LinkType.Terminal;
     public Visibility TerminalPanelVisibility => IsTerminalType ? Visibility.Visible : Visibility.Collapsed;
@@ -796,6 +812,30 @@ public class LinkDialogViewModel : ViewModelBase
         }
     }
 
+    public bool OpenWithExplorer
+    {
+        get => _openWithExplorer;
+        set => SetProperty(ref _openWithExplorer, value);
+    }
+
+    public bool OpenWithPowerShell
+    {
+        get => _openWithPowerShell;
+        set => SetProperty(ref _openWithPowerShell, value);
+    }
+
+    public bool OpenWithGitBash
+    {
+        get => _openWithGitBash;
+        set => SetProperty(ref _openWithGitBash, value);
+    }
+
+    public bool OpenWithCmd
+    {
+        get => _openWithCmd;
+        set => SetProperty(ref _openWithCmd, value);
+    }
+
     public int SortOrder
     {
         get => _sortOrder;
@@ -1028,6 +1068,9 @@ public class LinkDialogViewModel : ViewModelBase
                 if (string.IsNullOrWhiteSpace(TerminalType)) TerminalType = "PowerShell";
             }
         }
+
+        if (linkType == LinkType.FolderPath)
+            ApplyFolderOpenTargets(null);
     }
 
     public void SetEditMode(Link link)
@@ -1076,6 +1119,7 @@ public class LinkDialogViewModel : ViewModelBase
         IsWinStartEnabled = link.IsWinStartEnabled;
         TrayMenuPlacement = link.TrayMenuPlacement ?? "";
         MenuPlacement = link.MenuPlacement ?? "";
+        ApplyFolderOpenTargets(link.FolderOpenTargets);
         SortOrder = link.SortOrder;
 
         // Load schedule/reminder fields into the dialog when editing a ToDo (absorbed the Time type)
@@ -1181,6 +1225,8 @@ public class LinkDialogViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsEventAutomationType));
         OnPropertyChanged(nameof(IsWebServiceType));
         OnPropertyChanged(nameof(IsTerminalsType));
+        OnPropertyChanged(nameof(IsFolderPathType));
+        OnPropertyChanged(nameof(FolderOpenTargetsPanelVisibility));
 
         // Force command re-evaluation after all properties are loaded
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
@@ -1465,6 +1511,10 @@ public class LinkDialogViewModel : ViewModelBase
         link.IsWinStartEnabled = _isWinStartEnabled;
         link.TrayMenuPlacement = _trayMenuPlacement ?? "";
         link.MenuPlacement = _menuPlacement ?? "";
+        if (_selectedLinkType == LinkType.FolderPath)
+            link.FolderOpenTargets = BuildFolderOpenTargetsCsv();
+        else if (_originalLink == null || _originalLink.Type != LinkType.FolderPath)
+            link.FolderOpenTargets = null;
         link.SortOrder = _sortOrder;
         if (_selectedLinkType == LinkType.Terminal)
         {
@@ -1696,6 +1746,7 @@ public class LinkDialogViewModel : ViewModelBase
             IsWinStartEnabled = IsWinStartEnabled,
             TrayMenuPlacement = TrayMenuPlacement,
             SortOrder = SortOrder,
+            FolderOpenTargets = SelectedLinkType == LinkType.FolderPath ? BuildFolderOpenTargetsCsv() : _originalLink.FolderOpenTargets,
             EnableReminder = EnableReminder,
             MinutesInterval = MinutesInterval,
             NotificationType = NotificationType,
@@ -1717,6 +1768,26 @@ public class LinkDialogViewModel : ViewModelBase
         };
 
         LinkSaved?.Invoke(this, new LinkSaveEventArgs(copy, TagsString, false));
+    }
+
+    private void ApplyFolderOpenTargets(string? value)
+    {
+        // Null/empty → Explorer only (legacy default for existing Folder Path links)
+        var targets = FolderOpenTargetsHelper.ResolveForOpen(value);
+        OpenWithExplorer = targets.Contains(FolderOpenTargetsHelper.Explorer, StringComparer.OrdinalIgnoreCase);
+        OpenWithPowerShell = targets.Contains(FolderOpenTargetsHelper.PowerShell, StringComparer.OrdinalIgnoreCase);
+        OpenWithGitBash = targets.Contains(FolderOpenTargetsHelper.GitBash, StringComparer.OrdinalIgnoreCase);
+        OpenWithCmd = targets.Contains(FolderOpenTargetsHelper.Cmd, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private string BuildFolderOpenTargetsCsv()
+    {
+        var selected = new List<string>();
+        if (OpenWithExplorer) selected.Add(FolderOpenTargetsHelper.Explorer);
+        if (OpenWithPowerShell) selected.Add(FolderOpenTargetsHelper.PowerShell);
+        if (OpenWithGitBash) selected.Add(FolderOpenTargetsHelper.GitBash);
+        if (OpenWithCmd) selected.Add(FolderOpenTargetsHelper.Cmd);
+        return FolderOpenTargetsHelper.Normalize(selected);
     }
 
     /// <summary>Build an Outlook-style recurrence rule from the current builder fields.</summary>

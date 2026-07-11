@@ -149,6 +149,12 @@ public class Link
     public string MenuPlacement { get; set; } = "";
 
     /// <summary>
+    /// Comma-separated open targets for Folder Path links (e.g. "Explorer,PowerShell,Git Bash,CMD").
+    /// Null/empty means Explorer only (legacy default). See <see cref="FolderOpenTargetsHelper"/>.
+    /// </summary>
+    public string? FolderOpenTargets { get; set; }
+
+    /// <summary>
     /// JSON-serialized slideshow configuration (layout, panels with URLs and refresh intervals).
     /// Only used when Type == LinkType.Slideshow.
     /// </summary>

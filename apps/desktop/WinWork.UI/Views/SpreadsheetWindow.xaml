@@ -6,8 +6,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="{Binding WindowTitle}"
-        Height="700" Width="1100"
-        MinWidth="700" MinHeight="400"
+        Height="700" Width="1200"
+        MinWidth="800" MinHeight="400"
         Background="Transparent"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -22,9 +22,9 @@
             <Setter Property="Background" Value="#33FFFFFF"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Margin" Value="0,0,3,0"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -54,6 +54,13 @@
                     <Setter Property="Background" Value="#388E3C"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ToolbarGroupLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#88FFFFFF"/>
+            <Setter Property="FontSize" Value="9"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
         </Style>
 
         <Style x:Key="SheetTabStyle" TargetType="Button">
@@ -105,6 +112,7 @@
             <Setter Property="CanUserReorderColumns" Value="False"/>
             <Setter Property="HeadersVisibility" Value="All"/>
             <Setter Property="RowHeaderWidth" Value="48"/>
+            <Setter Property="RowHeight" Value="28"/>
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="EnableColumnVirtualization" Value="True"/>
         </Style>
@@ -112,6 +120,7 @@
         <Style TargetType="DataGridRow">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="White"/>
+            <Setter Property="MinHeight" Value="28"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#22FFFFFF"/>
@@ -165,6 +174,17 @@
             <Setter Property="Padding" Value="4,2"/>
             <Setter Property="CaretBrush" Value="White"/>
             <Setter Property="SelectionBrush" Value="#885B9BD5"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="ToolTip" Value="Shift+Enter for new line; Enter commits and moves down"/>
+        </Style>
+
+        <Style x:Key="CellTextBlockStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="4,2"/>
         </Style>
 
         <ContextMenu x:Key="CellContextMenu"
@@ -177,11 +197,38 @@
             <Separator/>
             <MenuItem Header="Insert Row Above" Command="{Binding InsertRowAboveCommand}"/>
             <MenuItem Header="Insert Row Below" Command="{Binding InsertRowBelowCommand}"/>
+            <MenuItem Header="Duplicate Row" Command="{Binding DuplicateRowCommand}"/>
+            <MenuItem Header="Move Row Up" Command="{Binding MoveRowUpCommand}"/>
+            <MenuItem Header="Move Row Down" Command="{Binding MoveRowDownCommand}"/>
+            <MenuItem Header="Clear Row" Command="{Binding ClearRowCommand}"/>
             <MenuItem Header="Delete Row" Command="{Binding DeleteRowCommand}"/>
             <Separator/>
             <MenuItem Header="Insert Column Left" Command="{Binding InsertColumnLeftCommand}"/>
             <MenuItem Header="Insert Column Right" Command="{Binding InsertColumnRightCommand}"/>
+            <MenuItem Header="Move Column Left" Command="{Binding MoveColumnLeftCommand}"/>
+            <MenuItem Header="Move Column Right" Command="{Binding MoveColumnRightCommand}"/>
+            <MenuItem Header="Clear Column" Command="{Binding ClearColumnCommand}"/>
             <MenuItem Header="Delete Column" Command="{Binding DeleteColumnCommand}"/>
+            <Separator/>
+            <MenuItem Header="Fill Down" Command="{Binding FillDownCommand}" InputGestureText="Ctrl+D"/>
+            <MenuItem Header="Fill Right" Command="{Binding FillRightCommand}" InputGestureText="Ctrl+R"/>
+            <MenuItem Header="Sort A → Z" Command="{Binding SortAscendingCommand}"/>
+            <MenuItem Header="Sort Z → A" Command="{Binding SortDescendingCommand}"/>
+        </ContextMenu>
+
+        <ContextMenu x:Key="ColumnHeaderContextMenu"
+                     Style="{StaticResource DarkContextMenuStyle}"
+                     DataContext="{Binding DataContext, Source={x:Reference RootWindow}}">
+            <MenuItem Header="Move Left" Command="{Binding MoveColumnLeftCommand}"/>
+            <MenuItem Header="Move Right" Command="{Binding MoveColumnRightCommand}"/>
+            <Separator/>
+            <MenuItem Header="Insert Left" Command="{Binding InsertColumnLeftCommand}"/>
+            <MenuItem Header="Insert Right" Command="{Binding InsertColumnRightCommand}"/>
+            <MenuItem Header="Clear Column" Command="{Binding ClearColumnCommand}"/>
+            <MenuItem Header="Delete Column" Command="{Binding DeleteColumnCommand}"/>
+            <Separator/>
+            <MenuItem Header="Sort A → Z" Command="{Binding SortAscendingCommand}"/>
+            <MenuItem Header="Sort Z → A" Command="{Binding SortDescendingCommand}"/>
         </ContextMenu>
 
         <ContextMenu x:Key="SheetTabContextMenu"
@@ -205,6 +252,53 @@
                       Command="{Binding DataContext.MoveSheetRightCommand, Source={x:Reference RootWindow}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
         </ContextMenu>
+        <Style x:Key="RibbonTabBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}"
+                                BorderThickness="0,0,0,2" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RibbonTabActiveBtnStyle" TargetType="Button" BasedOn="{StaticResource RibbonTabBtnStyle}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="#33FFFFFF" Padding="{TemplateBinding Padding}"
+                                BorderThickness="0,0,0,2" BorderBrush="#5B9BD5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AddSheetTabStyle" TargetType="Button" BasedOn="{StaticResource SheetTabStyle}">
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="ToolTip" Value="Add sheet"/>
+        </Style>
     </Window.Resources>
 
     <Border x:Name="MainBorder" Background="#E6000000" CornerRadius="8" BorderBrush="#33FFFFFF" BorderThickness="1" ClipToBounds="True">
@@ -294,43 +388,167 @@
                 </Grid>
             </Border>
 
-            <!-- Toolbar -->
-            <Border Grid.Row="1" Background="#99000000" Padding="12,8">
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="💾 Save" Style="{StaticResource SaveBtnStyle}" Command="{Binding SaveCommand}"/>
-                    <Button Content="🔍 Find" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ShowFindCommand}"/>
-                    <Button Content="＋ Row" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding AddRowCommand}"/>
-                    <Button Content="＋ Column" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding AddColumnCommand}"/>
-                    <Rectangle Width="1" Fill="#33FFFFFF" Margin="8,2"/>
-                    <Button Content="＋ Sheet" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding AddSheetCommand}"/>
-                    <Button Content="✎ Rename" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding RenameSheetCommand}"/>
-                    <Button Content="🗑 Delete Sheet" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding DeleteSheetCommand}"/>
-                    <Button Content="Clear Filters" Style="{StaticResource ToolbarBtnStyle}"
-                            Command="{Binding ClearAllFiltersCommand}"
-                            Visibility="{Binding HasActiveFilters, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                </StackPanel>
+            <!-- Menu bar: File + ribbon tabs -->
+            <Border Grid.Row="1" Background="#CC000000" Padding="4,0">
+                <DockPanel LastChildFill="False">
+                    <Menu Background="Transparent" Foreground="White" DockPanel.Dock="Left"
+                          VerticalAlignment="Center">
+                        <Menu.Resources>
+                            <Style TargetType="MenuItem">
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Background" Value="#F01A1A2E"/>
+                                <Setter Property="Padding" Value="10,6"/>
+                            </Style>
+                        </Menu.Resources>
+                        <MenuItem Header="_File" Background="Transparent" Foreground="White" Padding="10,6">
+                            <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S"/>
+                            <MenuItem Header="_Import CSV…" Command="{Binding ImportCsvCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="Export _CSV" Command="{Binding ExportCsvCommand}"/>
+                            <MenuItem Header="Export CSV (_All)" Command="{Binding ExportCsvAllCommand}"/>
+                            <MenuItem Header="Export _Excel…" Command="{Binding ExportXlsxCommand}"/>
+                            <MenuItem Header="Export _PDF" Command="{Binding ExportPdfCommand}"/>
+                            <MenuItem Header="Export PDF (A_ll)" Command="{Binding ExportPdfAllCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="_Close" Click="CloseButton_Click"/>
+                        </MenuItem>
+                    </Menu>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <Button Content="Home" Command="{Binding SelectRibbonTabCommand}" CommandParameter="Home"
+                                Click="RibbonTab_Click" Tag="Home" x:Name="HomeRibbonTabBtn"
+                                Style="{StaticResource RibbonTabActiveBtnStyle}"/>
+                        <Button Content="Insert" Command="{Binding SelectRibbonTabCommand}" CommandParameter="Insert"
+                                Click="RibbonTab_Click" Tag="Insert" x:Name="InsertRibbonTabBtn"
+                                Style="{StaticResource RibbonTabBtnStyle}"/>
+                        <Button Content="Data" Command="{Binding SelectRibbonTabCommand}" CommandParameter="Data"
+                                Click="RibbonTab_Click" Tag="Data" x:Name="DataRibbonTabBtn"
+                                Style="{StaticResource RibbonTabBtnStyle}"/>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
-            <!-- Find bar -->
-            <Border Grid.Row="2" Background="#AA0D1B2A" Padding="12,6"
-                    Visibility="{Binding IsFindBarVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource ToolbarBtnStyle}"
-                            Command="{Binding HideFindCommand}" Margin="6,0,0,0" Padding="8,4"/>
-                    <Button DockPanel.Dock="Right" Content="Previous" Style="{StaticResource ToolbarBtnStyle}"
-                            Command="{Binding FindPreviousCommand}" Margin="0,0,4,0"/>
-                    <Button DockPanel.Dock="Right" Content="Next" Style="{StaticResource ToolbarBtnStyle}"
-                            Command="{Binding FindNextCommand}" Margin="0,0,4,0"/>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding FindStatus}"
-                               Foreground="#AAFFFFFF" VerticalAlignment="Center" Margin="8,0"
-                               MinWidth="70"/>
-                    <TextBox x:Name="FindTextBox"
-                             Text="{Binding FindText, UpdateSourceTrigger=PropertyChanged}"
-                             Background="#22FFFFFF" Foreground="White" CaretBrush="White"
-                             BorderBrush="#665B9BD5" Padding="8,4"
-                             VerticalContentAlignment="Center"
-                             KeyDown="FindTextBox_KeyDown"/>
-                </DockPanel>
+            <!-- Ribbon panels -->
+            <Border Grid.Row="2" Background="#99000000" Padding="8,6">
+                <Grid>
+                    <!-- Home -->
+                    <ScrollViewer x:Name="HomeRibbon" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                  Visibility="Visible">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Undo" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding UndoCommand}" ToolTip="Undo (Ctrl+Z)"/>
+                                    <Button Content="Redo" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding RedoCommand}" ToolTip="Redo (Ctrl+Y)"/>
+                                </StackPanel>
+                                <TextBlock Text="Undo" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                            <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,2,8,2"/>
+                            <StackPanel Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Paste" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding PasteCellCommand}" ToolTip="Paste (Ctrl+V)"/>
+                                    <Button Content="Cut" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding CutCellCommand}" ToolTip="Cut (Ctrl+X)"/>
+                                    <Button Content="Copy" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding CopyCellCommand}" ToolTip="Copy (Ctrl+C)"/>
+                                </StackPanel>
+                                <TextBlock Text="Clipboard" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                            <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,2,8,2"/>
+                            <StackPanel Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Fill ↓" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding FillDownCommand}" ToolTip="Fill Down (Ctrl+D)"/>
+                                    <Button Content="Fill →" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding FillRightCommand}" ToolTip="Fill Right (Ctrl+R)"/>
+                                    <Button Content="Clear" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ClearCellCommand}" ToolTip="Clear cell contents"/>
+                                </StackPanel>
+                                <TextBlock Text="Editing" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                            <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,2,8,2"/>
+                            <StackPanel Margin="0,0,6,0" MinWidth="260">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Replace" Style="{StaticResource ToolbarBtnStyle}"
+                                            Command="{Binding ReplaceCommand}" Margin="4,0,0,0" ToolTip="Find and Replace (Ctrl+H)"/>
+                                    <Button DockPanel.Dock="Right" Content="Next" Style="{StaticResource ToolbarBtnStyle}"
+                                            Command="{Binding FindNextCommand}" Margin="4,0,0,0" ToolTip="Find next"/>
+                                    <Button DockPanel.Dock="Right" Content="Prev" Style="{StaticResource ToolbarBtnStyle}"
+                                            Command="{Binding FindPreviousCommand}" ToolTip="Find previous"/>
+                                    <TextBox x:Name="FindTextBox"
+                                             Text="{Binding FindText, UpdateSourceTrigger=PropertyChanged}"
+                                             Background="#22FFFFFF" Foreground="White" CaretBrush="White"
+                                             BorderBrush="#665B9BD5" Padding="6,4"
+                                             VerticalContentAlignment="Center"
+                                             ToolTip="Find (Ctrl+F)"
+                                             KeyDown="FindTextBox_KeyDown"/>
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="{Binding FindStatus}" Foreground="#AAFFFFFF" FontSize="9"
+                                               VerticalAlignment="Center" Margin="0,2,8,0"/>
+                                    <TextBlock Text="Find" Style="{StaticResource ToolbarGroupLabel}" HorizontalAlignment="Left"/>
+                                </DockPanel>
+                            </StackPanel>
+                            <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,2,8,2"/>
+                            <StackPanel>
+                                <Button Content="💾 Save All" Style="{StaticResource SaveBtnStyle}" Command="{Binding SaveCommand}" ToolTip="Save spreadsheet"/>
+                                <TextBlock Text="Save" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Insert -->
+                    <ScrollViewer x:Name="InsertRibbon" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                  Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="+ Row" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding InsertRowBelowCommand}" ToolTip="Insert row below"/>
+                                    <Button Content="− Row" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding DeleteRowCommand}" ToolTip="Delete row"/>
+                                    <Button Content="+ Col" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding InsertColumnRightCommand}" ToolTip="Insert column right"/>
+                                    <Button Content="− Col" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding DeleteColumnCommand}" ToolTip="Delete column"/>
+                                    <Button Content="↑" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding MoveRowUpCommand}" ToolTip="Move row up" Padding="6,5"/>
+                                    <Button Content="↓" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding MoveRowDownCommand}" ToolTip="Move row down" Padding="6,5"/>
+                                    <Button Content="←" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding MoveColumnLeftCommand}" ToolTip="Move column left" Padding="6,5"/>
+                                    <Button Content="→" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding MoveColumnRightCommand}" ToolTip="Move column right" Padding="6,5"/>
+                                </StackPanel>
+                                <TextBlock Text="Cells" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                            <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,2,8,2"/>
+                            <StackPanel Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="＋ Sheet" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding AddSheetCommand}" ToolTip="Add sheet"/>
+                                    <Button Content="Rename" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding RenameSheetCommand}" ToolTip="Rename active sheet"/>
+                                    <Button Content="Delete" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding DeleteSheetCommand}" ToolTip="Delete active sheet"/>
+                                </StackPanel>
+                                <TextBlock Text="Sheet" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Data -->
+                    <ScrollViewer x:Name="DataRibbon" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                  Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="A→Z" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding SortAscendingCommand}" ToolTip="Sort ascending (blanks last)"/>
+                                    <Button Content="Z→A" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding SortDescendingCommand}" ToolTip="Sort descending (blanks last)"/>
+                                    <Button Content="Clear Filters" Style="{StaticResource ToolbarBtnStyle}"
+                                            Command="{Binding ClearAllFiltersCommand}"
+                                            ToolTip="Clear all column filters"
+                                            Visibility="{Binding HasActiveFilters, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                </StackPanel>
+                                <TextBlock Text="Sort &amp; Filter" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                            <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,2,8,2"/>
+                            <StackPanel Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Import CSV…" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ImportCsvCommand}" ToolTip="Import CSV into the sheet"/>
+                                    <Button Content="CSV" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ExportCsvCommand}" ToolTip="Export active sheet as CSV"/>
+                                    <Button Content="CSV All" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ExportCsvAllCommand}" ToolTip="Export all sheets as CSV"/>
+                                    <Button Content="Excel" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ExportXlsxCommand}" ToolTip="Export all sheets as Excel (.xlsx)"/>
+                                    <Button Content="PDF" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ExportPdfCommand}" ToolTip="Export active sheet as PDF"/>
+                                    <Button Content="PDF All" Style="{StaticResource ToolbarBtnStyle}" Command="{Binding ExportPdfAllCommand}" ToolTip="Export all sheets as PDF"/>
+                                </StackPanel>
+                                <TextBlock Text="Import / Export" Style="{StaticResource ToolbarGroupLabel}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Border>
 
             <!-- Grid -->
@@ -339,41 +557,57 @@
                       Margin="8,4,8,0"
                       ItemsSource="{Binding RowsView}"
                       CurrentCellChanged="SheetGrid_CurrentCellChanged"
+                      SelectedCellsChanged="SheetGrid_SelectedCellsChanged"
                       BeginningEdit="SheetGrid_BeginningEdit"
+                      CellEditEnding="SheetGrid_CellEditEnding"
                       PreparingCellForEdit="SheetGrid_PreparingCellForEdit"
                       LoadingRow="SheetGrid_LoadingRow"
                       PreviewMouseRightButtonDown="SheetGrid_PreviewMouseRightButtonDown"
                       ContextMenu="{StaticResource CellContextMenu}"/>
 
-            <!-- Sheet tabs -->
+            <!-- Sheet tabs: [tabs…][＋] -->
             <Border Grid.Row="4" Background="#99000000" Padding="8,4,8,0">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <ItemsControl ItemsSource="{Binding SheetTabs}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Content="{Binding Name}"
-                                        Style="{StaticResource SheetTabStyle}"
-                                        Command="{Binding DataContext.SelectSheetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        CommandParameter="{Binding}"
-                                        MouseDoubleClick="SheetTab_MouseDoubleClick"
-                                        ContextMenu="{StaticResource SheetTabContextMenu}"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal">
+                        <ItemsControl ItemsSource="{Binding SheetTabs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Name}"
+                                            Style="{StaticResource SheetTabStyle}"
+                                            Command="{Binding DataContext.SelectSheetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            MouseDoubleClick="SheetTab_MouseDoubleClick"
+                                            ContextMenu="{StaticResource SheetTabContextMenu}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="＋"
+                                Style="{StaticResource AddSheetTabStyle}"
+                                Command="{Binding AddSheetCommand}"
+                                ToolTip="Add sheet"/>
+                    </StackPanel>
                 </ScrollViewer>
             </Border>
 
             <!-- Status -->
             <Border Grid.Row="5" Background="#CC000000" CornerRadius="0,0,7,7" Padding="12,0">
-                <TextBlock Text="{Binding StatusText}"
-                           Foreground="#99FFFFFF"
-                           FontSize="11"
-                           VerticalAlignment="Center"/>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right"
+                               Text="{Binding SelectionStatsText}"
+                               Foreground="#CCFFFFFF"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               Margin="16,0,0,0"/>
+                    <TextBlock Text="{Binding StatusText}"
+                               Foreground="#99FFFFFF"
+                               FontSize="11"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
             </Border>
 
             <!-- Column filter popup -->

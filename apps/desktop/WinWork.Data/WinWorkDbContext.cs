@@ -244,6 +244,7 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.NotificationType).HasDefaultValue(0);
             entity.Property(e => e.TrayMenuPlacement).HasMaxLength(50).HasDefaultValue("");
             entity.Property(e => e.MenuPlacement).HasMaxLength(200).HasDefaultValue("");
+            entity.Property(e => e.FolderOpenTargets).HasMaxLength(200);
             entity.Property(e => e.SlideshowConfigJson).HasMaxLength(10000);
             entity.Property(e => e.StickyNoteColor).HasMaxLength(20);
             entity.Property(e => e.StickyNoteFontColor).HasMaxLength(20);

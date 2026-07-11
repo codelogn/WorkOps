@@ -29,7 +29,7 @@ Quick-start guide for everyday usage.
 | **Web URL** | Opens in default browser | `https://github.com` |
 | **File Path** | Opens file with default app | `C:\Docs\report.pdf` |
 | **Application** | Launches executable (with args) | `"C:\Program Files\VS Code\Code.exe" --new-window` |
-| **Folder Path** | Opens directory in Explorer | `C:\Users\Name\Documents` |
+| **Folder Path** | Opens directory in Explorer and/or shells | `C:\Users\Name\Documents` |
 | **Windows Store App** | Launches UWP app | `ms-windows-store://pdp/?productid=...` |
 | **System Location** | Opens Control Panel / Settings | `ms-settings:display`, `shell:desktop` |
 | **Notes** | Rich-text notes (no URL needed) | Free-form text editor |

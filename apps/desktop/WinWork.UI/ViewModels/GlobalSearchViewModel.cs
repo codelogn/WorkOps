@@ -76,7 +76,11 @@ namespace WinWork.UI.ViewModels
         public bool IsLoading
         {
             get => _isLoading;
-            set => SetProperty(ref _isLoading, value);
+            set
+            {
+                if (SetProperty(ref _isLoading, value))
+                    OnPropertyChanged(nameof(ShowNoResults));
+            }
         }
 
         public SearchResultItemViewModel? SelectedResult

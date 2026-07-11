@@ -161,6 +161,10 @@ public class LinkOpenerService : ILinkOpenerService
                 link, config, spreadsheetOpenContext, searchQuery));
             success = true;
         }
+        else if (link.Type == LinkType.FolderPath)
+        {
+            success = await OpenFolderPathWithTargetsAsync(link.Url, link.FolderOpenTargets);
+        }
         else if (!string.IsNullOrWhiteSpace(link.Url))
         {
             success = await OpenAsync(link.Url, link.Type);
@@ -318,6 +322,47 @@ public class LinkOpenerService : ILinkOpenerService
         };
 
         return await StartProcessAsync(psi);
+    }
+
+    /// <summary>
+    /// Open a Folder Path link using configured targets (Explorer and/or shells).
+    /// Null/empty targets keep legacy Explorer-only behavior. Success if at least one target opens.
+    /// </summary>
+    private async Task<bool> OpenFolderPathWithTargetsAsync(string? folderPath, string? folderOpenTargets)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            return false;
+
+        var targets = FolderOpenTargetsHelper.ResolveForOpen(folderOpenTargets);
+        var anySuccess = false;
+
+        foreach (var target in targets)
+        {
+            try
+            {
+                bool opened;
+                if (target.Equals(FolderOpenTargetsHelper.Explorer, StringComparison.OrdinalIgnoreCase))
+                {
+                    opened = await OpenFolderPathAsync(folderPath);
+                }
+                else
+                {
+                    // Shells start at the folder; no command (interactive shell only).
+                    opened = await OpenTerminalAsync(target, command: null, workingDirectory: folderPath);
+                }
+
+                if (opened)
+                    anySuccess = true;
+                else
+                    Debug.WriteLine($"Folder open target '{target}' failed for '{folderPath}'");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Folder open target '{target}' error: {ex.Message}");
+            }
+        }
+
+        return anySuccess;
     }
 
     private async Task<bool> OpenApplicationAsync(string appPath)
@@ -590,11 +635,19 @@ public class LinkOpenerService : ILinkOpenerService
         return systemPrefixes.Any(prefix => location.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task<bool> OpenTerminalAsync(string shell, string? command)
+    private async Task<bool> OpenTerminalAsync(string shell, string? command, string? workingDirectory = null)
     {
         // shell: expected values like "PowerShell", "Git Bash", "CMD" or path to shell
         // command: command(s) to run in the terminal
+        // workingDirectory: optional cwd (used by Folder Path multi-open; Terminal links leave null)
         if (string.IsNullOrWhiteSpace(shell)) return false;
+
+        async Task<bool> StartShellProcessAsync(ProcessStartInfo psi)
+        {
+            if (!string.IsNullOrWhiteSpace(workingDirectory) && Directory.Exists(workingDirectory))
+                psi.WorkingDirectory = workingDirectory;
+            return await StartProcessAsync(psi);
+        }
 
         try
         {
@@ -610,7 +663,7 @@ public class LinkOpenerService : ILinkOpenerService
                     Arguments = $"-NoExit -Command \"{(command ?? string.Empty).Replace("\"", "\\\"") }\"",
                     UseShellExecute = true
                 };
-                return await StartProcessAsync(psi);
+                return await StartShellProcessAsync(psi);
             }
 
             if (shell.Equals("Git Bash", StringComparison.OrdinalIgnoreCase) || shell.Equals("GitBash", StringComparison.OrdinalIgnoreCase))
@@ -632,7 +685,7 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = configuredArgs,
                                 UseShellExecute = true
                             };
-                            if (await StartProcessAsync(startInfo)) return true;
+                            if (await StartShellProcessAsync(startInfo)) return true;
                         }
                         else
                         {
@@ -674,7 +727,7 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = finalArgs,
                                 UseShellExecute = useShellExecute
                             };
-                            if (await StartProcessAsync(startInfo)) return true;
+                            if (await StartShellProcessAsync(startInfo)) return true;
                         }
                     }
 
@@ -695,7 +748,7 @@ public class LinkOpenerService : ILinkOpenerService
                                     Arguments = "-e \"/usr/bin/bash\" -i -l",
                                     UseShellExecute = false
                                 };
-                                return await StartProcessAsync(startInfo);
+                                return await StartShellProcessAsync(startInfo);
                             }
 
                             var tempPath = Path.Combine(Path.GetTempPath(), $"winwork_cmd_{Guid.NewGuid():N}.sh");
@@ -711,7 +764,7 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = args,
                                 UseShellExecute = false
                             };
-                            return await StartProcessAsync(startInfo2);
+                            return await StartShellProcessAsync(startInfo2);
                         }
 
                         if (File.Exists(possibleBash))
@@ -724,7 +777,7 @@ public class LinkOpenerService : ILinkOpenerService
                                     Arguments = "-i",
                                     UseShellExecute = true
                                 };
-                                return await StartProcessAsync(startInfo);
+                                return await StartShellProcessAsync(startInfo);
                             }
 
                             var tempPath = Path.Combine(Path.GetTempPath(), $"winwork_cmd_{Guid.NewGuid():N}.sh");
@@ -740,7 +793,7 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = args,
                                 UseShellExecute = true
                             };
-                            return await StartProcessAsync(startInfo3);
+                            return await StartShellProcessAsync(startInfo3);
                         }
                     }
                     catch
@@ -775,7 +828,7 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = args,
                                 UseShellExecute = false
                             };
-                            return await StartProcessAsync(psi);
+                            return await StartShellProcessAsync(psi);
                         }
 
                         if (File.Exists(possibleBash))
@@ -791,7 +844,7 @@ public class LinkOpenerService : ILinkOpenerService
                                 Arguments = args,
                                 UseShellExecute = true
                             };
-                            return await StartProcessAsync(psi);
+                            return await StartShellProcessAsync(psi);
                         }
                     }
                     catch
@@ -811,7 +864,7 @@ public class LinkOpenerService : ILinkOpenerService
                         Arguments = argsFallback2,
                         UseShellExecute = true
                     };
-                    return await StartProcessAsync(psi2);
+                    return await StartShellProcessAsync(psi2);
                 }
 
                 // Fallback to bash if available
@@ -829,7 +882,7 @@ public class LinkOpenerService : ILinkOpenerService
                         Arguments = args,
                         UseShellExecute = true
                     };
-                    return await StartProcessAsync(psi);
+                    return await StartShellProcessAsync(psi);
                 }
 
                 return false;
@@ -844,7 +897,7 @@ public class LinkOpenerService : ILinkOpenerService
                     Arguments = $"/k {(command ?? string.Empty)}",
                     UseShellExecute = true
                 };
-                return await StartProcessAsync(psi);
+                return await StartShellProcessAsync(psi);
             }
 
             // If shell is a path to an executable, just start it with the command as arguments
@@ -856,7 +909,7 @@ public class LinkOpenerService : ILinkOpenerService
                     Arguments = command ?? string.Empty,
                     UseShellExecute = true
                 };
-                return await StartProcessAsync(psi);
+                return await StartShellProcessAsync(psi);
             }
 
             return false;

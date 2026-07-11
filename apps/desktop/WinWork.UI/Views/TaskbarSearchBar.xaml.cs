@@ -134,16 +134,27 @@ namespace WinWork.UI.Views
         
         private void ViewModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(GlobalSearchViewModel.SearchResults))
+            if (e.PropertyName is nameof(GlobalSearchViewModel.SearchResults)
+                or nameof(GlobalSearchViewModel.IsLoading)
+                or nameof(GlobalSearchViewModel.ShowNoResults)
+                or nameof(GlobalSearchViewModel.SearchText))
             {
-                SearchResultsPopup.IsOpen = _viewModel.SearchResults.Count > 0 && 
-                                           !string.IsNullOrWhiteSpace(_viewModel.SearchText);
+                UpdateSearchResultsPopup();
             }
             else if (e.PropertyName == nameof(GlobalSearchViewModel.SelectedResult) &&
                      _viewModel.SelectedResult != null)
             {
                 SearchResultsList.ScrollIntoView(_viewModel.SelectedResult);
             }
+        }
+
+        private void UpdateSearchResultsPopup()
+        {
+            var hasQuery = !string.IsNullOrWhiteSpace(_viewModel.SearchText);
+            SearchResultsPopup.IsOpen = hasQuery &&
+                (_viewModel.IsLoading ||
+                 _viewModel.SearchResults.Count > 0 ||
+                 _viewModel.ShowNoResults);
         }
         
         private void Window_MouseEnter(object sender, MouseEventArgs e)

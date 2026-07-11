@@ -76,18 +76,33 @@ namespace WinWork.UI.Views
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(GlobalSearchViewModel.SearchResults))
+            if (e.PropertyName is nameof(GlobalSearchViewModel.SearchResults)
+                or nameof(GlobalSearchViewModel.IsLoading)
+                or nameof(GlobalSearchViewModel.ShowNoResults)
+                or nameof(GlobalSearchViewModel.SearchText))
             {
-                QuickSearchPopup.IsOpen =
-                    _viewModel != null &&
-                    _viewModel.SearchResults.Count > 0 &&
-                    !string.IsNullOrWhiteSpace(_viewModel.SearchText);
+                UpdateQuickSearchPopup();
             }
             else if (e.PropertyName == nameof(GlobalSearchViewModel.SelectedResult) &&
                      _viewModel?.SelectedResult != null)
             {
                 QuickSearchList.ScrollIntoView(_viewModel.SelectedResult);
             }
+        }
+
+        private void UpdateQuickSearchPopup()
+        {
+            if (_viewModel == null)
+            {
+                QuickSearchPopup.IsOpen = false;
+                return;
+            }
+
+            var hasQuery = !string.IsNullOrWhiteSpace(_viewModel.SearchText);
+            QuickSearchPopup.IsOpen = hasQuery &&
+                (_viewModel.IsLoading ||
+                 _viewModel.SearchResults.Count > 0 ||
+                 _viewModel.ShowNoResults);
         }
 
         private void PositionAboveTaskbar()

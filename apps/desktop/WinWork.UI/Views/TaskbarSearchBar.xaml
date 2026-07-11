@@ -146,7 +146,37 @@
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="15" ShadowDepth="3" Color="Black" Opacity="0.4"/>
                 </Border.Effect>
-                
+
+                <StackPanel>
+                <Grid Height="48" Margin="8,12"
+                      Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Ellipse Stroke="#33FFFFFF" StrokeThickness="2"/>
+                        <Ellipse StrokeThickness="2" Stroke="White" StrokeDashArray="3 9"
+                                 RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform x:Name="PopupSpinnerRotation"/>
+                            </Ellipse.RenderTransform>
+                            <Ellipse.Triggers>
+                                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation
+                                                Storyboard.TargetName="PopupSpinnerRotation"
+                                                Storyboard.TargetProperty="Angle"
+                                                From="0" To="360"
+                                                Duration="0:0:0.8"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Ellipse.Triggers>
+                        </Ellipse>
+                    </Grid>
+                </Grid>
+                <TextBlock Text="No results"
+                           Foreground="#88FFFFFF" FontSize="13"
+                           HorizontalAlignment="Center" Margin="16,20"
+                           Visibility="{Binding ShowNoResults, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                 <ListBox x:Name="SearchResultsList"
                          ItemsSource="{Binding SearchResults}"
                          SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
@@ -154,7 +184,9 @@
                          Focusable="False"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         Padding="4,4">
+                         Padding="4,4"
+                         MaxHeight="360"
+                         Visibility="{Binding ShowNoResults, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="Padding" Value="0"/>
@@ -289,6 +321,7 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                </StackPanel>
             </Border>
         </Popup>
     </Grid>

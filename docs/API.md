@@ -560,6 +560,9 @@ public class Link
     // Menu / window placements (comma-separated: "Dock", etc.)
     public string MenuPlacement { get; set; }          // "", "Dock"
 
+    // Folder Path multi-open (comma-separated: Explorer, PowerShell, Git Bash, CMD)
+    public string? FolderOpenTargets { get; set; }     // null/empty = Explorer only
+
     // Slideshow
     public string? SlideshowConfigJson { get; set; }  // JSON-serialized SlideshowConfig
 
@@ -609,7 +612,7 @@ public enum LinkType
     WebUrl          = 1,   // HTTP/HTTPS URL → opens in browser
     FilePath        = 2,   // Local file → opens with default app
     Application     = 3,   // Executable path → launches application
-    FolderPath      = 4,   // Directory path → opens in Explorer
+    FolderPath      = 4,   // Directory path → Explorer and/or shells (FolderOpenTargets)
     WindowsStoreApp = 5,   // UWP app URI → launches Store app
     SystemLocation  = 6,   // Control Panel / Settings URI
     Notes           = 7,   // Rich-text notes (no URL required)
@@ -775,7 +778,7 @@ Add/Edit dialog ViewModel with per-type field visibility.
 - `Name`, `Url`, `Description`, `Notes`, `Command`, `TerminalType`
 - `SelectedLinkType` — Current `LinkType`
 - `AvailableTags` / `SelectedTags` — Tag selection
-- `IsHotclick`, `IsWinStartEnabled`, `TrayMenuPlacement`, `MenuPlacement`
+- `IsHotclick`, `IsWinStartEnabled`, `TrayMenuPlacement`, `MenuPlacement`, `FolderOpenTargets`
 - Time fields: `StartAt`, `RecurrenceKind`, `NotifyBeforeMinutes`
 - ToDo fields: `Status`
 - Slideshow fields: `SlideshowConfigJson`

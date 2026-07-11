@@ -906,6 +906,37 @@
                         </Grid>
                     </StackPanel>
                     
+                    <!-- Folder Path: Open with (Explorer and/or shells) -->
+                    <StackPanel Margin="0,0,0,16" Visibility="{Binding FolderOpenTargetsPanelVisibility}">
+                        <TextBlock Text="Open with"
+                                   Foreground="White"
+                                   FontWeight="Medium"
+                                   Margin="0,0,0,8"/>
+                        <WrapPanel>
+                            <CheckBox Content="Explorer"
+                                      IsChecked="{Binding OpenWithExplorer}"
+                                      Foreground="White"
+                                      Margin="0,0,16,4"/>
+                            <CheckBox Content="PowerShell"
+                                      IsChecked="{Binding OpenWithPowerShell}"
+                                      Foreground="White"
+                                      Margin="0,0,16,4"/>
+                            <CheckBox Content="Git Bash"
+                                      IsChecked="{Binding OpenWithGitBash}"
+                                      Foreground="White"
+                                      Margin="0,0,16,4"/>
+                            <CheckBox Content="CMD"
+                                      IsChecked="{Binding OpenWithCmd}"
+                                      Foreground="White"
+                                      Margin="0,0,16,4"/>
+                        </WrapPanel>
+                        <TextBlock Text="Checked targets all open at this folder. Unchecking everything saves as Explorer only."
+                                   Foreground="#99FFFFFF"
+                                   FontSize="11"
+                                   Margin="0,4,0,0"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+
                     <!-- Folder Information -->
                     <StackPanel Margin="0,0,0,16">
                         <StackPanel.Style>
