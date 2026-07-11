@@ -106,8 +106,12 @@ The main entity. Stores all item types (links, folders, notes, terminals, timers
 | StickyNoteFontColor | string? | Font/text color hex (e.g., #333311) |
 | StickyNoteFontFamily | string? | Font family name |
 | StickyNoteFontSize | double? | Font size in points |
+| StickyNotePinned | bool | Sticky note always-on-top (desktop) |
 | IsFavorite | bool | Whether the link is marked as favorite |
 | EventAutomationConfigJson | string? | JSON-serialized EventAutomationConfig |
+| WebServiceConfigJson | string? | JSON web service request config |
+| TerminalsConfigJson | string? | JSON terminal workspace profiles |
+| ServerConfigJson | string? | JSON SSH/RDP server connection config |
 | WhiteboardConfigJson | string? | JSON: Excalidraw scene, checklist, template, background |
 | WhiteboardSearchText | string? | Denormalized searchable text from board content |
 | SpreadsheetConfigJson | string? | JSON: sheets, active sheet, sparse cells (Spreadsheet links) |

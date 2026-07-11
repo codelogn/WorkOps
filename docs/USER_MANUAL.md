@@ -404,13 +404,24 @@ Window title shows `{name}: Whiteboard` in the taskbar when minimized.
 
 ## Spreadsheet
 
-WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, numbered rows) with multiple sheet tabs. Data is stored as JSON on the link (`SpreadsheetConfigJson`); only non-empty cells are persisted. The window uses the same WinWork transparent chrome and **Settings → Interface** background color/opacity as other windows (not opaque Excel chrome). Layout follows Excel structure: **File** menu + **Home / Insert / Data** ribbon tabs, sheet tabs with **＋** after the last tab, and a status bar with selection stats. Cell and sheet-tab right-click menus use the same semi-transparent **Dropdown/popup background** color as ComboBox dropdowns.
+WinWork spreadsheets are **Excel-like free-form grids** (column letters A–Z, numbered rows) with multiple sheet tabs. Data is stored as JSON on the link (`SpreadsheetConfigJson`); only non-empty cells are persisted.
+
+### Desktop
+The window uses the same WinWork transparent chrome and **Settings → Interface** background color/opacity as other windows (not opaque Excel chrome). Layout follows Excel structure: **File** menu + **Home / Insert / Data** ribbon tabs, sheet tabs with **＋** after the last tab, and a status bar with selection stats. Cell and sheet-tab right-click menus use the same semi-transparent **Dropdown/popup background** color as ComboBox dropdowns.
 
 1. Create an item with **Type = Spreadsheet**, or use the Spreadsheet quick-create on the widget control bar / main window (same pattern as Whiteboard).
 2. Double-click to open the spreadsheet window.
 3. Click any cell to type; use the sheet tabs at the bottom (or the **＋** button right after the last tab) to switch or add sheets.
 4. Use **File** and the ribbon tabs as needed. Default grid is about 26 columns × 50 rows.
 5. Changes save to the link (Save All / autosave); empty cells are not stored.
+
+### Web
+1. On **Links**, create or select a **Spreadsheet** link, then click **Open spreadsheet** (or open `/spreadsheets/<linkId>` while signed in).
+2. Edit cells in the grid; use sheet tabs to switch, add, rename (double-click), or delete sheets.
+3. Changes autosave to `spreadsheet_config_json` / `spreadsheet_search_text` (same JSON as desktop, so hybrid sync works). Use **CSV** in the toolbar to export the active sheet.
+4. Hotclicks of type Spreadsheet also open the web editor.
+
+Web v1 covers grid editing, multi-sheet tabs, keyboard navigation, copy/paste, and CSV export. Desktop-only for now: full ribbon, formulas, ClosedXML/PDF export, rich undo, Find/Replace, column filters.
 
 ### File menu
 - **Save** — persist the workbook (**Ctrl+S**).

@@ -58,9 +58,9 @@ npm run build
 
 Output: `dist/` (built automatically during `dotnet build`; **not committed to git** — see `.gitignore`). See [WHITEBOARD.md](WHITEBOARD.md).
 
-### Spreadsheet (native WPF)
+### Spreadsheet (native WPF + web grid)
 
-Spreadsheet links (`LinkType.Spreadsheet = 19`) use a native WPF window (`SpreadsheetWindow` / `SpreadsheetViewModel`), not WebView2. Grid data lives in `Link.SpreadsheetConfigJson` (`SpreadsheetConfig` in `WinWork.Models`). Plain cell text is denormalized into `Link.SpreadsheetSearchText` on save for global search (same pattern as `WhiteboardSearchText`). Schema columns are added via `EnsureSchemaUpdatesAsync` — do not create EF migrations. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet) and [database.md](database.md).
+Spreadsheet links (`LinkType.Spreadsheet = 19`) use a native WPF window on desktop (`SpreadsheetWindow` / `SpreadsheetViewModel`) and a React grid editor on the web (`SpreadsheetPage` at `/spreadsheets/:linkId`). Both read/write the same `Link.SpreadsheetConfigJson` (`SpreadsheetConfig` in `WinWork.Models`). Plain cell text is denormalized into `Link.SpreadsheetSearchText` on save for global search (same pattern as `WhiteboardSearchText`). Schema columns are added via `EnsureSchemaUpdatesAsync` — do not create EF migrations. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet), [WEB_APP.md](WEB_APP.md), and [database.md](database.md).
 
 ### Database Management
 

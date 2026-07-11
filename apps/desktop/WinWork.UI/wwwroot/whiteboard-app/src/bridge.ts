@@ -103,6 +103,11 @@ export function initializeBridge(h: MessageHandlers) {
       if (event.data?.type) handleMessage(event.data);
     });
   }
+
+  // Announce readiness to parent iframe host (WinWork web app)
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'whiteboardReady' }, '*');
+  }
 }
 
 function handleMessage(message: any) {
@@ -134,6 +139,9 @@ export function sendToWPF(type: string, data: unknown) {
   const message = { type, data };
   if (typeof window.chrome !== 'undefined' && window.chrome?.webview) {
     window.chrome.webview.postMessage(message);
+  } else if (window.parent && window.parent !== window) {
+    // Embedded in WinWork web app iframe — parent handles JWT save
+    window.parent.postMessage(message, '*');
   } else {
     console.log('[DEV] Would send to WPF:', message);
   }

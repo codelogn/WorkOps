@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { linksAPI, tagsAPI } from '../api/client';
 import {
-  Plus, Pencil, Trash2, Search, X, ChevronRight, ChevronDown,
+  Plus, Trash2, Search, X, ChevronRight, ChevronDown,
   Folder, Globe, FileText, Terminal, AppWindow, MapPin, StickyNote,
-  Clock, CheckSquare, Monitor, Save, FolderOpen, Zap
+  Clock, CheckSquare, Monitor, Save, FolderOpen, Zap, Presentation,
+  Bot, Server, PenTool, Table2, ExternalLink
 } from 'lucide-react';
 import AppDataBanner from '../components/AppDataBanner';
 
@@ -18,16 +20,55 @@ const LINK_TYPES = [
   { value: 6, label: 'System Location', icon: MapPin, bg: '#607D8B' },
   { value: 7, label: 'Notes', icon: StickyNote, bg: '#FF5722' },
   { value: 8, label: 'Terminal', icon: Terminal, bg: '#455A64' },
-  { value: 9, label: 'Time', icon: Clock, bg: '#F57C00' },
+  { value: 9, label: 'Time (legacy)', icon: Clock, bg: '#F57C00', legacy: true },
   { value: 10, label: 'ToDo', icon: CheckSquare, bg: '#4CAF50' },
   { value: 11, label: 'WebView', icon: Globe, bg: '#14b8a6' },
+  { value: 12, label: 'Slideshow', icon: Presentation, bg: '#E91E63' },
   { value: 13, label: 'Sticky Note', icon: StickyNote, bg: '#FFFACD' },
+  { value: 14, label: 'Event Automation', icon: Bot, bg: '#795548' },
   { value: 15, label: 'Web Service', icon: Zap, bg: '#2D7DD2' },
   { value: 16, label: 'Terminal Workspace', icon: Terminal, bg: '#1E5A6E' },
+  { value: 17, label: 'Server', icon: Server, bg: '#00897B' },
+  { value: 18, label: 'Whiteboard', icon: PenTool, bg: '#5C6BC0' },
+  { value: 19, label: 'Spreadsheet', icon: Table2, bg: '#43A047' },
+];
+
+const CREATE_LINK_TYPES = LINK_TYPES.filter(t => !t.legacy);
+const FOLDER_OPEN_TARGETS = ['Explorer', 'PowerShell', 'Git Bash', 'CMD'];
+const RECURRENCE_FREQ = [
+  { value: 'None', label: 'None' },
+  { value: 'Daily', label: 'Daily' },
+  { value: 'Weekly', label: 'Weekly' },
+  { value: 'Monthly', label: 'Monthly' },
+  { value: 'Yearly', label: 'Yearly' },
 ];
 
 function getTypeInfo(type) {
   return LINK_TYPES.find(t => t.value === type) || LINK_TYPES[0];
+}
+
+function parseFolderTargets(csv) {
+  if (!csv || !String(csv).trim()) return ['Explorer'];
+  return FOLDER_OPEN_TARGETS.filter(t =>
+    String(csv).split(',').map(s => s.trim().toLowerCase()).includes(t.toLowerCase())
+  );
+}
+
+function parseRecurrence(json) {
+  try {
+    const r = json ? JSON.parse(json) : null;
+    return {
+      freq: r?.freq || 'None',
+      interval: r?.interval ?? 1,
+    };
+  } catch {
+    return { freq: 'None', interval: 1 };
+  }
+}
+
+function buildRecurrenceJson(freq, interval) {
+  if (!freq || freq === 'None') return null;
+  return JSON.stringify({ v: 1, freq, interval: Math.max(1, Number(interval) || 1) });
 }
 
 // Icon badge matching WinWork desktop app style (colored rounded square with white icon)
@@ -359,17 +400,29 @@ const buildForm = (link) => ({
   notification_type: link?.notification_type ?? 0,
   status: link?.status || '',
   tray_menu_placement: link?.tray_menu_placement || '',
+  start_at: link?.start_at ? link.start_at.slice(0, 16) : '',
+  notify_before_minutes: link?.notify_before_minutes ?? 15,
+  folder_open_targets: link?.folder_open_targets || 'Explorer',
   sticky_note_color: link?.sticky_note_color || '#FFFACD',
+  sticky_note_font_color: link?.sticky_note_font_color || '#333311',
   sticky_note_font_family: link?.sticky_note_font_family || 'Segoe UI',
   sticky_note_font_size: link?.sticky_note_font_size || 14,
+  sticky_note_pinned: link?.sticky_note_pinned || false,
   web_service_config_json: link?.web_service_config_json || '',
   terminals_config_json: link?.terminals_config_json || '',
   slideshow_config_json: link?.slideshow_config_json || '',
   event_automation_config_json: link?.event_automation_config_json || '',
+  server_config_json: link?.server_config_json || '',
+  whiteboard_config_json: link?.whiteboard_config_json || '',
+  spreadsheet_config_json: link?.spreadsheet_config_json || '',
+  spreadsheet_search_text: link?.spreadsheet_search_text || '',
+  recurrence_rule_json: link?.recurrence_rule_json || null,
+  _recurrence: parseRecurrence(link?.recurrence_rule_json),
   tag_ids: link?.tags ? link.tags.map(t => t.id) : [],
 });
 
 function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
+  const navigate = useNavigate();
   const [form, setForm] = useState(() => buildForm(link));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -385,14 +438,42 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
     setForm(f => ({ ...f, [field]: value }));
   };
 
+  const handleRecurrenceChange = (key, value) => {
+    setForm(f => {
+      const next = { ...f._recurrence, [key]: value };
+      return {
+        ...f,
+        _recurrence: next,
+        recurrence_rule_json: buildRecurrenceJson(next.freq, next.interval),
+      };
+    });
+  };
+
+  const toggleFolderTarget = (target) => {
+    setForm(f => {
+      const current = parseFolderTargets(f.folder_open_targets);
+      const next = current.includes(target)
+        ? current.filter(t => t !== target)
+        : [...current, target];
+      const ordered = FOLDER_OPEN_TARGETS.filter(t => next.includes(t));
+      return { ...f, folder_open_targets: (ordered.length ? ordered : ['Explorer']).join(',') };
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     setSuccess('');
     try {
-      const payload = { ...form };
+      const { _recurrence, ...rest } = form;
+      const payload = { ...rest };
       if (!payload.parent_id) payload.parent_id = null;
+      if (payload.start_at) {
+        payload.start_at = new Date(payload.start_at).toISOString();
+      } else {
+        payload.start_at = null;
+      }
       if (link.id) {
         await linksAPI.update(link.id, payload);
       } else {
@@ -459,7 +540,9 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
               value={form.type}
               onChange={e => handleChange('type', parseInt(e.target.value))}
             >
-              {LINK_TYPES.map(t => <option key={t.value} value={t.value} style={{ color: '#000' }}>{t.label}</option>)}
+              {(form.type === 9 ? LINK_TYPES : CREATE_LINK_TYPES).map(t => (
+                <option key={t.value} value={t.value} style={{ color: '#000' }}>{t.label}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -477,6 +560,27 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
           <div className="form-group">
             <label className="form-label">Path</label>
             <input className="form-input" value={form.url} onChange={e => handleChange('url', e.target.value)} placeholder="C:\path\to\..." />
+          </div>
+        )}
+
+        {/* Folder Path — open-with targets */}
+        {form.type === 4 && (
+          <div className="form-group">
+            <label className="form-label">Open With</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              {FOLDER_OPEN_TARGETS.map(t => {
+                const selected = parseFolderTargets(form.folder_open_targets).includes(t);
+                return (
+                  <label key={t} className="form-checkbox" style={{ margin: 0 }}>
+                    <input type="checkbox" checked={selected} onChange={() => toggleFolderTarget(t)} />
+                    {t}
+                  </label>
+                );
+              })}
+            </div>
+            <div className="text-muted text-sm" style={{ marginTop: 4 }}>
+              Desktop opens the folder in each selected target. Empty defaults to Explorer.
+            </div>
           </div>
         )}
 
@@ -504,6 +608,54 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
           </div>
         )}
 
+        {/* ToDo fields */}
+        {(form.type === 10 || form.type === 9) && (
+          <>
+            <div className="form-group">
+              <label className="form-label">Status</label>
+              <select className="form-input" value={form.status} onChange={e => handleChange('status', e.target.value)}>
+                <option value="">Pending</option>
+                <option value="in-progress">In Progress</option>
+                <option value="done">Done</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Due / Start At</label>
+              <input className="form-input" type="datetime-local" value={form.start_at} onChange={e => handleChange('start_at', e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-checkbox">
+                <input type="checkbox" checked={form.enable_reminder} onChange={e => handleChange('enable_reminder', e.target.checked)} />
+                Enable Reminder
+              </label>
+            </div>
+            {form.enable_reminder && (
+              <div className="form-group">
+                <label className="form-label">Notify Before (minutes)</label>
+                <input className="form-input" type="number" min="0" value={form.notify_before_minutes}
+                  onChange={e => handleChange('notify_before_minutes', parseInt(e.target.value) || 0)} />
+              </div>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="form-group">
+                <label className="form-label">Recurrence</label>
+                <select className="form-input" value={form._recurrence.freq}
+                  onChange={e => handleRecurrenceChange('freq', e.target.value)}>
+                  {RECURRENCE_FREQ.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+              </div>
+              {form._recurrence.freq !== 'None' && (
+                <div className="form-group">
+                  <label className="form-label">Every N</label>
+                  <input className="form-input" type="number" min="1" value={form._recurrence.interval}
+                    onChange={e => handleRecurrenceChange('interval', e.target.value)} />
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
         {/* Sticky Note Settings */}
         {form.type === 13 && (
           <>
@@ -520,6 +672,11 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
               </select>
             </div>
             <div className="form-group">
+              <label className="form-label">Font Color</label>
+              <input className="form-input" type="color" value={form.sticky_note_font_color || '#333311'}
+                onChange={e => handleChange('sticky_note_font_color', e.target.value)} />
+            </div>
+            <div className="form-group">
               <label className="form-label">Font</label>
               <select className="form-input" value={form.sticky_note_font_family} onChange={e => handleChange('sticky_note_font_family', e.target.value)}>
                 {['Segoe UI', 'Consolas', 'Arial', 'Times New Roman', 'Comic Sans MS', 'Calibri', 'Verdana'].map(f => (
@@ -534,6 +691,12 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
+            </div>
+            <div className="form-group">
+              <label className="form-checkbox">
+                <input type="checkbox" checked={form.sticky_note_pinned} onChange={e => handleChange('sticky_note_pinned', e.target.checked)} />
+                Pin (always on top on desktop)
+              </label>
             </div>
           </>
         )}
@@ -572,6 +735,64 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
               placeholder='{"sources": [], "conditions": [], "actions": []}' />
             <div className="text-muted text-sm" style={{ marginTop: 4 }}>
               Edit the event automation config as JSON. Use the WinWork desktop app for the full visual editor.
+            </div>
+          </div>
+        )}
+
+        {/* Server Config (type 17) */}
+        {form.type === 17 && (
+          <div className="form-group">
+            <label className="form-label">Server Config (JSON)</label>
+            <textarea className="form-input" rows={8} value={form.server_config_json || ''}
+              onChange={e => handleChange('server_config_json', e.target.value)}
+              style={{ fontFamily: 'monospace', fontSize: 12 }}
+              placeholder='{"os":0,"host":"","port":22,"username":"","authType":0}' />
+            <div className="text-muted text-sm" style={{ marginTop: 4 }}>
+              SSH/RDP connection details. Credentials stay on the desktop secret store.
+            </div>
+          </div>
+        )}
+
+        {/* Whiteboard (type 18) */}
+        {form.type === 18 && (
+          <div className="form-group">
+            <label className="form-label">Whiteboard</label>
+            {link.id ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%' }}
+                onClick={() => navigate(`/whiteboards/${link.id}`)}
+              >
+                <ExternalLink size={14} /> Open board
+              </button>
+            ) : (
+              <div className="text-muted text-sm">Save the item first, then open the board editor.</div>
+            )}
+            <div className="text-muted text-sm" style={{ marginTop: 8 }}>
+              Scene data syncs via <code>whiteboard_config_json</code> (same shape as desktop).
+            </div>
+          </div>
+        )}
+
+        {/* Spreadsheet (type 19) */}
+        {form.type === 19 && (
+          <div className="form-group">
+            <label className="form-label">Spreadsheet</label>
+            {link.id ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%' }}
+                onClick={() => navigate(`/spreadsheets/${link.id}`)}
+              >
+                <ExternalLink size={14} /> Open spreadsheet
+              </button>
+            ) : (
+              <div className="text-muted text-sm">Save the item first, then open the spreadsheet editor.</div>
+            )}
+            <div className="text-muted text-sm" style={{ marginTop: 8 }}>
+              Grid data syncs via <code>spreadsheet_config_json</code> (same shape as desktop).
             </div>
           </div>
         )}
@@ -685,10 +906,12 @@ function EditPanel({ link, allLinks, allTags, onSave, onDelete, onClose }) {
         </div>
 
         {/* Status */}
-        <div className="form-group">
-          <label className="form-label">Status</label>
-          <input className="form-input" value={form.status} onChange={e => handleChange('status', e.target.value)} placeholder="e.g., Active, Completed, Pending..." />
-        </div>
+        {![9, 10].includes(form.type) && (
+          <div className="form-group">
+            <label className="form-label">Status</label>
+            <input className="form-input" value={form.status} onChange={e => handleChange('status', e.target.value)} placeholder="e.g., Active, Completed, Pending..." />
+          </div>
+        )}
 
         {/* Icon Path */}
         <div className="form-group">

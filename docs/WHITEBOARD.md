@@ -1,15 +1,23 @@
 # Whiteboard
 
-WinWork whiteboards are **Excalidraw-powered** infinite canvases stored as link items (`LinkType.Whiteboard`). Each board opens in its own window with drawing tools, templates, AI helpers, and WinWork integration (link cards, screen snips, search indexing).
+WinWork whiteboards are **Excalidraw-powered** infinite canvases stored as link items (`LinkType.Whiteboard`). Each board opens in its own window (desktop) or browser route (web) with drawing tools, templates, and the same `WhiteboardConfigJson` shape so hybrid sync stays compatible.
 
-**Tech stack:** WPF + WebView2 hosts a React app (`wwwroot/whiteboard-app`) built on `@excalidraw/excalidraw` 0.18.x. Scene data is persisted in SQLite on the link's `WhiteboardConfigJson` column.
+**Tech stack:**
+- **Desktop:** WPF + WebView2 hosts a React app (`wwwroot/whiteboard-app`) built on `@excalidraw/excalidraw` 0.18.x. Scene data is persisted in SQLite on the link's `WhiteboardConfigJson` column.
+- **Web:** The same React app is built with `base=/whiteboard/` into `apps/web/frontend/public/whiteboard/` and embedded by `WhiteboardPage` at `/whiteboards/:linkId`. Save uses JWT `PUT /api/links/:id` (`whiteboard_config_json` + `whiteboard_search_text`).
 
 ---
 
 ## Opening a whiteboard
 
+### Desktop
 - Create a link with type **Whiteboard**, or use **Add → Whiteboard** from the widget control bar / dock bar.
 - Double-click the link in the tree, or use **🎨 Whiteboard** on the horizontal control bar.
+
+### Web
+- Create or select a **Whiteboard** link on **Links**, then click **Open board**.
+- Or open `/whiteboards/<linkId>` directly (must be signed in).
+- Hotclicks of type Whiteboard also navigate to the board editor.
 - First open on a new board shows an optional **template picker** (blank, mindmap, retrospective, kanban, meeting).
 
 ---
@@ -90,6 +98,8 @@ Requires AI configured under **Settings → Advanced → AI Chat** (API key in C
 
 ## Building the whiteboard app
 
+### Desktop (WebView2)
+
 From repo root:
 
 ```powershell
@@ -100,7 +110,26 @@ npm run build
 
 Output goes to `dist/` and is copied with the desktop publish. The WPF bridge maps `https://whiteboard.local/` → `dist/` via WebView2 virtual host.
 
-**Note:** The Excalidraw bundle (~4 MB+) loads **only when a whiteboard window opens**, not at WinWork startup.
+### Web embed
+
+Rebuild the assets served by the Flask/React web app:
+
+```powershell
+.\scripts\build-web-whiteboard.ps1
+```
+
+This builds with `WW_WEB_BASE=/whiteboard/` and copies `dist/` to `apps/web/frontend/public/whiteboard/`. Re-run after whiteboard-app source changes.
+
+**Note:** The Excalidraw bundle (~4 MB+) loads **only when a whiteboard window/route opens**, not at WinWork startup.
+
+### Web vs desktop feature notes (v1)
+
+| Feature | Desktop | Web |
+|---------|---------|-----|
+| Draw / edit / checklist / templates / background | Yes | Yes |
+| Export image/SVG | Yes | Yes (download) |
+| Auto-save to `WhiteboardConfigJson` | Yes | Yes (API PATCH) |
+| Screen snip / AI / snapshot table | Yes | Stubbed (config JSON only) |
 
 ---
 

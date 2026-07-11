@@ -11,6 +11,7 @@ const LINK_TYPE_LABELS = {
   7: 'Notes', 8: 'Terminal', 9: 'Time', 10: 'ToDo',
   11: 'WebView', 12: 'Slideshow', 13: 'Sticky Note',
   14: 'Event Auto', 15: 'Web Service', 16: 'Terminals',
+  17: 'Server', 18: 'Whiteboard', 19: 'Spreadsheet',
 };
 
 function formatDate(iso) {
@@ -39,7 +40,7 @@ function ReminderModal({ link, onClose, onSave }) {
     try {
       const payload = {
         ...form,
-        type: 9,
+        type: 10,
         start_at: form.start_at ? new Date(form.start_at).toISOString() : null,
         recurrence_kind: Number(form.recurrence_kind),
         notify_before_minutes: Number(form.notify_before_minutes),

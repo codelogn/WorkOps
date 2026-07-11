@@ -18,6 +18,8 @@ import ProfilePage from './pages/ProfilePage';
 import ComponentTypesPage from './pages/ComponentTypesPage';
 import ComponentInstancesPage from './pages/ComponentInstancesPage';
 import LinkRulesPage from './pages/LinkRulesPage';
+import WhiteboardPage from './pages/WhiteboardPage';
+import SpreadsheetPage from './pages/SpreadsheetPage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
 import AdminLogsPage from './pages/admin/AdminLogsPage';
@@ -27,6 +29,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/whiteboards/:linkId" element={<ProtectedRoute><WhiteboardPage /></ProtectedRoute>} />
+      <Route path="/spreadsheets/:linkId" element={<ProtectedRoute><SpreadsheetPage /></ProtectedRoute>} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />

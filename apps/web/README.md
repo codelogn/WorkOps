@@ -95,16 +95,22 @@ All data endpoints require JWT authentication via `Authorization: Bearer <token>
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/links` | List all links (supports `?search=`, `?tag=`, `?type=`) |
+| `GET` | `/api/links` | List all links (supports `?search=`, `?parent_id=`, `?link_type=`, `?is_hotclick=`, `?has_reminder=`) |
+| `GET` | `/api/links/tree` | Hierarchical tree |
 | `POST` | `/api/links` | Create link |
 | `GET` | `/api/links/<id>` | Get link |
-| `PUT` | `/api/links/<id>` | Update link |
+| `PUT` | `/api/links/<id>` | Update link (includes newer fields below) |
 | `DELETE` | `/api/links/<id>` | Delete link |
-| `PUT` | `/api/links/<id>/click` | Increment click count |
-| `GET` | `/api/links/recent?limit=N` | Get recently used links |
-| `GET` | `/api/links/frequent?limit=N` | Get most used links |
-| `POST` | `/api/links/batch` | Batch create links |
-| `PUT` | `/api/links/<id>/tags` | Update link tags |
+
+Link payloads include parity fields used by desktop sync and the web UI:
+
+`folder_open_targets`, `sticky_note_pinned`, `server_config_json`, `whiteboard_config_json`, `whiteboard_search_text`, `spreadsheet_config_json`, `spreadsheet_search_text`, `recurrence_rule_json`, plus existing sticky/slideshow/terminals/web-service JSON columns.
+
+**Schema upgrade (existing MySQL):** run `init-db/add_link_type_parity_columns.sql`.
+
+**Web whiteboard:** open `/whiteboards/<linkId>` in the React app (auth required). Rebuild embed assets with `.\scripts\build-web-whiteboard.ps1` after changing `whiteboard-app`.
+
+**Web spreadsheet:** open `/spreadsheets/<linkId>` (auth required), or use **Open spreadsheet** on Links / Hotclicks. Saves the same `spreadsheet_config_json` shape as desktop via `PUT /api/links/:id`.
 
 ### Tags
 

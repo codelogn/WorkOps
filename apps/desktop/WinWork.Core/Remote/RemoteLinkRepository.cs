@@ -187,9 +187,9 @@ public class RemoteLinkRepository : ILinkRepository
         return resp.Success ? resp.Data!.GetProperty("max_sort_order").GetInt32() : 0;
     }
 
-    // ─── JSON helpers ───────────────────────────────────────────────
+    // ─── JSON helpers (public for unit round-trip tests) ────────────
 
-    private static Dictionary<string, object?> LinkToDict(Link link) => new()
+    public static Dictionary<string, object?> LinkToDict(Link link) => new()
     {
         ["name"] = link.Name,
         ["url"] = link.Url,
@@ -210,6 +210,7 @@ public class RemoteLinkRepository : ILinkRepository
         ["start_at"] = link.StartAt?.ToString("o"),
         ["previous_start_at"] = link.PreviousStartAt?.ToString("o"),
         ["recurrence_kind"] = link.RecurrenceKind,
+        ["recurrence_rule_json"] = link.RecurrenceRuleJson,
         ["notify_before_minutes"] = link.NotifyBeforeMinutes,
         ["snoozed_until"] = link.SnoozedUntil?.ToString("o"),
         ["enable_reminder"] = link.EnableReminder,
@@ -225,12 +226,20 @@ public class RemoteLinkRepository : ILinkRepository
         ["sticky_note_font_color"] = link.StickyNoteFontColor,
         ["sticky_note_font_family"] = link.StickyNoteFontFamily,
         ["sticky_note_font_size"] = link.StickyNoteFontSize,
+        ["sticky_note_pinned"] = link.StickyNotePinned,
         ["event_automation_config_json"] = link.EventAutomationConfigJson,
+        ["web_service_config_json"] = link.WebServiceConfigJson,
+        ["terminals_config_json"] = link.TerminalsConfigJson,
+        ["server_config_json"] = link.ServerConfigJson,
+        ["whiteboard_config_json"] = link.WhiteboardConfigJson,
+        ["whiteboard_search_text"] = link.WhiteboardSearchText,
+        ["spreadsheet_config_json"] = link.SpreadsheetConfigJson,
+        ["spreadsheet_search_text"] = link.SpreadsheetSearchText,
         ["local_id"] = link.Id,
         ["tag_ids"] = link.LinkTags?.Select(lt => lt.TagId).ToList(),
     };
 
-    private static Link DeserializeLink(JsonElement el)
+    public static Link DeserializeLink(JsonElement el)
     {
         var link = new Link
         {
@@ -262,8 +271,17 @@ public class RemoteLinkRepository : ILinkRepository
             StickyNoteFontColor = el.TryGetProperty("sticky_note_font_color", out var snfc) ? snfc.GetString() : null,
             StickyNoteFontFamily = el.TryGetProperty("sticky_note_font_family", out var snff) ? snff.GetString() : null,
             StickyNoteFontSize = el.TryGetProperty("sticky_note_font_size", out var snfs) && snfs.ValueKind == JsonValueKind.Number ? snfs.GetDouble() : null,
+            StickyNotePinned = el.TryGetProperty("sticky_note_pinned", out var snp) && snp.GetBoolean(),
             SlideshowConfigJson = el.TryGetProperty("slideshow_config_json", out var scj) ? scj.GetString() : null,
             EventAutomationConfigJson = el.TryGetProperty("event_automation_config_json", out var eacj) ? eacj.GetString() : null,
+            WebServiceConfigJson = el.TryGetProperty("web_service_config_json", out var wscj) ? wscj.GetString() : null,
+            TerminalsConfigJson = el.TryGetProperty("terminals_config_json", out var tcj) ? tcj.GetString() : null,
+            ServerConfigJson = el.TryGetProperty("server_config_json", out var srv) ? srv.GetString() : null,
+            WhiteboardConfigJson = el.TryGetProperty("whiteboard_config_json", out var wbc) ? wbc.GetString() : null,
+            WhiteboardSearchText = el.TryGetProperty("whiteboard_search_text", out var wbst) ? wbst.GetString() : null,
+            SpreadsheetConfigJson = el.TryGetProperty("spreadsheet_config_json", out var spc) ? spc.GetString() : null,
+            SpreadsheetSearchText = el.TryGetProperty("spreadsheet_search_text", out var spst) ? spst.GetString() : null,
+            RecurrenceRuleJson = el.TryGetProperty("recurrence_rule_json", out var rrj) ? rrj.GetString() : null,
             IsFavorite = el.TryGetProperty("is_favorite", out var ifav) && ifav.GetBoolean(),
             RecurrenceKind = el.TryGetProperty("recurrence_kind", out var rk) && rk.ValueKind == JsonValueKind.Number ? rk.GetInt32() : 0,
             NotifyBeforeMinutes = el.TryGetProperty("notify_before_minutes", out var nbm) && nbm.ValueKind == JsonValueKind.Number ? nbm.GetInt32() : 0,

@@ -55,6 +55,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
 - **Spreadsheet** (link type 19) — Excel-like free-form grid with sheet tabs
   - Documented in [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet)
   - Sparse cells in `SpreadsheetConfigJson`; `SpreadsheetSearchText` indexes cells for global search (open-at-cell)
+  - **Web:** `/spreadsheets/:linkId` (`SpreadsheetPage`) — same JSON via JWT links API; see [WEB_APP.md](WEB_APP.md)
   - Find (Ctrl+F), column filters, cell/sheet context menus; native WPF window (not WebView)
 
 ## For Developers

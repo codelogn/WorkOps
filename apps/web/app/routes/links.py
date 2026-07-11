@@ -62,7 +62,9 @@ def get_links():
                 Link.name.ilike(f'%{search}%'),
                 Link.description.ilike(f'%{search}%'),
                 Link.url.ilike(f'%{search}%'),
-                Link.notes.ilike(f'%{search}%')
+                Link.notes.ilike(f'%{search}%'),
+                Link.whiteboard_search_text.ilike(f'%{search}%'),
+                Link.spreadsheet_search_text.ilike(f'%{search}%'),
             )
         )
     elif root_only:
@@ -126,13 +128,20 @@ def create_link():
         tray_menu_placement=data.get('tray_menu_placement', ''),
         menu_placement=data.get('menu_placement', ''),
         slideshow_config_json=data.get('slideshow_config_json'),
+        folder_open_targets=data.get('folder_open_targets'),
         sticky_note_color=data.get('sticky_note_color'),
         sticky_note_font_color=data.get('sticky_note_font_color'),
         sticky_note_font_family=data.get('sticky_note_font_family'),
         sticky_note_font_size=data.get('sticky_note_font_size'),
+        sticky_note_pinned=data.get('sticky_note_pinned', False),
         event_automation_config_json=data.get('event_automation_config_json'),
         web_service_config_json=data.get('web_service_config_json'),
         terminals_config_json=data.get('terminals_config_json'),
+        server_config_json=data.get('server_config_json'),
+        whiteboard_config_json=data.get('whiteboard_config_json'),
+        whiteboard_search_text=data.get('whiteboard_search_text'),
+        spreadsheet_config_json=data.get('spreadsheet_config_json'),
+        spreadsheet_search_text=data.get('spreadsheet_search_text'),
         local_id=data.get('local_id'),
     )
     
@@ -171,10 +180,15 @@ def update_link(link_id):
         'is_win_start_enabled', 'recurrence_kind', 'recurrence_rule_json', 'notify_before_minutes',
         'enable_reminder', 'minutes_interval', 'notification_type', 'status',
         'tray_menu_placement', 'menu_placement', 'local_id', 'slideshow_config_json',
+        'folder_open_targets',
         'sticky_note_color', 'sticky_note_font_color', 'sticky_note_font_family', 'sticky_note_font_size',
+        'sticky_note_pinned',
         'event_automation_config_json',
         'web_service_config_json',
-        'terminals_config_json'
+        'terminals_config_json',
+        'server_config_json',
+        'whiteboard_config_json', 'whiteboard_search_text',
+        'spreadsheet_config_json', 'spreadsheet_search_text',
     ]
     datetime_fields = ['start_at', 'previous_start_at', 'snoozed_until']
     

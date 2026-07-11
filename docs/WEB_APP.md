@@ -114,7 +114,9 @@ Wraps routes to enforce authentication. Supports an optional `requireAdmin` prop
 |------|-----------|------|-------------|
 | `/login` | LoginPage | No | Login form |
 | `/dashboard` | DashboardPage | User | Welcome + stat cards + recent links |
-| `/links` | LinksPage | User | Link management with search/pagination |
+| `/links` | LinksPage | User | Link tree + type editors (incl. Server / Whiteboard / Spreadsheet) |
+| `/whiteboards/:linkId` | WhiteboardPage | User | Full-screen Excalidraw editor (type 18); JWT save via API |
+| `/spreadsheets/:linkId` | SpreadsheetPage | User | Full-screen grid editor (type 19); JWT save via API |
 | `/tags` | TagsPage | User | Tag management with color picker |
 | `/apps` | AppsPage | User | App management |
 | `/notifications` | NotificationsPage | User | Notification list + mark read |
@@ -170,7 +172,11 @@ server: {
 
 **DashboardPage** — Welcome message, 4 stat cards (links, tags, apps, unread notifications), list of 5 most recent links.
 
-**LinksPage** — Full CRUD with search bar, pagination (30 items/page), link type support (url, folder, file, terminal), tag badges, external link button, create/edit/delete modals.
+**LinksPage** — Hierarchical tree editor with type-specific fields for all desktop link types (including Slideshow, Event Automation, Server, Whiteboard, Spreadsheet). Folder Path supports open-with targets; ToDo uses `recurrence_rule_json`; Whiteboard opens `/whiteboards/:id`; Spreadsheet opens `/spreadsheets/:id`. Time (type 9) is legacy-only in the picker. Reminders create ToDo (type 10).
+
+**WhiteboardPage** — Auth-protected full-screen host for the shared Excalidraw app (`public/whiteboard/`). Loads/saves `whiteboard_config_json` + `whiteboard_search_text` via `PUT /api/links/:id`. Desktop-only features (screen snip, AI, snapshots table) are stubbed.
+
+**SpreadsheetPage** — Auth-protected full-screen grid editor (React, no iframe). Loads/saves `spreadsheet_config_json` + `spreadsheet_search_text` via `PUT /api/links/:id` using the same sparse `SpreadsheetConfig` JSON as desktop. Debounced autosave (~800ms). Multi-sheet tabs, keyboard navigation, copy/paste, CSV export.
 
 **TagsPage** — Card-based layout with color borders, color picker in create/edit modal, link count badges, CRUD operations.
 

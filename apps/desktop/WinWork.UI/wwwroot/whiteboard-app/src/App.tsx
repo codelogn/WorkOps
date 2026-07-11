@@ -303,7 +303,7 @@ export default function App() {
     async (templateKey: string) => {
       if (!excalidrawAPI || templateKey === 'blank') { setShowTemplateOverlay(false); return; }
       try {
-        const resp = await fetch(`/templates/${templateKey}.json`);
+        const resp = await fetch(`${import.meta.env.BASE_URL}templates/${templateKey}.json`);
         if (resp.ok) {
           const data = await resp.json();
           excalidrawAPI.updateScene({ elements: data.elements ?? [], appState: data.appState });

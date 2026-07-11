@@ -253,10 +253,10 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 
 ## Spreadsheet (quick start)
 
-1. Add a **Spreadsheet** link or click **Spreadsheet** on the control bar / main window.
-2. Click cells to type; use sheet tabs to switch, add, rename, or delete sheets. **Ctrl+F** finds text; column-header ▽ filters rows.
-3. Right-click cells or sheet tabs for Cut/Copy/Paste, insert/delete row/column, or rename/duplicate/move sheets. Global search matches cell text and opens the hit cell.
-4. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet) for details (v1 has no formulas or Excel import/export).
+1. Add a **Spreadsheet** link (desktop: control bar / main window; web: **Links** → type Spreadsheet → **Open spreadsheet**).
+2. Click cells to type; use sheet tabs to switch, add, rename, or delete sheets. On desktop, **Ctrl+F** finds text; column-header ▽ filters rows.
+3. Right-click cells or sheet tabs (desktop) for Cut/Copy/Paste, insert/delete row/column, or rename/duplicate/move sheets. Global search matches cell text and opens the hit cell.
+4. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet) for details (no formulas yet; web v1 is grid + sheets + CSV export).
 
 ---
 

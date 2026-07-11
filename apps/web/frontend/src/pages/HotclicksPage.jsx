@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { linksAPI } from '../api/client';
-import { Zap, Star, StarOff, ExternalLink, Link2, Plus, Search } from 'lucide-react';
+import { Zap, StarOff, ExternalLink, Link2, Plus, Search } from 'lucide-react';
 import AppDataBanner from '../components/AppDataBanner';
 
 const LINK_TYPE_LABELS = {
@@ -9,6 +10,7 @@ const LINK_TYPE_LABELS = {
   7: 'Notes', 8: 'Terminal', 9: 'Time', 10: 'ToDo',
   11: 'WebView', 12: 'Slideshow', 13: 'Sticky Note',
   14: 'Event Auto', 15: 'Web Service', 16: 'Terminals',
+  17: 'Server', 18: 'Whiteboard', 19: 'Spreadsheet',
 };
 
 const TYPE_ICONS = {
@@ -16,6 +18,7 @@ const TYPE_ICONS = {
 };
 
 export default function HotclicksPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQ, setSearchQ] = useState('');
@@ -63,6 +66,14 @@ export default function HotclicksPage() {
   };
 
   const openLink = (link) => {
+    if (link.type === 18) {
+      navigate(`/whiteboards/${link.id}`);
+      return;
+    }
+    if (link.type === 19) {
+      navigate(`/spreadsheets/${link.id}`);
+      return;
+    }
     if (link.url) window.open(link.url, '_blank', 'noopener');
   };
 
@@ -134,10 +145,10 @@ export default function HotclicksPage() {
                   </div>
                 </div>
                 <div className="data-item-actions">
-                  {item.url && (
+                  {(item.url || item.type === 18 || item.type === 19) && (
                     <button
                       className="btn btn-ghost btn-sm"
-                      title="Open URL"
+                      title={item.type === 18 ? 'Open whiteboard' : item.type === 19 ? 'Open spreadsheet' : 'Open URL'}
                       onClick={() => openLink(item)}
                     >
                       <ExternalLink size={14} />

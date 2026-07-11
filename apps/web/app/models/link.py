@@ -58,11 +58,15 @@ class Link(db.Model):
     # Slideshow configuration (JSON)
     slideshow_config_json = db.Column(db.Text, nullable=True)
     
+    # Folder Path — open-with targets (CSV: Explorer,PowerShell,...)
+    folder_open_targets = db.Column(db.Text, nullable=True)
+
     # Sticky Note configuration
     sticky_note_color = db.Column(db.String(20), nullable=True)
     sticky_note_font_color = db.Column(db.String(20), nullable=True)
     sticky_note_font_family = db.Column(db.String(100), nullable=True)
     sticky_note_font_size = db.Column(db.Float, nullable=True)
+    sticky_note_pinned = db.Column(db.Boolean, default=False)
     
     # Event Automation configuration (JSON)
     event_automation_config_json = db.Column(db.Text, nullable=True)
@@ -72,6 +76,17 @@ class Link(db.Model):
 
     # Terminals configuration (JSON)
     terminals_config_json = db.Column(db.Text, nullable=True)
+
+    # Server configuration (JSON)
+    server_config_json = db.Column(db.Text, nullable=True)
+
+    # Whiteboard configuration (JSON) + denormalized search text
+    whiteboard_config_json = db.Column(db.Text, nullable=True)
+    whiteboard_search_text = db.Column(db.Text, nullable=True)
+
+    # Spreadsheet configuration (JSON) + denormalized search text
+    spreadsheet_config_json = db.Column(db.Text, nullable=True)
+    spreadsheet_search_text = db.Column(db.Text, nullable=True)
 
     # Sync tracking
     local_id = db.Column(db.Integer, nullable=True)  # Original SQLite ID for sync mapping
@@ -125,13 +140,20 @@ class Link(db.Model):
             'tray_menu_placement': self.tray_menu_placement,
             'menu_placement': self.menu_placement,
             'slideshow_config_json': self.slideshow_config_json,
+            'folder_open_targets': self.folder_open_targets,
             'sticky_note_color': self.sticky_note_color,
             'sticky_note_font_color': self.sticky_note_font_color,
             'sticky_note_font_family': self.sticky_note_font_family,
             'sticky_note_font_size': self.sticky_note_font_size,
+            'sticky_note_pinned': self.sticky_note_pinned,
             'event_automation_config_json': self.event_automation_config_json,
             'web_service_config_json': self.web_service_config_json,
             'terminals_config_json': self.terminals_config_json,
+            'server_config_json': self.server_config_json,
+            'whiteboard_config_json': self.whiteboard_config_json,
+            'whiteboard_search_text': self.whiteboard_search_text,
+            'spreadsheet_config_json': self.spreadsheet_config_json,
+            'spreadsheet_search_text': self.spreadsheet_search_text,
             'local_id': self.local_id,
             'sync_version': self.sync_version,
         }
