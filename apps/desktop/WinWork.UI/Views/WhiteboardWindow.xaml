@@ -81,7 +81,15 @@
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                         <TextBlock Text="🎨 " Foreground="White" FontSize="14" FontWeight="Medium"/>
-                        <TextBlock x:Name="BoardTitle" Foreground="#74c0fc" FontSize="14" FontWeight="Bold"/>
+                        <TextBlock x:Name="BoardTitle" Foreground="#74c0fc" FontSize="14" FontWeight="Bold"
+                                   MouseLeftButtonDown="BoardTitle_MouseLeftButtonDown"
+                                   Cursor="Hand" ToolTip="Double-click to rename"/>
+                        <TextBox x:Name="BoardTitleEdit" Foreground="#74c0fc" FontSize="14" FontWeight="Bold"
+                                 Background="#22FFFFFF" BorderBrush="#55FFFFFF" BorderThickness="1"
+                                 Padding="4,1" MinWidth="100" MaxWidth="300"
+                                 Visibility="Collapsed" CaretBrush="White"
+                                 KeyDown="BoardTitleEdit_KeyDown"
+                                 LostFocus="BoardTitleEdit_LostFocus"/>
                         <TextBlock Text=": Whiteboard" Foreground="White" FontSize="14" FontWeight="Medium"/>
                     </StackPanel>
 

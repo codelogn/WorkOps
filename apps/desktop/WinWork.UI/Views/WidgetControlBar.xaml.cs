@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -305,6 +306,65 @@ namespace WinWork.UI.Views
 
         private void ToDoButton_Click(object sender, RoutedEventArgs e)
         {
+            OpenToDoWindow();
+        }
+
+        private void TodoListButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenTodoListWindow();
+        }
+
+        private async void TasksButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var services = (App.Current as App)?.Services;
+                var linkService = services?.GetService<WinWork.Core.Interfaces.ILinkService>();
+                if (linkService != null)
+                {
+                    var allLinks = await linkService.GetAllLinksFlatAsync();
+                    var recentTasks = allLinks
+                        .Where(l => l.Type == WinWork.Models.LinkType.ToDo)
+                        .OrderByDescending(l => l.UpdatedAt)
+                        .Take(3)
+                        .ToList();
+                    RecentTasksList.ItemsSource = recentTasks;
+                }
+                else
+                {
+                    RecentTasksList.ItemsSource = null;
+                }
+                TasksPopup.IsOpen = true;
+            }
+            catch
+            {
+                TasksPopup.IsOpen = true;
+            }
+        }
+
+        private void RecentTaskItem_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.DataContext is WinWork.Models.Link link)
+            {
+                TasksPopup.IsOpen = false;
+                OpenEditForm(link);
+            }
+        }
+
+        private void OpenToDoWindow_Click(object sender, MouseButtonEventArgs e)
+        {
+            TasksPopup.IsOpen = false;
+            OpenToDoWindow();
+        }
+
+        private void OpenTodoListWindow_Click(object sender, MouseButtonEventArgs e)
+        {
+            TasksPopup.IsOpen = false;
+            OpenTodoListWindow();
+        }
+
+        private void OpenToDoWindow()
+        {
             try
             {
                 var services = (App.Current as App)?.Services;
@@ -327,7 +387,7 @@ namespace WinWork.UI.Views
             catch { }
         }
 
-        private void TodoListButton_Click(object sender, RoutedEventArgs e)
+        private void OpenTodoListWindow()
         {
             try
             {
@@ -355,6 +415,44 @@ namespace WinWork.UI.Views
         {
             try
             {
+                var services = (App.Current as App)?.Services;
+                var linkService = services?.GetService<WinWork.Core.Interfaces.ILinkService>();
+                if (linkService != null)
+                {
+                    var allLinks = await linkService.GetAllLinksFlatAsync();
+                    var recentWhiteboards = allLinks
+                        .Where(l => l.Type == WinWork.Models.LinkType.Whiteboard)
+                        .OrderByDescending(l => l.UpdatedAt)
+                        .Take(3)
+                        .ToList();
+                    RecentWhiteboardsList.ItemsSource = recentWhiteboards;
+                }
+                else
+                {
+                    RecentWhiteboardsList.ItemsSource = null;
+                }
+                WhiteboardPopup.IsOpen = true;
+            }
+            catch
+            {
+                WhiteboardPopup.IsOpen = true;
+            }
+        }
+
+        private void RecentWhiteboardItem_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.DataContext is WinWork.Models.Link link)
+            {
+                WhiteboardPopup.IsOpen = false;
+                _ = OpenLinkById(link.Id);
+            }
+        }
+
+        private async void NewWhiteboard_Click(object sender, MouseButtonEventArgs e)
+        {
+            WhiteboardPopup.IsOpen = false;
+            try
+            {
                 await WinWork.UI.Services.WhiteboardLauncher.CreateAndOpenAsync();
             }
             catch (Exception ex)
@@ -364,8 +462,125 @@ namespace WinWork.UI.Views
             }
         }
 
+        private async System.Threading.Tasks.Task OpenLinkById(int linkId)
+        {
+            try
+            {
+                var services = (App.Current as App)?.Services;
+                var linkService = services?.GetService<WinWork.Core.Interfaces.ILinkService>();
+                if (linkService != null)
+                    await linkService.OpenLinkAsync(linkId);
+            }
+            catch { }
+        }
+
+        private void OpenEditForm(WinWork.Models.Link link)
+        {
+            try
+            {
+                var services = (App.Current as App)?.Services;
+                var settingsService = services?.GetService<WinWork.Core.Services.ISettingsService>();
+                var linkService = services?.GetService<WinWork.Core.Interfaces.ILinkService>();
+
+                var dialogViewModel = new LinkDialogViewModel(settingsService);
+                dialogViewModel.SetEditMode(link);
+
+                var dialog = new LinkDialog(dialogViewModel);
+                dialog.Topmost = true;
+
+                dialogViewModel.LinkSaved += async (s, e) =>
+                {
+                    try
+                    {
+                        dialogViewModel.ValidationMessage = string.Empty;
+                        if (linkService != null)
+                        {
+                            if (e.IsEditMode)
+                                await linkService.UpdateLinkAsync(e.Link);
+                            else
+                                await linkService.CreateLinkAsync(e.Link);
+                        }
+                        dialog.Dispatcher.Invoke(() =>
+                        {
+                            dialog.DialogResult = true;
+                            dialog.Close();
+                        });
+                    }
+                    catch (ArgumentException argEx)
+                    {
+                        dialog.Dispatcher.Invoke(() => dialogViewModel.ValidationMessage = argEx.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        dialog.Dispatcher.Invoke(() =>
+                            MessageBox.Show($"Failed to save: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error));
+                    }
+                };
+
+                dialogViewModel.LinkDeleted += async (s, e) =>
+                {
+                    try
+                    {
+                        if (linkService != null)
+                            await linkService.DeleteLinkAsync(e.Link.Id);
+                        dialog.Dispatcher.Invoke(() =>
+                        {
+                            dialog.DialogResult = true;
+                            dialog.Close();
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        dialog.Dispatcher.Invoke(() =>
+                            MessageBox.Show($"Failed to delete: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error));
+                    }
+                };
+
+                dialog.ShowDialog();
+            }
+            catch { }
+        }
+
         private async void SpreadsheetButton_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
+                var services = (App.Current as App)?.Services;
+                var linkService = services?.GetService<WinWork.Core.Interfaces.ILinkService>();
+                if (linkService != null)
+                {
+                    var allLinks = await linkService.GetAllLinksFlatAsync();
+                    var recentSpreadsheets = allLinks
+                        .Where(l => l.Type == WinWork.Models.LinkType.Spreadsheet)
+                        .OrderByDescending(l => l.UpdatedAt)
+                        .Take(3)
+                        .ToList();
+                    RecentSpreadsheetsList.ItemsSource = recentSpreadsheets;
+                }
+                else
+                {
+                    RecentSpreadsheetsList.ItemsSource = null;
+                }
+                SpreadsheetPopup.IsOpen = true;
+            }
+            catch
+            {
+                SpreadsheetPopup.IsOpen = true;
+            }
+        }
+
+        private void RecentSpreadsheetItem_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.DataContext is WinWork.Models.Link link)
+            {
+                SpreadsheetPopup.IsOpen = false;
+                _ = OpenLinkById(link.Id);
+            }
+        }
+
+        private async void NewSpreadsheet_Click(object sender, MouseButtonEventArgs e)
+        {
+            SpreadsheetPopup.IsOpen = false;
             try
             {
                 await WinWork.UI.Services.SpreadsheetLauncher.CreateAndOpenAsync();

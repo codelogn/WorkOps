@@ -62,11 +62,36 @@
                 <Rectangle Height="1" Fill="#22FFFFFF" Margin="0,6,0,0"/>
             </StackPanel>
 
-            <!-- Loading -->
-            <TextBlock x:Name="SearchLoadingText" Grid.Row="1"
-                       Text="Searching..." Foreground="#99FFFFFF" FontSize="13"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Visibility="Collapsed"/>
+            <!-- Loading spinner (matches TaskbarSearchBar pattern) -->
+            <Grid x:Name="SearchLoadingText" Grid.Row="1"
+                  Height="60" Visibility="Collapsed">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid Width="22" Height="22" HorizontalAlignment="Center">
+                        <Ellipse Stroke="#33FFFFFF" StrokeThickness="2"/>
+                        <Ellipse StrokeThickness="2" Stroke="White" StrokeDashArray="3 9"
+                                 RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform x:Name="LoadingSpinnerRotation"/>
+                            </Ellipse.RenderTransform>
+                            <Ellipse.Triggers>
+                                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation
+                                                Storyboard.TargetName="LoadingSpinnerRotation"
+                                                Storyboard.TargetProperty="Angle"
+                                                From="0" To="360"
+                                                Duration="0:0:0.8"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Ellipse.Triggers>
+                        </Ellipse>
+                    </Grid>
+                    <TextBlock Text="Searching..." Foreground="#99FFFFFF" FontSize="11"
+                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Grid>
 
             <!-- No Results -->
             <StackPanel x:Name="SearchNoResults" Grid.Row="1"
