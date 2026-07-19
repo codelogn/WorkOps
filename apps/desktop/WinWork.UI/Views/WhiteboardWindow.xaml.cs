@@ -297,6 +297,64 @@ public partial class WhiteboardWindow : Window
         else DragMove();
     }
 
+    // ── Inline rename ─────────────────────────────────────────────────────
+    private void BoardTitle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            BeginRename();
+            e.Handled = true;
+        }
+    }
+
+    private void BeginRename()
+    {
+        BoardTitleEdit.Text = BoardTitle.Text;
+        BoardTitle.Visibility = Visibility.Collapsed;
+        BoardTitleEdit.Visibility = Visibility.Visible;
+        BoardTitleEdit.Focus();
+        BoardTitleEdit.SelectAll();
+    }
+
+    private void CommitRename()
+    {
+        var newName = BoardTitleEdit.Text?.Trim();
+        if (!string.IsNullOrEmpty(newName) && newName != _link.Name)
+        {
+            _link.Name = newName;
+            BoardTitle.Text = newName;
+            Title = $"{newName}: Whiteboard";
+            _ = _linkService.UpdateLinkAsync(_link);
+        }
+        BoardTitleEdit.Visibility = Visibility.Collapsed;
+        BoardTitle.Visibility = Visibility.Visible;
+    }
+
+    private void CancelRename()
+    {
+        BoardTitleEdit.Visibility = Visibility.Collapsed;
+        BoardTitle.Visibility = Visibility.Visible;
+    }
+
+    private void BoardTitleEdit_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitRename();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            CancelRename();
+            e.Handled = true;
+        }
+    }
+
+    private void BoardTitleEdit_LostFocus(object sender, RoutedEventArgs e)
+    {
+        CommitRename();
+    }
+
     private void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void MaximizeButton_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
     private void HelpButton_Click(object sender, RoutedEventArgs e) =>

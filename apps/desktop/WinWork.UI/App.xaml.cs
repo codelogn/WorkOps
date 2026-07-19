@@ -1080,10 +1080,8 @@ public partial class App : Application
                     bool widgetControlBarEnabled = await widgetSettingsService.GetWidgetControlBarEnabledAsync();
 
                     bool desktopSearchWidgetEnabled = await widgetSettingsService.GetDesktopSearchWidgetEnabledAsync();
-                    if (desktopSearchWidgetEnabled && !widgetControlBarEnabled)
+                    if (desktopSearchWidgetEnabled)
                     {
-                        // Search is integrated into the Dock (WidgetControlBar);
-                        // only show the standalone TaskbarSearchBar when neither is active.
                         ShowDesktopSearchWidget();
                     }
 

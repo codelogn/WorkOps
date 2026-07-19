@@ -9,7 +9,8 @@
         ShowInTaskbar="False"
         ResizeMode="NoResize"
         MouseEnter="Window_MouseEnter"
-        MouseLeave="Window_MouseLeave">
+        MouseLeave="Window_MouseLeave"
+        LocationChanged="Window_LocationChanged">
     
     <Window.Resources>
         <!-- no local resources needed; StringToVisibilityConverter comes from App.xaml -->
@@ -36,11 +37,13 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 
-                <!-- WinWork Icon -->
+                <!-- WinWork Icon (drag handle) -->
                 <TextBlock Grid.Column="0" 
                            Text="📂" 
                            FontSize="16" 
-                           Foreground="White" 
+                           Foreground="White"
+                           Cursor="SizeAll"
+                           MouseLeftButtonDown="DragHandle_MouseLeftButtonDown" 
                            VerticalAlignment="Center" 
                            Margin="12,0,8,0"/>
                 

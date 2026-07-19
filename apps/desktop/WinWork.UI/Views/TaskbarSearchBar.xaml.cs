@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Services;
 using WinWork.UI.Utils;
@@ -57,6 +58,7 @@ namespace WinWork.UI.Views
         private readonly GlobalSearchViewModel _viewModel;
         private bool _isExpanded = false;
         private bool _isMouseOver = false;
+        private DispatcherTimer? _positionSaveTimer;
         
         public TaskbarSearchBar(GlobalSearchViewModel viewModel)
         {
@@ -85,7 +87,7 @@ namespace WinWork.UI.Views
         
         private void TaskbarSearchBar_Loaded(object sender, RoutedEventArgs e)
         {
-            PositionNearTaskbar();
+            RestorePositionAsync();
             // Display mode (Topmost/Normal/Desktop) is applied by WidgetDisplayMode.Apply in App.ShowDesktopSearchWidget.
         }
         
@@ -306,6 +308,84 @@ namespace WinWork.UI.Views
             {
                 ShowAndFocus();
             }
+        }
+
+        // ── Drag support ──────────────────────────────────────────────────────
+        
+        private void DragHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount == 1)
+            {
+                DragMove();
+                e.Handled = true;
+            }
+        }
+
+        private void Window_LocationChanged(object? sender, EventArgs e)
+        {
+            // Debounce position save (500ms after last move)
+            if (_positionSaveTimer == null)
+            {
+                _positionSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                _positionSaveTimer.Tick += async (s, args) =>
+                {
+                    _positionSaveTimer.Stop();
+                    await SavePositionAsync();
+                };
+            }
+            _positionSaveTimer.Stop();
+            _positionSaveTimer.Start();
+        }
+
+        // ── Position persistence ──────────────────────────────────────────────
+        
+        private async void RestorePositionAsync()
+        {
+            try
+            {
+                var svc = ((App?)App.Current)?.Services?.GetService<ISettingsService>();
+                if (svc == null)
+                {
+                    PositionNearTaskbar();
+                    return;
+                }
+
+                var leftStr = await svc.GetSettingAsync("SearchWidget.Left");
+                var topStr = await svc.GetSettingAsync("SearchWidget.Top");
+
+                if (double.TryParse(leftStr, out double left) && double.TryParse(topStr, out double top))
+                {
+                    // Validate position is on-screen
+                    var workArea = SystemParameters.WorkArea;
+                    if (left >= workArea.Left && left + Width <= workArea.Right &&
+                        top >= workArea.Top && top + Height <= workArea.Bottom)
+                    {
+                        Left = left;
+                        Top = top;
+                        return;
+                    }
+                }
+
+                // No saved position or off-screen — use default
+                PositionNearTaskbar();
+            }
+            catch
+            {
+                PositionNearTaskbar();
+            }
+        }
+
+        private async System.Threading.Tasks.Task SavePositionAsync()
+        {
+            try
+            {
+                var svc = ((App?)App.Current)?.Services?.GetService<ISettingsService>();
+                if (svc == null) return;
+
+                await svc.SetSettingAsync("SearchWidget.Left", Left.ToString("F0"));
+                await svc.SetSettingAsync("SearchWidget.Top", Top.ToString("F0"));
+            }
+            catch { }
         }
     }
 }
