@@ -80,6 +80,58 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Padding" Value="5,5,5,0"/>
         </Style>
+
+        <!-- Formatting toolbar button (dark, matches window chrome instead of default light Aero2) -->
+        <Style x:Key="FormatToolbarButton" TargetType="Button">
+            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#4DFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="#66FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Formatting toolbar toggle (Bold/Italic/Underline) - highlights with the accent color when active -->
+        <Style x:Key="FormatToolbarToggle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#4DFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#FF0A84FF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Border x:Name="MainBorder"
@@ -179,10 +231,10 @@
         <!-- Formatting toolbar + RichTextBox for Notes Content -->
         <StackPanel Grid.Row="3" Orientation="Vertical">
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <ToggleButton x:Name="BtnBold" ToolTip="Bold" Width="34" Height="28" Click="BoldButton_Click">B</ToggleButton>
-                <ToggleButton x:Name="BtnItalic" ToolTip="Italic" Width="34" Height="28" Click="ItalicButton_Click"><TextBlock FontStyle="Italic">I</TextBlock></ToggleButton>
-                <ToggleButton x:Name="BtnUnderline" ToolTip="Underline" Width="34" Height="28" Click="UnderlineButton_Click"><TextBlock TextDecorations="Underline">U</TextBlock></ToggleButton>
-                <Button ToolTip="Insert Link" Width="34" Height="28" Click="InsertLinkButton_Click">🔗</Button>
+                <ToggleButton x:Name="BtnBold" Style="{StaticResource FormatToolbarToggle}" ToolTip="Bold" Width="34" Height="28" Click="BoldButton_Click">B</ToggleButton>
+                <ToggleButton x:Name="BtnItalic" Style="{StaticResource FormatToolbarToggle}" ToolTip="Italic" Width="34" Height="28" Click="ItalicButton_Click"><TextBlock FontStyle="Italic">I</TextBlock></ToggleButton>
+                <ToggleButton x:Name="BtnUnderline" Style="{StaticResource FormatToolbarToggle}" ToolTip="Underline" Width="34" Height="28" Click="UnderlineButton_Click"><TextBlock TextDecorations="Underline">U</TextBlock></ToggleButton>
+                <Button Style="{StaticResource FormatToolbarButton}" ToolTip="Insert Link" Width="34" Height="28" Click="InsertLinkButton_Click">🔗</Button>
                 <Button x:Name="CopyButton" Content="{Binding CopyButtonText}" Style="{StaticResource CopyButton}" Width="120" Height="28" Margin="8,0,0,0" Click="CopyButton_Click"/>
             </StackPanel>
 

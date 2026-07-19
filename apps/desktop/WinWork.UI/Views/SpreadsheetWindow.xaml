@@ -4,6 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:behaviors="clr-namespace:WinWork.UI.Behaviors"
         mc:Ignorable="d"
         Title="{Binding WindowTitle}"
         Height="700" Width="1200"
@@ -604,6 +605,7 @@
                                VerticalAlignment="Center"
                                Margin="16,0,0,0"/>
                     <TextBlock Text="{Binding StatusText}"
+                               behaviors:StatusFlash.Watch="{Binding StatusText}"
                                Foreground="#99FFFFFF"
                                FontSize="11"
                                VerticalAlignment="Center"/>

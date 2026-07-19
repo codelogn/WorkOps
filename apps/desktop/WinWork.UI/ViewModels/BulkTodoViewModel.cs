@@ -33,6 +33,7 @@ public class BulkTodoRowViewModel : ViewModelBase
     private LinkItemFlat? _selectedParent;
     private string _tagsString = string.Empty;
     private string _status = "Not Started";
+    private int? _priority;
     private DateTime? _dueDate;
     private bool _isModified;
 
@@ -92,6 +93,16 @@ public class BulkTodoRowViewModel : ViewModelBase
         }
     }
 
+    public int? Priority
+    {
+        get => _priority;
+        set
+        {
+            if (SetProperty(ref _priority, value))
+                IsModified = true;
+        }
+    }
+
     public DateTime? DueDate
     {
         get => _dueDate;
@@ -106,6 +117,9 @@ public class BulkTodoRowViewModel : ViewModelBase
 
     // Carried from the source link so updates don't clobber the original creation date
     public DateTime CreatedAt { get; set; }
+
+    // Carried from the source link; refreshed on save. Drives the Recent Completed filter.
+    public DateTime UpdatedAt { get; set; }
 
     public bool IsModified
     {
@@ -125,6 +139,7 @@ public class BulkTodoRowViewModel : ViewModelBase
 public class BulkTodoViewModel : ViewModelBase
 {
     private const int BlankRowPoolSize = 8;
+    private const int RecentCompletedDays = 7;
 
     private readonly ILinkService _linkService;
     private readonly ITagService _tagService;
@@ -136,6 +151,8 @@ public class BulkTodoViewModel : ViewModelBase
     private string _statusMessage = string.Empty;
     private bool _isLoading;
     private bool _isGrouped;
+    private bool _hideCompleted;
+    private bool _recentCompletedOnly;
 
     // Debounced on-change auto-save
     private readonly DispatcherTimer _autoSaveTimer;
@@ -204,6 +221,7 @@ public class BulkTodoViewModel : ViewModelBase
         // A persisted value changed → schedule an auto-save (debounced)
         if (e.PropertyName is nameof(BulkTodoRowViewModel.Name)
             or nameof(BulkTodoRowViewModel.Status)
+            or nameof(BulkTodoRowViewModel.Priority)
             or nameof(BulkTodoRowViewModel.DueDate)
             or nameof(BulkTodoRowViewModel.TagsString)
             or nameof(BulkTodoRowViewModel.SelectedParent))
@@ -294,6 +312,18 @@ public class BulkTodoViewModel : ViewModelBase
                 new PropertyGroupDescription(nameof(BulkTodoRowViewModel.Status)));
     }
 
+    public bool HideCompleted
+    {
+        get => _hideCompleted;
+        set { if (SetProperty(ref _hideCompleted, value)) Rows.Refresh(); }
+    }
+
+    public bool RecentCompletedOnly
+    {
+        get => _recentCompletedOnly;
+        set { if (SetProperty(ref _recentCompletedOnly, value)) Rows.Refresh(); }
+    }
+
     public bool IsLoading
     {
         get => _isLoading;
@@ -333,8 +363,10 @@ public class BulkTodoViewModel : ViewModelBase
                     SelectedParent = AvailableParents.FirstOrDefault(p => p.Id == link.ParentId),
                     TagsString = string.Join(", ", tags.Select(t => t.Name)),
                     Status = ToDoStatus.Normalize(link.Status),
+                    Priority = link.Priority,
                     DueDate = link.StartAt,
                     CreatedAt = link.CreatedAt,
+                    UpdatedAt = link.UpdatedAt,
                     IsModified = false
                 };
                 AllRows.Add(row);
@@ -379,6 +411,7 @@ public class BulkTodoViewModel : ViewModelBase
                     await UpdateTagsAsync(created_link.Id, row.TagsString);
                     row.Id = created_link.Id;
                     row.IsModified = false;
+                    row.UpdatedAt = link.UpdatedAt;
                     created++;
                 }
                 else if (!row.IsNew && row.IsModified && !string.IsNullOrWhiteSpace(row.Name))
@@ -387,6 +420,7 @@ public class BulkTodoViewModel : ViewModelBase
                     await _linkService.UpdateLinkAsync(link);
                     await UpdateTagsAsync(row.Id!.Value, row.TagsString);
                     row.IsModified = false;
+                    row.UpdatedAt = link.UpdatedAt;
                     updated++;
                 }
             }
@@ -426,6 +460,7 @@ public class BulkTodoViewModel : ViewModelBase
                 await UpdateTagsAsync(created.Id, row.TagsString);
                 row.Id = created.Id;
                 row.IsModified = false;
+                row.UpdatedAt = link.UpdatedAt;
             }
             else if (row.IsModified)
             {
@@ -441,6 +476,7 @@ public class BulkTodoViewModel : ViewModelBase
                 await _linkService.UpdateLinkAsync(link);
                 await UpdateTagsAsync(row.Id!.Value, row.TagsString);
                 row.IsModified = false;
+                row.UpdatedAt = link.UpdatedAt;
             }
             else
             {
@@ -549,6 +585,7 @@ public class BulkTodoViewModel : ViewModelBase
             Type = LinkType.ToDo,
             ParentId = row.SelectedParent?.Id > 0 ? row.SelectedParent.Id : (int?)null,
             Status = row.Status,
+            Priority = row.Priority,
             StartAt = row.DueDate,
             CreatedAt = row.IsNew ? DateTime.UtcNow : row.CreatedAt,
             UpdatedAt = DateTime.UtcNow
@@ -565,6 +602,7 @@ public class BulkTodoViewModel : ViewModelBase
         link.Type = LinkType.ToDo;
         link.ParentId = row.SelectedParent?.Id > 0 ? row.SelectedParent.Id : (int?)null;
         link.Status = row.Status;
+        link.Priority = row.Priority;
         link.StartAt = row.DueDate;
         link.UpdatedAt = DateTime.UtcNow;
     }
@@ -675,7 +713,11 @@ public class BulkTodoViewModel : ViewModelBase
             !row.TagsString.Contains(_tagsFilter, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (!string.IsNullOrEmpty(_statusFilter) && _statusFilter != "(All)" &&
+        if (!ToDoCompletedFilter.IsVisible(row.Status, row.UpdatedAt, _hideCompleted, _recentCompletedOnly, DateTime.Now, RecentCompletedDays))
+            return false;
+
+        // The Status header filter is superseded by Recent Completed while that view is active.
+        if (!_recentCompletedOnly && !string.IsNullOrEmpty(_statusFilter) && _statusFilter != "(All)" &&
             row.Status != _statusFilter)
             return false;
 

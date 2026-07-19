@@ -474,7 +474,10 @@
                          MouseDoubleClick="ToDoListView_MouseDoubleClick">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Header="Status" Width="120">
+                            <GridViewColumn Width="120">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader x:Name="StatusHeader" Content="Status" Tag="Status" Click="SortHeader_Click" Cursor="Hand"/>
+                                </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
@@ -496,7 +499,10 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
                             
-                            <GridViewColumn Header="Name" Width="260">
+                            <GridViewColumn Width="260">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader x:Name="NameHeader" Content="Name" Tag="Name" Click="SortHeader_Click" Cursor="Hand"/>
+                                </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel>
@@ -539,7 +545,10 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
 
-                            <GridViewColumn Header="Due" Width="150">
+                            <GridViewColumn Width="150">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader x:Name="DueHeader" Content="Due" Tag="Due" Click="SortHeader_Click" Cursor="Hand"/>
+                                </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding DueWithRecurrence}"
@@ -562,7 +571,10 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
 
-                            <GridViewColumn Header="Created" Width="140">
+                            <GridViewColumn Width="140">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader x:Name="CreatedHeader" Content="Created" Tag="Created" Click="SortHeader_Click" Cursor="Hand"/>
+                                </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding CreatedAt, StringFormat='📅 {0:yyyy-MM-dd HH:mm}'}" 
@@ -572,7 +584,10 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
 
-                            <GridViewColumn Header="Updated" Width="140">
+                            <GridViewColumn Width="140">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader x:Name="UpdatedHeader" Content="Updated" Tag="Updated" Click="SortHeader_Click" Cursor="Hand"/>
+                                </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding UpdatedAt, StringFormat='🕒 {0:yyyy-MM-dd HH:mm}'}" 
@@ -582,7 +597,10 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
                             
-                            <GridViewColumn Header="Reminder" Width="100">
+                            <GridViewColumn Width="100">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader x:Name="ReminderHeader" Content="Reminder" Tag="Reminder" Click="SortHeader_Click" Cursor="Hand"/>
+                                </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Foreground="#CCFFFFFF"
@@ -700,7 +718,7 @@
                         </Style>
                     </ListView.ItemContainerStyle>
 
-                    <!-- Dark column headers so the list matches the window background -->
+                    <!-- Dark column headers so the list matches the window background; clickable to sort -->
                     <ListView.Resources>
                         <Style TargetType="GridViewColumnHeader">
                             <Setter Property="Background" Value="#4D000000"/>
@@ -710,6 +728,11 @@
                             <Setter Property="BorderThickness" Value="0,0,1,0"/>
                             <Setter Property="BorderBrush" Value="#33FFFFFF"/>
                             <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#66000000"/>
+                                </Trigger>
+                            </Style.Triggers>
                         </Style>
                     </ListView.Resources>
                 </ListView>

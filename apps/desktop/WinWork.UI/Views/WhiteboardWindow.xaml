@@ -48,6 +48,32 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+
+            <!-- Accent variant of WbToolbarBtn so Insert Link stands out from Snip/Save -->
+            <Style TargetType="Button" x:Key="WbToolbarBtnAccent" BasedOn="{StaticResource WbToolbarBtn}">
+                <Setter Property="Background" Value="#330A84FF"/>
+                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                    BorderBrush="#660A84FF" BorderThickness="1"
+                                    CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="#550A84FF"/>
+                                    <Setter TargetName="Bg" Property="BorderBrush" Value="#880A84FF"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="#770A84FF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -89,7 +115,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                         <Button x:Name="SnipButton" Content="✂ Snip" Style="{StaticResource WbToolbarBtn}" Click="Snip_Click" ToolTip="Capture a region of the screen and place it on the board"/>
                         <Button x:Name="SaveButton" Content="💾 Save" Style="{StaticResource WbToolbarBtn}" Click="SaveButton_Click" ToolTip="Force save now (Ctrl+S also works)"/>
-                        <Button x:Name="InsertLinkCardButton" Content="🔗 Insert Link" Style="{StaticResource WbToolbarBtn}" Click="InsertLinkCard_Click" ToolTip="Insert a WinWork item card onto the board"/>
+                        <Button x:Name="InsertLinkCardButton" Content="🔗 Insert Link" Style="{StaticResource WbToolbarBtnAccent}" Click="InsertLinkCard_Click" ToolTip="Insert a WinWork item card onto the board"/>
                     </StackPanel>
 
                     <!-- Window controls -->

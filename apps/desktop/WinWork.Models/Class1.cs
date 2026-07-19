@@ -136,6 +136,9 @@ public class Link
     /// Can also be used for explicit Time item status tracking
     /// </summary>
     public string? Status { get; set; }
+
+    /// <summary>Priority for ToDo items. Lower number = higher priority (e.g. 1 = highest). Null = unset.</summary>
+    public int? Priority { get; set; }
     
     /// <summary>
     /// Placement in system tray menu: "" (None), "MainMenu" (Main system tray menu), "QuickLaunch" (Quick Launch submenu)

@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Utils;
 using WinWork.Models;
 using WinWork.UI.Services;
 using WinWork.UI.Utils;
@@ -242,8 +243,52 @@ public partial class SpreadsheetWindow : Window
             ViewModel.ContextCol = colIndex;
     }
 
+    private static readonly Dictionary<Key, SpreadsheetNavDirection> ArrowKeyMap = new()
+    {
+        [Key.Left] = SpreadsheetNavDirection.Left,
+        [Key.Right] = SpreadsheetNavDirection.Right,
+        [Key.Up] = SpreadsheetNavDirection.Up,
+        [Key.Down] = SpreadsheetNavDirection.Down,
+    };
+
     private void CellEditor_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (ArrowKeyMap.TryGetValue(e.Key, out var direction) && sender is TextBox editor)
+        {
+            if (editor.LineCount <= 0) editor.UpdateLayout();
+            var caretLine = editor.GetLineIndexFromCharacterIndex(editor.CaretIndex);
+            var lineCount = Math.Max(1, editor.LineCount);
+
+            var move = SpreadsheetArrowNav.Decide(
+                direction,
+                editor.CaretIndex,
+                editor.SelectionLength,
+                editor.Text.Length,
+                caretLine,
+                lineCount);
+
+            if (move.HasValue)
+            {
+                try
+                {
+                    SheetGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                }
+                catch { }
+
+                var (rowDelta, colDelta) = move.Value switch
+                {
+                    SpreadsheetNavDirection.Left => (0, -1),
+                    SpreadsheetNavDirection.Right => (0, 1),
+                    SpreadsheetNavDirection.Up => (-1, 0),
+                    SpreadsheetNavDirection.Down => (1, 0),
+                    _ => (0, 0)
+                };
+                MoveCurrentCell(rowDelta, colDelta);
+                e.Handled = true;
+            }
+            return;
+        }
+
         if (e.Key != Key.Enter) return;
 
         if ((Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == System.Windows.Input.ModifierKeys.Shift)
@@ -265,6 +310,29 @@ public partial class SpreadsheetWindow : Window
             SheetGrid.CommitEdit(DataGridEditingUnit.Cell, true);
         }
         catch { }
+    }
+
+    private void MoveCurrentCell(int rowDelta, int colDelta)
+    {
+        if (!SheetGrid.CurrentCell.IsValid) return;
+
+        var items = SheetGrid.Items;
+        var currentIndex = items.IndexOf(SheetGrid.CurrentCell.Item);
+        if (currentIndex < 0) return;
+
+        var currentColIndex = SheetGrid.CurrentCell.Column?.DisplayIndex ?? 0;
+        var newIndex = Math.Clamp(currentIndex + rowDelta, 0, items.Count - 1);
+        var newColIndex = Math.Clamp(currentColIndex + colDelta, 0, SheetGrid.Columns.Count - 1);
+        if (newIndex == currentIndex && newColIndex == currentColIndex) return;
+
+        var newItem = items[newIndex];
+        var newColumn = SheetGrid.Columns[newColIndex];
+
+        SheetGrid.ScrollIntoView(newItem);
+        SheetGrid.CurrentCell = new DataGridCellInfo(newItem, newColumn);
+        SheetGrid.SelectedCells.Clear();
+        SheetGrid.SelectedCells.Add(SheetGrid.CurrentCell);
+        SheetGrid.Focus();
     }
 
     private void FilterHeaderButton_Click(object sender, RoutedEventArgs e)

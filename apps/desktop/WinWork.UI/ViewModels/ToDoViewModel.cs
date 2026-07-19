@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -7,6 +8,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using WinWork.Models;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
 using WinWork.Core.Utils;
 using WinWork.Core.Scheduling;
 
@@ -14,7 +16,11 @@ namespace WinWork.UI.ViewModels;
 
 public class ToDoViewModel : ViewModelBase
 {
+    private const string SortColumnSettingKey = "ToDo.SortColumn";
+    private const string SortAscendingSettingKey = "ToDo.SortAscending";
+
     private readonly ILinkService _linkService;
+    private readonly ISettingsService _settingsService;
     private ObservableCollection<ToDoItemViewModel> _allToDoItems;
     private string _selectedFilter = "All";
     private string _selectedStatusFilter = "All Status";
@@ -27,6 +33,18 @@ public class ToDoViewModel : ViewModelBase
     private bool _isLoading;
     private int _totalCount;
     private int _filteredCount;
+    private string _sortColumn = "Updated";
+    private bool _sortAscending = false;
+
+    private static readonly Dictionary<string, string> SortColumnProperties = new()
+    {
+        ["Status"] = nameof(ToDoItemViewModel.Status),
+        ["Name"] = nameof(ToDoItemViewModel.Name),
+        ["Due"] = nameof(ToDoItemViewModel.DueDate),
+        ["Created"] = nameof(ToDoItemViewModel.CreatedAt),
+        ["Updated"] = nameof(ToDoItemViewModel.UpdatedAt),
+        ["Reminder"] = nameof(ToDoItemViewModel.EnableReminder),
+    };
 
     public ObservableCollection<ToDoItemViewModel> AllToDoItems
     {
@@ -37,6 +55,7 @@ public class ToDoViewModel : ViewModelBase
             {
                 _filteredToDoItems = CollectionViewSource.GetDefaultView(_allToDoItems);
                 _filteredToDoItems.Filter = FilterToDoItems;
+                ApplySort();
                 OnPropertyChanged(nameof(FilteredToDoItems));
             }
         }
@@ -50,9 +69,44 @@ public class ToDoViewModel : ViewModelBase
             {
                 _filteredToDoItems = CollectionViewSource.GetDefaultView(_allToDoItems);
                 _filteredToDoItems.Filter = FilterToDoItems;
+                ApplySort();
             }
             return _filteredToDoItems!;
         }
+    }
+
+    /// <summary>Column key currently sorted by the ToDo list headers (e.g. "Name", "Due").</summary>
+    public string SortColumn => _sortColumn;
+
+    /// <summary>True when <see cref="SortColumn"/> is sorted ascending.</summary>
+    public bool SortAscending => _sortAscending;
+
+    /// <summary>
+    /// Handles a header click: toggles direction on the same column, or selects a
+    /// new column ascending. Re-applies immediately and survives list reloads
+    /// since the underlying <see cref="ICollectionView"/> instance is reused.
+    /// </summary>
+    public void SortBy(string columnKey)
+    {
+        if (!SortColumnProperties.ContainsKey(columnKey)) return;
+
+        (_sortColumn, _sortAscending) = ToDoSort.NextState(_sortColumn, _sortAscending, columnKey);
+        ApplySort();
+        OnPropertyChanged(nameof(SortColumn));
+        OnPropertyChanged(nameof(SortAscending));
+
+        _ = _settingsService.SetSettingAsync(SortColumnSettingKey, _sortColumn);
+        _ = _settingsService.SetSettingAsync(SortAscendingSettingKey, _sortAscending);
+    }
+
+    private void ApplySort()
+    {
+        if (_filteredToDoItems == null) return;
+        if (!SortColumnProperties.TryGetValue(_sortColumn, out var property)) return;
+
+        _filteredToDoItems.SortDescriptions.Clear();
+        _filteredToDoItems.SortDescriptions.Add(new SortDescription(
+            property, _sortAscending ? ListSortDirection.Ascending : ListSortDirection.Descending));
     }
 
     public string SelectedFilter
@@ -121,9 +175,10 @@ public class ToDoViewModel : ViewModelBase
     public event EventHandler<ToDoEditRequestEventArgs>? EditRequested;
     public event EventHandler? NewToDoRequested;
 
-    public ToDoViewModel(ILinkService linkService)
+    public ToDoViewModel(ILinkService linkService, ISettingsService settingsService)
     {
         _linkService = linkService ?? throw new ArgumentNullException(nameof(linkService));
+        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _allToDoItems = new ObservableCollection<ToDoItemViewModel>();
 
         RefreshCommand = new AsyncRelayCommand(LoadToDoItemsAsync);
@@ -141,7 +196,31 @@ public class ToDoViewModel : ViewModelBase
         MarkAllCompleteCommand = new AsyncRelayCommand(MarkAllCompleteAsync);
         ClearCompletedCommand = new AsyncRelayCommand(ClearCompletedAsync);
 
-        _ = LoadToDoItemsAsync();
+        _ = InitializeAsync();
+    }
+
+    private async Task InitializeAsync()
+    {
+        await LoadSortPreferenceAsync();
+        await LoadToDoItemsAsync();
+    }
+
+    private async Task LoadSortPreferenceAsync()
+    {
+        try
+        {
+            var column = await _settingsService.GetSettingAsync(SortColumnSettingKey);
+            if (!string.IsNullOrWhiteSpace(column) && SortColumnProperties.ContainsKey(column))
+                _sortColumn = column;
+
+            var ascending = await _settingsService.GetSettingAsync<bool>(SortAscendingSettingKey);
+            if (ascending.HasValue)
+                _sortAscending = ascending.Value;
+        }
+        catch
+        {
+            // Fall back to the compiled-in default (Updated, descending) on any settings failure.
+        }
     }
 
     public string NewTaskTitle

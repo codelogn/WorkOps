@@ -635,6 +635,10 @@ public static class DatabaseConfiguration
             context.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE Links ADD COLUMN FolderOpenTargets TEXT NULL"));
 
+        await ExecuteSchemaStepAsync(result, context, "Links.Priority", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN Priority INTEGER NULL"));
+
         await ExecuteSchemaStepAsync(result, context, "Links performance indexes", () =>
             context.Database.ExecuteSqlRawAsync(@"
                 CREATE INDEX IF NOT EXISTS IX_Links_IsWinStartEnabled ON Links (IsWinStartEnabled);

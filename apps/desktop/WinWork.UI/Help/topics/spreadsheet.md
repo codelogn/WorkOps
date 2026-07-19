@@ -28,6 +28,7 @@ WinWork spreadsheets are Excel-like free-form grids with multiple sheet tabs. Da
 - **Fill Down / Right** — **Ctrl+D** / **Ctrl+R**.
 - **Import** — File → Import CSV… or Data ribbon; paste TSV from Excel into the current cell.
 - **Selection** — **Shift+Space** selects the row; **Ctrl+Space** selects the column; **Ctrl+Home** goes to A1.
+- **Arrow keys** — move between cells with **Left/Right/Up/Down** once the caret is at the edge of the cell's text (e.g. press Left again at the start of the text, or Right at the end); this lets you still move the caret within a cell's text before it navigates away.
 - **Status bar** — Count / Sum / Avg for numeric cells in a multi-cell selection, or the active column.
 - **Multi-line cells** — **Shift+Enter** inserts a new line; **Enter** commits and moves down.
 - **Column filters** — click ▽ on a column header; pick values / (Blanks).

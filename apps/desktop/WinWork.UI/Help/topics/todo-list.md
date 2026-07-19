@@ -10,8 +10,13 @@ The ToDo List is a spreadsheet-style view for managing many tasks at once.
 ## Tips
 
 - Edit status, due dates, and notes in bulk
+- **Priority** column: a plain number where lower = higher priority (e.g. 1 is more urgent than 5). Leave it blank if you don't need it. Click the header to sort by priority.
+- Completed items are highlighted with a green row background so they stand out at a glance.
+- **🙈 Hide Completed** toggles completed items out of the grid entirely.
+- **🕐 Recent Completed** shows only items completed in the last 7 days — handy for reviewing recent progress. It takes priority over Hide Completed and the Status column filter while active.
 - An asterisk (*) in the title means changes are still saving
 - Pair with the simpler **To Do** window for a focused single-list view
+- In the **To Do** window, click a column header (Status, Name, Due, Created, Updated, Reminder) to sort by it; click again to reverse the order. The active column shows a ▲/▼ arrow. Your chosen sort is remembered the next time you open the window.
 
 ## Related
 

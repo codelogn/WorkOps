@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:WinWork.UI.Views"
+        xmlns:behaviors="clr-namespace:WinWork.UI.Behaviors"
         mc:Ignorable="d"
         Title="ToDo List"
         Height="700" Width="1200"
@@ -154,6 +155,9 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="White"/>
             <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="Completed">
+                    <Setter Property="Background" Value="#332ECC71"/>
+                </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#22FFFFFF"/>
                 </Trigger>
@@ -398,10 +402,21 @@
                                   Style="{StaticResource GroupToggleStyle}"
                                   IsChecked="{Binding IsGrouped, Mode=TwoWay}"
                                   ToolTip="Toggle between flat list and grouped-by-status view"/>
+
+                    <!-- Completed-item filters -->
+                    <ToggleButton Content="🙈 Hide Completed"
+                                  Style="{StaticResource GroupToggleStyle}"
+                                  IsChecked="{Binding HideCompleted, Mode=TwoWay}"
+                                  ToolTip="Hide completed items from the grid"/>
+                    <ToggleButton Content="🕐 Recent Completed"
+                                  Style="{StaticResource GroupToggleStyle}"
+                                  IsChecked="{Binding RecentCompletedOnly, Mode=TwoWay}"
+                                  ToolTip="Show only items completed in the last 7 days"/>
                 </StackPanel>
 
                 <TextBlock DockPanel.Dock="Right"
                            Text="{Binding StatusMessage}"
+                           behaviors:StatusFlash.Watch="{Binding StatusMessage}"
                            Foreground="#AAFFFFFF"
                            VerticalAlignment="Center"
                            Margin="10,0"/>
@@ -496,6 +511,34 @@
                             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource CellTextBoxStyle}"
                                      Padding="8,5"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellEditingTemplate>
+                </DataGridTemplateColumn>
+
+                <!-- ── Priority ─────────────────────────────────────────── -->
+                <DataGridTemplateColumn Width="80" SortMemberPath="Priority">
+                    <DataGridTemplateColumn.HeaderTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,2">
+                                <TextBlock Text="Priority" FontWeight="SemiBold" Foreground="White"
+                                           ToolTip="Lower number = higher priority"/>
+                                <Border Height="26" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.HeaderTemplate>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Padding="8,5" Foreground="#CFFFFFFF" VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding Path="Priority" TargetNullValue="—"/>
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                    <DataGridTemplateColumn.CellEditingTemplate>
+                        <DataTemplate>
+                            <TextBox Text="{Binding Priority, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}"
+                                     Style="{StaticResource CellTextBoxStyle}" Padding="8,5"/>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellEditingTemplate>
                 </DataGridTemplateColumn>

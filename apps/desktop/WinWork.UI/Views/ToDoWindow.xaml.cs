@@ -36,8 +36,14 @@ public partial class ToDoWindow : Window
             // Subscribe to ViewModel's events and bubble them up
             _viewModel.EditRequested += (s, e) => EditRequested?.Invoke(this, e);
             _viewModel.NewToDoRequested += (s, e) => NewToDoRequested?.Invoke(this, EventArgs.Empty);
+            _viewModel.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(ToDoViewModel.SortColumn) || e.PropertyName == nameof(ToDoViewModel.SortAscending))
+                    UpdateSortIndicators();
+            };
 
             SubscribeToDataChanges();
+            UpdateSortIndicators();
 
             // Apply consistent styling
             try
@@ -150,6 +156,35 @@ public partial class ToDoWindow : Window
         if (ToDoListView.SelectedItem is ToDoItemViewModel selectedItem)
         {
             EditRequested?.Invoke(this, new ToDoEditRequestEventArgs(selectedItem.Id));
+        }
+    }
+
+    private void SortHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not GridViewColumnHeader { Tag: string columnKey }) return;
+
+        // ViewModel.PropertyChanged (subscribed in the constructor) refreshes the indicators.
+        _viewModel.SortBy(columnKey);
+    }
+
+    private void UpdateSortIndicators()
+    {
+        var headers = new (GridViewColumnHeader Header, string Column, string Label)[]
+        {
+            (StatusHeader, "Status", "Status"),
+            (NameHeader, "Name", "Name"),
+            (DueHeader, "Due", "Due"),
+            (CreatedHeader, "Created", "Created"),
+            (UpdatedHeader, "Updated", "Updated"),
+            (ReminderHeader, "Reminder", "Reminder"),
+        };
+
+        foreach (var (header, column, label) in headers)
+        {
+            var isActive = string.Equals(_viewModel.SortColumn, column, StringComparison.Ordinal);
+            header.Content = isActive
+                ? $"{label} {(_viewModel.SortAscending ? "▲" : "▼")}"
+                : label;
         }
     }
 }

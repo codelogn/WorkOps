@@ -57,6 +57,8 @@ public class SettingsService : ISettingsService
         { "BackupBeforeImport", "true" },
         { "BackupFolder", "" },
         { "BackupRetentionDays", "30" },
+        { "ToDo.SortColumn", "Updated" },
+        { "ToDo.SortAscending", "false" },
     };
 
     private static readonly HashSet<string> ValidWidgetModes =
