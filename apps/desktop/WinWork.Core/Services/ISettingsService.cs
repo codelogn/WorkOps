@@ -79,4 +79,13 @@ public interface ISettingsService
 
     Task<bool> GetHorizontalDockEnabledAsync();
     Task<bool> SetHorizontalDockEnabledAsync(bool enabled);
+
+    // Animated lighting window effect. Style is one of:
+    // "Off" | "Breathing Glow" | "Rotating Rainbow" | "Rainbow Glow"
+    Task<string> GetAnimatedLightingEffectStyleAsync();
+    Task<bool> SetAnimatedLightingEffectStyleAsync(string style);
+    Task<string> GetAnimatedLightingEffectColorAsync();
+    Task<bool> SetAnimatedLightingEffectColorAsync(string color);
+    Task<bool> GetAnimatedLightingEffectDimOnUnfocusAsync();
+    Task<bool> SetAnimatedLightingEffectDimOnUnfocusAsync(bool value);
 }

@@ -118,5 +118,11 @@ public class StartupUpgradeServiceTests
         public Task<bool> SetUseCommonWindowStyleAsync(bool value) => Task.FromResult(true);
         public Task<bool> GetHorizontalDockEnabledAsync() => Task.FromResult(false);
         public Task<bool> SetHorizontalDockEnabledAsync(bool enabled) => Task.FromResult(true);
+        public Task<string> GetAnimatedLightingEffectStyleAsync() => Task.FromResult("Off");
+        public Task<bool> SetAnimatedLightingEffectStyleAsync(string style) => Task.FromResult(true);
+        public Task<string> GetAnimatedLightingEffectColorAsync() => Task.FromResult("#0A84FF");
+        public Task<bool> SetAnimatedLightingEffectColorAsync(string color) => Task.FromResult(true);
+        public Task<bool> GetAnimatedLightingEffectDimOnUnfocusAsync() => Task.FromResult(true);
+        public Task<bool> SetAnimatedLightingEffectDimOnUnfocusAsync(bool value) => Task.FromResult(true);
     }
 }

@@ -51,6 +51,7 @@ public class SettingsService : ISettingsService
         { "AiChat.SystemPromptExtra", "" },
         { "AiChat.Opacity", "95" },
         { "AiChat.BackgroundColor", "" },
+        { "bulktodo.openParentTabs", "" },
         { "App.LastLaunchedVersion", "" },
         { "App.SchemaRevision", "0" },
         { "Upgrade.AutoBackupBeforeMigration", "true" },
@@ -59,10 +60,16 @@ public class SettingsService : ISettingsService
         { "BackupRetentionDays", "30" },
         { "ToDo.SortColumn", "Updated" },
         { "ToDo.SortAscending", "false" },
+        { "AnimatedLightingEffectStyle", "Off" },
+        { "AnimatedLightingEffectColor", "#0A84FF" },
+        { "AnimatedLightingEffectDimOnUnfocus", "true" },
     };
 
     private static readonly HashSet<string> ValidWidgetModes =
         new(StringComparer.OrdinalIgnoreCase) { "Desktop", "Normal", "Topmost" };
+
+    private static readonly HashSet<string> ValidLightingStyles =
+        new(StringComparer.OrdinalIgnoreCase) { "Off", "Breathing Glow", "Rotating Rainbow", "Rainbow Glow" };
 
     public async Task<string> GetWidgetModeAsync(string widgetKey)
     {
@@ -169,6 +176,40 @@ public class SettingsService : ISettingsService
     public async Task<bool> SetHorizontalDockEnabledAsync(bool enabled)
     {
         return await SetSettingAsync("HorizontalDockEnabled", enabled);
+    }
+
+    public async Task<string> GetAnimatedLightingEffectStyleAsync()
+    {
+        var value = await GetSettingAsync("AnimatedLightingEffectStyle");
+        return ValidLightingStyles.Contains(value ?? "") ? value! : "Off";
+    }
+
+    public async Task<bool> SetAnimatedLightingEffectStyleAsync(string style)
+    {
+        if (!ValidLightingStyles.Contains(style ?? "")) return false;
+        return await SetSettingAsync("AnimatedLightingEffectStyle", style!);
+    }
+
+    public async Task<string> GetAnimatedLightingEffectColorAsync()
+    {
+        var value = await GetSettingAsync("AnimatedLightingEffectColor");
+        return string.IsNullOrWhiteSpace(value) ? "#0A84FF" : value;
+    }
+
+    public async Task<bool> SetAnimatedLightingEffectColorAsync(string color)
+    {
+        return await SetSettingAsync("AnimatedLightingEffectColor", color ?? string.Empty);
+    }
+
+    public async Task<bool> GetAnimatedLightingEffectDimOnUnfocusAsync()
+    {
+        var value = await GetSettingAsync<bool>("AnimatedLightingEffectDimOnUnfocus");
+        return value ?? true;
+    }
+
+    public async Task<bool> SetAnimatedLightingEffectDimOnUnfocusAsync(bool value)
+    {
+        return await SetSettingAsync("AnimatedLightingEffectDimOnUnfocus", value);
     }
 
     public async Task<bool> GetDesktopSearchWidgetEnabledAsync()

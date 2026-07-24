@@ -25,6 +25,16 @@ public class LinkItemFlat
     public override string ToString() => DisplayName;
 }
 
+// One Excel-style sheet tab. The "All" tab has a null ParentId and shows every row;
+// a parent tab filters the grid to that parent's direct children.
+public class ParentTabViewModel
+{
+    public int? ParentId { get; init; }          // null = the always-present "All" tab
+    public string Title { get; init; } = string.Empty;
+    public bool IsClosable { get; init; }
+    public bool IsAll => ParentId == null;
+}
+
 // One row in the BulkTodo DataGrid
 public class BulkTodoRowViewModel : ViewModelBase
 {
@@ -140,9 +150,13 @@ public class BulkTodoViewModel : ViewModelBase
 {
     private const int BlankRowPoolSize = 8;
     private const int RecentCompletedDays = 7;
+    private const string OpenTabsSettingKey = "bulktodo.openParentTabs";
 
     private readonly ILinkService _linkService;
     private readonly ITagService _tagService;
+    private readonly ISettingsService _settingsService;
+
+    private ParentTabViewModel? _activeTab;
 
     private string _nameFilter = string.Empty;
     private string _parentFilter = string.Empty;
@@ -162,6 +176,22 @@ public class BulkTodoViewModel : ViewModelBase
     public ObservableCollection<BulkTodoRowViewModel> AllRows { get; } = new();
     public ICollectionView Rows { get; }
     public ObservableCollection<LinkItemFlat> AvailableParents { get; } = new();
+
+    // Excel-style bottom sheet tabs (index 0 is always the non-closable "All" tab)
+    public ObservableCollection<ParentTabViewModel> Tabs { get; } = new();
+
+    public ParentTabViewModel? ActiveTab
+    {
+        get => _activeTab;
+        set
+        {
+            if (SetProperty(ref _activeTab, value))
+            {
+                Rows.Refresh();
+                _ = SaveOpenTabsAsync();
+            }
+        }
+    }
 
     public IReadOnlyList<string> StatusOptions { get; } = ToDoStatus.ValidStatuses;
     public IReadOnlyList<string> StatusFilterOptions { get; } =
@@ -184,11 +214,19 @@ public class BulkTodoViewModel : ViewModelBase
     public ICommand DeleteRowCommand { get; }
     public ICommand SaveAllCommand { get; }
     public ICommand RefreshCommand { get; }
+    public ICommand ViewParentAsTabCommand { get; }
+    public ICommand CloseTabCommand { get; }
 
-    public BulkTodoViewModel(ILinkService linkService, ITagService tagService)
+    public BulkTodoViewModel(ILinkService linkService, ITagService tagService, ISettingsService settingsService)
     {
         _linkService = linkService;
         _tagService = tagService;
+        _settingsService = settingsService;
+
+        // Seed the always-present "All" tab and make it active by default.
+        var allTab = new ParentTabViewModel { ParentId = null, Title = "All", IsClosable = false };
+        Tabs.Add(allTab);
+        _activeTab = allTab;
 
         Rows = CollectionViewSource.GetDefaultView(AllRows);
         Rows.Filter = RowFilter;
@@ -204,6 +242,8 @@ public class BulkTodoViewModel : ViewModelBase
         DeleteRowCommand = new AsyncRelayCommand<BulkTodoRowViewModel>(DeleteRowAsync);
         SaveAllCommand = new AsyncRelayCommand(SaveAllAsync);
         RefreshCommand = new AsyncRelayCommand(LoadAsync);
+        ViewParentAsTabCommand = new RelayCommand<object>(ViewParentAsTab);
+        CloseTabCommand = new RelayCommand<ParentTabViewModel>(CloseTab);
 
         _autoSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _autoSaveTimer.Tick += async (s, e) => await FlushPendingRowsAsync();
@@ -236,7 +276,18 @@ public class BulkTodoViewModel : ViewModelBase
             // Typing into a blank placeholder turns it into a real pending ToDo —
             // keep at least one empty row ready at the bottom (Excel-style).
             if (e.PropertyName == nameof(BulkTodoRowViewModel.Name) && !IsBlankPlaceholder(row))
+            {
+                // Excel behavior: a new row typed while a parent tab is active belongs to
+                // that parent. Assign only once the row is real (not a blank placeholder),
+                // so the blank-row pool isn't disturbed.
+                if (row.SelectedParent == null && _activeTab?.ParentId is int activeParentId)
+                {
+                    var parent = AvailableParents.FirstOrDefault(p => p.Id == activeParentId);
+                    if (parent != null)
+                        row.SelectedParent = parent;
+                }
                 EnsureBlankRows();
+            }
         }
 
         // Keep the * indicators in sync
@@ -351,6 +402,10 @@ public class BulkTodoViewModel : ViewModelBase
 
             // Build flat parent list from all links
             BuildFlatParentList(allLinks);
+
+            // Rebuild the Excel-style parent tabs from settings (reconciled against
+            // parents that still exist), preserving the active tab where possible.
+            await RestoreOpenTabsAsync();
 
             // Build rows
             foreach (var link in todos)
@@ -693,6 +748,98 @@ public class BulkTodoViewModel : ViewModelBase
             AddLinkFlatRecursive(child, allLinks, level + 1);
     }
 
+    // ── Excel-style parent tabs ────────────────────────────────────────────
+
+    private void ViewParentAsTab(object? param)
+    {
+        // The Parent-cell context menu passes the right-clicked row.
+        var parent = (param as BulkTodoRowViewModel)?.SelectedParent ?? param as LinkItemFlat;
+        if (parent == null || parent.Id <= 0)
+        {
+            StatusMessage = "No parent to view — assign a parent first.";
+            return;
+        }
+
+        var existing = Tabs.FirstOrDefault(t => t.ParentId == parent.Id);
+        if (existing == null)
+        {
+            existing = new ParentTabViewModel
+            {
+                ParentId = parent.Id,
+                Title = CleanTabTitle(parent.DisplayName),
+                IsClosable = true
+            };
+            Tabs.Add(existing);
+            _ = SaveOpenTabsAsync();
+        }
+
+        ActiveTab = existing;   // triggers Rows.Refresh + persist
+    }
+
+    private void CloseTab(ParentTabViewModel? tab)
+    {
+        if (tab == null || !tab.IsClosable) return;
+
+        var wasActive = ReferenceEquals(tab, ActiveTab);
+        Tabs.Remove(tab);
+
+        if (wasActive)
+            ActiveTab = Tabs.FirstOrDefault();   // fall back to the "All" tab
+        else
+            _ = SaveOpenTabsAsync();
+    }
+
+    // Strips the tree indentation / branch glyphs used in the parent dropdown display.
+    private static string CleanTabTitle(string displayName)
+    {
+        var cleaned = displayName.TrimStart(' ', '├', '─', '│', '\t');
+        return string.IsNullOrWhiteSpace(cleaned) ? displayName.Trim() : cleaned;
+    }
+
+    private async Task SaveOpenTabsAsync()
+    {
+        try
+        {
+            var ids = Tabs.Where(t => t.ParentId is int).Select(t => t.ParentId!.Value);
+            await _settingsService.SetSettingAsync(OpenTabsSettingKey, BulkTodoTabState.Format(ids));
+        }
+        catch { /* persistence is best-effort */ }
+    }
+
+    // Rebuilds parent tabs from settings, reconciled against parents that still exist.
+    private async Task RestoreOpenTabsAsync()
+    {
+        var activeParentId = _activeTab?.ParentId;
+
+        string? csv = null;
+        try { csv = await _settingsService.GetSettingAsync(OpenTabsSettingKey); }
+        catch { /* ignore */ }
+
+        var existingIds = AvailableParents.Where(p => p.Id > 0).Select(p => p.Id).ToHashSet();
+        var wanted = BulkTodoTabState.Reconcile(BulkTodoTabState.Parse(csv), existingIds);
+
+        // Keep the "All" tab (index 0), drop the rest, then re-add reconciled tabs.
+        for (int i = Tabs.Count - 1; i >= 1; i--)
+            Tabs.RemoveAt(i);
+
+        foreach (var id in wanted)
+        {
+            var flat = AvailableParents.FirstOrDefault(p => p.Id == id);
+            if (flat == null) continue;
+            Tabs.Add(new ParentTabViewModel
+            {
+                ParentId = id,
+                Title = CleanTabTitle(flat.DisplayName),
+                IsClosable = true
+            });
+        }
+
+        // Restore the active tab (or fall back to "All") without re-persisting.
+        _activeTab = Tabs.FirstOrDefault(t => t.ParentId == activeParentId) ?? Tabs.First();
+        OnPropertyChanged(nameof(ActiveTab));
+        Rows.Refresh();
+    }
+
     private bool RowFilter(object obj)
     {
         if (obj is not BulkTodoRowViewModel row) return false;
@@ -700,6 +847,10 @@ public class BulkTodoViewModel : ViewModelBase
         // Always show empty placeholder rows so the grid stays Excel-like for entry
         if (IsBlankPlaceholder(row))
             return true;
+
+        // Active sheet tab: show only this parent's direct children
+        if (_activeTab?.ParentId is int tabParentId && row.SelectedParent?.Id != tabParentId)
+            return false;
 
         if (!string.IsNullOrEmpty(_nameFilter) &&
             !row.Name.Contains(_nameFilter, StringComparison.OrdinalIgnoreCase))

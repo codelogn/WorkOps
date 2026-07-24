@@ -936,6 +936,9 @@ public partial class SettingsWindow : Window
         var autoSave = settingsService != null ? (await settingsService.GetSettingAsync<bool>("AutoSave") ?? true) : true;
         var showTreeIcons = settingsService != null ? (await settingsService.GetSettingAsync<bool>("ShowTreeViewIcons") ?? true) : true;
         var glassmorphism = settingsService != null ? (await settingsService.GetSettingAsync<bool>("GlassmorphismEffects") ?? true) : true;
+        var lightingEffectStyle = settingsService != null ? await settingsService.GetAnimatedLightingEffectStyleAsync() : "Off";
+        var lightingEffectColor = settingsService != null ? await settingsService.GetAnimatedLightingEffectColorAsync() : "#0A84FF";
+        var lightingEffectDimOnUnfocus = settingsService != null ? await settingsService.GetAnimatedLightingEffectDimOnUnfocusAsync() : true;
         var useCommonStyle = settingsService != null ? await settingsService.GetUseCommonWindowStyleAsync() : true;
         var desktopSearchWidgetEnabled = settingsService != null ? await settingsService.GetDesktopSearchWidgetEnabledAsync() : false;
         var desktopTerminalWidgetEnabled = settingsService != null ? await settingsService.GetDesktopTerminalWidgetEnabledAsync() : false;
@@ -959,6 +962,67 @@ public partial class SettingsWindow : Window
         AddSectionSubHeader("Appearance & Theme");
         AddThemeComboBox("Theme:", new[] { "Dark", "Light", "Auto" }, currentTheme);
         AddCheckBox("Enable glassmorphism effects", glassmorphism);
+        AddComboBoxSetting("Animated lighting effect:",
+            new[] { "Off", "Breathing Glow", "Rotating Rainbow", "Rainbow Glow" },
+            lightingEffectStyle,
+            async style =>
+            {
+                if (settingsService != null) await settingsService.SetAnimatedLightingEffectStyleAsync(style);
+                SettingsContentPanel.Children.Clear();
+                LoadInterfaceSettings();
+                if (settingsService != null) WindowStylingHelper.RefreshAllOpenWindows(settingsService);
+            });
+
+        var lightingActive = !string.Equals(lightingEffectStyle, "Off", StringComparison.OrdinalIgnoreCase);
+        if (lightingActive)
+        {
+            if (string.Equals(lightingEffectStyle, "Breathing Glow", StringComparison.OrdinalIgnoreCase))
+                AddDescription("The glow color applies to the Breathing Glow style. Rainbow styles use the full color spectrum.");
+            else
+                AddDescription("Rainbow styles cycle through the full color spectrum; the glow color below applies only to Breathing Glow.");
+
+            var lightingColorBox = AddTextSetting("Lighting effect color (Hex):", lightingEffectColor);
+            AddButton("Pick lighting color", async () =>
+            {
+                try
+                {
+                    var cd = new System.Windows.Forms.ColorDialog();
+                    var seed = lightingColorBox.Text;
+                    if (!string.IsNullOrWhiteSpace(seed))
+                    {
+                        try
+                        {
+                            var sc = System.Windows.Media.ColorConverter.ConvertFromString(seed) as System.Windows.Media.Color?;
+                            if (sc.HasValue) { var c = sc.Value; cd.Color = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B); }
+                        }
+                        catch { }
+                    }
+                    var res = cd.ShowDialog();
+                    if (res == System.Windows.Forms.DialogResult.OK)
+                    {
+                        var sel = cd.Color;
+                        var hex = $"#{sel.A:X2}{sel.R:X2}{sel.G:X2}{sel.B:X2}";
+                        lightingColorBox.Text = hex;
+                        if (settingsService != null)
+                        {
+                            await settingsService.SetAnimatedLightingEffectColorAsync(hex);
+                            WindowStylingHelper.RefreshAllOpenWindows(settingsService);
+                        }
+                        System.Windows.MessageBox.Show($"Lighting effect color saved: {hex}", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                catch (Exception ex) { System.Windows.MessageBox.Show($"Failed to pick color: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+            });
+            AddCheckBox("Dim glow on unfocused windows", lightingEffectDimOnUnfocus, async val =>
+            {
+                if (settingsService != null)
+                {
+                    await settingsService.SetAnimatedLightingEffectDimOnUnfocusAsync(val);
+                    WindowStylingHelper.RefreshAllOpenWindows(settingsService);
+                }
+            });
+        }
+
         AddCheckBox("Show tree view icons", showTreeIcons);
         AddCheckBox("Auto-save changes", autoSave);
 
@@ -1310,6 +1374,18 @@ public partial class SettingsWindow : Window
                     {
                         failureCount++;
                         FileLogger.LogException(ex, "SaveInterfaceSettings:Theme",
+                            Microsoft.Extensions.Logging.LogLevel.Error);
+                    }
+                }
+
+                var lightingStyleValue = GetComboBoxValue(contentPanel, "Animated lighting effect:");
+                if (!string.IsNullOrWhiteSpace(lightingStyleValue))
+                {
+                    try { await settingsService.SetAnimatedLightingEffectStyleAsync(lightingStyleValue); }
+                    catch (Exception ex)
+                    {
+                        failureCount++;
+                        FileLogger.LogException(ex, "SaveInterfaceSettings:AnimatedLightingEffectStyle",
                             Microsoft.Extensions.Logging.LogLevel.Error);
                     }
                 }
@@ -3917,6 +3993,9 @@ public partial class SettingsWindow : Window
             case "Enable glassmorphism effects":
                 await settingsService.SetSettingAsync("GlassmorphismEffects", value);
                 break;
+            case "Dim glow on unfocused windows":
+                await settingsService.SetAnimatedLightingEffectDimOnUnfocusAsync(value);
+                break;
             case "Confirm before deleting items":
                 await settingsService.SetSettingAsync("ConfirmBeforeDelete", value);
                 break;
@@ -3986,6 +4065,10 @@ public partial class SettingsWindow : Window
             case "Enable glassmorphism effects":
                 await settingsService.SetSettingAsync("GlassmorphismEffects", value);
                 ApplyGlassmorphismEffects(value);
+                break;
+            case "Dim glow on unfocused windows":
+                await settingsService.SetAnimatedLightingEffectDimOnUnfocusAsync(value);
+                WindowStylingHelper.RefreshAllOpenWindows(settingsService);
                 break;
             case "Confirm before deleting items":
                 await settingsService.SetSettingAsync("ConfirmBeforeDelete", value);
@@ -4795,7 +4878,7 @@ public partial class SettingsWindow : Window
     private void AddTransparencySlider(string label, double value)
     {
         var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
-        
+
         var labelBlock = new TextBlock
         {
             Text = $"{label} {value}%",

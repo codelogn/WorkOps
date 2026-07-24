@@ -335,6 +335,8 @@ Open the **ToDo List** window for an Excel-style grid of your tasks (Name, Paren
 - **Single-click** a cell to start editing
 - Extra **blank rows** at the bottom stay ready to type into; typing creates a new ToDo, and another empty row appears so you can keep entering
 - Use **Save All** to persist changes; filters and group-by still apply
+- **Parent picker**: click a Parent cell and just start typing to filter the list like a search box — it narrows to matching parents (case-insensitive, matches anywhere) as you type
+- **Sheet tabs (Excel-style)**: right-click a Parent cell → **🗂 View as Tab** to open that parent as a tab along the bottom. Selecting a parent tab filters the grid to that parent's **direct children**; the **All** tab shows everything. New rows added while a parent tab is active automatically get that parent. Open tabs are remembered next time you open the window.
 
 This is a view of existing **ToDo** items — separate from the **Spreadsheet** link type.
 
@@ -582,6 +584,15 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **Credentials** — username/password for JWT authentication
 - **Auto-sync interval** — how often to sync automatically
 - **Conflict resolution**: Keep Server, Keep Client, Merge, or Save as Copy
+
+### Interface — Animated Lighting Effect
+- **Settings > Interface > Animated lighting effect** — an optional animated glow around window borders. Off by default. Choose a style:
+  - **Breathing Glow** — a subtle single-color pulse of the border and a soft shadow bloom, in the color you choose.
+  - **Rotating Rainbow** — a rainbow gradient border whose colors continuously sweep around the window.
+  - **Rainbow Glow** — the rotating rainbow border plus a soft outer halo whose color cycles through the spectrum in sync.
+- **Lighting effect color** — applies to the **Breathing Glow** style; the rainbow styles use the full color spectrum. Pick any color via the color dialog; applies live to every open window.
+- **Dim glow on unfocused windows** (on by default) — only the active window animates at full strength; other open windows settle into a quiet, calmer glow. Turn off to have every open window keep animating at full strength regardless of focus.
+- All styles apply live to every open window and are remembered between sessions.
 
 ### AI Chat
 - **Settings > Advanced > AI Chat** — configure in-app natural language assistant

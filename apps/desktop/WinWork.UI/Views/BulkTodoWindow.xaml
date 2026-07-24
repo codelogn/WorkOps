@@ -260,6 +260,7 @@
             <RowDefinition Height="40"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="32"/>
         </Grid.RowDefinitions>
 
@@ -561,7 +562,18 @@
                         <DataTemplate>
                             <TextBlock Text="{Binding SelectedParent.DisplayName}"
                                        Padding="8,5" Foreground="#CFFFFFFF"
-                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}">
+                                <TextBlock.ContextMenu>
+                                    <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                        <MenuItem Header="🗂 View as Tab"
+                                                  Command="{Binding PlacementTarget.Tag.ViewParentAsTabCommand,
+                                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding PlacementTarget.DataContext,
+                                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    </ContextMenu>
+                                </TextBlock.ContextMenu>
+                            </TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                     <DataGridTemplateColumn.CellEditingTemplate>
@@ -570,6 +582,7 @@
                                               RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       SelectedItem="{Binding SelectedParent, UpdateSourceTrigger=PropertyChanged}"
                                       DisplayMemberPath="DisplayName"
+                                      behaviors:FilterableComboBox.Enable="True"
                                       Style="{StaticResource CellComboStyle}"/>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellEditingTemplate>
@@ -693,8 +706,90 @@
             </DataGrid.Columns>
         </DataGrid>
 
+        <!-- ═══ Sheet tabs (Excel-style) ═════════════════════════════════════ -->
+        <Border Grid.Row="3" Background="#141428" Padding="6,3,6,0"
+                BorderBrush="#22FFFFFF" BorderThickness="0,1,0,0">
+            <ListBox ItemsSource="{Binding Tabs}"
+                     SelectedItem="{Binding ActiveTab, Mode=TwoWay}"
+                     Background="Transparent" BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     ToolTip="Right-click a Parent cell → 'View as Tab' to add a sheet">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Margin" Value="2,0,0,0"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="TabBorder" Background="#22FFFFFF"
+                                            CornerRadius="6,6,0,0" Padding="10,4"
+                                            BorderBrush="#22FFFFFF" BorderThickness="1,1,1,0">
+                                        <ContentPresenter VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="TabBorder" Property="Background" Value="#33FFFFFF"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="TabBorder" Property="Background" Value="#3D5AFE"/>
+                                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="#5C7CFF"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="12"
+                                       VerticalAlignment="Center" MaxWidth="180"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Title}"/>
+                            <Button Content="✕" FontSize="10" Padding="0" Margin="6,0,0,0"
+                                    Width="16" Height="16" Cursor="Hand"
+                                    Foreground="#CCFFFFFF" Background="Transparent" BorderThickness="0"
+                                    ToolTip="Close tab"
+                                    Command="{Binding DataContext.CloseTabCommand,
+                                              RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                    CommandParameter="{Binding}">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}" CornerRadius="8">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsClosable}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#99C62828"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
         <!-- ═══ Footer ═══════════════════════════════════════════════════════ -->
-        <Border Grid.Row="3" Background="#0D0D1A" Padding="12,0" CornerRadius="0,0,7,7">
+        <Border Grid.Row="4" Background="#0D0D1A" Padding="12,0" CornerRadius="0,0,7,7">
             <DockPanel VerticalAlignment="Center">
                 <TextBlock DockPanel.Dock="Right"
                            Foreground="#66FFFFFF" FontSize="11"

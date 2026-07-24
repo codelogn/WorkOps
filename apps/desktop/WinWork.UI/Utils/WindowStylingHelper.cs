@@ -223,6 +223,8 @@ public static class WindowStylingHelper
             }
 
             window.Opacity = await ResolveWindowOpacityAsync(settingsService, profile, useCommonStyle) / 100.0;
+
+            await WindowGlowEffect.ApplyAsync(window, settingsService);
         }
         catch { }
     }
