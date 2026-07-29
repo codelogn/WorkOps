@@ -88,4 +88,7 @@ public interface ISettingsService
     Task<bool> SetAnimatedLightingEffectColorAsync(string color);
     Task<bool> GetAnimatedLightingEffectDimOnUnfocusAsync();
     Task<bool> SetAnimatedLightingEffectDimOnUnfocusAsync(bool value);
+    // CSV of window target keys the effect applies to (see WindowGlowTargets in the UI layer).
+    Task<string> GetAnimatedLightingEffectTargetsAsync();
+    Task<bool> SetAnimatedLightingEffectTargetsAsync(string targetsCsv);
 }

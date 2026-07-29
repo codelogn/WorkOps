@@ -939,6 +939,7 @@ public partial class SettingsWindow : Window
         var lightingEffectStyle = settingsService != null ? await settingsService.GetAnimatedLightingEffectStyleAsync() : "Off";
         var lightingEffectColor = settingsService != null ? await settingsService.GetAnimatedLightingEffectColorAsync() : "#0A84FF";
         var lightingEffectDimOnUnfocus = settingsService != null ? await settingsService.GetAnimatedLightingEffectDimOnUnfocusAsync() : true;
+        var lightingEffectTargets = settingsService != null ? await settingsService.GetAnimatedLightingEffectTargetsAsync() : WindowGlowTargets.DefaultTargetsCsv;
         var useCommonStyle = settingsService != null ? await settingsService.GetUseCommonWindowStyleAsync() : true;
         var desktopSearchWidgetEnabled = settingsService != null ? await settingsService.GetDesktopSearchWidgetEnabledAsync() : false;
         var desktopTerminalWidgetEnabled = settingsService != null ? await settingsService.GetDesktopTerminalWidgetEnabledAsync() : false;
@@ -1021,6 +1022,20 @@ public partial class SettingsWindow : Window
                     WindowStylingHelper.RefreshAllOpenWindows(settingsService);
                 }
             });
+
+            var selectedTargets = new HashSet<string>(
+                WinWork.Core.Utils.LightingTargets.Parse(lightingEffectTargets), StringComparer.OrdinalIgnoreCase);
+            AddMultiSelectSetting("Apply lighting effect to these windows:",
+                WindowGlowTargets.Catalog.Select(t => (t.Key, t.Label)).ToArray(),
+                selectedTargets,
+                async keys =>
+                {
+                    if (settingsService != null)
+                    {
+                        await settingsService.SetAnimatedLightingEffectTargetsAsync(WinWork.Core.Utils.LightingTargets.Format(keys));
+                        WindowStylingHelper.RefreshAllOpenWindows(settingsService);
+                    }
+                });
         }
 
         AddCheckBox("Show tree view icons", showTreeIcons);
@@ -4873,6 +4888,62 @@ public partial class SettingsWindow : Window
         panel.Children.Add(labelBlock);
         panel.Children.Add(comboBox);
     SettingsContentPanel.Children.Add(panel);
+    }
+
+    /// <summary>
+    /// Renders a labeled multi-select checklist. Each toggle immediately reports the full
+    /// set of currently-checked keys via <paramref name="onChanged"/>.
+    /// </summary>
+    private void AddMultiSelectSetting(string label, (string Key, string Label)[] options,
+        ISet<string> selectedKeys, Func<IReadOnlyList<string>, Task> onChanged)
+    {
+        var outer = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
+        outer.Children.Add(new TextBlock
+        {
+            Text = label,
+            Foreground = GetForegroundBrush(),
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+
+        var list = new StackPanel { Orientation = Orientation.Vertical };
+        var checks = new List<CheckBox>();
+
+        async void ReportChange()
+        {
+            var keys = checks.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+            try { await onChanged(keys); }
+            catch (Exception ex) { FileLogger.LogException(ex, $"Failed to update multi-select '{label}'"); }
+        }
+
+        foreach (var (key, optLabel) in options)
+        {
+            var cb = new CheckBox
+            {
+                Content = optLabel,
+                Tag = key,
+                IsChecked = selectedKeys.Contains(key),
+                Foreground = GetForegroundBrush(),
+                FontSize = 13,
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            cb.Checked += (s, e) => ReportChange();
+            cb.Unchecked += (s, e) => ReportChange();
+            checks.Add(cb);
+            list.Children.Add(cb);
+        }
+
+        outer.Children.Add(new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12, 10, 12, 4),
+            Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255)),
+            Child = list
+        });
+
+        SettingsContentPanel.Children.Add(outer);
     }
 
     private void AddTransparencySlider(string label, double value)

@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using WinWork.Core.Services;
+using WinWork.Core.Utils;
 
 namespace WinWork.UI.Utils;
 
@@ -92,11 +93,13 @@ public static class WindowGlowEffect
             string style;
             string colorHex;
             bool dimOnUnfocus;
+            string targetsCsv;
             try
             {
                 style = await settingsService.GetAnimatedLightingEffectStyleAsync();
                 colorHex = await settingsService.GetAnimatedLightingEffectColorAsync();
                 dimOnUnfocus = await settingsService.GetAnimatedLightingEffectDimOnUnfocusAsync();
+                targetsCsv = await settingsService.GetAnimatedLightingEffectTargetsAsync();
             }
             catch
             {
@@ -105,7 +108,11 @@ public static class WindowGlowEffect
 
             window.SetValue(DimOnUnfocusProperty, dimOnUnfocus);
 
-            if (string.IsNullOrWhiteSpace(style) || string.Equals(style, "Off", StringComparison.OrdinalIgnoreCase))
+            // Only apply to windows the user has selected as targets.
+            var targetKey = WindowGlowTargets.GetKeyForWindow(window);
+            var isTargeted = targetKey != null && LightingTargets.Contains(targetsCsv, targetKey);
+
+            if (!isTargeted || string.IsNullOrWhiteSpace(style) || string.Equals(style, "Off", StringComparison.OrdinalIgnoreCase))
                 Disable(window, border);
             else
                 Enable(window, border, style, colorHex);

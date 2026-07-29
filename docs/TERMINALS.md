@@ -97,11 +97,26 @@ TerminalsConfigJson TEXT NULL   -- JSON-serialized TerminalsConfig object (max 2
         "startupDirectory": "C:\\Projects",
         "startupCommand": ""
       },
-      "credentialKey": null
+      "credentialKey": null,
+      "appearance": {
+        "scheme": "Solarized Dark",
+        "fontFamily": "Cascadia Mono",
+        "fontSize": 14,
+        "opacity": 0.9,
+        "cursorStyle": "Bar",
+        "cursorBlink": true
+      }
     }
-  ]
+  ],
+  "defaultAppearance": null
 }
 ```
+
+**`appearance`** is optional and per-profile; every field within it is independently optional too,
+falling back to the workspace's `defaultAppearance` and then to a built-in scheme — see
+[Appearance](#appearance-mac-style-themes-fonts-and-transparency) below. It lives in this same
+JSON blob rather than a new table so it syncs across devices for free, the same as the rest of a
+profile's configuration.
 
 **Profile modes:** `Local`, `SSH`, `ServerRef` ("Saved Server" in the editor — connects using a saved
 vault Server item's host/username/credentials instead of its own; see [SERVERS.md](SERVERS.md))
@@ -143,6 +158,12 @@ Shown only when `LinkType == Terminals`. Displays:
 | Auth type set but no credential stored | ⚠ Auth configured but no credential stored yet. Open Configure to set it. |
 
 **Save is always allowed — warnings never block.**
+
+**Shell path resolution:** local shells are launched from their real install path rather than a
+bare name, so WinWork skips the Microsoft Store *App Execution Alias* stub
+(`…\WindowsApps\pwsh.exe`) that otherwise fails with `pwsh.exe - Application Error (0xC0000142)`.
+If a profile requests **pwsh** but PowerShell 7 is not installed, WinWork falls back to Windows
+PowerShell (`powershell.exe`) so the session still opens.
 
 ---
 
@@ -233,7 +254,9 @@ Opens when a Terminals item is activated (clicked/opened).
 
 ```
 +--[ WinWork Terminal: Dev Environment ]-------------------+
-| [ Dev Server ● ] [ Local PS ● ] [ Build Box ○ ]  [ + ]  |
+| Find [ error        ] Aa ab .*  ↑ ↓  3 of 17   □All tabs |
++----------------------------------------------------------+
+| [ ● Dev Server ✕ ] [ ● Local PS ✕ ] [ ○ Build Box ✕ ] [＋]|
 +----------------------------------------------------------+
 |                                                          |
 |  admin@dev-server:/opt/app$  tmux attach                |
@@ -243,14 +266,108 @@ Opens when a Terminals item is activated (clicked/opened).
 +----------------------------------------------------------+
 ```
 
+(The find bar is hidden until `Ctrl+Shift+F`.)
+
 ### Tab Behaviour
 
 - One tab per configured profile, in `order` sequence
-- Green dot `●` = connected/running, grey dot `○` = disconnected or error
+- Green dot `●` = connected, amber `●` = shell starting, grey `○` = disconnected or error
+- While a shell starts, its pane shows an animated loading spinner over a translucent scrim, so a
+  workspace with several tabs never looks like it just launched blank panes
 - Clicking a disconnected tab shows a **Reconnect** button in that tab's content area
-- Closing a tab does not close the window — remaining tabs continue running
+- Each tab has a `✕` close button; `Ctrl+Shift+W` closes the active pane if the tab has more than
+  one (see [Split Panes](#split-panes-ctrlshiftd--ctrlshifte)), otherwise the whole tab. Closing a
+  tab does not close the window — remaining tabs continue running
+- The trailing `＋` tab opens another terminal. With more than one profile configured it offers a
+  menu to pick which; with exactly one it opens a second instance of that profile
+- **Double-click a tab** to rename it. The new name is saved back to the active pane's profile
+- **Drag a tab** to reorder it. The new order is saved back to the profiles' `order` values
+- **Right-click a pane → "New Tab, Same Directory"** opens another tab for the same profile,
+  starting in whatever directory that pane's shell is currently in (Mac Terminal's Cmd+T
+  behaviour). Local-only: an SSH tab's local `ssh.exe` process has no meaningful "current
+  directory" to inherit. Detection reads the shell process's own Win32 working directory, which
+  tracks `cd` reliably in **cmd.exe** and **WSL**; PowerShell/pwsh keep their own location stack
+  and don't reliably expose it this way, so those fall back to the profile's configured startup
+  directory instead of guessing wrong
 - Closing the window terminates all active sessions
-- Tabs open concurrently up to `maxAutoOpenTabs`; additional profiles are queued
+- Tabs open up to `maxAutoOpenTabs`; additional profiles are queued
+
+### Appearance (Mac-style themes, fonts, and transparency)
+
+Each profile can set its own look, configured in the Terminals editor and stored in the profile's
+`appearance` block (see [TerminalsConfig Schema](#terminalsconfig-schema)):
+
+- **Color scheme** — Basic, Pro, Homebrew, Novel, Man Page, Ocean, Red Sands, and Grass (close
+  approximations of macOS Terminal.app's built-in profiles of the same name), plus Campbell,
+  Solarized Dark, Solarized Light, Dracula, and Nord. The scheme sets the background, foreground,
+  cursor color, and the full 16-color ANSI palette — so colored command output (`ls`, git status,
+  syntax-highlighted `vim`) is actually remapped to the theme, not just the pane background
+- **Custom background/foreground** — click either swatch in the editor to override the scheme's
+  own colors with any custom color, while keeping its ANSI palette for program output
+- **Font family, size, and line height**
+- **Cursor style** — Block, Underline, or Bar, with independent blink on/off
+- **Background opacity** (30%–100%) — on Windows 11, the workspace window enables the Mica system
+  backdrop, so a profile with reduced opacity shows the desktop through its pane while keeping the
+  window's native title bar (unlike a fully borderless transparent window)
+
+A profile with nothing set falls back to the workspace's own default appearance, then to the Pro
+scheme — an untouched profile costs nothing extra in the saved JSON.
+
+### Copy-on-Select and Clickable Links
+
+- Dragging a selection copies it to the clipboard immediately, the same as macOS Terminal —
+  `Ctrl+Shift+C` still works for a click-then-copy workflow
+- **Ctrl+hover** a URL (`http://`, `https://`, `www.`) or a Windows path in the output underlines
+  it and shows a hand cursor; **Ctrl+click** opens it — a URL in the system browser, a path in its
+  registered application. Only `http`, `https`, and local file paths are ever launched, and the
+  target is validated before opening
+
+### Scrollback, Selection and Copy
+
+- Scrollback holds **10,000 lines** per tab
+- Scroll with the mouse wheel or the scrollbar; `Shift+PageUp` / `Shift+PageDown` move a page,
+  `Ctrl+Shift+Home` jumps to the top and `Ctrl+Shift+End` back to live output
+- The view stays where you put it while output arrives; typing anything returns to the bottom
+- Click and drag to select; double-click selects a word, triple-click a line
+- `Ctrl+Shift+C` copies the selection, `Ctrl+Shift+V` (or `Shift+Insert`) pastes, and
+  `Ctrl+Shift+A` selects everything. Right-click for the same actions as a menu
+- `Ctrl+C` is left alone — it still sends an interrupt to the shell
+- On the alternate screen (vim, less, htop) there is no scrollback, so the scrollbar hides and
+  the wheel is passed to the application
+
+### Find (Ctrl+Shift+F)
+
+- `Ctrl+Shift+F` opens a find bar above the tabs; `Esc` closes it and returns focus to the terminal
+- `Enter` / `Shift+Enter` step through matches, as do the `↑` / `↓` buttons, wrapping at the ends
+- The counter reads `3 of 17`; every match is highlighted, with the current one in a stronger colour
+- `Aa` matches case, `ab` matches whole words, and `.*` switches to a regular expression. A
+  half-typed regex simply reports no matches rather than erroring
+- **All tabs** widens the search to every open terminal; stepping through results switches tabs
+- **Copy matches** puts every matching line on the clipboard, labelled by tab when searching
+  across several
+
+> Terminal shortcuts use `Ctrl+Shift` rather than plain `Ctrl` so that no control character is
+> taken away from the shell — `^C`, `^F` and `^W` all still reach the running program.
+
+### Split Panes (Ctrl+Shift+D / Ctrl+Shift+E)
+
+Any tab can be split into multiple independent panes, iTerm2 Cmd+D style:
+
+- `Ctrl+Shift+D` splits the active pane **right** (side by side); `Ctrl+Shift+E` splits it **down**
+  (stacked). Right-click a pane for the same actions, plus **Close Pane**
+- The new pane starts a fresh session for the same profile; drag the divider between two panes to
+  resize them
+- `Alt+Left` / `Alt+Right` move focus between panes; the focused pane gets a blue highlight border
+  once a tab has more than one. The tab's status dot and title always reflect whichever pane is
+  focused
+- `Ctrl+Shift+W` closes just the focused pane when its tab has others, promoting its sibling into
+  the freed space; it only closes the whole tab once a single pane remains
+- **Find** (`Ctrl+Shift+F`) treats every pane as its own searchable target, labelled `Profile` or
+  `Profile (2)` when two panes in the same tab share a profile — "All tabs" then means every pane
+  everywhere
+- Split layout is runtime-only: it resets to one pane per tab the next time the workspace opens.
+  Appearance, however, is per-profile and does persist, so a split pane running the same profile
+  looks the same as the one it came from
 
 ### Session Lifecycle
 
@@ -438,6 +555,27 @@ Setting location: **Settings → Terminal → Show in Windows Explorer context m
   - Exposes `InputStream` (write) and `OutputStream` (read) as `Stream`
   - `Resize(int cols, int rows)` method
   - `Dispose()` terminates process and closes ConPTY
+  - Raises `Exited` (via a thread-pool wait on the process handle) so a shell that dies is
+    reported instead of leaving a blank pane
+
+#### ConPTY interop gotchas (learned the hard way)
+
+Two details in `ConPtySessionService` are easy to get subtly wrong, and both produce
+**`0xC0000142` (`STATUS_DLL_INIT_FAILED`)** — Windows' own *"The application was unable to start
+correctly"* dialog, with a black, dead terminal pane behind it:
+
+1. **`PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` takes the `HPCON` by value.** `UpdateProcThreadAttribute`'s
+   `lpValue` is a pointer for most attributes, but for the pseudoconsole attribute it *is* the
+   handle. Declaring the P/Invoke with `ref IntPtr` passes the **address** of the handle, so the
+   child is attached to a bogus console and fails during loader init. Every shell fails this way,
+   regardless of which shell it is.
+2. **`lpCommandLine` must be a writable buffer.** `CreateProcessW` temporarily writes a null into
+   the string while splitting off `argv[0]`. Declaring it as `string` lets the OS mutate the
+   managed heap; use `StringBuilder`.
+
+Note that `0xC0000142` does **not** make the process exit promptly — Windows keeps it alive behind
+the modal error dialog until a human clicks OK. A short "did it exit?" check after `CreateProcess`
+will therefore always pass, which is why the failure has to be caught by a long-lived exit watcher.
 - `apps/desktop/WinWork.Core/Services/SshSessionLauncher.cs`
   - Builds `ProcessStartInfo` for `ssh.exe`
   - Resolves key path and credential from `ISecretStorage`
@@ -557,6 +695,14 @@ Setting location: **Settings → Terminal → Show in Windows Explorer context m
 - [ ] Existing Terminal type 8 items open and behave identically as before
 - [ ] TerminalsConfig JSON round-trip is stable (no data loss on save and reload)
 - [ ] Full build and publish succeeds with 0 errors
+- [ ] Setting a scheme, font, cursor style, and opacity on one profile applies live, survives
+      closing and reopening the workspace, and does not leak onto other profiles
+- [ ] Colored command output (e.g. `ls`/git status) is actually remapped under a non-default
+      scheme, not just the background
+- [ ] Splitting a pane right and down, resizing the divider, typing in each pane independently,
+      and closing one pane all work with no orphaned session left running
+- [ ] "New Tab, Same Directory" from a shell that has `cd`'d elsewhere opens the new tab there for
+      cmd.exe/WSL, and falls back to the profile's startup directory for PowerShell
 
 ---
 
@@ -570,5 +716,5 @@ Setting location: **Settings → Terminal → Show in Windows Explorer context m
 | Session recording and replay | Buffer ConPTY I/O stream per session |
 | Job completion notifications | Watch stdout patterns and fire WinWork notifications |
 | Workspace profiles | Group terminal workspaces, web links, and app launchers into one launch action |
-| Split panes | Multiple ConPTY instances within one tab |
+| Persisted split layouts | Remember a tab's pane arrangement across workspace reopens |
 | Command history search | Cross-tab searchable history backed by captured ConPTY output |

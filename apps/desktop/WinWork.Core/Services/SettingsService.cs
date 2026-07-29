@@ -63,6 +63,7 @@ public class SettingsService : ISettingsService
         { "AnimatedLightingEffectStyle", "Off" },
         { "AnimatedLightingEffectColor", "#0A84FF" },
         { "AnimatedLightingEffectDimOnUnfocus", "true" },
+        { "AnimatedLightingEffectTargets", "DockBar" },
     };
 
     private static readonly HashSet<string> ValidWidgetModes =
@@ -210,6 +211,17 @@ public class SettingsService : ISettingsService
     public async Task<bool> SetAnimatedLightingEffectDimOnUnfocusAsync(bool value)
     {
         return await SetSettingAsync("AnimatedLightingEffectDimOnUnfocus", value);
+    }
+
+    public async Task<string> GetAnimatedLightingEffectTargetsAsync()
+    {
+        var value = await GetSettingAsync("AnimatedLightingEffectTargets");
+        return value ?? "DockBar";
+    }
+
+    public async Task<bool> SetAnimatedLightingEffectTargetsAsync(string targetsCsv)
+    {
+        return await SetSettingAsync("AnimatedLightingEffectTargets", targetsCsv ?? string.Empty);
     }
 
     public async Task<bool> GetDesktopSearchWidgetEnabledAsync()

@@ -2631,7 +2631,10 @@ public partial class App : Application
                 try
                 {
                     var config = e.Config ?? WinWork.Models.TerminalsConfig.CreateDefault();
-                    var window = new WinWork.UI.Views.TerminalWorkspaceWindow(config, e.Link.Name);
+                    var link = e.Link;
+                    var window = new WinWork.UI.Views.TerminalWorkspaceWindow(
+                        config, link.Name,
+                        persistProfiles: updated => _ = SaveTerminalProfilesAsync(link, updated));
                     window.Show();
                 }
                 catch (Exception ex)
@@ -2642,6 +2645,25 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+        }
+    }
+
+    /// <summary>Saves tab renames and reordering made inside an open terminal workspace.</summary>
+    private async Task SaveTerminalProfilesAsync(WinWork.Models.Link link, WinWork.Models.TerminalsConfig config)
+    {
+        try
+        {
+            using var scope = Services!.CreateScope();
+            var linkService = scope.ServiceProvider.GetService<WinWork.Core.Interfaces.ILinkService>();
+            if (linkService == null) return;
+
+            link.TerminalsConfigJson = config.ToJson();
+            link.UpdatedAt = DateTime.UtcNow;
+            await linkService.UpdateLinkAsync(link);
+        }
+        catch (Exception ex)
+        {
+            WinWork.UI.Utils.FileLogger.Log($"Failed to save terminal workspace profiles: {ex.Message}");
         }
     }
 

@@ -124,5 +124,7 @@ public class StartupUpgradeServiceTests
         public Task<bool> SetAnimatedLightingEffectColorAsync(string color) => Task.FromResult(true);
         public Task<bool> GetAnimatedLightingEffectDimOnUnfocusAsync() => Task.FromResult(true);
         public Task<bool> SetAnimatedLightingEffectDimOnUnfocusAsync(bool value) => Task.FromResult(true);
+        public Task<string> GetAnimatedLightingEffectTargetsAsync() => Task.FromResult("DockBar");
+        public Task<bool> SetAnimatedLightingEffectTargetsAsync(string targetsCsv) => Task.FromResult(true);
     }
 }

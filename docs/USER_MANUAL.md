@@ -337,6 +337,7 @@ Open the **ToDo List** window for an Excel-style grid of your tasks (Name, Paren
 - Use **Save All** to persist changes; filters and group-by still apply
 - **Parent picker**: click a Parent cell and just start typing to filter the list like a search box — it narrows to matching parents (case-insensitive, matches anywhere) as you type
 - **Sheet tabs (Excel-style)**: right-click a Parent cell → **🗂 View as Tab** to open that parent as a tab along the bottom. Selecting a parent tab filters the grid to that parent's **direct children**; the **All** tab shows everything. New rows added while a parent tab is active automatically get that parent. Open tabs are remembered next time you open the window.
+- **Bulk actions**: check the box in the leftmost column on one or more rows (or check the header box to select all visible rows) to reveal a toolbar for **Delete**, **Set Status**, **Set Parent**, **Set Priority**, **Set Due Date**, and **Add Tags** (adds to each item's existing tags). **✕ Clear Selection** deselects everything.
 
 This is a view of existing **ToDo** items — separate from the **Spreadsheet** link type.
 
@@ -592,7 +593,8 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
   - **Rainbow Glow** — the rotating rainbow border plus a soft outer halo whose color cycles through the spectrum in sync.
 - **Lighting effect color** — applies to the **Breathing Glow** style; the rainbow styles use the full color spectrum. Pick any color via the color dialog; applies live to every open window.
 - **Dim glow on unfocused windows** (on by default) — only the active window animates at full strength; other open windows settle into a quiet, calmer glow. Turn off to have every open window keep animating at full strength regardless of focus.
-- All styles apply live to every open window and are remembered between sessions.
+- **Apply lighting effect to these windows** — a checklist of windows (Dock / Control Bar, Main Window, To Do List, Spreadsheet, Whiteboard, Notes, Settings, Edge Dock, Global Search, AI Chat, Terminal Workspace). Only the checked windows get the effect. **Defaults to the Dock / Control Bar** — check more windows to extend it.
+- The style, color, focus, and window selection all apply live to every open window and are remembered between sessions.
 
 ### AI Chat
 - **Settings > Advanced > AI Chat** — configure in-app natural language assistant

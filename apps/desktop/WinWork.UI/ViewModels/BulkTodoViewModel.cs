@@ -46,6 +46,7 @@ public class BulkTodoRowViewModel : ViewModelBase
     private int? _priority;
     private DateTime? _dueDate;
     private bool _isModified;
+    private bool _isSelected;
 
     public int? Id
     {
@@ -56,6 +57,7 @@ public class BulkTodoRowViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(IsNew));
                 OnPropertyChanged(nameof(IsPendingSave));
+                OnPropertyChanged(nameof(CanSelect));
             }
         }
     }
@@ -69,9 +71,20 @@ public class BulkTodoRowViewModel : ViewModelBase
             {
                 IsModified = true;
                 OnPropertyChanged(nameof(IsPendingSave));
+                OnPropertyChanged(nameof(CanSelect));
             }
         }
     }
+
+    // Bulk-selection checkbox state (not persisted, not a "modified" field)
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetProperty(ref _isSelected, value);
+    }
+
+    // Blank placeholder rows can't be selected — there's nothing to bulk-act on yet
+    public bool CanSelect => !(IsNew && string.IsNullOrWhiteSpace(_name));
 
     public LinkItemFlat? SelectedParent
     {
@@ -168,6 +181,13 @@ public class BulkTodoViewModel : ViewModelBase
     private bool _hideCompleted;
     private bool _recentCompletedOnly;
 
+    // Bulk-action input values (the toolbar fields the user fills in before "Apply")
+    private string _bulkStatusValue = ToDoStatus.ValidStatuses.FirstOrDefault() ?? "Not Started";
+    private LinkItemFlat? _bulkParentValue;
+    private int? _bulkPriorityValue;
+    private DateTime? _bulkDueDateValue;
+    private string _bulkTagsValue = string.Empty;
+
     // Debounced on-change auto-save
     private readonly DispatcherTimer _autoSaveTimer;
     private readonly HashSet<BulkTodoRowViewModel> _pendingRows = new();
@@ -217,6 +237,15 @@ public class BulkTodoViewModel : ViewModelBase
     public ICommand ViewParentAsTabCommand { get; }
     public ICommand CloseTabCommand { get; }
 
+    // Bulk-selection actions
+    public ICommand DeleteSelectedCommand { get; }
+    public ICommand ClearSelectionCommand { get; }
+    public ICommand ApplyBulkStatusCommand { get; }
+    public ICommand ApplyBulkParentCommand { get; }
+    public ICommand ApplyBulkPriorityCommand { get; }
+    public ICommand ApplyBulkDueDateCommand { get; }
+    public ICommand ApplyBulkTagsCommand { get; }
+
     public BulkTodoViewModel(ILinkService linkService, ITagService tagService, ISettingsService settingsService)
     {
         _linkService = linkService;
@@ -244,6 +273,14 @@ public class BulkTodoViewModel : ViewModelBase
         RefreshCommand = new AsyncRelayCommand(LoadAsync);
         ViewParentAsTabCommand = new RelayCommand<object>(ViewParentAsTab);
         CloseTabCommand = new RelayCommand<ParentTabViewModel>(CloseTab);
+
+        DeleteSelectedCommand = new AsyncRelayCommand(DeleteSelectedAsync, () => HasSelection);
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => HasSelection);
+        ApplyBulkStatusCommand = new RelayCommand(ApplyBulkStatus, () => HasSelection);
+        ApplyBulkParentCommand = new RelayCommand(ApplyBulkParent, () => HasSelection);
+        ApplyBulkPriorityCommand = new RelayCommand(ApplyBulkPriority, () => HasSelection);
+        ApplyBulkDueDateCommand = new RelayCommand(ApplyBulkDueDate, () => HasSelection);
+        ApplyBulkTagsCommand = new RelayCommand(ApplyBulkTags, () => HasSelection && !string.IsNullOrWhiteSpace(_bulkTagsValue));
 
         _autoSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _autoSaveTimer.Tick += async (s, e) => await FlushPendingRowsAsync();
@@ -299,6 +336,14 @@ public class BulkTodoViewModel : ViewModelBase
             OnPropertyChanged(nameof(TitleText));
             OnPropertyChanged(nameof(PersistedRowCount));
         }
+
+        // Keep the bulk-selection toolbar / header checkbox in sync
+        if (e.PropertyName is nameof(BulkTodoRowViewModel.IsSelected) or nameof(BulkTodoRowViewModel.CanSelect))
+        {
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(HasSelection));
+            OnPropertyChanged(nameof(IsAllSelected));
+        }
     }
 
     private async Task FlushPendingRowsAsync()
@@ -318,25 +363,33 @@ public class BulkTodoViewModel : ViewModelBase
     public string NameFilter
     {
         get => _nameFilter;
-        set { if (SetProperty(ref _nameFilter, value)) Rows.Refresh(); }
+        set { if (SetProperty(ref _nameFilter, value)) RefreshRowsView(); }
     }
 
     public string ParentFilter
     {
         get => _parentFilter;
-        set { if (SetProperty(ref _parentFilter, value)) Rows.Refresh(); }
+        set { if (SetProperty(ref _parentFilter, value)) RefreshRowsView(); }
     }
 
     public string TagsFilter
     {
         get => _tagsFilter;
-        set { if (SetProperty(ref _tagsFilter, value)) Rows.Refresh(); }
+        set { if (SetProperty(ref _tagsFilter, value)) RefreshRowsView(); }
     }
 
     public string StatusFilter
     {
         get => _statusFilter;
-        set { if (SetProperty(ref _statusFilter, value)) Rows.Refresh(); }
+        set { if (SetProperty(ref _statusFilter, value)) RefreshRowsView(); }
+    }
+
+    // Refreshes the filtered view and re-syncs the "select all" checkbox, whose
+    // meaning (all *visible* rows selected) depends on which rows the filter shows.
+    private void RefreshRowsView()
+    {
+        Rows.Refresh();
+        OnPropertyChanged(nameof(IsAllSelected));
     }
 
     public string StatusMessage
@@ -366,19 +419,74 @@ public class BulkTodoViewModel : ViewModelBase
     public bool HideCompleted
     {
         get => _hideCompleted;
-        set { if (SetProperty(ref _hideCompleted, value)) Rows.Refresh(); }
+        set { if (SetProperty(ref _hideCompleted, value)) RefreshRowsView(); }
     }
 
     public bool RecentCompletedOnly
     {
         get => _recentCompletedOnly;
-        set { if (SetProperty(ref _recentCompletedOnly, value)) Rows.Refresh(); }
+        set { if (SetProperty(ref _recentCompletedOnly, value)) RefreshRowsView(); }
     }
 
     public bool IsLoading
     {
         get => _isLoading;
         set => SetProperty(ref _isLoading, value);
+    }
+
+    // ── Bulk selection ───────────────────────────────────────────────────────
+
+    public IReadOnlyList<BulkTodoRowViewModel> SelectedRows =>
+        AllRows.Where(r => r.IsSelected && r.CanSelect).ToList();
+
+    public int SelectedCount => AllRows.Count(r => r.IsSelected && r.CanSelect);
+
+    public bool HasSelection => SelectedCount > 0;
+
+    // Tri-state would be more precise, but a plain checkbox (checked only when every
+    // currently visible row is selected) keeps the header control simple and predictable.
+    public bool IsAllSelected
+    {
+        get
+        {
+            var visible = Rows.Cast<BulkTodoRowViewModel>().Where(r => r.CanSelect).ToList();
+            return visible.Count > 0 && visible.All(r => r.IsSelected);
+        }
+        set
+        {
+            foreach (var row in Rows.Cast<BulkTodoRowViewModel>().Where(r => r.CanSelect).ToList())
+                row.IsSelected = value;
+        }
+    }
+
+    public string BulkStatusValue
+    {
+        get => _bulkStatusValue;
+        set => SetProperty(ref _bulkStatusValue, value);
+    }
+
+    public LinkItemFlat? BulkParentValue
+    {
+        get => _bulkParentValue;
+        set => SetProperty(ref _bulkParentValue, value);
+    }
+
+    public int? BulkPriorityValue
+    {
+        get => _bulkPriorityValue;
+        set => SetProperty(ref _bulkPriorityValue, value);
+    }
+
+    public DateTime? BulkDueDateValue
+    {
+        get => _bulkDueDateValue;
+        set => SetProperty(ref _bulkDueDateValue, value);
+    }
+
+    public string BulkTagsValue
+    {
+        get => _bulkTagsValue;
+        set => SetProperty(ref _bulkTagsValue, value);
     }
 
     // ── Load ───────────────────────────────────────────────────────────────
@@ -435,6 +543,9 @@ public class BulkTodoViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasPendingChanges));
             OnPropertyChanged(nameof(TitleText));
             OnPropertyChanged(nameof(PersistedRowCount));
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(HasSelection));
+            OnPropertyChanged(nameof(IsAllSelected));
         }
         catch (Exception ex)
         {
@@ -627,6 +738,109 @@ public class BulkTodoViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasPendingChanges));
         OnPropertyChanged(nameof(TitleText));
         OnPropertyChanged(nameof(PersistedRowCount));
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(IsAllSelected));
+    }
+
+    // ── Bulk actions on selected rows ────────────────────────────────────────
+
+    private async Task DeleteSelectedAsync()
+    {
+        var rows = SelectedRows;
+        if (rows.Count == 0) return;
+
+        var result = System.Windows.MessageBox.Show(
+            $"Delete {rows.Count} selected item(s)?", "Confirm Delete",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Question);
+        if (result != System.Windows.MessageBoxResult.Yes) return;
+
+        foreach (var row in rows)
+        {
+            if (!row.IsNew)
+                await _linkService.DeleteLinkAsync(row.Id!.Value);
+            Unsubscribe(row);
+            _pendingRows.Remove(row);
+            AllRows.Remove(row);
+        }
+
+        EnsureBlankRows();
+        DataChanged?.Invoke(this, EventArgs.Empty);
+        StatusMessage = $"{rows.Count} item(s) deleted";
+        OnPropertyChanged(nameof(HasPendingChanges));
+        OnPropertyChanged(nameof(TitleText));
+        OnPropertyChanged(nameof(PersistedRowCount));
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(IsAllSelected));
+    }
+
+    private void ClearSelection()
+    {
+        foreach (var row in AllRows.Where(r => r.IsSelected).ToList())
+            row.IsSelected = false;
+    }
+
+    // Setting a row's persisted properties below reuses the existing auto-save
+    // pipeline (OnRowPropertyChanged → debounced SaveRowAsync) — no separate save path needed.
+
+    private void ApplyBulkStatus()
+    {
+        var rows = SelectedRows;
+        if (rows.Count == 0 || string.IsNullOrWhiteSpace(BulkStatusValue)) return;
+        foreach (var row in rows)
+            row.Status = BulkStatusValue;
+        StatusMessage = $"Status set to \"{BulkStatusValue}\" for {rows.Count} item(s)";
+    }
+
+    private void ApplyBulkParent()
+    {
+        var rows = SelectedRows;
+        if (rows.Count == 0) return;
+        foreach (var row in rows)
+            row.SelectedParent = BulkParentValue;
+        StatusMessage = $"Parent updated for {rows.Count} item(s)";
+    }
+
+    private void ApplyBulkPriority()
+    {
+        var rows = SelectedRows;
+        if (rows.Count == 0) return;
+        foreach (var row in rows)
+            row.Priority = BulkPriorityValue;
+        StatusMessage = $"Priority updated for {rows.Count} item(s)";
+    }
+
+    private void ApplyBulkDueDate()
+    {
+        var rows = SelectedRows;
+        if (rows.Count == 0) return;
+        foreach (var row in rows)
+            row.DueDate = BulkDueDateValue;
+        StatusMessage = $"Due date updated for {rows.Count} item(s)";
+    }
+
+    private void ApplyBulkTags()
+    {
+        var rows = SelectedRows;
+        if (rows.Count == 0 || string.IsNullOrWhiteSpace(BulkTagsValue)) return;
+
+        var tagsToAdd = BulkTagsValue.Split(',')
+            .Select(t => t.Trim())
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .ToList();
+        if (tagsToAdd.Count == 0) return;
+
+        foreach (var row in rows)
+        {
+            var existing = row.TagsString.Split(',')
+                .Select(t => t.Trim())
+                .Where(t => !string.IsNullOrWhiteSpace(t));
+            row.TagsString = string.Join(", ", existing.Concat(tagsToAdd).Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+        BulkTagsValue = string.Empty;
+        StatusMessage = $"Tags added for {rows.Count} item(s)";
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────

@@ -138,6 +138,24 @@ public partial class BulkTodoWindow : Window
         TodoGrid.BeginEdit();
     }
 
+    // ── Bulk-selection checkboxes ───────────────────────────────────────────
+    // WPF's DataGrid does not reliably push a TemplateColumn CheckBox's TwoWay
+    // binding back to the row when the container is virtualized/recycled, so the
+    // row/header selection state is set explicitly here instead of relying solely
+    // on the binding's write-back.
+
+    private void RowSelectCheckBox_CheckedChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox cb && cb.DataContext is BulkTodoRowViewModel row)
+            row.IsSelected = cb.IsChecked == true;
+    }
+
+    private void SelectAllCheckBox_CheckedChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox cb)
+            ViewModel.IsAllSelected = cb.IsChecked == true;
+    }
+
     private void TodoGrid_RowEditEnding(object sender, DataGridRowEditEndingEventArgs e)
     {
         if (e.EditAction != DataGridEditAction.Commit) return;

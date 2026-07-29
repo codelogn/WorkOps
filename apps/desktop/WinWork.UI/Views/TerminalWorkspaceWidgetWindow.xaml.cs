@@ -474,7 +474,9 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         try
         {
             var config = TerminalsConfig.FromJson(link.TerminalsConfigJson) ?? TerminalsConfig.CreateDefault();
-            var window = new TerminalWorkspaceWindow(config, link.Name);
+            var window = new TerminalWorkspaceWindow(
+                config, link.Name,
+                persistProfiles: updated => _ = SaveWorkspaceProfilesAsync(link, updated));
             window.Show();
         }
         catch (Exception ex)
@@ -547,6 +549,25 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         {
             MessageBox.Show($"Failed to add profile:\n{ex.Message}", "WinWork Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>Saves tab renames and reordering made inside an open workspace window.</summary>
+    private async Task SaveWorkspaceProfilesAsync(Link workspaceLink, TerminalsConfig config)
+    {
+        try
+        {
+            var linkService = ((App?)App.Current)?.Services?.GetService<ILinkService>();
+            if (linkService == null) return;
+
+            workspaceLink.TerminalsConfigJson = config.ToJson();
+            workspaceLink.UpdatedAt = DateTime.UtcNow;
+            await linkService.UpdateLinkAsync(workspaceLink);
+            RefreshWorkspaces();
+        }
+        catch (Exception ex)
+        {
+            WinWork.UI.Utils.FileLogger.Log($"Failed to save terminal workspace profiles: {ex.Message}");
         }
     }
 

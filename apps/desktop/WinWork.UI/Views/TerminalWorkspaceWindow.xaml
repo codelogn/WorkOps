@@ -8,28 +8,189 @@
         WindowStyle="SingleBorderWindow"
         Background="#FF1E1E2E">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+        <!-- Compact toolbar button, matching the spreadsheet find bar -->
+        <Style x:Key="FindBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Margin" Value="3,0,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#55FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Aa / ab / .* option toggles -->
+        <Style x:Key="FindToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#33FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="#5B9BD5"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Tab Strip -->
-        <TabControl x:Name="TabStrip" Grid.Row="0" Grid.RowSpan="2"
+        <!-- ═══ Find bar (Ctrl+Shift+F) ══════════════════════════════════════ -->
+        <Border x:Name="FindBar" Grid.Row="0"
+                Background="#FF252538"
+                BorderBrush="#33FFFFFF" BorderThickness="0,0,0,1"
+                Padding="8,6"
+                Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel LastChildFill="False">
+
+                <TextBlock DockPanel.Dock="Left" Text="Find"
+                           Foreground="#AAFFFFFF" FontSize="12"
+                           VerticalAlignment="Center" Margin="2,0,8,0"/>
+
+                <Border DockPanel.Dock="Left" CornerRadius="4" Width="240"
+                        Background="#22FFFFFF" BorderThickness="1">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="#665B9BD5"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding PatternIsInvalid}" Value="True">
+                                    <Setter Property="BorderBrush" Value="#FFCD5C5C"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBox x:Name="FindTextBox"
+                             Text="{Binding FindText, UpdateSourceTrigger=PropertyChanged}"
+                             Background="Transparent" Foreground="White" CaretBrush="White"
+                             BorderThickness="0" Padding="6,4" FontSize="12"
+                             VerticalContentAlignment="Center"
+                             KeyDown="FindTextBox_KeyDown"/>
+                </Border>
+
+                <ToggleButton DockPanel.Dock="Left" Content="Aa"
+                              Style="{StaticResource FindToggleStyle}"
+                              IsChecked="{Binding MatchCase, Mode=TwoWay}"
+                              ToolTip="Match case"/>
+                <ToggleButton DockPanel.Dock="Left" Content="ab"
+                              Style="{StaticResource FindToggleStyle}"
+                              IsChecked="{Binding WholeWord, Mode=TwoWay}"
+                              ToolTip="Match whole word"/>
+                <ToggleButton DockPanel.Dock="Left" Content=".*"
+                              Style="{StaticResource FindToggleStyle}"
+                              IsChecked="{Binding UseRegex, Mode=TwoWay}"
+                              ToolTip="Use regular expression"/>
+
+                <Button DockPanel.Dock="Left" Content="&#x2191;"
+                        Style="{StaticResource FindBtnStyle}"
+                        Command="{Binding FindPreviousCommand}"
+                        ToolTip="Previous match (Shift+Enter)"/>
+                <Button DockPanel.Dock="Left" Content="&#x2193;"
+                        Style="{StaticResource FindBtnStyle}"
+                        Command="{Binding FindNextCommand}"
+                        ToolTip="Next match (Enter)"/>
+
+                <TextBlock DockPanel.Dock="Left" Text="{Binding FindStatus}"
+                           Foreground="#AAFFFFFF" FontSize="11"
+                           VerticalAlignment="Center" Margin="10,0,0,0"
+                           MinWidth="70"/>
+
+                <!-- Right-aligned: scope, copy, close -->
+                <Button DockPanel.Dock="Right" Content="&#x2715;"
+                        Style="{StaticResource FindBtnStyle}"
+                        Command="{Binding CloseCommand}"
+                        ToolTip="Close (Esc)"/>
+                <Button DockPanel.Dock="Right" Content="Copy matches"
+                        Style="{StaticResource FindBtnStyle}"
+                        Command="{Binding CopyMatchesCommand}"
+                        ToolTip="Copy every matching line to the clipboard"/>
+                <CheckBox DockPanel.Dock="Right" Content="All tabs"
+                          IsChecked="{Binding SearchAllTabs, Mode=TwoWay}"
+                          Foreground="#CCFFFFFF" FontSize="12"
+                          VerticalAlignment="Center" Margin="0,0,10,0"
+                          ToolTip="Search every open terminal, not just this one"/>
+            </DockPanel>
+        </Border>
+
+        <!-- ═══ Tabs ═════════════════════════════════════════════════════════ -->
+        <TabControl x:Name="TabStrip" Grid.Row="1"
                     Background="#FF1E1E2E"
                     BorderThickness="0">
             <TabControl.ItemContainerStyle>
+                <!-- A full template is needed here: the stock TabItem template paints its own
+                     selected-state background from the system theme and ignores the Background
+                     setter, which left the selected tab light with unreadable white text. -->
                 <Style TargetType="TabItem">
                     <Setter Property="Background" Value="#FF2A2A3E"/>
                     <Setter Property="Foreground" Value="White"/>
                     <Setter Property="BorderThickness" Value="0"/>
                     <Setter Property="Padding" Value="12,6"/>
                     <Setter Property="FontSize" Value="12"/>
-                    <Style.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#FF3A3A5E"/>
-                        </Trigger>
-                    </Style.Triggers>
+                    <Setter Property="AllowDrop" Value="True"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="TabItem">
+                                <Border x:Name="TabRoot"
+                                        Background="{TemplateBinding Background}"
+                                        Padding="{TemplateBinding Padding}"
+                                        Margin="0,0,2,0"
+                                        CornerRadius="4,4,0,0">
+                                    <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="TabRoot" Property="Background" Value="#FF34344E"/>
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="TabRoot" Property="Background" Value="#FF3A3A5E"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
                 </Style>
             </TabControl.ItemContainerStyle>
         </TabControl>

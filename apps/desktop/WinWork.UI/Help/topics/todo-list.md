@@ -18,6 +18,14 @@ The ToDo List is a spreadsheet-style view for managing many tasks at once.
 - Pair with the simpler **To Do** window for a focused single-list view
 - In the **To Do** window, click a column header (Status, Name, Due, Created, Updated, Reminder) to sort by it; click again to reverse the order. The active column shows a ▲/▼ arrow. Your chosen sort is remembered the next time you open the window.
 
+## Bulk actions
+
+- Check the box in the leftmost column on one or more rows — a toolbar appears with **Delete**, **Set Status**, **Set Parent**, **Set Priority**, **Set Due Date**, and **Add Tags**.
+- The checkbox in the column header selects or deselects every currently visible row.
+- **Add Tags** adds the tags you type to each selected item's existing tags rather than replacing them.
+- **✕ Clear Selection** deselects everything.
+- On a narrower window, the bulk-action toolbar wraps onto a second line rather than getting clipped.
+
 ## Assigning a Parent
 
 - Click a **Parent** cell to open the picker, then **just start typing** to filter the list — it works like a search box and narrows to matching parents as you type (matches anywhere in the name, case-insensitive). Pick a match to assign it.

@@ -3,9 +3,11 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
+using WinWork.Core.Utils;
 using WinWork.Data.Repositories;
 using WinWork.Models;
 using WinWork.UI.Utils;
@@ -127,6 +129,106 @@ public class ProfileViewModel : INotifyPropertyChanged
     public string PassphraseStatus => CredentialKey != null ? "● Stored" : "Not set";
     public string PasswordStatus => CredentialKey != null ? "● Stored" : "Not set";
 
+    // ── Appearance ───────────────────────────────────────────────────────────
+
+    private string _appearanceScheme = TerminalColorSchemes.DefaultSchemeName;
+    private string _appearanceBackground = TerminalColorSchemes.Default.Background;
+    private string _appearanceForeground = TerminalColorSchemes.Default.Foreground;
+    private string _appearanceFontFamily = TerminalAppearanceResolver.DefaultFontFamily;
+    private double _appearanceFontSize = TerminalAppearanceResolver.DefaultFontSize;
+    private double _appearanceLineHeight = TerminalAppearanceResolver.DefaultLineHeight;
+    private string _appearanceCursorStyleString = nameof(TerminalCursorStyle.Block);
+    private bool _appearanceCursorBlink = true;
+    private double _appearanceOpacity = TerminalAppearanceResolver.DefaultOpacity;
+
+    public ObservableCollection<string> SchemeOptions { get; } =
+        new(TerminalColorSchemes.All.Select(s => s.Name));
+
+    public ObservableCollection<string> FontFamilyOptions { get; } = new()
+    {
+        "Cascadia Mono", "Consolas", "Cascadia Code", "Courier New", "Lucida Console", "JetBrains Mono", "Fira Code"
+    };
+
+    public ObservableCollection<double> FontSizeOptions { get; } = new() { 10, 11, 12, 13, 14, 16, 18, 20, 24 };
+    public ObservableCollection<double> LineHeightOptions { get; } = new() { 1.0, 1.1, 1.2, 1.4 };
+    public ObservableCollection<string> CursorStyleOptions { get; } = new() { "Block", "Underline", "Bar" };
+
+    public string AppearanceScheme
+    {
+        get => _appearanceScheme;
+        set
+        {
+            _appearanceScheme = value;
+            OnPropertyChanged();
+            // Switching schemes resets colors to that scheme's own; a further custom pick below
+            // can still override them individually afterward.
+            if (TerminalColorSchemes.TryGet(value) is { } scheme)
+            {
+                AppearanceBackground = scheme.Background;
+                AppearanceForeground = scheme.Foreground;
+            }
+        }
+    }
+
+    public string AppearanceBackground
+    {
+        get => _appearanceBackground;
+        set { _appearanceBackground = value; OnPropertyChanged(); OnPropertyChanged(nameof(BackgroundSwatchBrush)); }
+    }
+
+    public string AppearanceForeground
+    {
+        get => _appearanceForeground;
+        set { _appearanceForeground = value; OnPropertyChanged(); OnPropertyChanged(nameof(ForegroundSwatchBrush)); }
+    }
+
+    public string AppearanceFontFamily
+    {
+        get => _appearanceFontFamily;
+        set { _appearanceFontFamily = value; OnPropertyChanged(); }
+    }
+
+    public double AppearanceFontSize
+    {
+        get => _appearanceFontSize;
+        set { _appearanceFontSize = value; OnPropertyChanged(); }
+    }
+
+    public double AppearanceLineHeight
+    {
+        get => _appearanceLineHeight;
+        set { _appearanceLineHeight = value; OnPropertyChanged(); }
+    }
+
+    public string AppearanceCursorStyleString
+    {
+        get => _appearanceCursorStyleString;
+        set { _appearanceCursorStyleString = value; OnPropertyChanged(); }
+    }
+
+    public bool AppearanceCursorBlink
+    {
+        get => _appearanceCursorBlink;
+        set { _appearanceCursorBlink = value; OnPropertyChanged(); }
+    }
+
+    public double AppearanceOpacity
+    {
+        get => _appearanceOpacity;
+        set { _appearanceOpacity = value; OnPropertyChanged(); OnPropertyChanged(nameof(OpacityPercentLabel)); }
+    }
+
+    public string OpacityPercentLabel => $"{AppearanceOpacity * 100:0}%";
+
+    public Brush BackgroundSwatchBrush => SwatchBrush(AppearanceBackground);
+    public Brush ForegroundSwatchBrush => SwatchBrush(AppearanceForeground);
+
+    private static Brush SwatchBrush(string hex)
+    {
+        try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); }
+        catch { return Brushes.Gray; }
+    }
+
     public ProfileViewModel(ISecretStorage? secrets, int linkId, IEnumerable<ServerLinkOption>? availableServers = null)
     {
         _secrets = secrets;
@@ -171,10 +273,29 @@ public class ProfileViewModel : INotifyPropertyChanged
             AuthType = IsKeyAuth ? SshAuthType.OpenSSHKey : SshAuthType.Password,
             KeyPath = SshKeyPath,
             CredentialKey = CredentialKey
-        } : null
+        } : null,
+        Appearance = new TerminalAppearanceConfig
+        {
+            Scheme = AppearanceScheme,
+            Background = AppearanceBackground,
+            Foreground = AppearanceForeground,
+            FontFamily = AppearanceFontFamily,
+            FontSize = AppearanceFontSize,
+            LineHeight = AppearanceLineHeight,
+            Opacity = AppearanceOpacity,
+            CursorStyle = AppearanceCursorStyleString switch
+            {
+                "Underline" => TerminalCursorStyle.Underline,
+                "Bar" => TerminalCursorStyle.Bar,
+                _ => TerminalCursorStyle.Block,
+            },
+            CursorBlink = AppearanceCursorBlink,
+        }
     };
 
-    public static ProfileViewModel FromModel(TerminalProfile m, ISecretStorage? secrets, int linkId, IEnumerable<ServerLinkOption>? availableServers = null)
+    public static ProfileViewModel FromModel(
+        TerminalProfile m, ISecretStorage? secrets, int linkId,
+        IEnumerable<ServerLinkOption>? availableServers = null, TerminalAppearanceConfig? workspaceDefault = null)
     {
         var vm = new ProfileViewModel(secrets, linkId, availableServers)
         {
@@ -213,6 +334,20 @@ public class ProfileViewModel : INotifyPropertyChanged
         {
             vm.SelectedServer = vm.AvailableServers.FirstOrDefault(s => s.Id == m.ServerLinkId.Value);
         }
+
+        var resolved = TerminalAppearanceResolver.Resolve(m.Appearance, workspaceDefault);
+        vm.AppearanceScheme = TerminalColorSchemes.TryGet(m.Appearance?.Scheme)?.Name
+                            ?? TerminalColorSchemes.TryGet(workspaceDefault?.Scheme)?.Name
+                            ?? TerminalColorSchemes.DefaultSchemeName;
+        vm.AppearanceBackground = resolved.Background;
+        vm.AppearanceForeground = resolved.Foreground;
+        vm.AppearanceFontFamily = resolved.FontFamily;
+        vm.AppearanceFontSize = resolved.FontSize;
+        vm.AppearanceLineHeight = resolved.LineHeight;
+        vm.AppearanceCursorStyleString = resolved.CursorStyle.ToString();
+        vm.AppearanceCursorBlink = resolved.CursorBlink;
+        vm.AppearanceOpacity = resolved.Opacity;
+
         return vm;
     }
 
@@ -239,6 +374,7 @@ public partial class TerminalsEditorWindow : Window
     private readonly ISecretStorage? _secrets;
     private readonly int _linkId;
     private readonly List<ServerLinkOption> _availableServers;
+    private readonly TerminalAppearanceConfig? _defaultAppearance;
     private readonly EditorViewModel _vm = new();
     public TerminalsConfig? ResultConfig { get; private set; }
 
@@ -256,9 +392,10 @@ public partial class TerminalsEditorWindow : Window
         }
         catch { }
 
+        _defaultAppearance = config.DefaultAppearance;
         _vm.MaxAutoOpenTabs = config.MaxAutoOpenTabs;
         foreach (var p in config.Profiles.OrderBy(x => x.Order))
-            _vm.Profiles.Add(ProfileViewModel.FromModel(p, _secrets, linkId, _availableServers));
+            _vm.Profiles.Add(ProfileViewModel.FromModel(p, _secrets, linkId, _availableServers, _defaultAppearance));
 
         DataContext = _vm;
         ProfilesPanel.ItemsSource = _vm.Profiles;
@@ -339,7 +476,8 @@ public partial class TerminalsEditorWindow : Window
         var config = new TerminalsConfig
         {
             Version = 1,
-            MaxAutoOpenTabs = _vm.MaxAutoOpenTabs
+            MaxAutoOpenTabs = _vm.MaxAutoOpenTabs,
+            DefaultAppearance = _defaultAppearance
         };
         for (int i = 0; i < _vm.Profiles.Count; i++)
             config.Profiles.Add(_vm.Profiles[i].ToModel(i));
@@ -380,6 +518,40 @@ public partial class TerminalsEditorWindow : Window
             var idx = _vm.Profiles.IndexOf(pvm);
             if (idx < _vm.Profiles.Count - 1) _vm.Profiles.Move(idx, idx + 1);
         }
+    }
+
+    private void BackgroundSwatch_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement el || el.Tag is not ProfileViewModel pvm) return;
+        if (TryPickColor(pvm.AppearanceBackground, out var hex))
+            pvm.AppearanceBackground = hex;
+    }
+
+    private void ForegroundSwatch_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement el || el.Tag is not ProfileViewModel pvm) return;
+        if (TryPickColor(pvm.AppearanceForeground, out var hex))
+            pvm.AppearanceForeground = hex;
+    }
+
+    private static bool TryPickColor(string currentHex, out string hex)
+    {
+        var dlg = new System.Windows.Forms.ColorDialog { FullOpen = true };
+        try
+        {
+            var c = (Color)ColorConverter.ConvertFromString(currentHex);
+            dlg.Color = System.Drawing.Color.FromArgb(c.R, c.G, c.B);
+        }
+        catch { }
+
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            hex = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+            return true;
+        }
+
+        hex = currentHex;
+        return false;
     }
 
     private void BrowseDirectory_Click(object sender, RoutedEventArgs e)

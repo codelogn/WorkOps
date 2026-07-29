@@ -386,42 +386,118 @@
 
         <!-- ═══ Toolbar ══════════════════════════════════════════════════════ -->
         <Border Grid.Row="1" Background="#1A1A2E" Padding="10,8">
-            <DockPanel>
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                    <Button Content="➕ Add Row"
-                            Style="{StaticResource ToolbarBtnStyle}"
-                            Command="{Binding AddRowCommand}"/>
-                    <Button Content="🔄 Refresh"
-                            Style="{StaticResource ToolbarBtnStyle}"
-                            Command="{Binding RefreshCommand}"/>
-                    <Button Content="💾 Save All"
-                            Style="{StaticResource SaveBtnStyle}"
-                            Command="{Binding SaveAllCommand}"/>
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                        <Button Content="➕ Add Row"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Command="{Binding AddRowCommand}"/>
+                        <Button Content="🔄 Refresh"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Command="{Binding RefreshCommand}"/>
+                        <Button Content="💾 Save All"
+                                Style="{StaticResource SaveBtnStyle}"
+                                Command="{Binding SaveAllCommand}"/>
 
-                    <!-- View toggle: flat list vs grouped by status -->
-                    <ToggleButton Content="🗂 Group by Status"
-                                  Style="{StaticResource GroupToggleStyle}"
-                                  IsChecked="{Binding IsGrouped, Mode=TwoWay}"
-                                  ToolTip="Toggle between flat list and grouped-by-status view"/>
+                        <!-- View toggle: flat list vs grouped by status -->
+                        <ToggleButton Content="🗂 Group by Status"
+                                      Style="{StaticResource GroupToggleStyle}"
+                                      IsChecked="{Binding IsGrouped, Mode=TwoWay}"
+                                      ToolTip="Toggle between flat list and grouped-by-status view"/>
 
-                    <!-- Completed-item filters -->
-                    <ToggleButton Content="🙈 Hide Completed"
-                                  Style="{StaticResource GroupToggleStyle}"
-                                  IsChecked="{Binding HideCompleted, Mode=TwoWay}"
-                                  ToolTip="Hide completed items from the grid"/>
-                    <ToggleButton Content="🕐 Recent Completed"
-                                  Style="{StaticResource GroupToggleStyle}"
-                                  IsChecked="{Binding RecentCompletedOnly, Mode=TwoWay}"
-                                  ToolTip="Show only items completed in the last 7 days"/>
-                </StackPanel>
+                        <!-- Completed-item filters -->
+                        <ToggleButton Content="🙈 Hide Completed"
+                                      Style="{StaticResource GroupToggleStyle}"
+                                      IsChecked="{Binding HideCompleted, Mode=TwoWay}"
+                                      ToolTip="Hide completed items from the grid"/>
+                        <ToggleButton Content="🕐 Recent Completed"
+                                      Style="{StaticResource GroupToggleStyle}"
+                                      IsChecked="{Binding RecentCompletedOnly, Mode=TwoWay}"
+                                      ToolTip="Show only items completed in the last 7 days"/>
+                    </StackPanel>
 
-                <TextBlock DockPanel.Dock="Right"
-                           Text="{Binding StatusMessage}"
-                           behaviors:StatusFlash.Watch="{Binding StatusMessage}"
-                           Foreground="#AAFFFFFF"
-                           VerticalAlignment="Center"
-                           Margin="10,0"/>
-            </DockPanel>
+                    <TextBlock DockPanel.Dock="Right"
+                               Text="{Binding StatusMessage}"
+                               behaviors:StatusFlash.Watch="{Binding StatusMessage}"
+                               Foreground="#AAFFFFFF"
+                               VerticalAlignment="Center"
+                               Margin="10,0"/>
+                </DockPanel>
+
+                <!-- ── Bulk actions — shown only while one or more rows are checked ── -->
+                <Border Margin="0,8,0,0" Padding="8,6" Background="#26FFFFFF" CornerRadius="4"
+                        Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <!-- WrapPanel so controls flow onto a second line instead of clipping at the
+                         window's default width -->
+                    <WrapPanel Orientation="Horizontal">
+                        <TextBlock VerticalAlignment="Center" Foreground="White" FontWeight="SemiBold"
+                                   Margin="0,0,12,4"
+                                   Text="{Binding SelectedCount, StringFormat='{}{0} selected'}"/>
+
+                        <Button Content="🗑 Delete"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Margin="0,0,6,4"
+                                Command="{Binding DeleteSelectedCommand}"
+                                ToolTip="Delete all selected items"/>
+
+                        <!-- Status -->
+                        <ComboBox Width="120" Margin="10,0,0,4" VerticalAlignment="Center"
+                                  Style="{StaticResource CellComboStyle}"
+                                  ItemsSource="{Binding StatusOptions}"
+                                  SelectedItem="{Binding BulkStatusValue, Mode=TwoWay}"/>
+                        <Button Content="Set Status" Margin="4,0,10,4"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Command="{Binding ApplyBulkStatusCommand}"
+                                ToolTip="Apply this status to all selected items"/>
+
+                        <!-- Parent -->
+                        <ComboBox Width="160" Margin="0,0,0,4" VerticalAlignment="Center"
+                                  Style="{StaticResource CellComboStyle}"
+                                  ItemsSource="{Binding AvailableParents}"
+                                  DisplayMemberPath="DisplayName"
+                                  SelectedItem="{Binding BulkParentValue, Mode=TwoWay}"
+                                  behaviors:FilterableComboBox.Enable="True"/>
+                        <Button Content="Set Parent" Margin="4,0,10,4"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Command="{Binding ApplyBulkParentCommand}"
+                                ToolTip="Apply this parent to all selected items"/>
+
+                        <!-- Priority -->
+                        <TextBox Width="55" Margin="0,0,0,4" VerticalAlignment="Center"
+                                 Style="{StaticResource CellTextBoxStyle}"
+                                 Text="{Binding BulkPriorityValue, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}"
+                                 ToolTip="Priority to apply"/>
+                        <Button Content="Set Priority" Margin="4,0,10,4"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Command="{Binding ApplyBulkPriorityCommand}"
+                                ToolTip="Apply this priority to all selected items"/>
+
+                        <!-- Due date -->
+                        <DatePicker Width="130" Margin="0,0,0,4" VerticalAlignment="Center"
+                                    Style="{StaticResource DarkDatePickerStyle}"
+                                    SelectedDate="{Binding BulkDueDateValue, Mode=TwoWay}"/>
+                        <Button Content="Set Due Date" Margin="4,0,10,4"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Command="{Binding ApplyBulkDueDateCommand}"
+                                ToolTip="Apply this due date to all selected items"/>
+
+                        <!-- Tags -->
+                        <TextBox Width="140" Margin="0,0,0,4" VerticalAlignment="Center"
+                                 Style="{StaticResource CellTextBoxStyle}"
+                                 Text="{Binding BulkTagsValue, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Comma-separated tags to add"/>
+                        <Button Content="Add Tags" Margin="4,0,10,4"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Command="{Binding ApplyBulkTagsCommand}"
+                                ToolTip="Add these tags to all selected items (existing tags are kept)"/>
+
+                        <Button Content="✕ Clear Selection"
+                                Style="{StaticResource ToolbarBtnStyle}"
+                                Margin="0,0,6,4"
+                                Command="{Binding ClearSelectionCommand}"/>
+                    </WrapPanel>
+                </Border>
+            </StackPanel>
         </Border>
 
         <!-- ═══ DataGrid ═════════════════════════════════════════════════════ -->
@@ -479,6 +555,33 @@
             </DataGrid.GroupStyle>
 
             <DataGrid.Columns>
+
+                <!-- ── Select ───────────────────────────────────────────── -->
+                <DataGridTemplateColumn Width="36" CanUserSort="False" CanUserResize="False">
+                    <DataGridTemplateColumn.HeaderTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,2" HorizontalAlignment="Center">
+                                <CheckBox HorizontalAlignment="Center"
+                                          ToolTip="Select / deselect all visible items"
+                                          IsChecked="{Binding DataContext.IsAllSelected,
+                                                      RelativeSource={RelativeSource AncestorType=DataGrid},
+                                                      Mode=TwoWay}"
+                                          Checked="SelectAllCheckBox_CheckedChanged"
+                                          Unchecked="SelectAllCheckBox_CheckedChanged"/>
+                                <Border Height="26" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.HeaderTemplate>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                      Visibility="{Binding CanSelect, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                      Checked="RowSelectCheckBox_CheckedChanged"
+                                      Unchecked="RowSelectCheckBox_CheckedChanged"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
 
                 <!-- ── Name ─────────────────────────────────────────────── -->
                 <DataGridTemplateColumn Width="*" MinWidth="160" SortMemberPath="Name">
