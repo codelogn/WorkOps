@@ -38,6 +38,13 @@ public static class StartupSessionLogger
             Log($"Version: {GetAppVersion()}");
             Log($"Commit: {GetBuildMetadata("GitCommitHash")}");
             Log($"BuildDate: {GetBuildMetadata("BuildDate")}");
+            Log($"Edition: {GetBuildMetadata("AppEdition")}");
+            // Packaged state drives several behaviour branches (startup-at-login, WebView2
+            // bootstrap, install-manifest checks), and AppData is the path most likely to be
+            // redirected under MSIX - log both so a packaged install is diagnosable from the log
+            // alone.
+            Log($"Packaged (MSIX): {WinWork.Core.Utils.PackagedAppHelper.IsPackaged}");
+            Log($"AppData resolves to: {Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)}");
             try
             {
                 var exePath = Environment.ProcessPath;
@@ -93,7 +100,14 @@ public static class StartupSessionLogger
 
         CheckBundledAsset(baseDir, Path.Combine("wwwroot", "whiteboard-app", "dist", "index.html"), "Whiteboard UI", missing);
         CheckBundledAsset(baseDir, Path.Combine("wwwroot", "workflow-designer", "dist", "index.html"), "Workflow designer UI", missing);
-        CheckBundledAsset(baseDir, "MicrosoftEdgeWebview2Setup.exe", "WebView2 bootstrapper", missing);
+
+        // The WebView2 bootstrapper is only shipped with the portable build. Packaged (MSIX)
+        // installs deliberately omit it — an MSIX must not carry and self-elevate a separate
+        // installer — so its absence there is correct, not an incomplete install.
+        if (!WinWork.Core.Utils.PackagedAppHelper.IsPackaged)
+            CheckBundledAsset(baseDir, "MicrosoftEdgeWebview2Setup.exe", "WebView2 bootstrapper", missing);
+        else
+            Log("WebView2 bootstrapper: not applicable (packaged install)");
 
         if (!string.IsNullOrEmpty(databasePath))
             Log($"Database: {(File.Exists(databasePath) ? databasePath : "not yet created (first run)")}");

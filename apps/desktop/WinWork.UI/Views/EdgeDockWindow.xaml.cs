@@ -93,6 +93,16 @@ public partial class EdgeDockWindow : Window
         }
 
         await LoadFavoritesAndRecent();
+        ApplyAppsFeatureGate();
+    }
+
+    /// <summary>See MainWindow.ApplyAppsFeatureGate — same gate, same reasoning, second surface.</summary>
+    private void ApplyAppsFeatureGate()
+    {
+        var featureGate = (App.Current as App)?.Services?.GetService<IFeatureGateService>();
+        bool appsEnabled = featureGate?.IsEnabled(WinWork.Core.Services.FeatureFlags.AppsAutomation) ?? true;
+        if (!appsEnabled)
+            DockAppsButton.Visibility = Visibility.Collapsed;
     }
 
     #region Expand / Collapse Animation

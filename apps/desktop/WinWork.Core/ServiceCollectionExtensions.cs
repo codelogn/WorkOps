@@ -22,6 +22,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<WinWork.Core.Interfaces.ILinkService, LinkService>();
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<ISettingsService, SettingsService>();
+        services.AddScoped<IFeatureGateService, FeatureGateService>();
+        services.AddScoped<ISampleDataSeedService, SampleDataSeedService>();
     services.AddScoped<IHotNavService, HotNavService>();
         services.AddScoped<ILinkOpenerService, LinkOpenerService>();
         services.AddScoped<IImportExportService, ImportExportService>();

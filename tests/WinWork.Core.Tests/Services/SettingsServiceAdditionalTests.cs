@@ -47,6 +47,29 @@ public class SettingsServiceAdditionalTests
         Assert.False(result);
     }
 
+    [Fact]
+    public async Task GetBackgroundOpacityAsync_FreeEditionNotStored_Returns80()
+    {
+        _repo.Setup(r => r.GetValueAsync<int>("BackgroundOpacity")).ReturnsAsync((int?)null);
+
+        var result = await _sut.GetBackgroundOpacityAsync();
+
+        Assert.Equal(80, result);
+        _repo.Verify(r => r.SetValueAsync("BackgroundOpacity", "80"), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetBackgroundOpacityAsync_ProEditionNotStored_Returns95()
+    {
+        _repo.Setup(r => r.GetValueAsync<int>("BackgroundOpacity")).ReturnsAsync((int?)null);
+        var sut = new SettingsService(_repo.Object, WinWork.Core.Utils.FeatureEdition.Pro);
+
+        var result = await sut.GetBackgroundOpacityAsync();
+
+        Assert.Equal(95, result);
+        _repo.Verify(r => r.SetValueAsync("BackgroundOpacity", "95"), Times.Once);
+    }
+
     // ── SetTrayMenuOpacityAsync ───────────────────────────────────────────────
 
     [Theory]

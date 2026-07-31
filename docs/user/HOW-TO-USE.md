@@ -204,6 +204,8 @@ Right-click any item or folder in the left navigation for these actions:
 - **Use common style for all windows** (Interface page): when on, one background colour and
   transparency apply to every window. Turn it off to set the main window and dropdown/popup
   colours independently.
+- **Default transparency**: Free builds start at 80% window opacity by default; Pro builds start
+  at 95%.
 - Pick a colour with the colour button or type a hex value, then **Save Interface Settings** —
   the colour applies immediately and persists.
 
@@ -280,7 +282,7 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 1. Click **?** on the main window, widget control bar, Spreadsheet, To Do List, Settings, Global Search, or Whiteboard.
 2. Browse topics (Getting started, Spreadsheet, Search, Control bar, Settings, Troubleshooting) or use the Help search box.
 3. Follow in-topic links to open Spreadsheet, Settings, the startup log, and other surfaces.
-4. For install/startup failures, note the **WW-####** code and use **Open debug logs** / **Learn more** on the dialog — see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ww-error-codes).
+4. For install/startup failures, note the **WW-####** code and use **Open debug logs** / **Learn more** on the dialog — see [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md#ww-error-codes).
 
 ---
 
@@ -306,4 +308,4 @@ The **Dock bar** (emoji toolbar) hides similarly via its ✕; re-enable under **
 - **Database errors?** Check file permissions; try running as Administrator; note any **WW-####** code
 - **Publish fails?** Close running WinWork instances before publishing
 
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed solutions.
+See [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md) for detailed solutions.

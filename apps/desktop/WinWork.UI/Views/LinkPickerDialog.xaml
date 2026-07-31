@@ -16,7 +16,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="Select a WinWork item to insert as a card:" Foreground="White" FontSize="13" Margin="0,0,0,10"/>
+        <TextBlock Grid.Row="0" Text="Select a WorkOps item to insert as a card:" Foreground="White" FontSize="13" Margin="0,0,0,10"/>
 
         <TextBox Grid.Row="1" x:Name="SearchBox" Foreground="White" Background="#2c2c2c" BorderBrush="#555"
                  BorderThickness="1" Padding="6,4" FontSize="13" Margin="0,0,0,8"

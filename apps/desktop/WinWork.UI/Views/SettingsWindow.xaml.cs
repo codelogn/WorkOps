@@ -33,6 +33,11 @@ public partial class SettingsWindow : Window
     // Tracks whether the currently applied theme is Light
     private bool _isLightTheme = false;
 
+    // Settings-category nav Tags hidden in this edition (e.g. "AiChat"). Computed once at
+    // construction from IFeatureGateService; consulted by nav-node collapsing, the
+    // LoadSettingsContent guard (the authoritative layer), and search filtering.
+    private readonly HashSet<string> _hiddenSettingsCategoryTags;
+
     private static readonly (int Value, string Label)[] NotificationTypeOptions = new[]
     {
         (1, "Push Toast Notification"),
@@ -109,6 +114,10 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         SetWindowIcon();
+
+        _hiddenSettingsCategoryTags = BuildHiddenSettingsCategoryTags();
+        CollapseTreeNodesByTag(SettingsTreeView.Items, _hiddenSettingsCategoryTags);
+
         // Ensure we can await pending saves when window closes
         this.Closing += SettingsWindow_Closing;
         
@@ -455,7 +464,7 @@ public partial class SettingsWindow : Window
         new("Desktop search widget", "search bar widget desktop taskbar", "Interface", "Interface", "Enable desktop search widget"),
         new("Desktop terminal workspace", "terminal console widget workspace", "Interface", "Interface", "Enable desktop terminal workspace"),
         new("Edge dock display mode", "dock sidebar topmost normal desktop", "Interface", "Interface", "Edge dock display mode:"),
-        new("WinWork dock bar (horizontal)", "dock bar horizontal toolbar floating draggable", "Interface", "Interface", "Enable WinWork dock bar (horizontal, draggable)"),
+        new("WorkOps dock bar (horizontal)", "dock bar horizontal toolbar floating draggable", "Interface", "Interface", "Enable WorkOps dock bar (horizontal, draggable)"),
         new("Dock bar display mode", "dock bar topmost normal desktop layer", "Interface", "Interface", "Dock bar display mode:"),
         new("Widget control bar (soundbar)", "control bar soundbar widgets toggle", "Interface", "Interface", "Enable widget control bar (horizontal soundbar)"),
         new("Search Chrome tab page content", "browser chrome body html search tabs", "Interface", "Interface", "Search Chrome tab page content (slower, opt-in)"),
@@ -481,7 +490,7 @@ public partial class SettingsWindow : Window
         new("Backup interval", "backup frequency hours", "Backup", "Backup", "Backup interval (hours):"),
         new("Import / Export data", "import export json csv html backup", "ImportExport", "Import/Export", ""),
         new("System info and logs", "version upgrade installation migration diagnostics troubleshooting", "SystemInfo", "System Info & Logs", ""),
-        new("About WinWork", "version about support website", "About", "About", ""),
+        new("About WorkOps", "version about support website", "About", "About", ""),
         // Advanced
         new("Performance", "performance speed optimization", "Performance", "Performance", ""),
         new("Security", "security password encryption", "Security", "Security", ""),
@@ -489,7 +498,7 @@ public partial class SettingsWindow : Window
         new("AI Chat", "ai chat openai anthropic ollama assistant llm", "AiChat", "AI Chat", ""),
         new("MCP Server", "mcp server api integration model context protocol", "McpServer", "MCP Server", ""),
         new("Development", "developer technical database schema tables credentials diagnostics storage locations", "Development", "Developer Tools", ""),
-        new("About WinWork", "about version info credits", "About", "About", ""),
+        new("About WorkOps", "about version info credits", "About", "About", ""),
     };
 
     // Restore-highlight bookkeeping
@@ -515,6 +524,7 @@ public partial class SettingsWindow : Window
         }
 
         var matches = _searchIndex
+            .Where(en => !_hiddenSettingsCategoryTags.Contains(en.CategoryTag))
             .Where(en => en.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
                       || en.Keywords.Contains(query, StringComparison.OrdinalIgnoreCase)
                       || en.CategoryName.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -613,6 +623,43 @@ public partial class SettingsWindow : Window
             }
         }
         return false;
+    }
+
+    /// <summary>Which gated Settings categories are hidden in this build's edition.</summary>
+    private HashSet<string> BuildHiddenSettingsCategoryTags()
+    {
+        var featureGate = TryGetService<IFeatureGateService>();
+        var hidden = new HashSet<string>();
+
+        if (!(featureGate?.IsEnabled(FeatureFlags.RemoteApiSync) ?? true))
+        {
+            hidden.Add("RemoteApi");
+            hidden.Add("SyncConflicts");
+        }
+        if (!(featureGate?.IsEnabled(FeatureFlags.AiChat) ?? true))
+            hidden.Add("AiChat");
+        if (!(featureGate?.IsEnabled(FeatureFlags.McpServer) ?? true))
+            hidden.Add("McpServer");
+
+        return hidden;
+    }
+
+    /// <summary>
+    /// Collapses every nav TreeViewItem whose Tag is hidden, recursing into children. Same
+    /// traversal shape as SelectTreeNodeByTag but visits every node (doesn't stop at the first
+    /// match), since multiple tags across different parent categories may need hiding.
+    /// </summary>
+    private static void CollapseTreeNodesByTag(System.Windows.Controls.ItemCollection items, HashSet<string> hiddenTags)
+    {
+        if (hiddenTags.Count == 0) return;
+        foreach (var obj in items)
+        {
+            if (obj is not TreeViewItem tvi) continue;
+            if (tvi.Tag is string tag && hiddenTags.Contains(tag))
+                tvi.Visibility = Visibility.Collapsed;
+            if (tvi.Items.Count > 0)
+                CollapseTreeNodesByTag(tvi.Items, hiddenTags);
+        }
     }
 
     private void ScrollToSettingWithRetry(string anchor, int attemptsLeft = 12)
@@ -749,6 +796,12 @@ public partial class SettingsWindow : Window
     {
         SettingsContentPanel.Children.Clear();
 
+        if (_hiddenSettingsCategoryTags.Contains(settingsCategory))
+        {
+            LoadUnavailableInEditionContent();
+            return;
+        }
+
         switch (settingsCategory)
         {
             case "General":
@@ -834,7 +887,13 @@ public partial class SettingsWindow : Window
     private void LoadDefaultContent()
     {
         AddSectionHeader("Welcome to Settings");
-        AddDescription("Select a category from the left panel to configure your WinWork settings.");
+        AddDescription("Select a category from the left panel to configure your WorkOps settings.");
+    }
+
+    private void LoadUnavailableInEditionContent()
+    {
+        AddSectionHeader("Not Available in This Edition");
+        AddDescription("This feature isn't included in WorkOps Free.");
     }
 
     private async void LoadGeneralSettings()
@@ -882,14 +941,14 @@ public partial class SettingsWindow : Window
         var settingsService = mainWindow?.ViewModel?.SettingsService;
         
         // Load actual values from settings service
-        string appName = "WinWork";
+        string appName = "WorkOps";
         bool autoSave = true;
         bool confirmDelete = true;
         int backupInterval = 30;
         
         if (settingsService != null)
         {
-            appName = await settingsService.GetSettingAsync("ApplicationName") ?? "WinWork";
+            appName = await settingsService.GetSettingAsync("ApplicationName") ?? "WorkOps";
             autoSave = await settingsService.GetSettingAsync<bool>("AutoSave") ?? true;
             confirmDelete = await settingsService.GetSettingAsync<bool>("ConfirmBeforeDelete") ?? true;
             // AutoBackupInterval is stored in hours, convert to minutes for display
@@ -1285,7 +1344,7 @@ public partial class SettingsWindow : Window
         // ── Group: Global Hotkeys ────────────────────────────────────────────
         AddSeparator();
         AddSectionSubHeader("Global Hotkeys");
-        AddDescription("System-wide shortcuts that work even when WinWork is minimized. " +
+        AddDescription("System-wide shortcuts that work even when WorkOps is minimized. " +
                        "Format: modifiers + key, e.g. Ctrl+Shift+W. Modifiers: Ctrl, Shift, Alt, Win. Keys: A–Z, 0–9, F1–F24.");
         var searchHotkeyBox = AddTextSetting("Global search hotkey:", currentSearchHotkey);
         var controlBarHotkeyBox = AddTextSetting("Toggle dock hotkey:", currentControlBarHotkey);
@@ -1469,7 +1528,7 @@ public partial class SettingsWindow : Window
     private async void LoadTerminalSettings()
     {
         AddSectionHeader("Terminal Settings");
-        AddDescription("Configure terminal executable paths and the default shell used by WinWork.");
+        AddDescription("Configure terminal executable paths and the default shell used by WorkOps.");
 
         var mainWindow = Application.Current.MainWindow as MainWindow;
         var settingsService = mainWindow?.ViewModel?.SettingsService;
@@ -1562,11 +1621,11 @@ public partial class SettingsWindow : Window
 
                 string args = selDefault switch
                 {
-                    "PowerShell" => "-NoExit -Command \"Write-Host 'WinWork terminal test'\"",
-                    "CMD" => "/k echo WinWork terminal test",
+                    "PowerShell" => "-NoExit -Command \"Write-Host 'WorkOps terminal test'\"",
+                    "CMD" => "/k echo WorkOps terminal test",
                     "Git Bash" => shellPath.EndsWith("git-bash.exe", System.StringComparison.OrdinalIgnoreCase)
                         ? string.Empty
-                        : "--login -i -c \"echo 'WinWork terminal test'; read -p 'Press Enter to close'\"",
+                        : "--login -i -c \"echo 'WorkOps terminal test'; read -p 'Press Enter to close'\"",
                     _ => string.Empty
                 };
 
@@ -1813,7 +1872,7 @@ public partial class SettingsWindow : Window
     private async void LoadStartupSettings()
     {
         AddSectionHeader("Startup Settings");
-        AddDescription("Configure how WinWork behaves when starting up.");
+        AddDescription("Configure how WorkOps behaves when starting up.");
         
         var mainWindow = Application.Current.MainWindow as MainWindow;
         var settingsService = mainWindow?.ViewModel?.SettingsService;
@@ -2056,7 +2115,7 @@ public partial class SettingsWindow : Window
     private async Task LoadRemoteApiSettingsAsync()
     {
         AddSectionHeader("Remote API Settings");
-        AddDescription("Connect to a remote WinWork API server to sync your data across multiple devices. " +
+        AddDescription("Connect to a remote WorkOps API server to sync your data across multiple devices. " +
             "When remote mode is active, data is stored on the server and accessible from any connected client.");
 
         // Get current config
@@ -2887,7 +2946,7 @@ public partial class SettingsWindow : Window
     private void LoadPerformanceSettings()
     {
         AddSectionHeader("Performance Settings");
-        AddDescription("Optimize WinWork performance for your system.");
+        AddDescription("Optimize WorkOps performance for your system.");
         
         AddNumericSetting("Search result limit:", 1000);
         AddCheckBox("Enable search indexing", true);
@@ -3012,7 +3071,7 @@ public partial class SettingsWindow : Window
         try
         {
             AddSectionHeader("AI Chat Settings");
-            AddDescription("Configure in-app AI chat for managing WinWork items using natural language.");
+            AddDescription("Configure in-app AI chat for managing WorkOps items using natural language.");
 
             var settingsService = TryGetSettingsService();
             var secretStorage = TryGetService<ISecretStorage>();
@@ -3646,7 +3705,7 @@ public partial class SettingsWindow : Window
         AddDescription("Find version information, upgrade status, and log files when diagnosing installation or database issues.");
 
         AddButton("📋 System Info & Logs", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SystemInfo"));
-        AddButton("ℹ️ About WinWork", () => SelectTreeNodeByTag(SettingsTreeView.Items, "About"));
+        AddButton("ℹ️ About WorkOps", () => SelectTreeNodeByTag(SettingsTreeView.Items, "About"));
         AddSeparator();
         AddDescription("Related settings:");
         AddButton("💾 Backup Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "Backup"));
@@ -3657,7 +3716,7 @@ public partial class SettingsWindow : Window
     private async Task LoadSystemInfoSettingsAsync(bool forceRefresh = false)
     {
         AddSectionHeader("System Info & Logs");
-        AddDescription("Key information about your installation, database, upgrades, and where to find log files. Use this page when reporting issues or after upgrading WinWork.");
+        AddDescription("Key information about your installation, database, upgrades, and where to find log files. Use this page when reporting issues or after upgrading WorkOps.");
 
         if (forceRefresh)
             TryGetService<IInstallationDiagnosticsService>()?.InvalidateCache();
@@ -3789,7 +3848,7 @@ public partial class SettingsWindow : Window
 
         AddSeparator();
         AddSectionSubHeader("Stored Credentials (Windows Credential Manager)");
-        AddDescription("WinWork stores server/terminal passwords and SSH passphrases in Windows Credential Manager, never in the database. This list shows what is stored — not the secret values.");
+        AddDescription("WorkOps stores server/terminal passwords and SSH passphrases in Windows Credential Manager, never in the database. This list shows what is stored — not the secret values.");
 
         var secretStorage = TryGetService<ISecretStorage>();
         IReadOnlyList<CredentialMetadata> credentialEntries = Array.Empty<CredentialMetadata>();
@@ -3801,7 +3860,7 @@ public partial class SettingsWindow : Window
 
         if (credentialEntries.Count == 0)
         {
-            AddDescription("No WinWork credentials are currently stored.");
+            AddDescription("No WorkOps credentials are currently stored.");
         }
         else
         {
@@ -3829,21 +3888,33 @@ public partial class SettingsWindow : Window
         }
 
         // ─── Background Services ────────────────────────────────
-        AddSeparator();
-        AddSectionSubHeader("Background Services");
+        bool mcpHidden = _hiddenSettingsCategoryTags.Contains("McpServer");
+        bool syncHidden = _hiddenSettingsCategoryTags.Contains("SyncConflicts");
 
-        var mcpService = TryGetService<IMcpServerService>();
-        AddInfoSection("MCP Server:", mcpService?.IsRunning == true ? "🟢 Running" : "🔴 Stopped");
-        AddButton("⚙️ Go to MCP Server Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "McpServer"));
+        if (!mcpHidden || !syncHidden)
+        {
+            AddSeparator();
+            AddSectionSubHeader("Background Services");
 
-        var storageConfig = TryGetService<IStorageConfiguration>();
-        var syncService = TryGetService<ISyncService>();
-        var mode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
-        string syncStatus = mode != StorageMode.LocalWithSync
-            ? "Disabled (Local Only mode)"
-            : syncService == null ? "Unavailable" : "Active";
-        AddInfoSection("Sync Service:", syncStatus);
-        AddButton("🔄 Go to Sync & Conflicts Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SyncConflicts"));
+            if (!mcpHidden)
+            {
+                var mcpService = TryGetService<IMcpServerService>();
+                AddInfoSection("MCP Server:", mcpService?.IsRunning == true ? "🟢 Running" : "🔴 Stopped");
+                AddButton("⚙️ Go to MCP Server Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "McpServer"));
+            }
+
+            if (!syncHidden)
+            {
+                var storageConfig = TryGetService<IStorageConfiguration>();
+                var syncService = TryGetService<ISyncService>();
+                var mode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
+                string syncStatus = mode != StorageMode.LocalWithSync
+                    ? "Disabled (Local Only mode)"
+                    : syncService == null ? "Unavailable" : "Active";
+                AddInfoSection("Sync Service:", syncStatus);
+                AddButton("🔄 Go to Sync & Conflicts Settings", () => SelectTreeNodeByTag(SettingsTreeView.Items, "SyncConflicts"));
+            }
+        }
     }
 
     private void OpenFolderInExplorer(string folderPath)
@@ -3884,7 +3955,7 @@ public partial class SettingsWindow : Window
 
     private void LoadAboutSettings()
     {
-        AddSectionHeader("About WinWork");
+        AddSectionHeader("About WorkOps");
         AddDescription("Information about this application.");
 
         string commitHash = GitVersionHelper.GetCommitHash();
@@ -3897,7 +3968,7 @@ public partial class SettingsWindow : Window
         AddInfoSection("Framework:", ".NET 9");
         AddInfoSection("Database:", "SQLite");
 
-        AddTextArea("WinWork is a modern link management application designed to organize, search, and open any type of link including web URLs, file paths, folders, applications, and system locations.");
+        AddTextArea("WorkOps is a modern link management application designed to organize, search, and open any type of link including web URLs, file paths, folders, applications, and system locations.");
 
         AddSeparator();
         AddDescription("Having trouble after an upgrade? Check Help → System Info & Logs for version, migration, and log file details.");
@@ -5173,9 +5244,9 @@ public partial class SettingsWindow : Window
         }
         catch
         {
-            // Fallback: application directory name (legacy)
-            var appDirectory = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "";
-            return System.IO.Path.Combine(appDirectory, "winwork.db");
+            // Fallback: the same %APPDATA%\WinWork convention DatabaseConfiguration itself uses —
+            // not the app's own install directory, which is read-only once packaged (MSIX).
+            return WinWork.Data.DatabaseConfiguration.GetDefaultDatabasePath();
         }
     }
 
@@ -5285,10 +5356,11 @@ public partial class SettingsWindow : Window
         }
         else
         {
-            // Set to application directory
-            var appDirectory = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-            if (!string.IsNullOrEmpty(appDirectory))
-                openFileDialog.InitialDirectory = appDirectory;
+            // Default to the same %APPDATA%\WinWork folder the database itself lives in — not
+            // the app's own install directory, which is read-only once packaged (MSIX).
+            var appDataFolder = System.IO.Path.GetDirectoryName(WinWork.Data.DatabaseConfiguration.GetDefaultDatabasePath());
+            if (!string.IsNullOrEmpty(appDataFolder))
+                openFileDialog.InitialDirectory = appDataFolder;
         }
 
         if (openFileDialog.ShowDialog() == true)

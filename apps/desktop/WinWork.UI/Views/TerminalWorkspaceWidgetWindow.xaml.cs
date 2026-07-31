@@ -460,7 +460,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to open terminal:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Failed to open terminal:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -481,7 +481,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to open terminal workspace:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Failed to open terminal workspace:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -517,7 +517,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to create workspace:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Failed to create workspace:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -547,7 +547,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to add profile:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Failed to add profile:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -585,7 +585,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to open edit form:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Failed to open edit form:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -610,7 +610,7 @@ public partial class TerminalWorkspaceWidgetWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to delete workspace:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Failed to delete workspace:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

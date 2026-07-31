@@ -1,4 +1,4 @@
-# WinWork - Universal Link Management Application
+# WorkOps - Universal Link Management Application
 
 <div align="center">
 
@@ -17,7 +17,7 @@
 
 ## 🚀 v1.0.0 — First Public Release (June 2026)
 
-WinWork's first open-source release brings together everything built during
+WorkOps's first open-source release brings together everything built during
 pre-1.0 development into one stable package, plus open-source readiness
 (MIT license, contributor docs, and automated CI builds). Highlights below.
 
@@ -46,7 +46,7 @@ Build Power Automate-style workflows with visual drag-and-drop designer:
 
 **Trigger System**
 - **Cron Scheduling**: Time-based triggers with full cron expression support (e.g., `0 9 * * 1-5` = weekdays 9am)
-- **Startup Triggers**: Auto-run apps when WinWork launches
+- **Startup Triggers**: Auto-run apps when WorkOps launches
 - **Hotkey Triggers**: Global keyboard shortcuts (e.g., Ctrl+Alt+A)
 - **Manual Execution**: Run apps on-demand from management window
 - **Trigger Management**: Enable/disable triggers without deleting workflows
@@ -233,7 +233,7 @@ dotnet run --project apps/desktop/WinWork.UI
 1. In Apps Management, select your app and click **"Triggers"**
 2. **Add Trigger** and choose type:
    - **Cron**: Enter `0 9 * * 1-5` (weekdays at 9am)
-   - **Startup**: Runs when WinWork launches
+   - **Startup**: Runs when WorkOps launches
    - **Hotkey**: Set global shortcut like Ctrl+Alt+M
 3. **Enable** the trigger to activate
 
@@ -280,13 +280,13 @@ dotnet run --project apps/desktop/WinWork.UI
 
 | Document | Description |
 |----------|-------------|
-| **[User Manual](docs/USER_MANUAL.md)** | Complete guide for end users |
-| **[Development Guide](docs/DEVELOPMENT.md)** | Setup and development instructions |
-| **[API Documentation](docs/API.md)** | Technical API reference |
-| **[Project Status](docs/PROJECT_STATUS.md)** | Current status and roadmap |
-| **[How to Use Guide](docs/HOW-TO-USE.md)** | Step-by-step usage tutorials |
+| **[User Manual](docs/user/USER_MANUAL.md)** | Complete guide for end users |
+| **[Development Guide](docs/dev/DEVELOPMENT.md)** | Setup and development instructions |
+| **[API Documentation](docs/dev/API.md)** | Technical API reference |
+| **[Project Status](docs/project/PROJECT_STATUS.md)** | Current status and roadmap |
+| **[How to Use Guide](docs/user/HOW-TO-USE.md)** | Step-by-step usage tutorials |
 | **[Recent Improvements](docs/RECENT_IMPROVEMENTS.md)** | Latest updates and fixes |
-| **[Apps Management Guide](docs/APPS_MANAGEMENT.md)** | Workflow automation documentation |
+| **[Apps Management Guide](docs/user/APPS_MANAGEMENT.md)** | Workflow automation documentation |
 
 ---
 
@@ -322,7 +322,7 @@ WinWork/
 ## ✨ Release History
 
 ### **v1.0.0 - June 2026** 🎉 First public release
-The first open-source release of WinWork. It consolidates all features built
+The first open-source release of WorkOps. It consolidates all features built
 during pre-1.0 development and adds open-source readiness.
 - ✅ **Universal link management** — hierarchical tree, 14+ link types, tags, real-time + global search
 - ✅ **Apps Management** — visual workflow designer, 11 components, cron/startup/hotkey triggers, execution history
@@ -392,7 +392,7 @@ dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj
 4. **Push** to the branch (`git push origin feature/amazing-feature`)
 5. **Open** a Pull Request
 
-See **[CONTRIBUTING.md](CONTRIBUTING.md)** and the [Development Guide](docs/DEVELOPMENT.md) for
+See **[CONTRIBUTING.md](CONTRIBUTING.md)** and the [Development Guide](docs/dev/DEVELOPMENT.md) for
 details. To report a vulnerability, see **[SECURITY.md](SECURITY.md)**.
 
 ---

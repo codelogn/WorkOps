@@ -56,11 +56,11 @@ npm install
 npm run build
 ```
 
-Output: `dist/` (built automatically during `dotnet build`; **not committed to git** — see `.gitignore`). See [WHITEBOARD.md](WHITEBOARD.md).
+Output: `dist/` (built automatically during `dotnet build`; **not committed to git** — see `.gitignore`). See [WHITEBOARD.md](../user/WHITEBOARD.md).
 
 ### Spreadsheet (native WPF + web grid)
 
-Spreadsheet links (`LinkType.Spreadsheet = 19`) use a native WPF window on desktop (`SpreadsheetWindow` / `SpreadsheetViewModel`) and a React grid editor on the web (`SpreadsheetPage` at `/spreadsheets/:linkId`). Both read/write the same `Link.SpreadsheetConfigJson` (`SpreadsheetConfig` in `WinWork.Models`). Plain cell text is denormalized into `Link.SpreadsheetSearchText` on save for global search (same pattern as `WhiteboardSearchText`). Schema columns are added via `EnsureSchemaUpdatesAsync` — do not create EF migrations. See [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet), [WEB_APP.md](WEB_APP.md), and [database.md](database.md).
+Spreadsheet links (`LinkType.Spreadsheet = 19`) use a native WPF window on desktop (`SpreadsheetWindow` / `SpreadsheetViewModel`) and a React grid editor on the web (`SpreadsheetPage` at `/spreadsheets/:linkId`). Both read/write the same `Link.SpreadsheetConfigJson` (`SpreadsheetConfig` in `WinWork.Models`). Plain cell text is denormalized into `Link.SpreadsheetSearchText` on save for global search (same pattern as `WhiteboardSearchText`). Schema columns are added via `EnsureSchemaUpdatesAsync` — do not create EF migrations. See [User Manual → Spreadsheet](../user/USER_MANUAL.md#spreadsheet), [WEB_APP.md](WEB_APP.md), and [database.md](database.md).
 
 ### Database Management
 
@@ -252,7 +252,7 @@ The desktop app avoids loading the full link graph on hot paths:
 | **Tray menu rebuild** | Single flat load per cache build; in-memory child lookup |
 | **Settings reads** | In-memory cache in `SettingsService` after first load; invalidated on `SetSettingAsync` / reset |
 
-Indexes are applied at startup via `EnsureSchemaUpdatesAsync` (see `docs/database.md`).
+Indexes are applied at startup via `EnsureSchemaUpdatesAsync` (see `docs/dev/database.md`).
 
 Unit tests: `LinkTreeBuilderTests`, extended `LinkRepositoryTests`.
 

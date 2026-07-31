@@ -1,5 +1,11 @@
 # Apps Management - Complete Implementation
 
+> **Currently hidden in shipped builds.** Apps Management is gated behind the
+> `FeatureFlags.AppsAutomation` flag at `Experimental` maturity (see
+> [Feature Flags Plan](../ms-store/FEATURE_FLAGS.md)) — its toolbar button, sidebar entry, dock tile,
+> and quick-launch dropdown are all collapsed until it's promoted to `Stable`. This document
+> describes the feature as implemented in code; it just isn't reachable from the UI right now.
+
 ## Overview
 
 Apps Management is a Power Automate-like workflow automation system built into WinWork. It allows you to create, design, and execute automated workflows using visual components connected through a drag-and-drop designer.
@@ -816,7 +822,7 @@ The database migration runs automatically on first app startup after updating to
 
 ## Related Documentation
 
-- [Architecture](ARCHITECTURE.md) - Overall system architecture
-- [Development](DEVELOPMENT.md) - Development guidelines
-- [Database](database.md) - Database details
+- [Architecture](../dev/ARCHITECTURE.md) - Overall system architecture
+- [Development](../dev/DEVELOPMENT.md) - Development guidelines
+- [Database](../dev/database.md) - Database details
 - [User Manual](USER_MANUAL.md) - End-user documentation

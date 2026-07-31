@@ -148,5 +148,5 @@ This builds with `WW_WEB_BASE=/whiteboard/` and copies `dist/` to `apps/web/fron
 
 - [User Manual — Whiteboard](USER_MANUAL.md#whiteboard)
 - [Desktop Widgets](HOW-TO-USE.md#desktop-widgets--docks)
-- [Database — WhiteboardConfig](database.md)
-- [Troubleshooting — upgrades & logs](TROUBLESHOOTING.md)
+- [Database — WhiteboardConfig](../dev/database.md)
+- [Troubleshooting — upgrades & logs](../support/TROUBLESHOOTING.md)

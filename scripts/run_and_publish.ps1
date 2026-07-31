@@ -23,6 +23,16 @@ $BuildDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " UTC"
 Write-Host "Git Commit Hash: $GitCommitHash"
 Write-Host "Build Date: $BuildDate"
 
+# Regenerate the embedded app icon from assets/winwork-logo.png so a logo change is picked up
+# automatically on the next publish, without a separate manual script run.
+Write-Host "Generating app icon..."
+& (Join-Path $PSScriptRoot "generate-multisize-ico.ps1")
+$IconPath = "apps\desktop\WinWork.UI\winwork-logo.ico"
+if (-not (Test-Path $IconPath)) {
+    Write-Host "ERROR: icon generation failed - $IconPath was not produced" -ForegroundColor Red
+    exit 1
+}
+
 # Run the application
 #dotnet run --project "apps\desktop\WinWork.UI\WinWork.UI.csproj"
 

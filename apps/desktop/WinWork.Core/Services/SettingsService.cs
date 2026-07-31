@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using WinWork.Models;
 using WinWork.Data.Repositories;
+using WinWork.Core.Utils;
 using Microsoft.Win32;
 
 namespace WinWork.Core.Services;
@@ -284,8 +285,16 @@ public class SettingsService : ISettingsService
     }
 
     public SettingsService(ISettingsRepository settingsRepository)
+        : this(settingsRepository, FeatureGateResolver.DetermineCurrentEdition())
+    {
+    }
+
+    public SettingsService(ISettingsRepository settingsRepository, FeatureEdition edition)
     {
         _settingsRepository = settingsRepository;
+
+        if (edition == FeatureEdition.Free)
+            _defaults["BackgroundOpacity"] = "80";
     }
 
     private async Task EnsureCacheLoadedAsync()
@@ -543,7 +552,7 @@ public class SettingsService : ISettingsService
     public async Task<int> GetBackgroundOpacityAsync()
     {
         var value = await GetSettingAsync<int>("BackgroundOpacity");
-        return value ?? 95;
+        return value ?? (int.TryParse(_defaults["BackgroundOpacity"], out var defaultOpacity) ? defaultOpacity : 95);
     }
 
     public async Task<bool> SetBackgroundOpacityAsync(int opacity)
@@ -665,8 +674,17 @@ public class SettingsService : ISettingsService
         return validModifiers.Any(modifier => hotkey.Contains(modifier, StringComparison.OrdinalIgnoreCase));
     }
 
+    // Must match the manifest's <uap5:StartupTask TaskId="..."> exactly (Package.appxmanifest).
+    private const string StartupTaskId = "WinWorkStartupTask";
+
     private async Task UpdateWindowsStartupAsync(bool enable)
     {
+        if (PackagedAppHelper.IsPackaged)
+        {
+            await UpdateStartupTaskAsync(enable);
+            return;
+        }
+
         await Task.Run(() =>
         {
             try
@@ -692,5 +710,31 @@ public class SettingsService : ISettingsService
                 System.Diagnostics.Debug.WriteLine($"Registry update failed: {ex.Message}");
             }
         });
+    }
+
+    /// <summary>
+    /// Packaged (MSIX) equivalent of <see cref="UpdateWindowsStartupAsync"/> — the classic Run-key
+    /// write is virtualized away under MSIX, so packaged builds declare the task in the manifest
+    /// and toggle it through this WinRT API instead.
+    /// </summary>
+    private static async Task UpdateStartupTaskAsync(bool enable)
+    {
+        try
+        {
+            var task = await Windows.ApplicationModel.StartupTask.GetAsync(StartupTaskId);
+            if (enable)
+            {
+                if (task.State is Windows.ApplicationModel.StartupTaskState.Disabled)
+                    await task.RequestEnableAsync();
+            }
+            else
+            {
+                task.Disable();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"StartupTask update failed: {ex.Message}");
+        }
     }
 }

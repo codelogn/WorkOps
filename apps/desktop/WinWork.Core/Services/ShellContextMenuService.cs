@@ -10,7 +10,7 @@ public class ShellContextMenuService
 {
     private const string RegBase = @"Software\Classes";
     private const string MenuName = "WinWorkTerminal";
-    private const string MenuLabel = "Open in WinWork Terminal";
+    private const string MenuLabel = "Open in WorkOps Terminal";
 
     public Task RegisterContextMenuAsync(string exePath)
     {

@@ -1,6 +1,6 @@
 # Troubleshooting & error codes
 
-When something goes wrong during install or startup, WinWork shows a **WW-####** error code.
+When something goes wrong during install or startup, WorkOps shows a **WW-####** error code.
 
 ## Open logs
 

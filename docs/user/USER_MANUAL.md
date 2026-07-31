@@ -616,7 +616,7 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 ### MCP Server
 - Enable/disable the built-in MCP (Model Context Protocol) server
 - Configure host, port, and API key
-- Optional HTTPS/TLS setup (see [HTTPS_SETUP.md](HTTPS_SETUP.md))
+- Optional HTTPS/TLS setup (see [HTTPS_SETUP.md](../deployment/HTTPS_SETUP.md))
 
 ### General
 - **Theme**: Dark / Light mode
@@ -638,7 +638,7 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **Settings → Help & Troubleshooting → System Info & Logs** — version, database, migrations, integrity check, log file shortcuts, diagnostics export
 - **Settings → Help & Troubleshooting → About** — app info with links to System Info
 - **Settings → Advanced → Developer Tools** — credentials viewer, background services (moved from old Development page)
-- Startup / install failures show a **WW-####** error code with **Open debug logs** and **Learn more** (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ww-error-codes))
+- Startup / install failures show a **WW-####** error code with **Open debug logs** and **Learn more** (see [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md#ww-error-codes))
 
 ### Database & upgrades
 - **Settings → Database** — backup folder, auto-backup before upgrades
@@ -836,7 +836,7 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 - Verify Windows 10/11
 - Try running as Administrator
 - Check that no other instance is running with a lock on the database
-- Note the **WW-####** code on the error dialog; use **Open debug logs** or see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ww-error-codes)
+- Note the **WW-####** code on the error dialog; use **Open debug logs** or see [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md#ww-error-codes)
 
 ### Database Errors
 - Ensure write permissions to `%AppData%\WinWork\`
@@ -862,9 +862,9 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 
 ### Getting Help
 - Check other documentation in the `docs/` folder
-- See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed solutions
-- See [DEBUG.md](DEBUG.md) for developer debugging info
+- See [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md) for detailed solutions
+- See [DEBUG.md](../support/DEBUG.md) for developer debugging info
 
 ---
 
-*For developer documentation, see [DEVELOPMENT.md](DEVELOPMENT.md). For architecture details, see [ARCHITECTURE.md](ARCHITECTURE.md).*
+*For developer documentation, see [DEVELOPMENT.md](../dev/DEVELOPMENT.md). For architecture details, see [ARCHITECTURE.md](../dev/ARCHITECTURE.md).*

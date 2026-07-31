@@ -44,6 +44,10 @@ public class WebViewBridge
         {
             FileLogger.Log("WebViewBridge: Starting initialization", LogLevel.Debug);
             
+            // null = use the process-wide default environment, whose user-data folder is set by
+            // SharedWebView2Environment.Configure() at startup. Do not pass an explicit
+            // environment here: controls that set Source in XAML self-initialize with the default
+            // one first, and mixing the two throws.
             await _webView.EnsureCoreWebView2Async(null);
             FileLogger.Log("WebViewBridge: CoreWebView2 initialized", LogLevel.Debug);
             

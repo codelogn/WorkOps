@@ -104,7 +104,7 @@ public class UnifiedTrayService : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Icon = icon,
-            Text = "WinWork - Hotnavs & Hotclicks",
+            Text = "WorkOps - Hotnavs & Hotclicks",
             Visible = true
         };
 
@@ -220,7 +220,7 @@ public class UnifiedTrayService : IDisposable
             menu.Items.Add(new ToolStripSeparator());
 
             // Add WinWork section (renamed from old Hotclicks - shows all links)  
-            var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") 
+            var winWorkHeader = new ToolStripMenuItem("🔗 WorkOps") 
             { 
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(96, 165, 250),
@@ -323,7 +323,7 @@ public class UnifiedTrayService : IDisposable
             // Add separator and search option
             menu.Items.Add(new ToolStripSeparator());
             
-            var searchItem = new ToolStripMenuItem("🔍 Search WinWork") 
+            var searchItem = new ToolStripMenuItem("🔍 Search WorkOps") 
             { 
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(96, 165, 250),
@@ -475,7 +475,7 @@ public class UnifiedTrayService : IDisposable
             settingsItem.Click += (s, e) => { _openSettings?.Invoke(); };
             menu.Items.Add(settingsItem);
 
-            var exitItem = new ToolStripMenuItem("✖️ Exit WinWork") 
+            var exitItem = new ToolStripMenuItem("✖️ Exit WorkOps") 
             { 
                 ForeColor = Color.FromArgb(239, 68, 68), // Red accent for exit #EF4444
                 Padding = new Padding(8, 4, 8, 4)

@@ -4,7 +4,7 @@ The Control Bar is a horizontal “soundbar” above the taskbar for quick acces
 
 ## Buttons
 
-- **Home** — show the main WinWork window
+- **Home** — show the main WorkOps window
 - **Add** — create a new link
 - **To Do** / **ToDo List** — task windows
 - **Whiteboard** / **Spreadsheet** — create and open

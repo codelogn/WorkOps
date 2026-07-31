@@ -1,4 +1,4 @@
-﻿<Window x:Class="WinWork.UI.Views.WidgetControlBar"
+<Window x:Class="WinWork.UI.Views.WidgetControlBar"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None"
@@ -7,7 +7,7 @@
         ShowInTaskbar="False"
         SizeToContent="WidthAndHeight"
         ResizeMode="NoResize"
-        Title="WinWork Control Bar">
+        Title="WorkOps Control Bar">
 
     <Window.Resources>
         <Style x:Key="BarButtonStyle" TargetType="Button">
@@ -283,7 +283,7 @@
             <!-- Home -->
             <Button x:Name="HomeButton"
                     Style="{StaticResource BarButtonStyle}"
-                    ToolTip="Show WinWork (Home)"
+                    ToolTip="Show WorkOps (Home)"
                     Click="HomeButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="🏠" Margin="0,0,4,0" VerticalAlignment="Center"/>

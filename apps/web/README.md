@@ -273,7 +273,7 @@ python -m flask run --port 5000
 
 ### React Web App
 
-See [docs/WEB_APP.md](../docs/WEB_APP.md) for full web frontend documentation.
+See [docs/dev/WEB_APP.md](../../docs/dev/WEB_APP.md) for full web frontend documentation.
 
 ```bash
 cd frontend

@@ -163,7 +163,7 @@ public class RuleActionExecutor : IRuleActionExecutor
 
         var msg = new MailMessage(from, to)
         {
-            Subject = Substitute(GetConfig(config, "subject", "WinWork Rule: {Name}"), link, content),
+            Subject = Substitute(GetConfig(config, "subject", "WorkOps Rule: {Name}"), link, content),
             Body = Substitute(GetConfig(config, "body", "Rule matched for link: {Name}\nURL: {Url}"), link, content)
         };
 

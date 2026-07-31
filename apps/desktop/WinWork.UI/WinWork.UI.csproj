@@ -57,6 +57,12 @@
     <Version>1.2.0</Version>
     <AssemblyVersion>1.2.0.0</AssemblyVersion>
     <FileVersion>1.2.0.0</FileVersion>
+    <!-- Publisher metadata (Microsoft Store submissions require these to be set) -->
+    <Company>Code Logn</Company>
+    <Product>WinWork</Product>
+    <Authors>Code Logn</Authors>
+    <Description>Personal productivity hub — links, tasks, terminals, automation</Description>
+    <Copyright>Copyright © 2026 Code Logn</Copyright>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -88,10 +94,20 @@
     </PropertyGroup>
   </Target>
 
+  <!-- Which edition this build is (Free or Pro) — read back at runtime via AssemblyMetadata by
+       WinWork.Core's FeatureGateService, the same way GitCommitHash/BuildDate are read back for
+       the title-bar version string. Pass -p:AppEdition=Pro to publish the paid build; defaults to
+       Free so a plain `dotnet build`/`dotnet publish` with no extra flags is never the Pro build
+       by accident. See scripts/publish-msix-free.ps1 / publish-msix-pro.ps1. -->
+  <PropertyGroup>
+    <AppEdition Condition="'$(AppEdition)' == ''">Free</AppEdition>
+  </PropertyGroup>
+
   <Target Name="SetAssemblyMetadata" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="GetGitHash">
     <ItemGroup>
       <AssemblyMetadata Include="GitCommitHash" Value="$(GitCommitHash)" />
       <AssemblyMetadata Include="BuildDate" Value="$(BuildDate)" />
+      <AssemblyMetadata Include="AppEdition" Value="$(AppEdition)" />
     </ItemGroup>
   </Target>
 

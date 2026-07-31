@@ -109,7 +109,7 @@ public class ToastService : IToastService
     {
         try
         {
-            var notificationTitle = string.IsNullOrWhiteSpace(title) ? "WinWork Reminder" : title;
+            var notificationTitle = string.IsNullOrWhiteSpace(title) ? "WorkOps Reminder" : title;
             var notificationMessage = string.IsNullOrWhiteSpace(message) ? "A reminder is ready." : message;
             var timestamp = DateTime.Now.ToString("MMM dd, yyyy h:mm tt");
 

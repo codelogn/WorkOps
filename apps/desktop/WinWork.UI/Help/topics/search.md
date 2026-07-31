@@ -1,6 +1,6 @@
 # Search
 
-WinWork search finds links, notes, whiteboards, spreadsheets, and more.
+WorkOps search finds links, notes, whiteboards, spreadsheets, and more.
 
 ## Where to search
 

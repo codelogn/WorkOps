@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="Sync Conflicts - WinWork"
+        Title="Sync Conflicts - WorkOps"
         Height="650" Width="900"
         MinHeight="450" MinWidth="700"
         WindowStartupLocation="CenterOwner"

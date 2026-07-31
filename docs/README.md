@@ -87,7 +87,7 @@ WinWork/
 3. **Run**: `dotnet run --project apps/desktop/WinWork.UI`
 4. **Publish**: `powershell -File run_and_publish.ps1` → output at `C:\bin\WinWork\`
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for full setup instructions.
+See [DEVELOPMENT.md](dev/DEVELOPMENT.md) for full setup instructions.
 
 ---
 

@@ -76,7 +76,7 @@ public class MainWindowViewModel : ViewModelBase
     public ILinkOpenerService LinkOpenerService => _linkOpenerService;
 
     // UI state backing fields
-    private string _title = "WinWork";
+    private string _title = "WorkOps";
     private bool _isLoading;
     private string _searchText = string.Empty;
     private LinkTreeItemViewModel? _selectedLink;
@@ -1140,10 +1140,10 @@ public class MainWindowViewModel : ViewModelBase
         {
             var saveDialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Export WinWork Data",
+                Title = "Export WorkOps Data",
                 Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*",
                 DefaultExt = "json",
-                FileName = $"WinWork_Export_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.json"
+                FileName = $"WorkOps_Export_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.json"
             };
 
             if (saveDialog.ShowDialog() == true)
@@ -1230,7 +1230,7 @@ public class MainWindowViewModel : ViewModelBase
                     ExportDateLocal = DateTime.Now,
                     ExportTimezone = TimeZoneInfo.Local.DisplayName,
                     Version = "2.0",
-                    Application = "WinWork",
+                    Application = "WorkOps",
                     Links = exportLinks,
                     Tags = exportTags,
                     HotNavs = exportHotNavs,
@@ -1280,7 +1280,7 @@ public class MainWindowViewModel : ViewModelBase
         {
             var openDialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Import WinWork Data",
+                Title = "Import WorkOps Data",
                 Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*",
                 DefaultExt = "json"
             };
@@ -1302,7 +1302,7 @@ public class MainWindowViewModel : ViewModelBase
                 if (!root.TryGetProperty("links", out var linksElement) || 
                     !root.TryGetProperty("tags", out var tagsElement))
                 {
-                    throw new InvalidOperationException("Invalid import file format. Expected WinWork export format with 'links' and 'tags' properties.");
+                    throw new InvalidOperationException("Invalid import file format. Expected WorkOps export format with 'links' and 'tags' properties.");
                 }
 
                 // Show import options dialog

@@ -11,7 +11,7 @@ public static class WinWorkToolDefinitions
 
     public static IReadOnlyList<ToolDefinition> All => new[]
     {
-        Define("list_links", "Get all links from WinWork", new { type = "object", properties = new { }, additionalProperties = false }),
+        Define("list_links", "Get all links from WorkOps", new { type = "object", properties = new { }, additionalProperties = false }),
         Define("list_folders", "List folder links only", new { type = "object", properties = new { }, additionalProperties = false }),
         Define("get_link", "Get a specific link by ID", new { type = "object", properties = new { id = IntProp("Link ID") }, required = new[] { "id" }, additionalProperties = false }),
         Define("search_links", "Search links by query string", new { type = "object", properties = new { query = StrProp("Search query") }, required = new[] { "query" }, additionalProperties = false }),

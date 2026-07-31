@@ -1,6 +1,6 @@
 # Spreadsheet
 
-WinWork spreadsheets are Excel-like free-form grids with multiple sheet tabs. Data is stored on the link; only non-empty cells are persisted. The window uses WinWork’s dark chrome with an Excel-like **File** menu and **Home / Insert / Data** ribbon tabs.
+WorkOps spreadsheets are Excel-like free-form grids with multiple sheet tabs. Data is stored on the link; only non-empty cells are persisted. The window uses WorkOps's dark chrome with an Excel-like **File** menu and **Home / Insert / Data** ribbon tabs.
 
 ## Open a spreadsheet
 

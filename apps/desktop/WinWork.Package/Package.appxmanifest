@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest TEMPLATE for WinWork's Desktop Bridge (full-trust) package — shared by both the
+  Free and Pro editions. scripts/publish-msix.ps1 substitutes the {{IDENTITY_NAME}} and
+  {{DISPLAY_NAME}} tokens below per edition before packing, so Free and Pro end up with distinct
+  package identities and can be installed and tested side by side (see docs/ms-store/TESTING.md).
+
+  Identity/Publisher and Properties/PublisherDisplayName are placeholders — they MUST be replaced
+  with the exact values issued by Partner Center when each app name is reserved there. Everything
+  else in this file, including the two per-edition tokens, can be authored and locally
+  sideload-tested before that reservation happens. See docs/deployment/RELEASE.md and the Store
+  publishing plan for the full sequencing.
+
+  Explorer context-menu registration is currently disabled for Store submissions to avoid the
+  restricted unvirtualizedResources capability. The core app experience remains unchanged.
+-->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap uap5 rescap">
+
+  <Identity
+      Name="{{IDENTITY_NAME}}"
+      Publisher="{{IDENTITY_PUBLISHER}}"
+      Version="{{PACKAGE_VERSION}}"
+      ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Logo>Images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="WinWork" Executable="WinWork.UI.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+          DisplayName="{{DISPLAY_NAME}}"
+          Description="Personal productivity hub — links, tasks, terminals, automation"
+          BackgroundColor="#2B2D30"
+          Square150x150Logo="Images\Square150x150Logo.png"
+          Square44x44Logo="Images\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Images\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Images\SplashScreen.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- Startup-at-login: TaskId must match SettingsService.StartupTaskId exactly. -->
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="WinWorkStartupTask" Enabled="false" DisplayName="{{DISPLAY_NAME}}" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

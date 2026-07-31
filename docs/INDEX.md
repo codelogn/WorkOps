@@ -6,7 +6,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 ## For Users
 
-- **[User Manual](USER_MANUAL.md)** — Complete usage guide
+- **[User Manual](user/USER_MANUAL.md)** — Complete usage guide
   - Getting started, interface overview
   - Managing links, folders, and tags
   - Link types including Web URL, File, Folder, Application, Notes, Terminal, ToDo, WebView, Slideshow, Sticky Note, Whiteboard, Spreadsheet, Terminals, Server, and more
@@ -15,27 +15,27 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Import/export, system tray, startup
   - Apps Management (workflow automation)
 
-- **[How to Use](HOW-TO-USE.md)** — Quick-start reference
+- **[How to Use](user/HOW-TO-USE.md)** — Quick-start reference
   - Common tasks, in-app Help, spreadsheet Find/filters
   - Link type examples
 
-- **[Apps Management](APPS_MANAGEMENT.md)** — Workflow automation
+- **[Apps Management](user/APPS_MANAGEMENT.md)** — Workflow automation *(currently hidden behind a feature flag — see [Feature Flags Plan](ms-store/FEATURE_FLAGS.md))*
   - Visual drag-and-drop designer
   - 48 built-in components (Logic, Data Source, Action, Input, String, Array, Variable, etc.)
   - Trigger system (cron, startup, hotkey)
   - Connection system with variable mapping
   - Execution engine and history
 
-- **[Sync User Guide](SYNC_USER_GUIDE.md)** — Storage modes and sync
+- **[Sync User Guide](user/SYNC_USER_GUIDE.md)** — Storage modes and sync
   - Local Only, Remote Only, Local + Sync (hybrid)
   - Setup, conflict resolution, auto-sync
 
-- **[Terminals](TERMINALS.md)** — Terminal workspaces (link type 16)
+- **[Terminals](user/TERMINALS.md)** — Terminal workspaces (link type 16)
   - Group multiple local shells + SSH sessions (or saved Server items) into one named workspace
   - In-app tabbed terminal window (ConPTY + VtNetCore VT100 rendering), Windows Credential Manager for secrets
   - Explorer right-click integration
 
-- **[Servers](SERVERS.md)** — Server connections (link type 17)
+- **[Servers](user/SERVERS.md)** — Server connections (link type 17)
   - SSH (Linux, default) or RDP (Windows) connection details with stored credentials
   - Opening a Server auto-logs in (SSH passphrase/password injection, or RDP via a temporary Windows credential)
   - Can be added to a Terminal Workspace as a "Saved Server" tab (live reference)
@@ -46,36 +46,36 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Edge dock (screen-edge launcher). All restored on startup when enabled.
   - **Widget control bar** — horizontal toolbar; hide with ✕, restore from Main window **📊 Show/Hide Control Bar** or tray menu
   - **Dock bar** — horizontal emoji toolbar; hide with ✕, restore from Main window **📎 Show/Hide Dock Bar** or tray menu
-  - **[Whiteboard](WHITEBOARD.md)** — Excalidraw canvas link type with AI, snips, and templates
+  - **[Whiteboard](user/WHITEBOARD.md)** — Excalidraw canvas link type with AI, snips, and templates
 
-- **[Whiteboard](WHITEBOARD.md)** — Excalidraw-based infinite canvas
+- **[Whiteboard](user/WHITEBOARD.md)** — Excalidraw-based infinite canvas
   - Background patterns, screen snip, selection export, snapshots, AI diagram/summary
   - Stored in `WhiteboardConfigJson`; WebView2 + React app (build with `npm run build`)
 
 - **Spreadsheet** (link type 19) — Excel-like free-form grid with sheet tabs
-  - Documented in [User Manual → Spreadsheet](USER_MANUAL.md#spreadsheet)
+  - Documented in [User Manual → Spreadsheet](user/USER_MANUAL.md#spreadsheet)
   - Sparse cells in `SpreadsheetConfigJson`; `SpreadsheetSearchText` indexes cells for global search (open-at-cell)
-  - **Web:** `/spreadsheets/:linkId` (`SpreadsheetPage`) — same JSON via JWT links API; see [WEB_APP.md](WEB_APP.md)
+  - **Web:** `/spreadsheets/:linkId` (`SpreadsheetPage`) — same JSON via JWT links API; see [WEB_APP.md](dev/WEB_APP.md)
   - Find (Ctrl+F), column filters, cell/sheet context menus; native WPF window (not WebView)
 
 ## For Developers
 
-- **[Architecture](ARCHITECTURE.md)** — System design
+- **[Architecture](dev/ARCHITECTURE.md)** — System design
   - Project structure (UI, Core, Data, Models)
   - MVVM, Repository, DI patterns
   - Data flow and WPF patterns
 
-- **[API Documentation](API.md)** — Service layer reference
+- **[API Documentation](dev/API.md)** — Service layer reference
   - All service interfaces (ILinkService, IAppService, ISyncService, IMcpServerService, etc.)
   - LinkType enum (including Spreadsheet = 19)
   - Method signatures
 
-- **[Database Schema](database.md)** — Tables and relationships
+- **[Database Schema](dev/database.md)** — Tables and relationships
   - All tables (Links, Tags, Apps, AppSteps, StepConnections, AppTriggers, Notifications, HotNavs, etc.)
   - Entity models and migrations
   - Performance indexes on Links (reminders, startup, cron)
 
-- **[Development Guide](DEVELOPMENT.md)** — Setup, workflow, and performance notes
+- **[Development Guide](dev/DEVELOPMENT.md)** — Setup, workflow, and performance notes
   - Prerequisites (.NET 9 SDK)
   - Building, running, testing
   - Database management (EF Core + SQLite)
@@ -85,36 +85,44 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Prerequisites, build/test commands, repo layout
   - Pull request guidelines
 
-- **[Sync Technical](SYNC_TECHNICAL.md)** — Sync system internals
+- **[Sync Technical](dev/SYNC_TECHNICAL.md)** — Sync system internals
   - Storage modes and DI wiring
   - Sync tracking, server locking, conflict resolution
   - Backend API endpoints
 
 ## Project Information
 
-- **[Project Status](PROJECT_STATUS.md)** — Current state
+- **[Project Status](project/PROJECT_STATUS.md)** — Current state
   - Feature implementation status
   - Build and runtime status
 
-- **[TODO List](TODO.md)** — Planned features and known issues
+- **[TODO List](project/TODO.md)** — Planned features and known issues
 - **[License](../LICENSE)** — MIT License
 - **[Security Policy](../SECURITY.md)** — Reporting vulnerabilities
+- **[Privacy Policy](legal/PRIVACY.md)** — What data WinWork accesses, stores, or transmits
 
 ## Support
 
-- **[Troubleshooting](TROUBLESHOOTING.md)** — Common issues, [WW-#### error codes](TROUBLESHOOTING.md#ww-error-codes), and solutions
-- **[Debug Guide](DEBUG.md)** — Debug console and logging
+- **[Troubleshooting](support/TROUBLESHOOTING.md)** — Common issues, [WW-#### error codes](support/TROUBLESHOOTING.md#ww-error-codes), and solutions
+- **[Debug Guide](support/DEBUG.md)** — Debug console and logging
 - In-app Help — **?** on major windows (topics ship with the app under `WinWork.UI/Help/topics/`)
 
 ## Deployment
 
-- **[Release Guide](RELEASE.md)** — Publishing and distribution
-- **[HTTPS Setup](HTTPS_SETUP.md)** — MCP server HTTPS/TLS configuration
-- **[Test Checklist](TEST_CHECKLIST.md)** — Pre-release testing
+- **[Release Guide](deployment/RELEASE.md)** — Publishing and distribution
+- **[HTTPS Setup](deployment/HTTPS_SETUP.md)** — MCP server HTTPS/TLS configuration
+- **[Test Checklist](deployment/TEST_CHECKLIST.md)** — Pre-release testing
+
+### Microsoft Store
+
+- **[Roadmap](ms-store/ROADMAP.md)** — Recommended path to a first Store submission
+- **[MSIX Sideload Testing](ms-store/TESTING.md)** — Step-by-step build/install/verify guide
+- **[Free vs. Pro Feature Tiers](ms-store/FEATURE_TIERS.md)** — Proposed split (draft, needs review)
+- **[Feature Flags Plan](ms-store/FEATURE_FLAGS.md)** — Maturity and edition gating design
 
 ## Web Application
 
-- **[Web App](WEB_APP.md)** — React frontend (browser-based access)
+- **[Web App](dev/WEB_APP.md)** — React frontend (browser-based access)
   - Architecture, JWT auth, admin pages
 
 ---
@@ -122,18 +130,23 @@ Welcome to the WinWork documentation. This index helps you find the information 
 ## Quick Links
 
 ### Getting Started
-1. [Installation](USER_MANUAL.md#-getting-started)
-2. [Adding Your First Link](HOW-TO-USE.md#-adding-links-and-folders)
-3. [Setting Up System Tray](USER_MANUAL.md#-system-tray--startup)
+1. [Installation](user/USER_MANUAL.md#-getting-started)
+2. [Adding Your First Link](user/HOW-TO-USE.md#-adding-links-and-folders)
+3. [Setting Up System Tray](user/USER_MANUAL.md#-system-tray--startup)
 
 ### Development
-- [Dev Environment Setup](DEVELOPMENT.md#prerequisites)
-- [Building the Project](DEVELOPMENT.md#building-the-solution)
-- [Database Schema](database.md)
-- [MVVM Pattern](ARCHITECTURE.md#mvvm-pattern)
+- [Dev Environment Setup](dev/DEVELOPMENT.md#prerequisites)
+- [Building the Project](dev/DEVELOPMENT.md#building-the-solution)
+- [Database Schema](dev/database.md)
+- [MVVM Pattern](dev/ARCHITECTURE.md#mvvm-pattern)
 
 ---
 
 **Last Updated:** July 2026  
 **Platform:** .NET 9 / WPF / SQLite  
 **Repository layout:** `apps/desktop` (WPF app), `apps/web` (Flask + React), `docs/`, `scripts/`, `tests/`, `tools/`
+
+**Docs layout:** `docs/user/` (end-user guides), `docs/dev/` (architecture/API/dev setup),
+`docs/deployment/` (release/CI/testing), `docs/support/` (troubleshooting/debug),
+`docs/project/` (status/roadmap), `docs/legal/` (privacy), `docs/ms-store/` (Store publishing).
+`README.md` and this file stay at the `docs/` root.

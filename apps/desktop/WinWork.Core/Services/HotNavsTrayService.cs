@@ -67,7 +67,7 @@ public class HotNavsTrayService : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Icon = icon,
-            Text = "WinWork - Hotnavs & Hotclicks",
+            Text = "WorkOps - Hotnavs & Hotclicks",
             Visible = true
         };
 
@@ -293,7 +293,7 @@ public class HotNavsTrayService : IDisposable
                     childrenByParent = null;
                 }
 
-                var winWorkHeader = new ToolStripMenuItem("🔗 WinWork") 
+                var winWorkHeader = new ToolStripMenuItem("🔗 WorkOps") 
                 { 
                     Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                     ForeColor = Color.FromArgb(96, 165, 250),
@@ -351,7 +351,7 @@ public class HotNavsTrayService : IDisposable
         // Add Global Search option if available
         if (_openGlobalSearch != null)
         {
-            var globalSearchItem = new ToolStripMenuItem("🔍 Search WinWork") 
+            var globalSearchItem = new ToolStripMenuItem("🔍 Search WorkOps") 
             { 
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(96, 165, 250),
@@ -478,7 +478,7 @@ public class HotNavsTrayService : IDisposable
         
         menu.Items.Add(debugMenu);
 
-        var exitItem = new ToolStripMenuItem("✖️ Exit WinWork") 
+        var exitItem = new ToolStripMenuItem("✖️ Exit WorkOps") 
         { 
             ForeColor = Color.FromArgb(239, 68, 68),
             Padding = new Padding(8, 6, 8, 6)

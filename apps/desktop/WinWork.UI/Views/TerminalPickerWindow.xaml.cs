@@ -67,7 +67,7 @@ public partial class TerminalPickerWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to open terminal:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Failed to open terminal:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         Close();
@@ -98,7 +98,7 @@ public partial class TerminalPickerWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not start {shellName}:\n{ex.Message}", "WinWork Terminal",
+            MessageBox.Show($"Could not start {shellName}:\n{ex.Message}", "WorkOps Terminal",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }

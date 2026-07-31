@@ -123,7 +123,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                         <Button x:Name="SnipButton" Content="✂ Snip" Style="{StaticResource WbToolbarBtn}" Click="Snip_Click" ToolTip="Capture a region of the screen and place it on the board"/>
                         <Button x:Name="SaveButton" Content="💾 Save" Style="{StaticResource WbToolbarBtn}" Click="SaveButton_Click" ToolTip="Force save now (Ctrl+S also works)"/>
-                        <Button x:Name="InsertLinkCardButton" Content="🔗 Insert Link" Style="{StaticResource WbToolbarBtnAccent}" Click="InsertLinkCard_Click" ToolTip="Insert a WinWork item card onto the board"/>
+                        <Button x:Name="InsertLinkCardButton" Content="🔗 Insert Link" Style="{StaticResource WbToolbarBtnAccent}" Click="InsertLinkCard_Click" ToolTip="Insert a WorkOps item card onto the board"/>
                     </StackPanel>
 
                     <!-- Window controls -->

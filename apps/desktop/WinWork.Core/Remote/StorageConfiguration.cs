@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WinWork.Core.Interfaces;
+using WinWork.Core.Utils;
 
 namespace WinWork.Core.Remote;
 
@@ -28,6 +29,13 @@ public class StorageConfiguration : IStorageConfiguration
         _logger = logger;
         _configFilePath = GetConfigFilePath();
         _config = LoadConfig();
+
+        // Same Free-edition guard as GetStartupStorageMode() below — keeps this instance's
+        // CurrentMode (read by e.g. InstallationDiagnosticsService, visible on Free's System Info
+        // page) truthful even though CreateHost() already forces the LocalOnly DI-registration
+        // branch for Free. In-memory only — never rewrites a Pro user's saved config to disk.
+        if (FeatureGateResolver.DetermineCurrentEdition() == FeatureEdition.Free)
+            _config.Mode = StorageMode.LocalOnly;
     }
 
     public StorageMode CurrentMode => _config.Mode;
@@ -71,6 +79,14 @@ public class StorageConfiguration : IStorageConfiguration
     /// </summary>
     public static StorageMode GetStartupStorageMode()
     {
+        // Remote/Sync is a Pro-only capability (FeatureFlags.RemoteApiSync) — Free must never
+        // attempt a remote connection at startup, even if a persisted config (e.g. left over from
+        // earlier Pro testing, or a %APPDATA% shared with a Pro install) still says otherwise.
+        // Checked before the DI container exists, since CreateHost() uses this to decide which
+        // repositories to register in the first place.
+        if (FeatureGateResolver.DetermineCurrentEdition() == FeatureEdition.Free)
+            return StorageMode.LocalOnly;
+
         try
         {
             var path = GetConfigFilePath();

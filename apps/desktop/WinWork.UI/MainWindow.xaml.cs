@@ -74,7 +74,84 @@ public partial class MainWindow : Window
             app.WidgetControlBarVisibilityChanged += (_, _) => RefreshFloatingBarButtonLabels();
         }
         RefreshFloatingBarButtonLabels();
-        _ = LoadGoToAppMenuAsync();
+        ApplyAppsFeatureGate();
+        ApplyAiChatFeatureGate();
+        _ = OfferSampleDataIfFirstRunAsync();
+    }
+
+    /// <summary>
+    /// Once ever, on the very first launch, offers to populate a few example links/ToDo items so
+    /// a new user has something to click on. Tracked by the "SampleDataPromptShown" setting so it
+    /// never asks twice, regardless of whether the user accepted.
+    /// </summary>
+    private async Task OfferSampleDataIfFirstRunAsync()
+    {
+        var settingsService = ViewModel?.SettingsService;
+        if (settingsService == null) return;
+
+        bool alreadyShown = await settingsService.GetSettingAsync<bool>("SampleDataPromptShown") ?? false;
+        if (alreadyShown) return;
+
+        await settingsService.SetSettingAsync("SampleDataPromptShown", true);
+
+        FileLogger.Log($"DIAG: about to show sample-data MessageBox. Thread={System.Threading.Thread.CurrentThread.ManagedThreadId}, IsUIThread={Dispatcher.CheckAccess()}");
+
+        var result = MessageBox.Show(
+            "Would you like to add a few sample links and ToDo items to explore WorkOps' most commonly used features?\n\nYou can delete the sample folder any time.",
+            "Add Sample Data?",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        FileLogger.Log($"DIAG: sample-data MessageBox result={result}");
+
+        if (result != MessageBoxResult.Yes) return;
+
+        var seedService = (App.Current as App)?.Services?.GetService(typeof(ISampleDataSeedService)) as ISampleDataSeedService;
+        if (seedService == null) return;
+
+        try
+        {
+            await seedService.SeedAsync();
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Sample data seeding failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Apps Management is hidden while WinWork.Core.Services.FeatureFlags.AppsAutomation is off
+    /// (currently Experimental — see docs/ms-store/FEATURE_FLAGS.md). Hides every entry point
+    /// rather than just disabling them, per "don't ship broken buttons" — nothing left to click on
+    /// that leads nowhere.
+    /// </summary>
+    private void ApplyAppsFeatureGate()
+    {
+        var featureGate = (App.Current as App)?.Services?.GetService(typeof(IFeatureGateService)) as IFeatureGateService;
+        bool appsEnabled = featureGate?.IsEnabled(WinWork.Core.Services.FeatureFlags.AppsAutomation) ?? true;
+
+        if (appsEnabled)
+        {
+            _ = LoadGoToAppMenuAsync();
+            return;
+        }
+
+        AppsToolbarButton.Visibility = Visibility.Collapsed;
+        SidebarAppsBtn.Visibility = Visibility.Collapsed;
+        GoToAppComboBox.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// AI Chat is hidden in the Free edition (WinWork.Core.Services.FeatureFlags.AiChat,
+    /// MinEdition Pro — see docs/ms-store/FEATURE_TIERS.md). SidebarAiChatBtn is AI Chat's only
+    /// entry point besides its own Settings page, which SettingsWindow gates separately.
+    /// </summary>
+    private void ApplyAiChatFeatureGate()
+    {
+        var featureGate = (App.Current as App)?.Services?.GetService(typeof(IFeatureGateService)) as IFeatureGateService;
+        bool aiChatEnabled = featureGate?.IsEnabled(WinWork.Core.Services.FeatureFlags.AiChat) ?? true;
+        if (!aiChatEnabled)
+            SidebarAiChatBtn.Visibility = Visibility.Collapsed;
     }
 
     private void RefreshFloatingBarButtonLabels()
@@ -323,7 +400,7 @@ public partial class MainWindow : Window
                     var trayField = typeof(WinWork.Core.Services.HotNavsTrayService)
                         .GetField("_notifyIcon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                     var notifyIcon = trayField?.GetValue(hotNavsTray) as System.Windows.Forms.NotifyIcon;
-                    notifyIcon?.ShowBalloonTip(2000, "WinWork", "Application minimized to system tray", System.Windows.Forms.ToolTipIcon.Info);
+                    notifyIcon?.ShowBalloonTip(2000, "WorkOps", "Application minimized to system tray", System.Windows.Forms.ToolTipIcon.Info);
                 }
             }
         }
@@ -519,7 +596,7 @@ public partial class MainWindow : Window
             {
                 // Prepend a 'v' if the version looks like a numeric version
                 var displayVersion = version.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? version : $"v{version}";
-                this.Title = string.IsNullOrWhiteSpace(baseTitle) ? $"WinWork - {displayVersion}" : $"{baseTitle} - {displayVersion}";
+                this.Title = string.IsNullOrWhiteSpace(baseTitle) ? $"WorkOps - {displayVersion}" : $"{baseTitle} - {displayVersion}";
             }
         }
         catch
@@ -1520,27 +1597,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            
-            // Write detailed exception to file for debugging
-            var errorFile = Path.Combine(@"C:\Users\RIslam\temp\temp-sub\WinWork", "WinWork_AddNew_Error.txt");
-            try
-            {
-                var errorInfo = $"WinWork Add New Error - {DateTime.Now}\n" +
-                               $"Message: {ex.Message}\n" +
-                               $"Type: {ex.GetType().FullName}\n" +
-                               $"Stack Trace:\n{ex.StackTrace}\n\n";
-                if (ex.InnerException != null)
-                {
-                    errorInfo += $"Inner Exception:\n" +
-                               $"Message: {ex.InnerException.Message}\n" +
-                               $"Type: {ex.InnerException.GetType().FullName}\n" +
-                               $"Stack Trace:\n{ex.InnerException.StackTrace}\n";
-                }
-                File.WriteAllText(errorFile, errorInfo);
-            }
-            catch { }
-            
-            MessageBox.Show($"Error in AddNew_Click: {ex.Message}\n\nStack Trace: {ex.StackTrace}\n\nA detailed error file has been saved to C:\\Users\\RIslam\\temp\\temp-sub\\WinWork\\WinWork_AddNew_Error.txt", "Add New Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            FileLogger.LogException(ex, "MainWindow.AddNew_Click");
+            MessageBox.Show($"Error in AddNew_Click: {ex.Message}\n\nStack Trace: {ex.StackTrace}\n\nA detailed error has been logged to {FileLogger.GetLogFilePath()}", "Add New Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

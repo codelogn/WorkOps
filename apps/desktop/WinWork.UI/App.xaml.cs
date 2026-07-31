@@ -171,7 +171,7 @@ public partial class App : Application
     private static BackupGateChoice PromptBackupGateDialog()
     {
         var result = MessageBox.Show(
-            "WinWork is upgrading your database.\n\nCreate a backup before continuing?",
+            "WorkOps is upgrading your database.\n\nCreate a backup before continuing?",
             "Database Upgrade",
             MessageBoxButton.YesNoCancel,
             MessageBoxImage.Question);
@@ -187,8 +187,8 @@ public partial class App : Application
     private static bool PromptContinueAfterBackupFailed(bool autoBackupAttempted)
     {
         var intro = autoBackupAttempted
-            ? "WinWork could not create an automatic backup before upgrading your database."
-            : "WinWork could not create the backup you requested before upgrading your database.";
+            ? "WorkOps could not create an automatic backup before upgrading your database."
+            : "WorkOps could not create the backup you requested before upgrading your database.";
 
         var result = MessageBox.Show(
             $"{intro}\n\nContinuing without a backup may risk data loss if the upgrade fails.\n\nContinue anyway?",
@@ -354,13 +354,13 @@ public partial class App : Application
             StartupSessionLogger.Log($"Version upgrade: {preflight.PreviousVersion} -> {preflight.CurrentVersion}");
 
             var effectiveBackup = upgradeResult.BackupPath ?? backupPath;
-            var message = $"WinWork updated from {preflight.PreviousVersion} to {preflight.CurrentVersion}.";
+            var message = $"WorkOps updated from {preflight.PreviousVersion} to {preflight.CurrentVersion}.";
             if (!string.IsNullOrEmpty(effectiveBackup))
                 message += $"\nBackup: {effectiveBackup}";
             message += "\nView details in Settings → Help → System Info & Logs.";
             _pendingUpgradeNotification = new PendingUpgradeNotification
             {
-                Title = "WinWork upgraded",
+                Title = "WorkOps upgraded",
                 Message = message
             };
         }
@@ -420,6 +420,17 @@ public partial class App : Application
             string appDir = AppDomain.CurrentDomain.BaseDirectory;
             string bootstrapperPath = Path.Combine(appDir, "MicrosoftEdgeWebview2Setup.exe");
 
+            // Packaged (MSIX) installs deliberately don't bundle the bootstrapper, so there is
+            // nothing to run here — point the user at the official download instead of reporting
+            // a missing file as though the install were broken.
+            if (WinWork.Core.Utils.PackagedAppHelper.IsPackaged)
+            {
+                FileLogger.Log("WebView2 Runtime not detected in a packaged install; prompting the user to install it manually.");
+                StartupSessionLogger.Log("WebView2: not detected (packaged install, no bundled bootstrapper)");
+                ShowWebView2ManualInstallPrompt();
+                return;
+            }
+
             if (!File.Exists(bootstrapperPath))
             {
                 FileLogger.Log($"WebView2 installer not found at: {bootstrapperPath}", Microsoft.Extensions.Logging.LogLevel.Error);
@@ -473,13 +484,15 @@ public partial class App : Application
 
             progressWindow.Show();
 
-            // Launch the installer and wait for it to complete
+            // Launch the installer and wait for it to complete. Deliberately not elevated
+            // (no Verb="runas"): the Evergreen bootstrapper falls back to a non-elevated,
+            // per-user install when it isn't run elevated, which avoids an unexpected UAC
+            // prompt — friction a Microsoft Store submission shouldn't introduce.
             var processStartInfo = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = bootstrapperPath,
                 Arguments = "/silent /install", // Silent installation
-                UseShellExecute = true,
-                Verb = "runas" // Request admin elevation
+                UseShellExecute = true
             };
 
             using (var process = System.Diagnostics.Process.Start(processStartInfo))
@@ -533,6 +546,37 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Non-blocking prompt for packaged installs, where there is no bundled installer to run.
+    /// Deliberately framed as "one feature needs an extra component", not as an error — the rest
+    /// of the app works fine without WebView2.
+    /// </summary>
+    private static void ShowWebView2ManualInstallPrompt()
+    {
+        try
+        {
+            var result = MessageBox.Show(
+                "The Whiteboard, App Designer, and Slideshow features need the Microsoft Edge " +
+                "WebView2 Runtime, which isn't installed on this PC.\n\n" +
+                "Everything else in WorkOps works without it.\n\n" +
+                "Open the WebView2 download page now?",
+                "Optional component missing",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "https://developer.microsoft.com/microsoft-edge/webview2/")
+                { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Log($"Failed to show the WebView2 manual-install prompt: {ex.Message}");
+        }
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         try
@@ -542,18 +586,28 @@ public partial class App : Application
             // Register global exception handlers early
             RegisterGlobalExceptionHandlers();
 
+            // Must run before any WebView2 control loads: points WebView2 at a writable user-data
+            // folder instead of the (read-only, once packaged) install directory.
+            SharedWebView2Environment.Configure();
+
             // Check and install WebView2 Runtime if needed (required for App Designer)
             await EnsureWebView2RuntimeInstalled();
 
             var missingAssets = StartupSessionLogger.LogInstallManifest(DatabaseConfiguration.GetDatabasePath());
             if (missingAssets.Count > 0)
             {
+                // Remediation differs by install type: a portable user can re-extract the zip, but
+                // a packaged (MSIX/Store) user has no publish folder to fix and should reinstall.
+                var remedy = WinWork.Core.Utils.PackagedAppHelper.IsPackaged
+                    ? "Try reinstalling WorkOps from the Microsoft Store."
+                    : "Re-extract the release zip or re-run run_and_publish.ps1.";
+
                 ShowErrorDialog(
                     WinWorkError.IncompleteInstall,
-                    "Some WinWork components are missing from the install folder:\n\n" +
+                    "Some WorkOps components are missing from the install folder:\n\n" +
                     string.Join("\n", missingAssets.Select(a => $"• {a}")) +
                     "\n\nWhiteboard and App Designer require the full publish folder (including wwwroot\\). " +
-                    "Re-extract the release zip or re-run run_and_publish.ps1.");
+                    remedy);
             }
 
             // Single instance check - prevent multiple WinWork instances
@@ -726,6 +780,19 @@ public partial class App : Application
                         WindowStylingHelper.TrySetDropdownBackgroundBrushFromHex(dropdownBg);
                     }
                     catch { }
+                }
+
+                // Load feature-gate state (edition + developer-mode overrides) before any window
+                // that needs to hide a gated entry point (e.g. MainWindow's Apps button) is shown.
+                try
+                {
+                    var featureGate = _host.Services.GetService<WinWork.Core.Interfaces.IFeatureGateService>();
+                    if (featureGate != null)
+                        await featureGate.InitializeAsync();
+                }
+                catch (Exception ex)
+                {
+                    FileLogger.Log($"FeatureGateService initialization failed: {ex.Message}");
                 }
 
                 FileLogger.Log($"STARTUP: isStartupLaunch={isStartupLaunch}, BaseDir={AppDomain.CurrentDomain.BaseDirectory}, LogsDir={FileLogger.GetLogsDirectory()}, LogFile={FileLogger.GetLogFilePath()}");
@@ -991,18 +1058,7 @@ public partial class App : Application
                 mainWindow.Hide();
             }
 
-            // Register / update Explorer context menu entry
-            try
-            {
-                var ctxMenu = _host.Services.GetService<WinWork.Core.Services.ShellContextMenuService>();
-                if (ctxMenu != null)
-                {
-                    var exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
-                    if (!string.IsNullOrEmpty(exePath))
-                        await ctxMenu.UpdateIfPathChangedAsync(exePath);
-                }
-            }
-            catch (Exception ex) { FileLogger.Log($"Context menu registration warning: {ex.Message}"); }
+            // Explorer context-menu registration is intentionally disabled for Store submissions.
 
             // If launched with --open-terminal-picker, open the picker window
             if (terminalPickerFolder != null)
@@ -1020,10 +1076,10 @@ public partial class App : Application
                 mainWindow.Dispatcher.InvokeAsync(() =>
                 {
                     MessageBox.Show(mainWindow,
-                        $"WinWork could not connect in {originalStorageMode} mode and has started in Local-Only mode using SQLite.\n\n" +
+                        $"WorkOps could not connect in {originalStorageMode} mode and has started in Local-Only mode using SQLite.\n\n" +
                         $"Reason: {fallbackReason}\n\n" +
                         "You can switch back to Remote mode in Settings once the server is available.",
-                        "WinWork — Started in Local-Only Mode",
+                        "WorkOps — Started in Local-Only Mode",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                 });
@@ -1652,7 +1708,7 @@ public partial class App : Application
                             System.Windows.Forms.NotifyIcon? tray = typeof(WinWork.Core.Services.HotNavsTrayService)
                                 .GetField("_notifyIcon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?
                                 .GetValue(hotNavsTray) as System.Windows.Forms.NotifyIcon;
-                            tray?.ShowBalloonTip(3000, "WinWork", "Started and running in system tray", System.Windows.Forms.ToolTipIcon.Info);
+                            tray?.ShowBalloonTip(3000, "WorkOps", "Started and running in system tray", System.Windows.Forms.ToolTipIcon.Info);
                         }
                         catch { }
                     }

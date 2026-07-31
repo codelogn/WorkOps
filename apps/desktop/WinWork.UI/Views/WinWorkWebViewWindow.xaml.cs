@@ -45,6 +45,9 @@ public partial class WinWorkWebViewWindow : Window
         
         Loaded += async (s, e) =>
         {
+            // null = process-wide default environment (user-data folder set at startup by
+            // SharedWebView2Environment.Configure()). This window binds Source in XAML, so the
+            // control self-initializes with the default environment before this runs.
             await WebView.EnsureCoreWebView2Async(null);
 
             // Make WebView2's own background transparent so page CSS transparency shows through

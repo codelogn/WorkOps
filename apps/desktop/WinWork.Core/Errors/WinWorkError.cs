@@ -33,7 +33,7 @@ public sealed class WinWorkError
     // INSTALL_*
     public static WinWorkError IncompleteInstall { get; } = Register(
         "WW-1001", "INSTALL_INCOMPLETE",
-        "Some WinWork components are missing from the install folder.",
+        "Some WorkOps components are missing from the install folder.",
         "Re-extract the release zip or re-run run_and_publish.ps1 so wwwroot and WebView2 bootstrapper are present.",
         "troubleshooting");
 
@@ -52,25 +52,25 @@ public sealed class WinWorkError
     // DB_*
     public static WinWorkError DatabaseIntegrity { get; } = Register(
         "WW-2001", "DB_INTEGRITY",
-        "WinWork detected a problem with your database file. Migration has been blocked to prevent data loss.",
+        "WorkOps detected a problem with your database file. Migration has been blocked to prevent data loss.",
         "Try restoring from a backup in Documents\\WinWork\\Backups.",
         "troubleshooting");
 
     public static WinWorkError DatabaseSchema { get; } = Register(
         "WW-2002", "DB_SCHEMA",
-        "WinWork could not complete all database schema updates.",
+        "WorkOps could not complete all database schema updates.",
         "Try restoring from a backup, then contact support with Settings → Help → System Info & Logs.",
         "troubleshooting");
 
     public static WinWorkError DatabaseBackupFailed { get; } = Register(
         "WW-2003", "DB_BACKUP",
-        "WinWork could not create a backup before upgrading your database.",
+        "WorkOps could not create a backup before upgrading your database.",
         "Continuing without a backup may risk data loss if the upgrade fails.",
         "troubleshooting");
 
     public static WinWorkError DatabaseInit { get; } = Register(
         "WW-2004", "DB_INIT",
-        "Failed to initialize the WinWork database.",
+        "Failed to initialize the WorkOps database.",
         "Check that the database path is writable and not locked by another process.",
         "troubleshooting");
 

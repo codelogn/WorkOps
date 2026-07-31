@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:WinWork.UI.Views"
         xmlns:vm="clr-namespace:WinWork.UI.ViewModels"
         mc:Ignorable="d"
-        Title="WinWork Search"
+        Title="WorkOps Search"
         Height="500" Width="400"
         MinHeight="400" MinWidth="400"
         WindowStartupLocation="CenterScreen"
@@ -153,7 +153,7 @@
             <Grid Grid.Row="0" Margin="0,0,0,16">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                     <TextBlock Text="🔍" FontSize="24" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource SearchResultIconBrush}"/>
-                    <TextBlock Text="Search WinWork" 
+                    <TextBlock Text="Search WorkOps" 
                                FontSize="18" 
                                FontWeight="Medium"
                                Foreground="White" 

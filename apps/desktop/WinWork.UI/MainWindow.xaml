@@ -135,7 +135,7 @@
                                 Orientation="Horizontal" 
                                 VerticalAlignment="Center"
                                 Margin="16,0,0,0">
-                        <TextBlock Text="📂 WinWork" 
+                        <TextBlock Text="📂 WorkOps" 
                                    Foreground="White" 
                                    FontSize="16" 
                                    FontWeight="Medium"
@@ -189,7 +189,7 @@
                         ToolTip="Show the horizontal widget control bar"
                         Click="ControlBar_Click"/>
 
-                    <Button Content="🧩 Apps"
+                    <Button x:Name="AppsToolbarButton" Content="🧩 Apps"
                         Style="{StaticResource ModernButtonStyle}"
                         Margin="4,0"
                         ToolTip="Manage Apps and Workflows"

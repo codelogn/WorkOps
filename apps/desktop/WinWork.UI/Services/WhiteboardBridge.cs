@@ -56,6 +56,9 @@ public class WhiteboardBridge : IDisposable
 
     public async Task InitializeAsync()
     {
+        // null = process-wide default environment; its user-data folder is set at startup by
+        // SharedWebView2Environment.Configure(). WhiteboardWindow.xaml sets Source on this control,
+        // so it self-initializes with the default environment - passing an explicit one here throws.
         await _webView.EnsureCoreWebView2Async(null);
 
         _webView.CoreWebView2.Settings.AreDevToolsEnabled = true;

@@ -43,7 +43,7 @@ public sealed class InstallationDiagnosticsInfo
     public string ToReportText()
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("WinWork System Diagnostics");
+        sb.AppendLine("WorkOps System Diagnostics");
         sb.AppendLine($"Generated (UTC): {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z");
         sb.AppendLine();
         sb.AppendLine("=== Application ===");

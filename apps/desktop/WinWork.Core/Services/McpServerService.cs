@@ -104,7 +104,7 @@ public class McpServerService : IMcpServerService
             }
         });
 
-        app.MapGet("/health", () => new { status = "healthy", service = "WinWork MCP Server" });
+        app.MapGet("/health", () => new { status = "healthy", service = "WorkOps MCP Server" });
 
         app.MapGet("/mcp/tools", async (HttpContext context) =>
         {

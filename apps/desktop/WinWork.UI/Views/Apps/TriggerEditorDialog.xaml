@@ -169,7 +169,7 @@
                        FontSize="12">
                 <Run Text="Trigger Types:"/><LineBreak/>
                 <Run Text="• Cron: Schedule app execution using cron expressions"/><LineBreak/>
-                <Run Text="• Startup: Execute app when WinWork starts"/><LineBreak/>
+                <Run Text="• Startup: Execute app when WorkOps starts"/><LineBreak/>
                 <Run Text="• Hotkey: Execute app with keyboard shortcut"/>
             </TextBlock>
         </Border>

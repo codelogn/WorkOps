@@ -5,7 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:controls="clr-namespace:WinWork.UI.Controls"
         mc:Ignorable="d"
-        Title="WinWork AI Chat"
+        Title="WorkOps AI Chat"
         Height="620" Width="720"
         MinHeight="420" MinWidth="520"
         WindowStartupLocation="CenterOwner"

@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:WinWork.UI.Views"
         mc:Ignorable="d"
-        Title="Settings - WinWork" 
+        Title="Settings - WorkOps" 
         Height="600" Width="900"
         MinHeight="500" MinWidth="700"
         WindowStartupLocation="CenterOwner"
@@ -159,7 +159,7 @@
                     
                     <!-- Title -->
                     <TextBlock Grid.Column="0"
-                               Text="Settings - WinWork"
+                               Text="Settings - WorkOps"
                                Foreground="White"
                                FontSize="14"
                                FontWeight="Medium"
@@ -193,7 +193,7 @@
                                    FontSize="16" 
                                    FontWeight="Medium"
                                    VerticalAlignment="Center"/>
-                        <TextBlock Text="📋 Configure your WinWork preferences" 
+                        <TextBlock Text="📋 Configure your WorkOps preferences" 
                                    Foreground="#AAFFFFFF" 
                                    FontSize="12" 
                                    VerticalAlignment="Center"
@@ -376,7 +376,7 @@
                                        Foreground="White"
                                        Margin="0,0,0,16"/>
                             
-                            <TextBlock Text="Select a category from the left panel to configure your WinWork settings."
+                            <TextBlock Text="Select a category from the left panel to configure your WorkOps settings."
                                        FontSize="14"
                                        Foreground="#CCFFFFFF"
                                        TextWrapping="Wrap"/>

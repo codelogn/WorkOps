@@ -1,6 +1,6 @@
 # Getting started
 
-Welcome to **WinWork** — your desktop workspace for links, notes, spreadsheets, todos, and more.
+Welcome to **WorkOps** — your desktop workspace for links, notes, spreadsheets, todos, and more.
 
 ## Quick actions
 

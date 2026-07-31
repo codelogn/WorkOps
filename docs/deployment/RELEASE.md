@@ -16,7 +16,8 @@ automatically via GitHub Actions.
 7. [Packaging & branding notes](#7-packaging--branding-notes)
 8. [Installation instructions (end users)](#8-installation-instructions-end-users)
 9. [Optional: code signing](#9-optional-code-signing)
-10. [Troubleshooting](#10-troubleshooting)
+10. [Microsoft Store (MSIX) packaging](#10-microsoft-store-msix-packaging)
+11. [Troubleshooting](#11-troubleshooting)
 
 ---
 
@@ -95,7 +96,7 @@ target machine.
 
 ## 5. GitHub Actions CI/CD pipeline
 
-The pipeline lives at [`.github/workflows/build.yml`](../.github/workflows/build.yml).
+The pipeline lives at [`.github/workflows/build.yml`](../../.github/workflows/build.yml).
 
 ### What triggers it
 
@@ -234,7 +235,67 @@ after the publish step:
 
 ---
 
-## 10. Troubleshooting
+## 10. Microsoft Store (MSIX) packaging
+
+WinWork can also be packaged as an MSIX for Microsoft Store submission — a separate flow from the
+portable zip above, not a replacement for it. There are two editions, Free and Pro (see
+[Feature Tiers](../ms-store/FEATURE_TIERS.md) and [Feature Flags](../ms-store/FEATURE_FLAGS.md)), built
+from the same codebase with different feature flags enabled:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/publish-msix-free.ps1
+# or:
+powershell -ExecutionPolicy Bypass -File scripts/publish-msix-pro.ps1
+```
+
+Both are wrappers around `scripts/publish-msix.ps1 -Edition Free|Pro`. Each produces a distinctly
+identified package (`WinWork-Free.msix` / `WinWork-Pro.msix`, distinct `Identity/Name` values) so
+both can be **installed** side by side without uninstalling either one. Only one can **run** at a
+time — a shared single-instance mutex means launching the second just activates the first, so quit
+one before testing the other (see [MSIX Sideload Testing](../ms-store/TESTING.md) for detail).
+
+By default each build gets an auto-advancing version (`1.2.<days>.<minutes>`) so reinstalling over
+a previous test build upgrades in place instead of failing with error `0x80073CFB`. Pass
+`-FixedVersion` for a reproducible `1.2.0.0` when preparing an actual submission.
+
+This builds and publishes the app (multi-file, not single-file — unnecessary inside an
+already-isolated MSIX), stages `apps/desktop/WinWork.Package/Package.appxmanifest` (templated per
+edition) and its `Images/` alongside the publish output, packs it with `makeappx.exe`, and signs it
+with a throwaway self-signed test certificate so it can be sideloaded locally. Requires the Windows
+10/11 SDK (already present if Visual Studio is installed; otherwise install the
+[standalone SDK](https://developer.microsoft.com/windows/downloads/windows-sdk/)).
+
+**Local sideload testing** (one-time trust setup — covers both editions — then install each you
+want to test; all need an elevated PowerShell):
+
+```powershell
+$pwd = ConvertTo-SecureString -String "WinWorkTest123!" -Force -AsPlainText
+Import-PfxCertificate -FilePath "apps\desktop\WinWork.Package\bin\WinWork-test.pfx" `
+    -CertStoreLocation Cert:\LocalMachine\TrustedPeople -Password $pwd
+
+Add-AppxPackage -Path "apps\desktop\WinWork.Package\bin\WinWork-Free.msix"
+Add-AppxPackage -Path "apps\desktop\WinWork.Package\bin\WinWork-Pro.msix"
+```
+
+Uninstall the same way you would any other app (Settings → Apps, or
+`Remove-AppxPackage -Package <PackageFullName>`) — each edition independently.
+
+**Before a real submission:** `Package.appxmanifest`'s `Identity/Publisher` and
+`Properties/PublisherDisplayName` are placeholders (`REPLACE-AFTER-PARTNER-CENTER-RESERVATION`),
+and each edition's `Identity/Name` is set in `publish-msix.ps1` — replace all of these with the
+exact values Partner Center issues when each app name is reserved, rebuild, and re-test before
+submitting. The Store re-signs every MSIX it ingests with its own certificate, so the self-signed
+test cert above is never used for the actual submission — only for local sideload testing. See
+[the roadmap](../ms-store/ROADMAP.md) for the recommended order (Free first, Pro once Free is stable).
+
+The Explorer "Open in WinWork Terminal" context menu (see [Terminals](../user/TERMINALS.md)) relies on the
+manifest's `unvirtualizedResources` capability declaration to keep working under MSIX's registry
+virtualization; this is a *restricted* capability that Microsoft reviews manually during
+certification. See the Store publishing plan for the fallback if that's ever rejected.
+
+---
+
+## 11. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -243,6 +304,7 @@ after the publish step:
 | Release already exists for that tag | Delete the release from the GitHub UI, delete + re-push the tag |
 | SmartScreen blocks the exe | Sign the executable (see section 9) or ask users to click "More info → Run anyway" |
 | App won't start on target machine | Ensure you used `--self-contained true` — the exe must not depend on a local .NET install |
+| `Add-AppxPackage` fails or the UAC prompt is cancelled | Both steps in section 10 need to run in a PowerShell window you explicitly launched as Administrator — a non-elevated or scripted `-Verb RunAs` request can be silently declined |
 
 ---
 

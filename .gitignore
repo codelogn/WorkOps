@@ -385,6 +385,15 @@ FodyWeavers.xsd
 *.msm
 *.msp
 
+# WinWork MSIX packaging outputs (generated)
+apps/desktop/WinWork.Package/bin/
+apps/desktop/WinWork.Package/staging/
+apps/desktop/WinWork.Package/Images/
+apps/desktop/WinWork.Package/StoreDisplayImages/
+
+# Temporary Microsoft Store listing assets
+assets/MS-store/
+
 # JetBrains Rider
 *.sln.iml
 
@@ -405,6 +414,10 @@ appsettings.Local.json
 appsettings.Development.json
 logs/
 temp/
+
+# MSIX packaging staging (scripts/publish-msix.ps1) — a full published app copy, regenerated
+# each run; bin/ and *.pfx/*.msix are already covered above, this catches the intermediate folder.
+apps/desktop/WinWork.Package/staging/
 
 # Frontend build outputs (npm run build during dotnet build/publish)
 apps/desktop/WinWork.UI/wwwroot/whiteboard-app/dist/

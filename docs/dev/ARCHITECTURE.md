@@ -220,7 +220,7 @@ WinWork.sln
 | 13 | StickyNote | Floating sticky note with custom color/font |
 | 14 | Whiteboard | Excalidraw canvas (WebView2 React app) |
 
-**Whiteboard architecture:** `WhiteboardWindow` hosts WebView2 → virtual host `whiteboard.local` → `wwwroot/whiteboard-app/dist`. `WhiteboardBridge` handles auto-save, snapshots, export, screen snip, and AI callbacks. Config in `WhiteboardConfigJson`; see [WHITEBOARD.md](WHITEBOARD.md).
+**Whiteboard architecture:** `WhiteboardWindow` hosts WebView2 → virtual host `whiteboard.local` → `wwwroot/whiteboard-app/dist`. `WhiteboardBridge` handles auto-save, snapshots, export, screen snip, and AI callbacks. Config in `WhiteboardConfigJson`; see [WHITEBOARD.md](../user/WHITEBOARD.md).
 
 ---
 
