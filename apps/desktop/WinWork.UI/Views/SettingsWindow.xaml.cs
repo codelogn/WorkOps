@@ -1018,6 +1018,7 @@ public partial class SettingsWindow : Window
         int currentWebViewOpacity = settingsService != null ? await settingsService.GetWebViewOpacityAsync() : 100;
         int currentAiChatOpacity = settingsService != null ? await settingsService.GetAiChatOpacityAsync() : 95;
         string currentAiChatBg = settingsService != null ? await settingsService.GetAiChatBackgroundColorAsync() : "";
+        var currentQuickNotesHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.QuickNotes") ?? "Ctrl+Alt+N") : "Ctrl+Alt+N";
         var currentSearchHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.GlobalSearch") ?? "Ctrl+Shift+W") : "Ctrl+Shift+W";
         var currentControlBarHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.ToggleControlBar") ?? "Ctrl+Shift+B") : "Ctrl+Shift+B";
 
@@ -1350,6 +1351,7 @@ public partial class SettingsWindow : Window
         AddSectionSubHeader("Global Hotkeys");
         AddDescription("System-wide shortcuts that work even when WorkOps is minimized. " +
                        "Format: modifiers + key, e.g. Ctrl+Shift+W. Modifiers: Ctrl, Shift, Alt, Win. Keys: A–Z, 0–9, F1–F24.");
+        var quickNotesHotkeyBox = AddTextSetting("Quick Notes hotkey:", currentQuickNotesHotkey);
         var searchHotkeyBox = AddTextSetting("Global search hotkey:", currentSearchHotkey);
         var controlBarHotkeyBox = AddTextSetting("Toggle dock hotkey:", currentControlBarHotkey);
         AddButton("Apply hotkeys", async () =>
@@ -1372,12 +1374,20 @@ public partial class SettingsWindow : Window
                     System.Windows.MessageBox.Show($"'{controlBarHotkeyBox.Text}' is not a valid hotkey. Use e.g. Ctrl+Shift+B.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                if (searchGesture!.ToString() == controlBarGesture!.ToString())
+                if (!WinWork.Core.Utils.HotkeyGestureParser.TryParse(quickNotesHotkeyBox.Text, out var quickNotesGesture))
                 {
-                    System.Windows.MessageBox.Show("The two hotkeys must be different.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    System.Windows.MessageBox.Show("Use a valid Quick Notes hotkey, e.g. Ctrl+Alt+N.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (searchGesture!.ToString() == quickNotesGesture!.ToString() ||
+                    controlBarGesture!.ToString() == quickNotesGesture.ToString() ||
+                    searchGesture.ToString() == controlBarGesture.ToString())
+                {
+                    System.Windows.MessageBox.Show("All hotkeys must be different.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
+                await settingsService.SetSettingAsync("Hotkey.QuickNotes", quickNotesGesture.ToString());
                 await settingsService.SetSettingAsync("Hotkey.GlobalSearch", searchGesture.ToString());
                 await settingsService.SetSettingAsync("Hotkey.ToggleControlBar", controlBarGesture.ToString());
 
@@ -1388,10 +1398,11 @@ public partial class SettingsWindow : Window
                 if (error == null)
                 {
                     // Show the canonical form (e.g. "ctrl + shift+w" → "Ctrl+Shift+W")
+                    quickNotesHotkeyBox.Text = quickNotesGesture.ToString();
                     searchHotkeyBox.Text = searchGesture.ToString();
                     controlBarHotkeyBox.Text = controlBarGesture.ToString();
                     System.Windows.MessageBox.Show(
-                        $"Hotkeys applied:\nGlobal search: {searchGesture}\nToggle control bar: {controlBarGesture}",
+                        $"Hotkeys applied:\nGlobal search: {searchGesture}\nToggle control bar: {controlBarGesture}\nQuick Notes: {quickNotesGesture}",
                         "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else

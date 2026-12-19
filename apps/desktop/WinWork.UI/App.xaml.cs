@@ -34,6 +34,25 @@ public partial class App : Application
     private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
     private WinWork.UI.Views.WidgetControlBar? _widgetControlBar;
+    private WinWork.UI.Views.QuickNoteWindow? _quickNoteWindow;
+    private (System.Windows.Input.Key Key, System.Windows.Input.ModifierKeys Modifiers)? _quickNotesHotkey;
+
+    public void ShowQuickNotes()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (Services == null) return;
+            if (_quickNoteWindow == null)
+            {
+                _quickNoteWindow = new WinWork.UI.Views.QuickNoteWindow(
+                    Services.GetRequiredService<QuickNoteService>(),
+                    Services.GetRequiredService<ISettingsService>());
+                _quickNoteWindow.Closed += (_, _) => _quickNoteWindow = null;
+            }
+            _quickNoteWindow.Show();
+            _quickNoteWindow.Activate();
+        });
+    }
     private PendingUpgradeNotification? _pendingUpgradeNotification;
 
     // Currently registered configurable hotkeys, so re-applying from Settings can
@@ -1531,7 +1550,7 @@ public partial class App : Application
                     hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
                     // Bar visibility/toggling is exposed to the tray via ITrayBarToggleService
                     // (registered in AddWinWorkUI), so no delegates are needed here.
-                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory);
+                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory, ShowQuickNotes);
                     FileLogger.Log("SUCCESS: System tray service initialized successfully");
                 }
                 catch (Exception trayEx)
@@ -3074,7 +3093,11 @@ public partial class App : Application
         var searchGestureText = await settingsService.GetSettingAsync("Hotkey.GlobalSearch") ?? "Ctrl+Shift+W";
         var controlBarGestureText = await settingsService.GetSettingAsync("Hotkey.ToggleControlBar") ?? "Ctrl+Shift+B";
 
+        var quickNotesGestureText = await settingsService.GetSettingAsync("Hotkey.QuickNotes") ?? "Ctrl+Alt+N";
         var errors = new List<string>();
+        _quickNotesHotkey = RegisterConfigurableHotkey(
+            hotkeyService, quickNotesGestureText, "Quick Notes", _quickNotesHotkey,
+            ShowQuickNotes, errors);
         _searchHotkey = RegisterConfigurableHotkey(
             hotkeyService, searchGestureText, "global search", _searchHotkey,
             () => ShowGlobalSearch(), errors);
