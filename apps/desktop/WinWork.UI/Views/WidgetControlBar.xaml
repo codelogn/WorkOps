@@ -567,6 +567,15 @@
                 </StackPanel>
             </Button>
 
+            <Button Style="{StaticResource BarButtonStyle}"
+                    ToolTip="Show or hide Recent Items"
+                    Click="RecentItems_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="◷" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Recent Items" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
             <!-- Settings -->
             <Button x:Name="SettingsButton"
                     Style="{StaticResource BarButtonStyle}"
