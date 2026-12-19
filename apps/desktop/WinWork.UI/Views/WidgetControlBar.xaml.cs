@@ -273,6 +273,9 @@ namespace WinWork.UI.Views
             (App.Current as App)?.ShowGlobalSearch(query);
         }
 
+        private void RecentItems_Click(object sender, RoutedEventArgs e)
+            => (App.Current as App)?.ToggleRecentItemsWidget();
+
         private void TerminalToggle_Click(object sender, RoutedEventArgs e)
         {
             var app = App.Current as App;

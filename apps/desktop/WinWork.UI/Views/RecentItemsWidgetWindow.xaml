@@ -1,0 +1,89 @@
+<Window x:Class="WinWork.UI.Views.RecentItemsWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Recent Items" Width="400" Height="450"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="WidgetButton" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#22FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="RecentRow">
+            <Button Style="{StaticResource WidgetButton}" Click="OpenItem_Click"
+                    HorizontalContentAlignment="Stretch" ToolTip="{Binding Item.Target}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="30"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Item.Name}" TextTrimming="CharacterEllipsis"
+                               Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Time}" Foreground="#AAFFFFFF"
+                               FontSize="11" VerticalAlignment="Center"/>
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </Window.Resources>
+    <Border x:Name="MainBorder" Background="#F22B2D30" CornerRadius="12" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="12">
+        <DockPanel>
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,10" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <TextBlock Text="Recent Items" Foreground="White" FontWeight="SemiBold"
+                           VerticalAlignment="Center" Margin="5,0,150,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Refresh" Style="{StaticResource WidgetButton}" Click="Refresh_Click"/>
+                    <Button Content="✕" Style="{StaticResource WidgetButton}" Click="Close_Click" ToolTip="Close widget"/>
+                </StackPanel>
+            </Grid>
+            <StackPanel DockPanel.Dock="Bottom" Margin="4,10,4,0">
+                <CheckBox x:Name="SitesEnabled" Content="Include Chrome / Edge history (local only)"
+                          Foreground="#CCFFFFFF" FontSize="11" Click="SitesEnabled_Click"/>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <TextBlock Text="Display" Foreground="#AAFFFFFF" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="DisplayMode" Width="120" SelectionChanged="DisplayMode_SelectionChanged">
+                        <ComboBoxItem Content="Normal"/>
+                        <ComboBoxItem Content="Topmost"/>
+                        <ComboBoxItem Content="Desktop"/>
+                    </ComboBox>
+                </StackPanel>
+                <TextBlock x:Name="Status" Foreground="#AAFFFFFF" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            </StackPanel>
+            <TabControl Background="Transparent" BorderThickness="0">
+                <TabItem Header="Files">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="FilesList" ItemTemplate="{StaticResource RecentRow}"/>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Apps">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="AppsList" ItemTemplate="{StaticResource RecentRow}"/>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Sites">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="SitesList" ItemTemplate="{StaticResource RecentRow}"/>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </DockPanel>
+    </Border>
+</Window>

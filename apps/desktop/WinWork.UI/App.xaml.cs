@@ -34,6 +34,7 @@ public partial class App : Application
     private WinWork.UI.Views.TaskbarSearchBar? _desktopSearchBar;
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
     private WinWork.UI.Views.WidgetControlBar? _widgetControlBar;
+    private WinWork.UI.Views.RecentItemsWidgetWindow? _recentItemsWidget;
     private PendingUpgradeNotification? _pendingUpgradeNotification;
 
     // Currently registered configurable hotkeys, so re-applying from Settings can
@@ -2921,8 +2922,29 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Show the desktop terminal workspace widget.
+    /// Show or hide the Recent Items desktop widget.
     /// </summary>
+    public void ToggleRecentItemsWidget()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            try
+            {
+                if (_recentItemsWidget == null)
+                {
+                    _recentItemsWidget = new WinWork.UI.Views.RecentItemsWidgetWindow();
+                    _recentItemsWidget.Closed += (_, _) => _recentItemsWidget = null;
+                }
+                if (_recentItemsWidget.IsVisible)
+                    _recentItemsWidget.Hide();
+                else
+                    _recentItemsWidget.Show();
+            }
+            catch (Exception ex) { FileLogger.LogException(ex, "App.ToggleRecentItemsWidget"); }
+        });
+    }
+
+    /// <summary>Show the desktop terminal workspace widget.</summary>
     public void ShowDesktopTerminalWorkspaceWidget()
     {
         Dispatcher.InvokeAsync(async () =>
