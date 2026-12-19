@@ -41,6 +41,19 @@ public sealed class BrowserBridgeApi
             .ToList();
     }
 
+    /// <summary>GET /api/v1/links/recent?limit= — newest saved web links, not recently opened.</summary>
+    public async Task<IReadOnlyList<BridgeLink>> GetRecentAsync(int? limit)
+    {
+        var all = await _links.GetAllLinksFlatAsync();
+        var folders = FolderMap(all);
+        return all.Where(BrowserBridgeRules.IsSearchableWebLink)
+            .OrderByDescending(l => l.CreatedAt)
+            .ThenByDescending(l => l.Id)
+            .Take(BrowserBridgeRules.ClampLimit(limit))
+            .Select(l => ToDto(l, folders))
+            .ToList();
+    }
+
     /// <summary>GET /api/v1/links/lookup?url= — the saved link matching this page, if any.</summary>
     public async Task<BridgeLink?> LookupAsync(string? url)
     {

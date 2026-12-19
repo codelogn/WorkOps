@@ -16,7 +16,12 @@ async function load() {
     Object.assign($(key), { min, max });
     $(key).addEventListener('input', () => {
       $(`${key}Out`).textContent = `${$(key).value}${unit}`;
-      chrome.storage.local.set({ [key]: Number($(key).value) });
+      const changes = { [key]: Number($(key).value) };
+      if (key === 'opacity') {
+        changes.matchOpacity = false;
+        $('matchOpacity').checked = false;
+      }
+      chrome.storage.local.set(changes);
     });
   }
   await loadAppearance();
@@ -29,6 +34,7 @@ async function load() {
 async function loadAppearance() {
   const prefs = P.normalize(await chrome.storage.local.get(P.KEYS));
   $('theme').value = prefs.theme;
+  $('matchOpacity').checked = prefs.matchOpacity;
   for (const [key, unit] of Object.entries(SLIDERS)) {
     $(key).value = prefs[key];
     $(`${key}Out`).textContent = `${prefs[key]}${unit}`;
@@ -46,9 +52,15 @@ async function renderPreview() {
   const pv = $('preview');
   pv.dataset.palette = palette;
   pv.style.setProperty('--tint', tint || BUILT_IN_TINT[palette]);
-  pv.style.setProperty('--alpha', String(prefs.opacity / 100));
+  pv.style.setProperty('--alpha', String(P.resolveOpacity(prefs, stored.workopsAppearance) / 100));
   pv.style.setProperty('--blur', `${prefs.blur}px`);
   pv.style.setProperty('--dim', String(prefs.dim / 100));
+
+  $('matchOpacity').checked = prefs.matchOpacity;
+  $('matchOpacity').disabled = prefs.theme !== 'workops';
+  const opacity = P.resolveOpacity(prefs, stored.workopsAppearance);
+  $('opacityOut').textContent = `${opacity}%`;
+  $('opacity').value = opacity;
 
   const a = stored.workopsAppearance;
   $('workopsInfo').hidden = prefs.theme !== 'workops';
@@ -73,7 +85,7 @@ async function refreshWorkOps() {
 }
 
 async function resetAppearance() {
-  await chrome.storage.local.set({ theme: P.DEFAULTS.theme, opacity: P.DEFAULTS.opacity, blur: P.DEFAULTS.blur, dim: P.DEFAULTS.dim });
+  await chrome.storage.local.set({ theme: P.DEFAULTS.theme, matchOpacity: P.DEFAULTS.matchOpacity, opacity: P.DEFAULTS.opacity, blur: P.DEFAULTS.blur, dim: P.DEFAULTS.dim });
   await loadAppearance();
   refreshWorkOps();
 }
@@ -153,6 +165,10 @@ $('theme').addEventListener('change', async () => {
 $('refreshWorkops').addEventListener('click', (e) => {
   e.preventDefault(); // inside a <label>
   refreshWorkOps();
+});
+$('matchOpacity').addEventListener('change', async () => {
+  await chrome.storage.local.set({ matchOpacity: $('matchOpacity').checked });
+  if ($('matchOpacity').checked) refreshWorkOps();
 });
 $('resetAppearance').addEventListener('click', resetAppearance);
 $('exportCsv').addEventListener('click', exportCsv);

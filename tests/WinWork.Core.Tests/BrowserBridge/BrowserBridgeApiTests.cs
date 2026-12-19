@@ -94,6 +94,48 @@ public class BrowserBridgeApiTests
         Assert.Equal(2, (await Sut().LookupAsync("https://example.com"))!.Id);
     }
 
+    [Fact]
+    public async Task GetRecentAsync_SortsByCreatedNotUpdatedOrOpenedAndMapsFolder()
+    {
+        _store.Add(Folder(1, "Work"));
+        var old = Web(2, "Old", "https://old.example", parentId: 1);
+        old.CreatedAt = new DateTime(2026, 1, 1);
+        old.UpdatedAt = DateTime.UtcNow;
+        old.LastAccessedAt = DateTime.UtcNow;
+        old.AccessCount = 100;
+        var newer = Web(3, "New", "https://new.example", parentId: 1);
+        newer.CreatedAt = old.CreatedAt.AddDays(1);
+        var tied = Web(4, "Tie", "https://tie.example");
+        tied.CreatedAt = newer.CreatedAt;
+        _store.AddRange(new[] { old, newer, tied, Web(5, "Unsafe", "javascript:alert(1)") });
+
+        var results = await Sut().GetRecentAsync(null);
+
+        Assert.Equal(new[] { 4, 3, 2 }, results.Select(r => r.Id));
+        Assert.Equal("Work", results[1].FolderPath);
+        Assert.Equal(1, results[1].FolderId);
+    }
+
+    [Theory]
+    [InlineData(null, 12)]
+    [InlineData(-1, 12)]
+    [InlineData(0, 12)]
+    [InlineData(3, 3)]
+    [InlineData(500, 50)]
+    public async Task GetRecentAsync_ClampsLimit(int? limit, int expected)
+    {
+        for (var id = 1; id <= 60; id++)
+            _store.Add(Web(id, $"Site {id}", $"https://example.com/{id}"));
+        Assert.Equal(expected, (await Sut().GetRecentAsync(limit)).Count);
+    }
+
+    [Fact]
+    public async Task GetRecentAsync_NoWebLinks_ReturnsEmpty()
+    {
+        _store.Add(Folder(1, "Work"));
+        Assert.Empty(await Sut().GetRecentAsync(null));
+    }
+
     // ---------------------------------------------------------------- create
 
     [Fact]

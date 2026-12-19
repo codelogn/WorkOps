@@ -25,8 +25,16 @@ tests/                ← node:test, not shipped
 3. After editing, click ↻ on the extension card. Content-script changes also need a page reload.
 
 ```powershell
-node --test apps/browser-extension/tests   # helpers + manifest/file-reference checks
+node --test apps/browser-extension/tests/*.test.js   # helpers + manifest/file-reference checks
 ```
+
+## New in 1.1.0
+
+- Match WorkOps now follows the app's opacity as well as background color. In Options,
+  **Match WorkOps opacity** defaults on; moving the opacity slider opts out until re-enabled.
+  Older bridges fall back to the local slider value.
+- Search with no query shows Frequently used, then Recently added WorkOps web links in
+  smaller text. This does not read Chrome bookmarks or browser history.
 
 ## Design notes
 

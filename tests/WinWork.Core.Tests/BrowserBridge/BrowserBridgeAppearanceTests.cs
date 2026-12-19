@@ -62,6 +62,18 @@ public class BrowserBridgeAppearanceTests
     public void PaletteFor_PicksReadableText(int r, int g, int b, string expected) =>
         Assert.Equal(expected, BrowserBridgeAppearance.PaletteFor(((byte)r, (byte)g, (byte)b)));
 
+    [Theory]
+    [InlineData(-5, 10)]
+    [InlineData(10, 10)]
+    [InlineData(63, 63)]
+    [InlineData(100, 100)]
+    [InlineData(200, 100)]
+    public void Build_ClampsOpacityIndependentlyOfColorAlpha(int input, int expected)
+    {
+        Assert.Equal(expected, BrowserBridgeAppearance.Build("Dark", "#802B2D30", input).Opacity);
+        Assert.Equal(expected, BrowserBridgeAppearance.Build("Auto", null, input).Opacity);
+    }
+
     [Fact]
     public void Build_WithColour_UsesColourAndDerivedPalette()
     {

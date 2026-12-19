@@ -166,6 +166,9 @@ public sealed class BrowserBridgeService : IBrowserBridgeService, IDisposable
         app.MapGet("/api/v1/links/search", (HttpContext ctx, string? q, int? limit) =>
             Handle(ctx, async api => new { results = await api.SearchAsync(q, limit) }));
 
+        app.MapGet("/api/v1/links/recent", (HttpContext ctx, int? limit) =>
+            Handle(ctx, async api => new { results = await api.GetRecentAsync(limit) }));
+
         app.MapGet("/api/v1/links/lookup", (HttpContext ctx, string? url) =>
             Handle(ctx, async api => new { link = await api.LookupAsync(url) }));
 

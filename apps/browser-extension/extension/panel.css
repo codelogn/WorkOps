@@ -223,6 +223,8 @@ kbd {
 .result img { width: 16px; height: 16px; grid-row: span 2; border-radius: 3px; }
 .r-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r-meta { grid-column: 2; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.result-recent .r-name { font-size: 12.5px; }
+.result-recent .r-meta { font-size: 11px; }
 .r-star { grid-row: 1 / span 2; grid-column: 3; color: #ffcc00; font-size: 12px; }
 mark { background: rgba(10, 132, 255, .28); color: inherit; border-radius: 3px; padding: 0 1px; }
 
