@@ -27,6 +27,7 @@
     favorite: false,
     saving: false,
     results: [],
+    recentStart: -1,
     selected: -1,
     searchSeq: 0,
     searchTimer: 0,
@@ -71,7 +72,7 @@
     // Inline on <body> so it wins over the palette's built-in --tint.
     if (tint) document.body.style.setProperty('--tint', tint);
     else document.body.style.removeProperty('--tint');
-    document.documentElement.style.setProperty('--alpha', String(prefs.opacity / 100));
+    document.documentElement.style.setProperty('--alpha', String(P.resolveOpacity(prefs, stored.workopsAppearance) / 100));
   }
 
   /** "Match WorkOps": fetch the current WorkOps colours and cache them for the next open. */
@@ -312,14 +313,21 @@
 
   async function runSearch(query) {
     const seq = ++state.searchSeq;
-    const res = await api('GET', `/api/v1/links/search?limit=25&q=${encodeURIComponent(query.trim())}`);
+    query = query.trim();
+    const [res, recent] = await Promise.all([
+      api('GET', `/api/v1/links/search?limit=${query ? 25 : 5}&q=${encodeURIComponent(query)}`),
+      query ? Promise.resolve(null) : api('GET', '/api/v1/links/recent?limit=8'),
+    ]);
     if (seq !== state.searchSeq) return; // a newer keystroke won
     if (!res.ok) return showProblem(res);
     if (!state.connected) {
       state.connected = true;
       hideNotice();
     }
-    state.results = res.data.results || [];
+    const frequent = res.data.results || [];
+    const added = recent && recent.ok ? recent.data.results || [] : [];
+    state.recentStart = added.length ? frequent.length : -1;
+    state.results = [...frequent, ...added];
     state.selected = state.results.length ? 0 : -1;
     renderResults(query.trim());
   }
@@ -327,11 +335,20 @@
   function renderResults(query) {
     const list = $('results');
     list.textContent = '';
-    $('results-caption').textContent = query ? '' : state.results.length ? 'Frequently used' : '';
+    $('results-caption').textContent = !query && state.results.length && state.recentStart !== 0 ? 'Frequently used' : '';
 
     state.results.forEach((r, i) => {
       const li = document.createElement('li');
-      li.className = 'result';
+      if (i === state.recentStart) {
+        const heading = document.createElement('li');
+        heading.className = 'results-caption';
+        heading.setAttribute('role', 'presentation');
+        heading.textContent = 'Recently added';
+        list.appendChild(heading);
+      }
+      const isRecent = state.recentStart >= 0 && i >= state.recentStart;
+      li.className = isRecent ? 'result result-recent' : 'result';
+      if (isRecent) li.setAttribute('aria-label', `Recently added: ${r.name}`);
       li.id = `r-${i}`;
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === state.selected));

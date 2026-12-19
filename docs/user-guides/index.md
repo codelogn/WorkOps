@@ -8,3 +8,7 @@ Suggested topics to migrate here:
 - Terminals and servers
 - Whiteboard and spreadsheet
 - Search, widgets, and notifications
+
+## System tray
+
+- [Tray flyout menu: hover opening and click-only settings](../user/TRAY_MENU.md)

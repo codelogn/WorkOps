@@ -35,6 +35,26 @@ public partial class App : Application
     private WinWork.UI.Views.TerminalWorkspaceWidgetWindow? _desktopTerminalWorkspaceWidget;
     private WinWork.UI.Views.WidgetControlBar? _widgetControlBar;
     private WinWork.UI.Views.RecentItemsWidgetWindow? _recentItemsWidget;
+
+    private WinWork.UI.Views.QuickNoteWindow? _quickNoteWindow;
+    private (System.Windows.Input.Key Key, System.Windows.Input.ModifierKeys Modifiers)? _quickNotesHotkey;
+
+    public void ShowQuickNotes()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (Services == null) return;
+            if (_quickNoteWindow == null)
+            {
+                _quickNoteWindow = new WinWork.UI.Views.QuickNoteWindow(
+                    Services.GetRequiredService<QuickNoteService>(),
+                    Services.GetRequiredService<ISettingsService>());
+                _quickNoteWindow.Closed += (_, _) => _quickNoteWindow = null;
+            }
+            _quickNoteWindow.Show();
+            _quickNoteWindow.Activate();
+        });
+    }
     private PendingUpgradeNotification? _pendingUpgradeNotification;
 
     // Currently registered configurable hotkeys, so re-applying from Settings can
@@ -1532,7 +1552,7 @@ public partial class App : Application
                     hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
                     // Bar visibility/toggling is exposed to the tray via ITrayBarToggleService
                     // (registered in AddWinWorkUI), so no delegates are needed here.
-                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory);
+                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory, ShowQuickNotes);
                     FileLogger.Log("SUCCESS: System tray service initialized successfully");
                 }
                 catch (Exception trayEx)
@@ -2063,6 +2083,9 @@ public partial class App : Application
                 services.AddWinWorkUI();
                 
                 // Register main window and other windows
+                services.AddSingleton(sp => new WinWork.Core.Services.WeatherService(
+                    new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) },
+                    sp.GetRequiredService<WinWork.Core.Services.ISettingsService>()));
                 services.AddTransient<MainWindow>();
                 services.AddTransient<MainWindowViewModel>();
                 services.AddTransient<WinWork.UI.Views.HotNavsWindow>();
@@ -2921,6 +2944,24 @@ public partial class App : Application
         });
     }
 
+    private WinWork.UI.Views.WeatherWidgetWindow? _weatherWidget;
+
+    public void ShowWeatherWidget()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (_weatherWidget == null)
+            {
+                _weatherWidget = new WinWork.UI.Views.WeatherWidgetWindow(
+                    Services.GetRequiredService<WinWork.Core.Services.WeatherService>(),
+                    Services.GetRequiredService<WinWork.Core.Services.ISettingsService>());
+                _weatherWidget.Closed += (_, _) => _weatherWidget = null;
+            }
+            _weatherWidget.Show();
+            _weatherWidget.Activate();
+        });
+    }
+
     /// <summary>
     /// Show or hide the Recent Items desktop widget.
     /// </summary>
@@ -3075,7 +3116,11 @@ public partial class App : Application
         var searchGestureText = await settingsService.GetSettingAsync("Hotkey.GlobalSearch") ?? "Ctrl+Shift+W";
         var controlBarGestureText = await settingsService.GetSettingAsync("Hotkey.ToggleControlBar") ?? "Ctrl+Shift+B";
 
+        var quickNotesGestureText = await settingsService.GetSettingAsync("Hotkey.QuickNotes") ?? "Ctrl+Alt+N";
         var errors = new List<string>();
+        _quickNotesHotkey = RegisterConfigurableHotkey(
+            hotkeyService, quickNotesGestureText, "Quick Notes", _quickNotesHotkey,
+            ShowQuickNotes, errors);
         _searchHotkey = RegisterConfigurableHotkey(
             hotkeyService, searchGestureText, "global search", _searchHotkey,
             () => ShowGlobalSearch(), errors);

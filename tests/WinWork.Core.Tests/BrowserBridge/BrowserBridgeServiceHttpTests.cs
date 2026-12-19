@@ -39,6 +39,7 @@ public sealed class BrowserBridgeServiceHttpTests : IAsyncLifetime
         _links.Setup(l => l.CreateLinkAsync(It.IsAny<Link>())).ReturnsAsync((Link l) => { l.Id = 50 + _store.Count; _store.Add(l); return l; });
         _links.Setup(l => l.UpdateAccessInfoAsync(It.IsAny<int>())).Returns(Task.CompletedTask);
 
+        _settings.Setup(st => st.GetBackgroundOpacityAsync()).ReturnsAsync(63);
         _settings.Setup(st => st.GetThemeAsync()).ReturnsAsync("Dark");
         _settings.Setup(st => st.GetBackgroundColorAsync()).ReturnsAsync("#FF2B2D30");
 
@@ -134,6 +135,37 @@ public sealed class BrowserBridgeServiceHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Recent_FromExtension_ReturnsResultsWithCorsHeader()
+    {
+        var req = Request(HttpMethod.Get, "/api/v1/links/recent?limit=1");
+        req.Headers.Add("Origin", "chrome-extension://abc");
+        var res = await _http.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("chrome-extension://abc", res.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var json = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(2, Assert.Single(json.GetProperty("results").EnumerateArray()).GetProperty("id").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong-key")]
+    public async Task Recent_MissingOrWrongKey_Is401(string? key)
+    {
+        var res = key == null
+            ? await _http.GetAsync("/api/v1/links/recent")
+            : await _http.SendAsync(Request(HttpMethod.Get, "/api/v1/links/recent", key: key));
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Recent_WebOriginEvenWithKey_Is403()
+    {
+        var req = Request(HttpMethod.Get, "/api/v1/links/recent");
+        req.Headers.Add("Origin", "https://evil.example.com");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.SendAsync(req)).StatusCode);
+    }
+
+    [Fact]
     public async Task Folders_ReturnsPathsAndDefaultFolderName()
     {
         var json = await GetJson("/api/v1/folders");
@@ -219,6 +251,7 @@ public sealed class BrowserBridgeServiceHttpTests : IAsyncLifetime
         Assert.Equal("dark", json.GetProperty("theme").GetString());
         Assert.Equal("#2B2D30", json.GetProperty("background").GetString());
         Assert.Equal("dark", json.GetProperty("palette").GetString());
+        Assert.Equal(63, json.GetProperty("opacity").GetInt32());
     }
 
     [Fact]

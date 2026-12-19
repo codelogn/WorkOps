@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
         // Process-wide change hub so open windows refresh live after any edit (must be singleton).
         services.AddSingleton<IDataChangeNotifier, DataChangeNotifier>();
         services.AddScoped<WinWork.Core.Interfaces.ILinkService, LinkService>();
+        services.AddScoped<QuickNoteService>();
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<ISettingsService, SettingsService>();
         services.AddSingleton<IRecentItemsSource, WindowsRecentItemsSource>();

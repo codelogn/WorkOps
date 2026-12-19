@@ -456,6 +456,7 @@ public partial class SettingsWindow : Window
         new("Window transparency", "opacity transparent see through", "Interface", "Interface", "Window transparency (%):"),
         new("Dropdown background color", "popup dropdown colour menu", "Interface", "Interface", "Dropdown/popup background color (Hex):"),
         // Interface — System Tray
+        new("Open tray menu on hover", "system tray mouseover flyout", "Interface", "Interface", "Open tray menu on hover"),
         new("Tray menu background color", "system tray notification area colour", "Interface", "Interface", "Pick tray menu background color"),
         new("Tray menu transparency", "system tray opacity", "Interface", "Interface", "Tray menu transparency (%):"),
         // Interface — Web View
@@ -1018,6 +1019,7 @@ public partial class SettingsWindow : Window
         int currentWebViewOpacity = settingsService != null ? await settingsService.GetWebViewOpacityAsync() : 100;
         int currentAiChatOpacity = settingsService != null ? await settingsService.GetAiChatOpacityAsync() : 95;
         string currentAiChatBg = settingsService != null ? await settingsService.GetAiChatBackgroundColorAsync() : "";
+        var currentQuickNotesHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.QuickNotes") ?? "Ctrl+Alt+N") : "Ctrl+Alt+N";
         var currentSearchHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.GlobalSearch") ?? "Ctrl+Shift+W") : "Ctrl+Shift+W";
         var currentControlBarHotkey = settingsService != null ? (await settingsService.GetSettingAsync("Hotkey.ToggleControlBar") ?? "Ctrl+Shift+B") : "Ctrl+Shift+B";
 
@@ -1234,6 +1236,8 @@ public partial class SettingsWindow : Window
         // ── Group 3: System Tray ─────────────────────────────────────────────
         AddSeparator();
         AddSectionSubHeader("System Tray");
+        AddCheckBox("Open tray menu on hover",
+            settingsService != null ? (await settingsService.GetSettingAsync<bool>("TrayMenuOpenOnHover") ?? true) : true);
         AddButton("Pick tray menu background color", async () =>
         {
             try
@@ -1350,6 +1354,7 @@ public partial class SettingsWindow : Window
         AddSectionSubHeader("Global Hotkeys");
         AddDescription("System-wide shortcuts that work even when WorkOps is minimized. " +
                        "Format: modifiers + key, e.g. Ctrl+Shift+W. Modifiers: Ctrl, Shift, Alt, Win. Keys: A–Z, 0–9, F1–F24.");
+        var quickNotesHotkeyBox = AddTextSetting("Quick Notes hotkey:", currentQuickNotesHotkey);
         var searchHotkeyBox = AddTextSetting("Global search hotkey:", currentSearchHotkey);
         var controlBarHotkeyBox = AddTextSetting("Toggle dock hotkey:", currentControlBarHotkey);
         AddButton("Apply hotkeys", async () =>
@@ -1372,12 +1377,20 @@ public partial class SettingsWindow : Window
                     System.Windows.MessageBox.Show($"'{controlBarHotkeyBox.Text}' is not a valid hotkey. Use e.g. Ctrl+Shift+B.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                if (searchGesture!.ToString() == controlBarGesture!.ToString())
+                if (!WinWork.Core.Utils.HotkeyGestureParser.TryParse(quickNotesHotkeyBox.Text, out var quickNotesGesture))
                 {
-                    System.Windows.MessageBox.Show("The two hotkeys must be different.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    System.Windows.MessageBox.Show("Use a valid Quick Notes hotkey, e.g. Ctrl+Alt+N.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (searchGesture!.ToString() == quickNotesGesture!.ToString() ||
+                    controlBarGesture!.ToString() == quickNotesGesture.ToString() ||
+                    searchGesture.ToString() == controlBarGesture.ToString())
+                {
+                    System.Windows.MessageBox.Show("All hotkeys must be different.", "Invalid hotkey", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
+                await settingsService.SetSettingAsync("Hotkey.QuickNotes", quickNotesGesture.ToString());
                 await settingsService.SetSettingAsync("Hotkey.GlobalSearch", searchGesture.ToString());
                 await settingsService.SetSettingAsync("Hotkey.ToggleControlBar", controlBarGesture.ToString());
 
@@ -1388,10 +1401,11 @@ public partial class SettingsWindow : Window
                 if (error == null)
                 {
                     // Show the canonical form (e.g. "ctrl + shift+w" → "Ctrl+Shift+W")
+                    quickNotesHotkeyBox.Text = quickNotesGesture.ToString();
                     searchHotkeyBox.Text = searchGesture.ToString();
                     controlBarHotkeyBox.Text = controlBarGesture.ToString();
                     System.Windows.MessageBox.Show(
-                        $"Hotkeys applied:\nGlobal search: {searchGesture}\nToggle control bar: {controlBarGesture}",
+                        $"Hotkeys applied:\nGlobal search: {searchGesture}\nToggle control bar: {controlBarGesture}\nQuick Notes: {quickNotesGesture}",
                         "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
@@ -4078,6 +4092,9 @@ public partial class SettingsWindow : Window
             case "Enable system tray integration":
                 // System tray integration is always enabled in this app; nothing to persist.
                 break;
+            case "Open tray menu on hover":
+                await settingsService.SetSettingAsync("TrayMenuOpenOnHover", value);
+                break;
             case "Start minimized to tray":
                 await settingsService.SetMinimizeToTrayAsync(value);
                 break;
@@ -4148,6 +4165,9 @@ public partial class SettingsWindow : Window
             case "Enable system tray integration":
                 // System tray integration is always enabled in this app
                 // No need to persist this setting
+                break;
+            case "Open tray menu on hover":
+                await settingsService.SetSettingAsync("TrayMenuOpenOnHover", value);
                 break;
             case "Start minimized to tray":
                 await settingsService.SetMinimizeToTrayAsync(value);

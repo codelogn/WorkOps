@@ -10,7 +10,7 @@
 | `BrowserBridgeService.cs` | Kestrel host (`IBrowserBridgeService`, singleton) mapping routes to `BrowserBridgeApi` |
 | `BrowserBridgeSettings.cs` | Setting keys, port parsing, key generation, `ApplyAsync` (start/stop from settings), `GetAppearanceAsync` |
 | `BrowserBridgeCsv.cs` | Pure CSV builder for the export (RFC 4180 quoting, CRLF, formula-injection guard, ISO UTC dates) |
-| `BrowserBridgeAppearance.cs` | Pure mapping of WorkOps `Theme` / `BackgroundColor` to the extension's tint and text palette |
+| `BrowserBridgeAppearance.cs` | Pure mapping of WorkOps `Theme` / `BackgroundColor` / `BackgroundOpacity` to the extension's tint and text palette |
 
 It is started in `App.xaml.cs` after the MCP server, stopped in `OnExit`, and configured in
 **Settings → Advanced → Browser Extension** (`Views/SettingsWindow.BrowserExtension.cs`).
@@ -47,12 +47,13 @@ All responses are camelCase JSON. Errors are `{ "error": "…" }` with status 40
 | `GET /api/v1/ping` | ✓ | `{ ok, service, version }` |
 | `GET /api/v1/folders` | ✓ | `{ folders: [{ id, path }], defaultFolder }` (path like `Work / Dev`) |
 | `GET /api/v1/links/search?q=&limit=` | ✓ | `{ results: [BridgeLink] }`, web links only; limit defaults to 12, max 50 |
+| `GET /api/v1/links/recent?limit=` | ✓ | `{ results: [BridgeLink] }`, newest `CreatedAt` first (ties by id descending); http(s) WebUrl links only; limit defaults to 12 (also for non-positive values), max 50 |
 | `GET /api/v1/links/lookup?url=` | ✓ | `{ link: BridgeLink \| null }`, matched on the normalised URL |
 | `POST /api/v1/links` | ✓ | body `BridgeSaveRequest` → `{ link }` |
 | `PUT /api/v1/links/{id}` | ✓ | body `BridgeSaveRequest` → `{ link }`; 404 if the id isn't a WebUrl link |
 | `POST /api/v1/links/{id}/opened` | ✓ | `{ ok }`; calls `ILinkService.UpdateAccessInfoAsync` |
 | `GET /api/v1/links/export` | ✓ | `{ fileName, count, csv }`; all http(s) WebUrl links. Columns: Name, URL, Description, Folder, Favorite, CreatedAt, UpdatedAt, LastOpenedAt, OpenCount |
-| `GET /api/v1/appearance` | ✓ | `{ theme, background, palette }`: `theme` = WorkOps theme (`dark`/`light`/`auto`); `background` = `#RRGGBB` from `BackgroundColor` (alpha dropped) or `null`; `palette` = text palette with the better WCAG contrast on it |
+| `GET /api/v1/appearance` | ✓ | `{ theme, background, palette, opacity }`: `theme` = WorkOps theme (`dark`/`light`/`auto`); `background` = `#RRGGBB` from `BackgroundColor` (alpha dropped) or `null`; `palette` = text palette with the better WCAG contrast on it; `opacity` = `BackgroundOpacity`, clamped to 10–100 percent (independent of color alpha) |
 
 ```jsonc
 // BridgeLink
@@ -91,4 +92,4 @@ tests (`BrowserBridgeServiceHttpTests`) cover this.
 
 - `tests/WinWork.Core.Tests/BrowserBridge/`: rules, API (Moq), settings, and real-socket HTTP
   tests on a free loopback port.
-- `node --test apps/browser-extension/tests`: extension helpers and manifest/file-reference checks.
+- `node --test apps/browser-extension/tests/*.test.js`: extension helpers and manifest/file-reference checks.

@@ -275,6 +275,8 @@ namespace WinWork.UI.Views
 
         private void RecentItems_Click(object sender, RoutedEventArgs e)
             => (App.Current as App)?.ToggleRecentItemsWidget();
+        private void Weather_Click(object sender, RoutedEventArgs e)
+            => (App.Current as App)?.ShowWeatherWidget();
 
         private void TerminalToggle_Click(object sender, RoutedEventArgs e)
         {

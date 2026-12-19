@@ -554,6 +554,9 @@
             <Rectangle Width="1" Fill="#33FFFFFF" Margin="4,4"/>
 
             <!-- Terminal widget toggle -->
+            <Button Style="{StaticResource BarButtonStyle}" Content="Weather"
+                    ToolTip="Seven-day weather forecast" Click="Weather_Click"/>
+
             <Button x:Name="TerminalToggle"
                     Style="{StaticResource BarButtonStyle}"
                     ToolTip="Toggle Terminal Workspace"
