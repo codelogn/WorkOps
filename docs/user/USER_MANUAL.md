@@ -48,7 +48,7 @@ Complete reference for all WinWork features and functionality.
 1. Extract the release zip to a folder — keep **the full publish folder** together (`WinWork.UI.exe`, `wwwroot\`, `MicrosoftEdgeWebview2Setup.exe`)
 2. Run **WinWork.UI.exe** — the app is self-contained (no separate .NET install)
 3. **WebView2** is installed automatically on first launch if missing (requires the bootstrapper beside the exe)
-4. The SQLite database (`%AppData%\WinWork\winwork.db`) is created automatically; schema updates run when needed
+4. The SQLite database (`%AppData%\WinWork\workops.db`) is created automatically; schema updates run when needed
 5. A startup/upgrade log is written to `%AppData%\WinWork\logs\startup\latest.log` (includes an install manifest on each launch)
 6. Sample folders and links are pre-populated for quick exploration
 
@@ -274,9 +274,10 @@ Each item has a **TrayMenuPlacement** property:
 
 1. Create an item with **Type = Notes**
 2. No URL is required — the **Notes** field is the primary content
-3. Use the rich-text editor for free-form content
-4. Double-click a Notes item to open the Notes editor
-5. Notes content is searchable
+3. The quick add/edit dialog's Notes field has a small formatting toolbar (Bold, Italic, Heading, Bullet/Numbered list, Link, Code) for Markdown-style notes
+4. Double-click a Notes item to open the full **Notes editor** for rich-text formatting (fonts, colors, richer layout)
+5. A note last edited in the full Notes editor shows a "open full editor" placeholder in the quick dialog instead of raw formatting codes, so switching between the two never garbles or loses formatting
+6. Notes content is searchable, including notes created in the full rich-text editor
 
 ---
 
@@ -637,6 +638,8 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **In-app Documentation** — click **?** on the main window, control bar, Spreadsheet, To Do List, Settings, Global Search, or Whiteboard to open the Help window (embedded topics with search and links that open Spreadsheet, Settings, logs, etc.)
 - **Settings → Help & Troubleshooting → System Info & Logs** — version, database, migrations, integrity check, log file shortcuts, diagnostics export
 - **Settings → Help & Troubleshooting → About** — app info with links to System Info
+  - **Data & Log Locations** subsection lists every folder/file WinWork reads or writes (database, backups, startup/debug logs, WebView2 data, sync config) with a live found/missing status and an **Open in Explorer** button per row — useful for confirming where your data actually lives, especially since not everything is under the same AppData root
+  - Missing folders are recreated automatically the next time WinWork starts, so a fresh or moved profile self-heals instead of failing silently
 - **Settings → Advanced → Developer Tools** — credentials viewer, background services (moved from old Development page)
 - Startup / install failures show a **WW-####** error code with **Open debug logs** and **Learn more** (see [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md#ww-error-codes))
 
@@ -818,7 +821,7 @@ For full component documentation, see [APPS_MANAGEMENT.md](APPS_MANAGEMENT.md).
 ### Portable Usage
 - Copy the published folder to any Windows 10/11 machine
 - User data lives in `%AppData%\WinWork\` (database, settings, logs) — survives exe upgrades
-- To transfer data: copy `winwork.db` or use **Settings → Backup**
+- To transfer data: copy `workops.db` or use **Settings → Backup**
 
 ### Upgrades
 - Replace the **entire publish folder** (or at minimum `WinWork.UI.exe` and `wwwroot\`) — user data in `%AppData%\WinWork\` is preserved

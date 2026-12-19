@@ -158,7 +158,12 @@ public class StorageConfiguration : IStorageConfiguration
         }
     }
 
-    private static string GetConfigFilePath()
+    /// <summary>
+    /// Public so callers like AppDataLocations (WinWork.UI) can report on this path without
+    /// duplicating the Path.Combine here — it's LocalApplicationData, not the Roaming root most
+    /// other WinWork paths use, which is exactly the kind of detail worth having one source for.
+    /// </summary>
+    public static string GetConfigFilePath()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(appData, "WinWork", "storage-config.json");

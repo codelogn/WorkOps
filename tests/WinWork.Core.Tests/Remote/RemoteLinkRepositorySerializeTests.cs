@@ -74,6 +74,24 @@ public class RemoteLinkRepositorySerializeTests
     }
 
     [Fact]
+    public void RoundTrip_PreservesNotesAndNotesSearchText()
+    {
+        var source = new Link
+        {
+            Id = 11,
+            Name = "Meeting notes",
+            Type = LinkType.Notes,
+            Notes = "**Bold** plan",
+            NotesSearchText = "Bold plan",
+        };
+
+        var result = RoundTrip(source);
+
+        Assert.Equal(source.Notes, result.Notes);
+        Assert.Equal(source.NotesSearchText, result.NotesSearchText);
+    }
+
+    [Fact]
     public void RoundTrip_PreservesRecurrenceAndServiceConfigs()
     {
         var source = new Link
@@ -112,6 +130,7 @@ public class RemoteLinkRepositorySerializeTests
             WhiteboardSearchText = "t",
             SpreadsheetConfigJson = "{}",
             SpreadsheetSearchText = "s",
+            NotesSearchText = "n",
             RecurrenceRuleJson = "{}",
             WebServiceConfigJson = "{}",
             TerminalsConfigJson = "{}",
@@ -126,6 +145,7 @@ public class RemoteLinkRepositorySerializeTests
         Assert.Equal("t", dict["whiteboard_search_text"]);
         Assert.Equal("{}", dict["spreadsheet_config_json"]);
         Assert.Equal("s", dict["spreadsheet_search_text"]);
+        Assert.Equal("n", dict["notes_search_text"]);
         Assert.Equal("{}", dict["recurrence_rule_json"]);
         Assert.Equal("{}", dict["web_service_config_json"]);
         Assert.Equal("{}", dict["terminals_config_json"]);

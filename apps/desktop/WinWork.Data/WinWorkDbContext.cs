@@ -231,6 +231,7 @@ public class WinWorkDbContext : DbContext
             entity.Property(e => e.EnableCronSchedule).HasDefaultValue(false);
             entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.Notes).HasMaxLength(10000);
+            entity.Property(e => e.NotesSearchText).HasMaxLength(10000);
             entity.Property(e => e.IconPath).HasMaxLength(500);
             entity.Property(e => e.Type).HasConversion<int>();
             // Schedule/reminder fields (ToDo items; formerly the Time type)

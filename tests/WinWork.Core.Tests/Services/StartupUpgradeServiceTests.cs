@@ -9,7 +9,7 @@ namespace WinWork.Core.Tests.Services;
 public class StartupUpgradeServiceTests
 {
     [Fact]
-    public async Task RunPreflightAsync_NewDatabase_DoesNotNeedSchemaWork()
+    public async Task RunPreflightAsync_NewDatabase_NeedsSchemaWork()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "WinWorkUpgradeTest_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
@@ -28,9 +28,48 @@ public class StartupUpgradeServiceTests
 
             var result = await service.RunPreflightAsync(context, settings);
 
+            // A fresh install has no schema yet, so it must be routed through full schema creation.
             Assert.False(result.DatabaseExists);
-            Assert.False(result.NeedsSchemaWork);
+            Assert.True(result.NeedsSchemaWork);
             Assert.True(result.IntegrityOk);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ApplyUpgradeAsync_FreshInstall_CreatesSchemaWithoutThrowing()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "WinWorkUpgradeTest_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var dbPath = Path.Combine(tempDir, "winwork.db");
+
+        try
+        {
+            var options = new DbContextOptionsBuilder<WinWorkDbContext>()
+                .UseSqlite($"Data Source={dbPath}")
+                .Options;
+
+            var settings = new TestSettingsService();
+            var service = new StartupUpgradeService(NullLogger<StartupUpgradeService>.Instance);
+
+            await using (var context = new WinWorkDbContext(options))
+            {
+                var result = await service.ApplyUpgradeAsync(
+                    context, settings, BackupGateChoice.ContinueWithoutBackup, backupPath: null);
+
+                Assert.True(result.Success);
+                Assert.False(result.Cancelled);
+                Assert.Equal("full", result.DatabaseInitPath);
+            }
+
+            // The core AppSettings table must exist after a fresh-install upgrade.
+            await using (var verify = new WinWorkDbContext(options))
+            {
+                Assert.True(await DatabaseConfiguration.AppSettingsTableExistsAsync(verify));
+            }
         }
         finally
         {

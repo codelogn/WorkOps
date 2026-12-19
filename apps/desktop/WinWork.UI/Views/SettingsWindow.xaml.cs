@@ -3803,6 +3803,19 @@ public partial class SettingsWindow : Window
         AddButton("🔄 Refresh System Info", () =>
         {
             SettingsContentPanel.Children.Clear();
+        AddSeparator();
+        AddSectionSubHeader("Data & Log Locations");
+        AddDescription("Every folder or file WorkOps reads or writes outside its own install directory. Missing folders are recreated automatically the next time WorkOps starts — a red ✗ below means something is genuinely missing right now; a ⚪ means that item is optional and simply hasn't been configured yet.");
+        foreach (var location in AppDataLocations.GetAll())
+        {
+            string icon = location.Exists ? "✅" : (location.Optional ? "⚪" : "❌");
+            string status = location.Exists ? "found" : (location.Optional ? "not configured" : "MISSING");
+            AddInfoSection($"{icon} {location.Category} — {location.Label} ({status}):", location.Path);
+
+            var openPath = location.IsFolder ? location.Path : (Path.GetDirectoryName(location.Path) ?? location.Path);
+            AddButton("📂 Open in Explorer", () => OpenFolderInExplorer(openPath));
+        }
+
             _ = LoadSystemInfoSettingsAsync(forceRefresh: true);
         });
         AddButton("💾 Save Diagnostics Report", () => SaveDiagnosticsReport(info.ToReportText()));
@@ -5422,7 +5435,7 @@ public partial class SettingsWindow : Window
     private void ResetDatabaseToDefault()
     {
         var result = MessageBox.Show(
-            "This will reset the database path to the default location (AppData\\WinWork\\winwork.db).\n\nDo you want to continue?",
+            "This will reset the database path to the default location (AppData\\WinWork\\workops.db).\n\nDo you want to continue?",
             "Reset Database Path",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);

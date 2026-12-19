@@ -53,18 +53,53 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="Notes *" 
-                                   Foreground="White" 
+                        <TextBlock Text="Notes *"
+                                   Foreground="White"
                                    FontWeight="Medium"
                                    Margin="0,0,0,8"/>
+
+                        <!-- Rich-text notes (saved via the dedicated Notes/Sticky Note window's
+                             RichTextBox editor) are never shown or edited here: this quick editor
+                             only understands Markdown/plain text, and writing back through it
+                             would silently discard the formatting. Open the dedicated editor
+                             (double-click the item, or Notes/Sticky Note's own window) instead. -->
+                        <Border Padding="12,8"
+                                Background="{DynamicResource FormFieldBackgroundBrush}"
+                                BorderBrush="#66FFFFFF"
+                                BorderThickness="1">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsNotesRichText}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="This note has rich formatting (bold, lists, etc.) from the full Notes/Sticky Note editor. Open it from there to view or edit — editing it here would lose the formatting."
+                                       Foreground="#CCCCCC"
+                                       FontStyle="Italic"
+                                       TextWrapping="Wrap"/>
+                        </Border>
+
                         <controls:MarkdownTextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
                                                   ControlHeight="120">
+                            <controls:MarkdownTextBox.Style>
+                                <Style TargetType="controls:MarkdownTextBox">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsNotesRichText}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </controls:MarkdownTextBox.Style>
                             <controls:MarkdownTextBox.ContextMenu>
                                 <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
-                                    <MenuItem Header="Open in Browser" 
+                                    <MenuItem Header="Open in Browser"
                                               Click="OpenInBrowser_Click"
                                               Style="{StaticResource DarkMenuItemStyle}"/>
-                                    <MenuItem Header="Open in Terminal" 
+                                    <MenuItem Header="Open in Terminal"
                                               Click="OpenInTerminal_Click"
                                               Style="{StaticResource DarkMenuItemStyle}"/>
                                 </ContextMenu>

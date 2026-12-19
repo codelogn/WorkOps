@@ -120,7 +120,9 @@ public class NotesViewModel : INotifyPropertyChanged
             {
                 _link.Notes = NotesContent;
             }
-            
+
+            _link.NotesSearchText = WinWork.UI.Utils.NotesContentFormat.ExtractSearchText(_link.Notes);
+
             // Save to database
             await _linkService.UpdateLinkAsync(_link);
             

@@ -16,13 +16,55 @@ if (-not (Test-Path $OutDir)) {
 # #FF2B2D30) — used to pad the non-square assets so the logo isn't stretched out of proportion.
 $BackgroundColor = [System.Drawing.Color]::FromArgb(0x2B, 0x2D, 0x30)
 
+# Loaded once rather than per-asset: Image.FromFile keeps a lock on the file for the lifetime of
+# the object, and the old per-call version never disposed them.
+$LogoImage = [System.Drawing.Image]::FromFile($SourceLogo)
+
+# WHY THE RING: the logo is a blue circle (#007ACC) on transparency, and the default Windows
+# accent colour is #0078D4 — the same blue to the eye. Microsoft Store App Installer composites
+# these tile assets onto a plate coloured with the system accent, ignoring the manifest's
+# BackgroundColor entirely, so on a default-accent machine the circle merged into the plate and
+# the icon read as a flat blue square. The ring guarantees a non-blue edge between the mark and
+# whatever sits behind it.
+#
+# The ring width is a single absolute-pixel value, not two independently-rounded percentages: an
+# earlier version computed the ring size and the logo size as separate `[int](Size * fraction)`
+# truncations, and because those two roundings don't move together, small sizes ended up with an
+# asymmetric ring — solid on two sides, a bare antialiased fringe on the other two (confirmed by
+# decoding actual pixels, not just inspection). Deriving the logo's inset from the SAME ring-width
+# value makes the band identical on all four sides by construction, at every size.
+function Add-Logo {
+    param($Graphics, [int]$X, [int]$Y, [int]$Size)
+
+    $ringWidth = [Math]::Max(2, [int]([Math]::Round($Size * 0.05)))
+    $Graphics.FillEllipse([System.Drawing.Brushes]::White, $X, $Y, $Size, $Size)
+
+    $logoSize = $Size - (2 * $ringWidth)
+    $Graphics.DrawImage($LogoImage, ($X + $ringWidth), ($Y + $ringWidth), $logoSize, $logoSize)
+}
+
 function New-SquareAsset {
-    param([string]$Name, [int]$Size)
+    # -NoRing: for assets that render directly on the taskbar/Alt+Tab/jump-list with no plate
+    # compositing at all (Square44x44Logo's targetsize-*/_altform-unplated siblings) — those
+    # surfaces never had the accent-collision problem, so they stay plain transparent art, same as
+    # generate-multisize-ico.ps1's .ico output.
+    param([string]$Name, [int]$Size, [switch]$NoRing)
 
     $bmp = New-Object System.Drawing.Bitmap -ArgumentList $Size, $Size
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $g.DrawImage([System.Drawing.Image]::FromFile($SourceLogo), 0, 0, $Size, $Size)
+    if ($NoRing) {
+        # Deliberately no SmoothingMode here: generate-multisize-ico.ps1's .ico output only ever
+        # sets InterpolationMode, and this branch is meant to be pixel-identical to that (same
+        # source image, same plain DrawImage(0,0,Size,Size) call). SmoothingMode governs vector/fill
+        # antialiasing (used below for FillEllipse's ring), but empirically also nudges DrawImage's
+        # edge antialiasing by a pixel at small sizes — setting it here was what made these
+        # supposedly-matching outputs actually diverge by 1px at 16-24px, caught by a pixel scan.
+        $g.DrawImage($LogoImage, 0, 0, $Size, $Size)
+    } else {
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        Add-Logo -Graphics $g -X 0 -Y 0 -Size $Size
+    }
     $g.Dispose()
 
     $path = Join-Path $OutDir "$Name.png"
@@ -37,6 +79,7 @@ function New-PaddedAsset {
     $bmp = New-Object System.Drawing.Bitmap -ArgumentList $Width, $Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $g.Clear($BackgroundColor)
 
     # Center the (square) source logo at LogoFraction of the shorter canvas dimension, preserving
@@ -44,7 +87,7 @@ function New-PaddedAsset {
     $logoSize = [int]([Math]::Min($Width, $Height) * $LogoFraction)
     $x = [int](($Width - $logoSize) / 2)
     $y = [int](($Height - $logoSize) / 2)
-    $g.DrawImage([System.Drawing.Image]::FromFile($SourceLogo), $x, $y, $logoSize, $logoSize)
+    Add-Logo -Graphics $g -X $x -Y $y -Size $logoSize
     $g.Dispose()
 
     $path = Join-Path $OutDir "$Name.png"
@@ -56,6 +99,15 @@ function New-PaddedAsset {
 # Base (scale-100 / default) assets, unqualified filenames. Package.appxmanifest's
 # <Properties><Logo> element specifically requires a non-resource-qualified file, so these bare
 # names must exist regardless of the scale-qualified siblings generated below.
+#
+# Which assets are transparent vs. plated, and why:
+#   * The square icon assets stay TRANSPARENT and rely on the white ring (see Add-Logo) to stay
+#     legible on whatever plate the host surface draws. Baking an opaque background into them
+#     instead produces a visible square-inside-a-square wherever the host plates the icon itself,
+#     which App Installer always does.
+#   * Wide310x150Logo and SplashScreen are banner-shaped, not icon-shaped: the source logo is
+#     square, so they need a filled canvas to sit on regardless. They keep the $BackgroundColor
+#     plate.
 New-SquareAsset -Name 'Square44x44Logo' -Size 44
 New-SquareAsset -Name 'Square150x150Logo' -Size 150
 New-SquareAsset -Name 'StoreLogo' -Size 50
@@ -77,6 +129,8 @@ $storeScales  = [ordered]@{ "100" = 50;  "125" = 63;  "150" = 75;  "200" = 100; 
 $wideScales   = [ordered]@{ "100" = @(310,150); "125" = @(388,188); "150" = @(465,225); "200" = @(620,300); "400" = @(1240,600) }
 $splashScales = [ordered]@{ "100" = @(620,300); "125" = @(775,375); "150" = @(930,450); "200" = @(1240,600); "400" = @(2480,1200) }
 
+# Plating must match the base asset of the same name (see the block above), otherwise Windows
+# would pick a plated or unplated variant depending purely on the display's DPI.
 foreach ($scale in $squareScales.Keys) { New-SquareAsset -Name "Square44x44Logo.scale-$scale" -Size $squareScales[$scale] }
 foreach ($scale in $tileScales.Keys)   { New-SquareAsset -Name "Square150x150Logo.scale-$scale" -Size $tileScales[$scale] }
 foreach ($scale in $storeScales.Keys)  { New-SquareAsset -Name "StoreLogo.scale-$scale" -Size $storeScales[$scale] }
@@ -88,8 +142,14 @@ foreach ($scale in $splashScales.Keys) { $d = $splashScales[$scale]; New-PaddedA
 # so they need to exist independently of the scale-qualified tile set above. The source logo
 # already has a transparent background (no baked-in plate), so a plain resize is correctly
 # "unplated" as-is.
+#
+# The "_altform-unplated" sibling of each targetsize is what stops Windows from drawing the tile
+# BackgroundColor plate behind the taskbar/Alt+Tab/Task Manager icon. Without it, a colored
+# BackgroundColor reappears as a solid square behind the logo on machines other than the dev's.
 foreach ($size in 16, 24, 32, 48, 256) {
-    New-SquareAsset -Name "Square44x44Logo.targetsize-$size" -Size $size
+    New-SquareAsset -Name "Square44x44Logo.targetsize-$size" -Size $size -NoRing
+    New-SquareAsset -Name "Square44x44Logo.targetsize-${size}_altform-unplated" -Size $size -NoRing
 }
 
+$LogoImage.Dispose()
 Write-Host "Store assets generated in $OutDir"

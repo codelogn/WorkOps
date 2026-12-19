@@ -2,7 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Runtime.CompilerServices;
 using WinWork.Data.Repositories;
+
+[assembly: InternalsVisibleTo("WinWork.Core.Tests")]
 
 namespace WinWork.Data;
 
@@ -14,13 +17,19 @@ public static class DatabaseConfiguration
     /// <summary>
     /// Default database file name
     /// </summary>
-    public const string DefaultDatabaseFileName = "winwork.db";
+    public const string DefaultDatabaseFileName = "workops.db";
+
+    /// <summary>
+    /// Legacy database file name from before the WorkOps rename. Existing installs
+    /// are migrated to <see cref="DefaultDatabaseFileName"/> on first run.
+    /// </summary>
+    public const string LegacyDatabaseFileName = "winwork.db";
 
     /// <summary>
     /// Increment when <see cref="EnsureSchemaUpdatesAsync"/> gains new required steps.
     /// Stored in App.SchemaRevision setting to detect pending manual schema work.
     /// </summary>
-    public const int SchemaRevision = 4;
+    public const int SchemaRevision = 5;
 
     /// <summary>
     /// Configuration file name for database path override
@@ -28,9 +37,11 @@ public static class DatabaseConfiguration
     private const string DatabaseConfigFileName = "database.config";
 
     /// <summary>
-    /// Gets the database configuration file path
+    /// Gets the database configuration file path (the optional custom-path override file, not the
+    /// database itself). Public so callers like AppDataLocations (WinWork.UI) can report on it
+    /// without duplicating this path construction.
     /// </summary>
-    private static string GetDatabaseConfigPath()
+    public static string GetDatabaseConfigPath()
     {
         var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var appFolder = Path.Combine(appDataPath, "WinWork");
@@ -103,12 +114,48 @@ public static class DatabaseConfiguration
             }
             
             var dbPath = Path.Combine(appFolder, DefaultDatabaseFileName);
-            
+
+            // One-time rename of the pre-WorkOps database file so existing data is kept.
+            TryMigrateLegacyDatabaseFile(appFolder, dbPath);
+
             return dbPath;
         }
         catch (Exception ex)
         {
             throw new ApplicationException($"Failed to create database directory: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Renames the legacy winwork.db (and its WAL/SHM sidecars) to the current
+    /// workops.db name so existing installs keep their data after the rename.
+    /// Best-effort and idempotent: once migrated the legacy file no longer exists.
+    /// </summary>
+    internal static void TryMigrateLegacyDatabaseFile(string appFolder, string newDbPath)
+    {
+        try
+        {
+            if (File.Exists(newDbPath))
+                return;
+
+            var legacyPath = Path.Combine(appFolder, LegacyDatabaseFileName);
+            if (!File.Exists(legacyPath))
+                return;
+
+            File.Move(legacyPath, newDbPath);
+
+            // Move WAL/SHM sidecars too so any uncheckpointed data is preserved.
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                var legacySide = legacyPath + suffix;
+                var newSide = newDbPath + suffix;
+                if (File.Exists(legacySide) && !File.Exists(newSide))
+                    File.Move(legacySide, newSide);
+            }
+        }
+        catch
+        {
+            // If migration fails, a fresh database is created instead.
         }
     }
 
@@ -411,6 +458,21 @@ public static class DatabaseConfiguration
                 await LogAsync($"Warning: Schema verification/creation encountered an error: {ex.Message}");
             }
 
+            // Reconcile model columns missing from the physical schema on EVERY startup
+            // (both fast and full paths). This self-heals schema drift when a mapped column
+            // is added without bumping SchemaRevision, preventing "no such column" insert/query
+            // failures without waiting for a full schema-update pass.
+            try
+            {
+                var reconciledColumns = await ReconcileMissingColumnsAsync(context);
+                if (reconciledColumns > 0)
+                    await LogAsync($"Reconciled {reconciledColumns} missing model column(s) into the physical schema.");
+            }
+            catch (Exception reconcileEx)
+            {
+                await LogAsync($"Warning: column reconciliation failed: {reconcileEx.Message}");
+            }
+
             // Optionally seed initial data only when key tables are empty
             if (options.RunSeedProbes)
             try
@@ -508,6 +570,29 @@ public static class DatabaseConfiguration
     }
 
     /// <summary>
+    /// Reliably determines whether the core <c>AppSettings</c> table exists.
+    /// Used at startup to decide whether the schema has been created yet, since the
+    /// database file can exist (auto-created on first connection) before any tables do.
+    /// Returns <c>false</c> on any error, which safely routes startup into full schema creation.
+    /// </summary>
+    public static async Task<bool> AppSettingsTableExistsAsync(WinWorkDbContext context)
+    {
+        try
+        {
+            await using var connection = new Microsoft.Data.Sqlite.SqliteConnection(context.Database.GetConnectionString());
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='AppSettings' LIMIT 1;";
+            var result = await command.ExecuteScalarAsync();
+            return result != null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Enables WAL journal mode for safer concurrent access during backups.
     /// </summary>
     public static async Task EnableWalModeAsync(string dbPath)
@@ -553,12 +638,122 @@ public static class DatabaseConfiguration
     }
 
     /// <summary>
+    /// Ensures every column defined in the EF model exists in the physical SQLite
+    /// schema, adding any that are missing via ALTER TABLE. Idempotent and safe to
+    /// run repeatedly. This protects fresh installs where <c>MigrateAsync</c> applied
+    /// an older migration that predates newer entity properties (for example
+    /// <c>Links.IsFavorite</c>), which would otherwise cause "no such column"
+    /// failures during indexing and when the app queries the entity at runtime.
+    /// Returns the number of columns added.
+    /// </summary>
+    public static async Task<int> ReconcileMissingColumnsAsync(WinWorkDbContext context)
+    {
+        var added = 0;
+        var connection = context.Database.GetDbConnection();
+        var opened = false;
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            await connection.OpenAsync();
+            opened = true;
+        }
+
+        try
+        {
+            foreach (var entityType in context.Model.GetEntityTypes())
+            {
+                var tableName = entityType.GetTableName();
+                if (string.IsNullOrEmpty(tableName))
+                    continue;
+
+                var storeObject = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier
+                    .Table(tableName, entityType.GetSchema());
+
+                // Existing physical columns for this table.
+                var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                await using (var pragma = connection.CreateCommand())
+                {
+                    pragma.CommandText = $"PRAGMA table_info(\"{tableName}\");";
+                    await using var reader = await pragma.ExecuteReaderAsync();
+                    while (await reader.ReadAsync())
+                    {
+                        // Column name is the 2nd field (index 1) in PRAGMA table_info.
+                        existing.Add(reader.GetString(1));
+                    }
+                }
+
+                // Table doesn't exist yet (created elsewhere in init) — skip.
+                if (existing.Count == 0)
+                    continue;
+
+                foreach (var property in entityType.GetProperties())
+                {
+                    var columnName = property.GetColumnName(storeObject);
+                    if (string.IsNullOrEmpty(columnName) || existing.Contains(columnName))
+                        continue;
+
+                    var columnType = property.GetColumnType();
+                    if (string.IsNullOrWhiteSpace(columnType))
+                        columnType = "TEXT";
+
+                    var ddl = $"ALTER TABLE \"{tableName}\" ADD COLUMN \"{columnName}\" {columnType}";
+                    if (!property.IsNullable)
+                        ddl += $" NOT NULL DEFAULT {DefaultLiteralForColumnType(columnType)}";
+
+                    try
+                    {
+                        await using var alter = connection.CreateCommand();
+                        alter.CommandText = ddl;
+                        await alter.ExecuteNonQueryAsync();
+                        added++;
+                    }
+                    catch (Microsoft.Data.Sqlite.SqliteException ex)
+                        when (ex.Message.Contains("duplicate column name", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Column already present (race / concurrent init) — ignore.
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (opened)
+                await connection.CloseAsync();
+        }
+
+        return added;
+    }
+
+    private static string DefaultLiteralForColumnType(string columnType)
+    {
+        var t = columnType.ToUpperInvariant();
+        if (t.Contains("INT") || t.Contains("REAL") || t.Contains("FLOA") ||
+            t.Contains("DOUB") || t.Contains("NUM") || t.Contains("DEC") || t.Contains("BOOL"))
+            return "0";
+        return "''";
+    }
+
+    /// <summary>
     /// Ensure critical schema updates for existing deployments.
     /// This method handles schema updates that can't be easily handled by migrations.
     /// </summary>
     public static async Task<SchemaUpdateResult> EnsureSchemaUpdatesAsync(WinWorkDbContext context)
     {
         var result = new SchemaUpdateResult();
+
+        // Reconcile any model columns missing from the physical schema BEFORE the
+        // explicit ALTER/index steps below. Fresh installs created from the frozen
+        // InitialCreate migration lack newer entity properties (e.g. Links.IsFavorite),
+        // so this makes the physical schema match the model and prevents the index
+        // and runtime "no such column" failures.
+        try
+        {
+            var reconciled = await ReconcileMissingColumnsAsync(context);
+            result.AddSuccess("Reconcile model columns", skipped: reconciled == 0);
+        }
+        catch (Exception ex)
+        {
+            result.AddFailure("Reconcile model columns", ex.Message);
+        }
 
         await ExecuteSchemaStepAsync(result, context, "Links.IsWinStartEnabled", () =>
             context.Database.ExecuteSqlRawAsync(
@@ -630,6 +825,21 @@ public static class DatabaseConfiguration
         await ExecuteSchemaStepAsync(result, context, "Links.SpreadsheetSearchText", () =>
             context.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE Links ADD COLUMN SpreadsheetSearchText TEXT NULL"));
+
+        await ExecuteSchemaStepAsync(result, context, "Links.NotesSearchText", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE Links ADD COLUMN NotesSearchText TEXT NULL"));
+
+        // One-time backfill for rows saved before this column existed. Plain/Markdown notes (the
+        // common case) are already correctly searchable as their own raw text, so a verbatim copy
+        // is correct for them. Existing Base64 XamlPackage notes (from the dedicated rich-text
+        // editor) can't be decoded here — WinWork.Data has no reference to WinWork.UI, where the
+        // FlowDocument decoder lives — so this copies the still-encoded text for those rows rather
+        // than leaving NotesSearchText null; they self-correct to real extracted text the next
+        // time that note is opened and saved again through either editor.
+        await ExecuteSchemaStepAsync(result, context, "Links.NotesSearchText backfill", () =>
+            context.Database.ExecuteSqlRawAsync(
+                "UPDATE Links SET NotesSearchText = Notes WHERE NotesSearchText IS NULL AND Notes IS NOT NULL"));
 
         await ExecuteSchemaStepAsync(result, context, "Links.FolderOpenTargets", () =>
             context.Database.ExecuteSqlRawAsync(

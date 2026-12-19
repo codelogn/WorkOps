@@ -763,7 +763,7 @@ The database migration runs automatically on first app startup after updating to
 5. 48 component types seeded
 6. Setup window shows "Apps Management tables created successfully"
 
-**Backup Location:** Same directory as `winwork.db`
+**Backup Location:** Same directory as `workops.db`
 
 ---
 

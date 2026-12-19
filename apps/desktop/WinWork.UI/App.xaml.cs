@@ -594,6 +594,19 @@ public partial class App : Application
             await EnsureWebView2RuntimeInstalled();
 
             var missingAssets = StartupSessionLogger.LogInstallManifest(DatabaseConfiguration.GetDatabasePath());
+
+            // Self-heal any missing data/log/backup folders (e.g. one deleted by hand, or a
+            // genuinely fresh profile), then log every known location's status so "where is my
+            // data" is answerable from this log alone - the same table is also shown live in
+            // Settings -> Help & Troubleshooting -> System Info & Logs.
+            AppDataLocations.EnsureFoldersExist();
+            StartupSessionLogger.Log("=== Data & log locations ===");
+            foreach (var location in AppDataLocations.GetAll())
+            {
+                var status = location.Exists ? "OK" : (location.Optional ? "not configured" : "MISSING");
+                StartupSessionLogger.Log($"{location.Category} - {location.Label}: {status} ({location.Path})");
+            }
+
             if (missingAssets.Count > 0)
             {
                 // Remediation differs by install type: a portable user can re-extract the zip, but

@@ -43,6 +43,14 @@
 
   <Applications>
     <Application Id="WinWork" Executable="WinWork.UI.exe" EntryPoint="Windows.FullTrustApplication">
+      <!--
+        BackgroundColor must stay an explicit opaque colour, NOT "transparent". Windows surfaces
+        that plate the icon (App Installer, Store listing, tiles) fall back to the user's system
+        accent colour when it's transparent — and the default accent (#0078D4) is within a few
+        RGB points of the logo's own blue circle (#007ACC), so the logo visually disappears into
+        the plate. #2B2D30 is the app's own background colour and contrasts with both the blue
+        circle and its white glyph.
+      -->
       <uap:VisualElements
           DisplayName="{{DISPLAY_NAME}}"
           Description="Personal productivity hub — links, tasks, terminals, automation"

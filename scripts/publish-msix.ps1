@@ -25,7 +25,11 @@ param(
     [switch]$FixedVersion,
 
     # Store ingestion requires revision=0, so this mode emits Major.Minor.Build.0.
-    [switch]$StoreSubmission
+    [switch]$StoreSubmission,
+
+    # Runs submission preflight validation against the generated MSIX. Enabled by default in
+    # StoreSubmission mode and can be disabled explicitly for troubleshooting.
+    [switch]$SkipPreflight
 )
 
 Set-Location -Path (Split-Path $PSScriptRoot -Parent)
@@ -195,8 +199,45 @@ if ($written -notmatch [regex]::Escape(('Name="' + $IdentityName + '"')) -or
 
 Copy-Item (Join-Path $PackageDir "Images") (Join-Path $StagingDir "Images") -Recurse -Force
 
-# ── Pack ──────────────────────────────────────────────────────────────────────────────────────
+# ── Build resources.pri ─────────────────────────────────────────────────────────────────────────
+# Without a PRI file the ~30 scale-qualified (".scale-200") and unplated
+# (".targetsize-48_altform-unplated") image variants are dead weight: Windows' resource loader
+# maps the plain "Images\StoreLogo.png" the manifest references onto the right variant purely via
+# this index. With no PRI, only the literal base asset is ever used - so high-DPI displays get an
+# upscaled, blurry 50x50 StoreLogo, and the unplated taskbar icons never apply.
+# makeappx does NOT produce this; it has to be generated separately with makepri.exe.
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+$MakePri = Find-SdkTool "makepri.exe"
+if (-not $MakePri) {
+    Write-Host "ERROR: makepri.exe not found alongside makeappx.exe in the Windows SDK." -ForegroundColor Red
+    Write-Host "Without resources.pri the scale/unplated image variants cannot be resolved by Windows." -ForegroundColor Red
+    exit 1
+}
+Write-Host "Using makepri: $MakePri"
+
+# Config lives in bin (gitignored, and outside the staging root) so it never gets packed.
+$PriConfig = Join-Path $OutDir "priconfig.xml"
+Write-Host "Generating resources.pri..."
+& $MakePri createconfig /cf $PriConfig /dq en-US /o | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "makepri createconfig FAILED (exit code $LASTEXITCODE)" -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+
+& $MakePri new /pr $StagingDir /cf $PriConfig /of (Join-Path $StagingDir "resources.pri") /o | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "makepri new FAILED (exit code $LASTEXITCODE)" -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+Remove-Item $PriConfig -Force -ErrorAction SilentlyContinue
+
+if (-not (Test-Path (Join-Path $StagingDir "resources.pri"))) {
+    Write-Host "ERROR: resources.pri was not produced - refusing to pack a package whose image variants cannot resolve." -ForegroundColor Red
+    exit 1
+}
+
+# ── Pack ──────────────────────────────────────────────────────────────────────────────────────
 
 Write-Host "Packing MSIX..."
 & $MakeAppx pack /d $StagingDir /p $MsixPath /overwrite
@@ -230,6 +271,15 @@ Write-Host "Signing MSIX with test certificate..."
 if ($LASTEXITCODE -ne 0) {
     Write-Host "signtool sign FAILED (exit code $LASTEXITCODE)" -ForegroundColor Red
     exit $LASTEXITCODE
+}
+
+if ($StoreSubmission -and -not $SkipPreflight) {
+    Write-Host "Running Store submission preflight validation..."
+    & (Join-Path $PSScriptRoot "validate-msix-for-submission.ps1") -Edition $Edition -MsixPath $MsixPath
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "MSIX preflight validation FAILED (exit code $LASTEXITCODE)" -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
 }
 
 Write-Host ""

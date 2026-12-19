@@ -14,7 +14,7 @@ does send data somewhere is opt-in and uses details you provide yourself.
 ## Data stored on your device
 
 - Links, tasks, notes, whiteboards, spreadsheets, settings, and automation definitions are stored
-  in a local SQLite database at `%APPDATA%\WinWork\winwork.db`.
+  in a local SQLite database at `%APPDATA%\WinWork\workops.db`.
 - Application logs are written to `%APPDATA%\WinWork\logs`.
 - Local backups you create are saved to your own Documents folder and are never uploaded by the
   app itself.

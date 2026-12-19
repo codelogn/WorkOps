@@ -43,21 +43,15 @@ public partial class NotesWindow : Window
             try
             {
                 var doc = FlowDocumentSerializer.DeserializeFromXaml(link.Notes);
-                if (doc != null)
-                {
-                    NotesRichTextBox.Document = doc;
-                }
-                else
-                {
-                    // if not XAML, just put plain text
-                    NotesRichTextBox.Document.Blocks.Clear();
-                    NotesRichTextBox.Document.Blocks.Add(new Paragraph(new Run(_viewModel.NotesContent ?? string.Empty)));
-                }
+                // Not a XamlPackage: it's plain/Markdown text from the quick editor (or empty).
+                // Render it through the same Markdown pipeline as that editor's own preview,
+                // rather than dumping it in as one unformatted paragraph - once saved from here,
+                // it upgrades to the rich XamlPackage format going forward.
+                NotesRichTextBox.Document = doc ?? MarkdownFlowDocumentConverter.Convert(_viewModel.NotesContent);
             }
             catch
             {
-                NotesRichTextBox.Document.Blocks.Clear();
-                NotesRichTextBox.Document.Blocks.Add(new Paragraph(new Run(_viewModel.NotesContent ?? string.Empty)));
+                NotesRichTextBox.Document = MarkdownFlowDocumentConverter.Convert(_viewModel.NotesContent);
             }
 
             // Provide the ViewModel with a delegate to obtain the current document

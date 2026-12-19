@@ -4,6 +4,20 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 ---
 
+## Organized Hubs (Incremental Migration)
+
+- **[Getting Started](getting-started/index.md)** — onboarding and first-use guides
+- **[User Guides](user-guides/index.md)** — end-user feature documentation
+- **[Developer Guides](developer-guides/index.md)** — architecture and contributor docs
+- **[Operations](operations/index.md)** — release and deployment operations
+- **[Product](product/index.md)** — feature-tier and Store-planning docs
+- **[Reference](reference/index.md)** — quick lookup and canonical references
+
+> Existing docs under `user/`, `dev/`, `deployment/`, `support/`, `project/`, and `ms-store/`
+> remain valid during this migration.
+
+---
+
 ## For Users
 
 - **[User Manual](user/USER_MANUAL.md)** — Complete usage guide

@@ -13,6 +13,7 @@ public class SettingsService : ISettingsService
 {
     private readonly ISettingsRepository _settingsRepository;
     private ConcurrentDictionary<string, string>? _cache;
+    private bool _cacheIsProvisional;
     private readonly SemaphoreSlim _cacheLock = new(1, 1);
     
     // Default settings
@@ -299,18 +300,30 @@ public class SettingsService : ISettingsService
 
     private async Task EnsureCacheLoadedAsync()
     {
-        if (_cache != null)
+        if (_cache != null && !_cacheIsProvisional)
             return;
 
         await _cacheLock.WaitAsync();
         try
         {
-            if (_cache != null)
+            if (_cache != null && !_cacheIsProvisional)
                 return;
 
-            var all = await _settingsRepository.GetAllAsync();
-            _cache = new ConcurrentDictionary<string, string>(
-                all.ToDictionary(s => s.Key, s => s.Value ?? string.Empty, StringComparer.Ordinal));
+            try
+            {
+                var all = await _settingsRepository.GetAllAsync();
+                _cache = new ConcurrentDictionary<string, string>(
+                    all.ToDictionary(s => s.Key, s => s.Value ?? string.Empty, StringComparer.Ordinal));
+                _cacheIsProvisional = false;
+            }
+            catch (Exception ex) when (IsMissingSettingsTable(ex))
+            {
+                // First launch before schema initialization: the AppSettings table doesn't
+                // exist yet. Serve an empty, provisional cache so callers fall back to defaults
+                // without crashing. It is reloaded automatically once the table is created.
+                _cache = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+                _cacheIsProvisional = true;
+            }
         }
         finally
         {
@@ -322,6 +335,17 @@ public class SettingsService : ISettingsService
     {
         _cache?.AddOrUpdate(key, value, (_, _) => value);
     }
+    private static bool IsMissingSettingsTable(Exception ex)
+    {
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current.Message.IndexOf("no such table", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+        }
+
+        return false;
+    }
+
 
     private void InvalidateCache()
     {
@@ -330,6 +354,7 @@ public class SettingsService : ISettingsService
 
     public async Task<T?> GetSettingAsync<T>(string key) where T : struct
     {
+        _cacheIsProvisional = false;
         await EnsureCacheLoadedAsync();
 
         if (_cache!.TryGetValue(key, out var cached) && TryConvertStruct<T>(cached, out var parsed))

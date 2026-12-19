@@ -2,7 +2,7 @@
 
 ## Overview
 
-WinWork uses **SQLite** with **Entity Framework Core** for data persistence. The database file is located at `%AppData%\WinWork\winwork.db` (override via `%AppData%\WinWork\database.config`) and is created automatically on first run with schema migrations applied.
+WinWork uses **SQLite** with **Entity Framework Core** for data persistence. The database file is located at `%AppData%\WinWork\workops.db` (override via `%AppData%\WinWork\database.config`) and is created automatically on first run with schema migrations applied. Installs from before the rename are migrated automatically: an existing `winwork.db` (and its `-wal`/`-shm` sidecars) is renamed to `workops.db` on first run.
 
 ---
 
@@ -399,10 +399,11 @@ Applied automatically on startup via `EnsureSchemaUpdatesAsync`:
 
 - Managed via EF Core `MigrateAsync()` plus manual `EnsureSchemaUpdatesAsync()` on every startup
 - Database auto-created on first run with seed data (sample folders and component types)
-- **SchemaRevision** — `DatabaseConfiguration.SchemaRevision` is currently **4** (adds `Links.FolderOpenTargets` for multi-select Folder Path open targets; revision 3 added `Links.SpreadsheetSearchText`; revision 2 added `Links.SpreadsheetConfigJson`). Stored in the `App.SchemaRevision` setting so pending manual schema work is detected on upgrade
+- **SchemaRevision** — `DatabaseConfiguration.SchemaRevision` is currently **5** (revision 5 forces existing installs to re-run schema work for `Links.NotesSearchText` and its backfill from `Notes`; revision 4 added `Links.FolderOpenTargets` for multi-select Folder Path open targets; revision 3 added `Links.SpreadsheetSearchText`; revision 2 added `Links.SpreadsheetConfigJson`). Stored in the `App.SchemaRevision` setting so pending manual schema work is detected on upgrade
+- **Column reconciliation** — on **every** startup (fast and full paths), `ReconcileMissingColumnsAsync()` diffs the EF model against `PRAGMA table_info` for each table and `ALTER TABLE ADD COLUMN`s any missing columns. This self-heals schema drift so a mapped column added without bumping `SchemaRevision` cannot cause a `no such column` failure. Bump `SchemaRevision` only when a step needs data backfill or must run in the full path
 - **Pre-migration backup**: automatic (default) or prompted when schema work is required; if backup fails, user must confirm before migration proceeds
 - Failed schema steps block startup (`Success=false`); `App.SchemaRevision` is not advanced until all steps succeed
 - Backup files: `winwork_bk_YYYYMMDD_HHmmss.db` in `Documents\WinWork\Backups` (or custom **BackupFolder**)
 - **Integrity check** (`PRAGMA integrity_check`) runs before migration; failures block DDL
 - **Logs**: `%AppData%\WinWork\winwork_db_init.log`, `%AppData%\WinWork\logs\startup\latest.log`
-- Database location: `%AppData%\WinWork\winwork.db`
+- Database location: `%AppData%\WinWork\workops.db`

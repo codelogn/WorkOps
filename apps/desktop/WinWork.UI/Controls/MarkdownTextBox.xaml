@@ -3,24 +3,76 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             mc:Ignorable="d" 
+             mc:Ignorable="d"
              d:DesignHeight="200" d:DesignWidth="400">
+    <UserControl.Resources>
+        <Style x:Key="MarkdownToolButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="#22FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#44FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#4DFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="#66FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         
-        <!-- Toggle buttons -->
-        <Border Grid.Row="0" 
-                Background="#22FFFFFF" 
-                BorderBrush="#44FFFFFF" 
+        <!-- Formatting toolbar + mode toggle -->
+        <Border Grid.Row="0"
+                Background="#22FFFFFF"
+                BorderBrush="#44FFFFFF"
                 BorderThickness="1,1,1,0"
                 CornerRadius="4,4,0,0">
-            <StackPanel Orientation="Horizontal" 
-                        HorizontalAlignment="Right" 
-                        Margin="4">
-                <ToggleButton x:Name="EditModeButton" 
+            <DockPanel Margin="4" LastChildFill="False">
+                <StackPanel x:Name="FormattingToolbar"
+                            Orientation="Horizontal"
+                            DockPanel.Dock="Left">
+                    <Button x:Name="BoldButton" Content="B" FontWeight="Bold" ToolTip="Bold (**text**)"
+                            Click="BoldButton_Click" Style="{StaticResource MarkdownToolButtonStyle}"/>
+                    <Button x:Name="ItalicButton" Content="I" FontStyle="Italic" ToolTip="Italic (*text*)"
+                            Click="ItalicButton_Click" Style="{StaticResource MarkdownToolButtonStyle}"/>
+                    <Button x:Name="HeadingButton" Content="H" ToolTip="Heading"
+                            Click="HeadingButton_Click" Style="{StaticResource MarkdownToolButtonStyle}"/>
+                    <Button x:Name="BulletListButton" Content="•" ToolTip="Bulleted list"
+                            Click="BulletListButton_Click" Style="{StaticResource MarkdownToolButtonStyle}"/>
+                    <Button x:Name="NumberedListButton" Content="1." ToolTip="Numbered list"
+                            Click="NumberedListButton_Click" Style="{StaticResource MarkdownToolButtonStyle}"/>
+                    <Button x:Name="LinkButton" Content="🔗" ToolTip="Link"
+                            Click="LinkButton_Click" Style="{StaticResource MarkdownToolButtonStyle}"/>
+                    <Button x:Name="CodeButton" Content="&lt;/&gt;" ToolTip="Code"
+                            Click="CodeButton_Click" Style="{StaticResource MarkdownToolButtonStyle}"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal"
+                            DockPanel.Dock="Right">
+                <ToggleButton x:Name="EditModeButton"
                               Content="✏️ Edit" 
                               Checked="EditModeButton_Checked"
                               MinWidth="60"
@@ -99,9 +151,10 @@
                         </Style>
                     </ToggleButton.Style>
                 </ToggleButton>
-            </StackPanel>
+                </StackPanel>
+            </DockPanel>
         </Border>
-        
+
         <!-- Content area -->
         <Border Grid.Row="1"
                 Background="{Binding ElementName=EditTextBox, Path=Background}"

@@ -123,6 +123,26 @@ window.Show();
 
 ### Database Issues
 
+#### WW-2004 `no such table: AppSettings` on a fresh install
+
+**Symptoms:**
+- On a clean machine (or a fresh MSIX install), the app crashes at startup with
+  **WW-2004 — DB_INIT** and `SQLite Error 1: 'no such table: AppSettings'`.
+
+**Cause:**
+- Startup components (file logging, feature-gate edition, upgrade preflight) read
+  settings before the database schema has been created. On first launch the database
+  file doesn't have any tables yet, so the first settings query fails.
+
+**Resolution (fixed):**
+- The settings layer now treats a not-yet-created `AppSettings` table as an empty store:
+  reads fall back to defaults and writes are deferred until schema initialization runs.
+- Startup schema detection is based on whether the `AppSettings` table actually exists
+  (not just whether the database file exists), so a fresh install is always routed
+  through full schema creation.
+- If you still hit this on an older build, delete `%AppData%\WinWork\workops.db`
+  (an empty, table-less file) and relaunch to let initialization recreate the schema.
+
 #### Entity Framework Tracking Errors
 
 **Symptoms:**
@@ -161,7 +181,7 @@ public async Task<Link> UpdateAsync(Link link)
 1. Close all other instances of the application
 2. Check for orphaned processes: `Get-Process WinWork* | Stop-Process`
 3. Ensure proper connection disposal (using statements)
-4. Check file permissions on `%AppData%\WinWork\winwork.db`
+4. Check file permissions on `%AppData%\WinWork\workops.db`
 
 ---
 

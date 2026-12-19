@@ -49,10 +49,19 @@ public class Link
     public string? Description { get; set; }
     
     /// <summary>
-    /// Notes content for Notes type items
+    /// Notes content for Notes type items — either plain/Markdown text (the quick-edit dialog) or
+    /// a Base64 XamlPackage-serialized FlowDocument (the dedicated Notes/Sticky Note rich-text
+    /// windows). See <see cref="WinWork.UI.Utils.NotesContentFormat"/> (WinWork.UI) for detection.
     /// </summary>
     public string? Notes { get; set; }
-    
+
+    /// <summary>
+    /// Plain-text extract of <see cref="Notes"/>, regenerated on every save so global search can
+    /// match rich-text (XamlPackage) note content without scanning the raw serialized format.
+    /// Mirrors <see cref="WhiteboardSearchText"/>/<see cref="SpreadsheetSearchText"/>.
+    /// </summary>
+    public string? NotesSearchText { get; set; }
+
     /// <summary>
     /// Parent folder ID (null for root items)
     /// </summary>

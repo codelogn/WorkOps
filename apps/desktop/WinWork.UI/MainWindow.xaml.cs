@@ -94,15 +94,11 @@ public partial class MainWindow : Window
 
         await settingsService.SetSettingAsync("SampleDataPromptShown", true);
 
-        FileLogger.Log($"DIAG: about to show sample-data MessageBox. Thread={System.Threading.Thread.CurrentThread.ManagedThreadId}, IsUIThread={Dispatcher.CheckAccess()}");
-
         var result = MessageBox.Show(
             "Would you like to add a few sample links and ToDo items to explore WorkOps' most commonly used features?\n\nYou can delete the sample folder any time.",
             "Add Sample Data?",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
-
-        FileLogger.Log($"DIAG: sample-data MessageBox result={result}");
 
         if (result != MessageBoxResult.Yes) return;
 

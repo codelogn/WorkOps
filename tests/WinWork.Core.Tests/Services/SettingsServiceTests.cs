@@ -43,6 +43,37 @@ public class SettingsServiceTests
     }
 
     [Fact]
+    public async Task GetSettingAsync_WhenSettingsTableMissing_ReturnsDefaultWithoutThrowing()
+    {
+        // Simulates first launch before schema initialization: the AppSettings table
+        // does not exist yet, so loading the cache throws "no such table".
+        _repo.Setup(r => r.GetAllAsync())
+            .ThrowsAsync(new Exception("SQLite Error 1: 'no such table: AppSettings'."));
+        _repo.Setup(r => r.GetValueAsync("Theme")).ReturnsAsync((string?)null);
+
+        var result = await _sut.GetSettingAsync("Theme");
+
+        Assert.Equal("Dark", result);
+    }
+
+    [Fact]
+    public async Task GetSettingAsync_ReloadsCache_AfterSettingsTableBecomesAvailable()
+    {
+        // First load fails (table missing → provisional cache); second load succeeds once
+        // the schema has been created, and must serve the freshly persisted value.
+        _repo.SetupSequence(r => r.GetAllAsync())
+            .ThrowsAsync(new Exception("SQLite Error 1: 'no such table: AppSettings'."))
+            .ReturnsAsync(new[] { new AppSettings { Key = "Theme", Value = "Light" } });
+        _repo.Setup(r => r.GetValueAsync("Theme")).ReturnsAsync((string?)null);
+
+        var first = await _sut.GetSettingAsync("Theme");
+        Assert.Equal("Dark", first);
+
+        var second = await _sut.GetSettingAsync("Theme");
+        Assert.Equal("Light", second);
+    }
+
+    [Fact]
     public async Task GetSettingAsync_UnknownKeyNoDefault_ReturnsNull()
     {
         _repo.Setup(r => r.GetValueAsync("UnknownKey")).ReturnsAsync((string?)null);

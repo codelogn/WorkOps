@@ -51,11 +51,12 @@ Already built, as of this session:
   XAML (whiteboard, App Designer, web-view windows) and broke them under MSIX.
 - [x] Rebranded the Store-facing product name to **WorkOps** ("WinWork" was already taken in the
   Store). This is a display-only rebrand: window titles, tray text, context-menu label, dialogs,
-  Settings copy, and the MSIX `DisplayName` all say WorkOps now, but the underlying code stays
-  WinWork-named throughout — namespaces, `WinWork.sln`/`.csproj` files, `WinWork.UI.exe`,
-  `winwork.db`, the `%APPDATA%\WinWork` data folder, the mutex/pipe/AUMID/EventLog-source
-  identifiers, Credential Manager target-name prefixes (`WinWork:server:...` etc.), and the git
-  repo. None of that changed, so no data-migration step is needed for anyone upgrading.
+  Settings copy, and the MSIX `DisplayName` all say WorkOps now. The database file was renamed to
+  `workops.db` (with an automatic one-time rename of any existing `winwork.db` and its WAL/SHM
+  sidecars on first run), but the rest of the underlying code stays WinWork-named throughout —
+  namespaces, `WinWork.sln`/`.csproj` files, `WinWork.UI.exe`, the `%APPDATA%\WinWork` data folder,
+  the mutex/pipe/AUMID/EventLog-source identifiers, Credential Manager target-name prefixes
+  (`WinWork:server:...` etc.), and the git repo.
 - [ ] Not yet confirmed by hands-on testing: Explorer context menu (`unvirtualizedResources`),
   startup-at-login toggle, and a clean uninstall — `TESTING.md` §4.2/4.3/4.7. These need an actual
   click-through; nothing about them can be verified from a terminal.

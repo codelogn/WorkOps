@@ -76,6 +76,9 @@ public class StartupUpgradeService : IStartupUpgradeService
     {
         var dbPath = GetDatabasePathFromContext(context);
         var dbExists = File.Exists(dbPath);
+        // The db file can exist without any tables (SQLite auto-creates the file on first
+        // connection). Base schema decisions on whether the core schema actually exists.
+        var schemaReady = dbExists && await DatabaseConfiguration.AppSettingsTableExistsAsync(context);
         var currentVersion = GetCurrentAppVersion();
         var previousVersion = await settings.GetSettingAsync("App.LastLaunchedVersion");
         var storedRevisionStr = await settings.GetSettingAsync("App.SchemaRevision");
@@ -95,11 +98,12 @@ public class StartupUpgradeService : IStartupUpgradeService
         }
 
         var revisionChanged = storedRevision < DatabaseConfiguration.SchemaRevision;
-        var needsSchemaWork = dbExists && (pending.Count > 0 || revisionChanged);
+        // Fresh install (no schema yet) always needs full schema creation.
+        var needsSchemaWork = !schemaReady || pending.Count > 0 || revisionChanged;
 
         string? integrityMessage = null;
         var integrityOk = true;
-        if (dbExists && needsSchemaWork)
+        if (dbExists && schemaReady && needsSchemaWork)
         {
             integrityMessage = await DatabaseConfiguration.RunIntegrityCheckAsync(dbPath);
             integrityOk = string.Equals(integrityMessage, "ok", StringComparison.OrdinalIgnoreCase);
@@ -140,8 +144,11 @@ public class StartupUpgradeService : IStartupUpgradeService
             var storedRevisionStr = await settings.GetSettingAsync("App.SchemaRevision");
             _ = int.TryParse(storedRevisionStr, out var storedRevision);
 
+            var dbExists = File.Exists(dbPath);
+            var schemaReady = dbExists && await DatabaseConfiguration.AppSettingsTableExistsAsync(context);
+
             var pending = new List<string>();
-            if (File.Exists(dbPath))
+            if (dbExists)
             {
                 try
                 {
@@ -153,13 +160,14 @@ public class StartupUpgradeService : IStartupUpgradeService
                 }
             }
 
-            var needsSchemaWork = File.Exists(dbPath) &&
-                (pending.Count > 0 || storedRevision < DatabaseConfiguration.SchemaRevision);
+            // Fresh install (no schema yet) must run the full path so tables get created.
+            var needsSchemaWork = !schemaReady ||
+                pending.Count > 0 || storedRevision < DatabaseConfiguration.SchemaRevision;
             var initOptions = needsSchemaWork ? DatabaseInitOptions.Full : DatabaseInitOptions.FastPath;
             var initPath = needsSchemaWork ? "full" : "fast";
             var sw = Stopwatch.StartNew();
 
-            if (File.Exists(dbPath) && needsSchemaWork)
+            if (dbExists && schemaReady && needsSchemaWork)
             {
                 await DatabaseConfiguration.EnableWalModeAsync(dbPath);
             }

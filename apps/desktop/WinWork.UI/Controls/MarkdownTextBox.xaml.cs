@@ -1,16 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using Markdig;
 
 namespace WinWork.UI.Controls
 {
     public partial class MarkdownTextBox : UserControl
     {
-        private static readonly MarkdownPipeline _markdownPipeline = new MarkdownPipelineBuilder()
-            .UseAdvancedExtensions()
-            .Build();
-
         public static readonly DependencyProperty TextProperty =
             DependencyProperty.Register(
                 nameof(Text),
@@ -91,6 +86,8 @@ namespace WinWork.UI.Controls
             PreviewModeButton.IsChecked = false;
             EditTextBox.Visibility = Visibility.Visible;
             PreviewScrollViewer.Visibility = Visibility.Collapsed;
+            if (FormattingToolbar != null)
+                FormattingToolbar.Visibility = Visibility.Visible;
         }
 
         private void PreviewModeButton_Checked(object sender, RoutedEventArgs e)
@@ -101,7 +98,79 @@ namespace WinWork.UI.Controls
             EditModeButton.IsChecked = false;
             EditTextBox.Visibility = Visibility.Collapsed;
             PreviewScrollViewer.Visibility = Visibility.Visible;
+            if (FormattingToolbar != null)
+                FormattingToolbar.Visibility = Visibility.Collapsed;
             UpdatePreview();
+        }
+
+        // ─── Formatting toolbar ──────────────────────────────────────────────
+        // Each handler edits EditTextBox.Text/Selection directly; the existing TextChanged
+        // handler picks up the change and updates the bound Text property + preview, same as if
+        // the user had typed the syntax by hand.
+
+        private void BoldButton_Click(object sender, RoutedEventArgs e) => WrapSelection("**", "**");
+        private void ItalicButton_Click(object sender, RoutedEventArgs e) => WrapSelection("*", "*");
+        private void CodeButton_Click(object sender, RoutedEventArgs e) => WrapSelection("`", "`");
+        private void HeadingButton_Click(object sender, RoutedEventArgs e) => InsertAtLineStart("## ");
+        private void BulletListButton_Click(object sender, RoutedEventArgs e) => InsertAtLineStart("- ");
+        private void NumberedListButton_Click(object sender, RoutedEventArgs e) => InsertAtLineStart("1. ");
+
+        private void LinkButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (EditTextBox == null) return;
+
+            int start = EditTextBox.SelectionStart;
+            int length = EditTextBox.SelectionLength;
+            string linkText = length > 0 ? EditTextBox.Text.Substring(start, length) : "text";
+            string replacement = $"[{linkText}](url)";
+
+            EditTextBox.Text = EditTextBox.Text.Remove(start, length).Insert(start, replacement);
+
+            // Select "url" so the user can immediately type/paste the real address.
+            int urlStart = start + linkText.Length + 3; // "[" + linkText + "]("
+            EditTextBox.SelectionStart = urlStart;
+            EditTextBox.SelectionLength = 3;
+            EditTextBox.Focus();
+        }
+
+        /// <summary>Wraps the current selection in markdown syntax, or inserts an empty pair with the caret between them if nothing is selected.</summary>
+        private void WrapSelection(string prefix, string suffix)
+        {
+            if (EditTextBox == null) return;
+
+            int start = EditTextBox.SelectionStart;
+            int length = EditTextBox.SelectionLength;
+            string selected = EditTextBox.Text.Substring(start, length);
+            string replacement = prefix + selected + suffix;
+
+            EditTextBox.Text = EditTextBox.Text.Remove(start, length).Insert(start, replacement);
+
+            if (length == 0)
+            {
+                EditTextBox.SelectionStart = start + prefix.Length;
+                EditTextBox.SelectionLength = 0;
+            }
+            else
+            {
+                EditTextBox.SelectionStart = start;
+                EditTextBox.SelectionLength = replacement.Length;
+            }
+            EditTextBox.Focus();
+        }
+
+        /// <summary>Inserts a prefix at the start of the line the caret is currently on (for heading/list syntax).</summary>
+        private void InsertAtLineStart(string prefix)
+        {
+            if (EditTextBox == null) return;
+
+            int caret = EditTextBox.SelectionStart;
+            string text = EditTextBox.Text;
+            int lineStart = text.LastIndexOf('\n', Math.Max(0, caret - 1)) + 1;
+
+            EditTextBox.Text = text.Insert(lineStart, prefix);
+            EditTextBox.SelectionStart = caret + prefix.Length;
+            EditTextBox.SelectionLength = 0;
+            EditTextBox.Focus();
         }
 
         private void UpdatePreview()
@@ -127,7 +196,7 @@ namespace WinWork.UI.Controls
                         return;
                     }
 
-                    var flowDocument = ConvertMarkdownToFlowDocument(markdownText);
+                    var flowDocument = WinWork.UI.Utils.MarkdownFlowDocumentConverter.Convert(markdownText);
                     PreviewDocumentViewer.Document = flowDocument;
                 }
                 catch (Exception ex)
@@ -142,167 +211,5 @@ namespace WinWork.UI.Controls
             }
         }
 
-        private FlowDocument ConvertMarkdownToFlowDocument(string markdownText)
-        {
-            var document = new FlowDocument
-            {
-                FontSize = 14,
-                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
-                Foreground = System.Windows.Media.Brushes.White,
-                Background = System.Windows.Media.Brushes.Transparent,
-                PagePadding = new Thickness(0)
-            };
-
-            // Parse markdown using Markdig
-            var markdownDocument = Markdown.Parse(markdownText, _markdownPipeline);
-            
-            foreach (var block in markdownDocument)
-            {
-                if (block is Markdig.Syntax.ParagraphBlock paragraphBlock)
-                {
-                    var paragraph = new Paragraph { Margin = new Thickness(0, 0, 0, 10) };
-                    AddInlines(paragraph, paragraphBlock.Inline);
-                    document.Blocks.Add(paragraph);
-                }
-                else if (block is Markdig.Syntax.HeadingBlock headingBlock)
-                {
-                    var paragraph = new Paragraph { Margin = new Thickness(0, 10, 0, 10) };
-                    AddInlines(paragraph, headingBlock.Inline);
-                    
-                    // Set font size based on heading level
-                    paragraph.FontSize = headingBlock.Level switch
-                    {
-                        1 => 24,
-                        2 => 20,
-                        3 => 18,
-                        4 => 16,
-                        _ => 14
-                    };
-                    paragraph.FontWeight = FontWeights.Bold;
-                    document.Blocks.Add(paragraph);
-                }
-                else if (block is Markdig.Syntax.ListBlock listBlock)
-                {
-                    var list = new List { Margin = new Thickness(0, 0, 0, 10) };
-                    
-                    foreach (var item in listBlock)
-                    {
-                        if (item is Markdig.Syntax.ListItemBlock listItem)
-                        {
-                            var listItemPara = new Paragraph();
-                            foreach (var subBlock in listItem)
-                            {
-                                if (subBlock is Markdig.Syntax.ParagraphBlock subPara)
-                                {
-                                    AddInlines(listItemPara, subPara.Inline);
-                                }
-                            }
-                            list.ListItems.Add(new ListItem(listItemPara));
-                        }
-                    }
-                    document.Blocks.Add(list);
-                }
-                else if (block is Markdig.Syntax.CodeBlock codeBlock)
-                {
-                    var paragraph = new Paragraph
-                    {
-                        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(40, 40, 40)),
-                        Padding = new Thickness(10),
-                        Margin = new Thickness(0, 0, 0, 10),
-                        FontFamily = new System.Windows.Media.FontFamily("Consolas")
-                    };
-                    
-                    var code = codeBlock is Markdig.Syntax.FencedCodeBlock fenced 
-                        ? string.Join("\n", fenced.Lines)
-                        : codeBlock.ToString();
-                    
-                    paragraph.Inlines.Add(new Run(code));
-                    document.Blocks.Add(paragraph);
-                }
-                else
-                {
-                    // Fallback for other block types
-                    var paragraph = new Paragraph();
-                    paragraph.Inlines.Add(new Run(block.ToString()));
-                    document.Blocks.Add(paragraph);
-                }
-            }
-
-            if (document.Blocks.Count == 0)
-            {
-                document.Blocks.Add(new Paragraph(new Run(markdownText)));
-            }
-
-            return document;
-        }
-
-        private void AddInlines(Paragraph paragraph, Markdig.Syntax.Inlines.ContainerInline? inline)
-        {
-            if (inline == null) return;
-
-            foreach (var child in inline)
-            {
-                if (child is Markdig.Syntax.Inlines.LiteralInline literal)
-                {
-                    paragraph.Inlines.Add(new Run(literal.Content.ToString()));
-                }
-                else if (child is Markdig.Syntax.Inlines.EmphasisInline emphasis)
-                {
-                    var run = new Run();
-                    
-                    // Add the emphasized content
-                    if (emphasis.FirstChild is Markdig.Syntax.Inlines.LiteralInline emphLiteral)
-                    {
-                        run.Text = emphLiteral.Content.ToString();
-                    }
-                    
-                    // Apply formatting based on delimiter count
-                    if (emphasis.DelimiterCount == 2) // Bold
-                    {
-                        run.FontWeight = FontWeights.Bold;
-                    }
-                    else if (emphasis.DelimiterCount == 1) // Italic
-                    {
-                        run.FontStyle = FontStyles.Italic;
-                    }
-                    
-                    paragraph.Inlines.Add(run);
-                }
-                else if (child is Markdig.Syntax.Inlines.CodeInline code)
-                {
-                    var run = new Run(code.Content)
-                    {
-                        FontFamily = new System.Windows.Media.FontFamily("Consolas"),
-                        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(60, 60, 60)),
-                        Foreground = System.Windows.Media.Brushes.LightGreen
-                    };
-                    paragraph.Inlines.Add(run);
-                }
-                else if (child is Markdig.Syntax.Inlines.LinkInline link)
-                {
-                    var hyperlink = new Hyperlink
-                    {
-                        NavigateUri = new Uri(link.Url ?? "", UriKind.RelativeOrAbsolute),
-                        Foreground = System.Windows.Media.Brushes.LightBlue
-                    };
-                    
-                    if (link.FirstChild is Markdig.Syntax.Inlines.LiteralInline linkText)
-                    {
-                        hyperlink.Inlines.Add(new Run(linkText.Content.ToString()));
-                    }
-                    
-                    paragraph.Inlines.Add(hyperlink);
-                }
-                else if (child is Markdig.Syntax.Inlines.LineBreakInline)
-                {
-                    paragraph.Inlines.Add(new LineBreak());
-                }
-                else if (child is Markdig.Syntax.Inlines.ContainerInline container)
-                {
-                    // Recursively process nested inlines
-                    AddInlines(paragraph, container);
-                }
-            }
-        }
     }
 }

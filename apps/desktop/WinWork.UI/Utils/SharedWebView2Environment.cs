@@ -22,6 +22,11 @@ public static class SharedWebView2Environment
 {
     private const string UserDataFolderVariable = "WEBVIEW2_USER_DATA_FOLDER";
 
+    /// <summary>Where WebView2's user-data folder lives, regardless of whether it's been created yet.</summary>
+    public static string GetUserDataFolder() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "WinWork", "WebView2");
+
     /// <summary>
     /// Must be called once, before any WebView2 control loads (i.e. early in App.OnStartup) —
     /// WebView2 reads the variable when it creates its environment, which happens on first use.
@@ -35,9 +40,7 @@ public static class SharedWebView2Environment
             if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(UserDataFolderVariable)))
                 return;
 
-            var userDataFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "WinWork", "WebView2");
+            var userDataFolder = GetUserDataFolder();
             Directory.CreateDirectory(userDataFolder);
 
             Environment.SetEnvironmentVariable(UserDataFolderVariable, userDataFolder);

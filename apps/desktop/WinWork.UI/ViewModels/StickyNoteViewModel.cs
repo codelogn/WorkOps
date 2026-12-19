@@ -167,6 +167,7 @@ public class StickyNoteViewModel : INotifyPropertyChanged
         _link.Notes = GetCurrentDocument?.Invoke() is FlowDocument doc
             ? WinWork.UI.Utils.FlowDocumentSerializer.SerializeToXaml(doc)
             : NoteContent;
+        _link.NotesSearchText = WinWork.UI.Utils.NotesContentFormat.ExtractSearchText(_link.Notes);
         _link.StickyNoteColor = BackgroundColor;
         _link.StickyNoteFontColor = FontColor;
         _link.StickyNoteFontFamily = FontFamily;

@@ -23,7 +23,7 @@ public class DatabaseMigrationService : IDatabaseMigrationService
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var winworkDir = Path.Combine(appData, "WinWork");
-        _dbPath = Path.Combine(winworkDir, "winwork.db");
+        _dbPath = Path.Combine(winworkDir, "workops.db");
     }
 
     public async Task<bool> IsMigrationNeededAsync()

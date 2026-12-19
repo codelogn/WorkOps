@@ -94,3 +94,12 @@ See [DEVELOPMENT.md](dev/DEVELOPMENT.md) for full setup instructions.
 ## Documentation
 
 See [INDEX.md](INDEX.md) for the complete documentation index.
+
+### Organized Hubs (Incremental Migration)
+
+- [Getting Started](getting-started/index.md)
+- [User Guides](user-guides/index.md)
+- [Developer Guides](developer-guides/index.md)
+- [Operations](operations/index.md)
+- [Product](product/index.md)
+- [Reference](reference/index.md)

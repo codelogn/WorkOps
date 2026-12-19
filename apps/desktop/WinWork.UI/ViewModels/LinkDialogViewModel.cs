@@ -23,6 +23,7 @@ public class LinkDialogViewModel : ViewModelBase
     private string _url = string.Empty;
     private string _description = string.Empty;
     private string _notes = string.Empty;
+    private bool _isNotesRichText;
     private string _command = string.Empty;
     private string _tagsString = string.Empty;
     private LinkType _selectedLinkType = LinkType.WebUrl;
@@ -168,14 +169,27 @@ public class LinkDialogViewModel : ViewModelBase
     public string Notes
     {
         get => _notes;
-        set 
-        { 
+        set
+        {
             if (SetProperty(ref _notes, value))
             {
                 // Trigger validation update when Notes changes
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             }
         }
+    }
+
+    /// <summary>
+    /// True when the loaded Notes content is the dedicated Notes/Sticky Note window's rich-text
+    /// format (Base64 XamlPackage) rather than this quick editor's Markdown/plain text. Drives
+    /// LinkEditFormControl's DataTrigger that hides the Markdown editor and shows a
+    /// "open the full editor instead" message, so this control never displays raw Base64 as
+    /// garbled text or silently overwrites someone's formatting.
+    /// </summary>
+    public bool IsNotesRichText
+    {
+        get => _isNotesRichText;
+        private set => SetProperty(ref _isNotesRichText, value);
     }
 
     public string Command
@@ -1114,6 +1128,7 @@ public class LinkDialogViewModel : ViewModelBase
         EnableCronSchedule = link.EnableCronSchedule;
         Description = link.Description ?? string.Empty;
         Notes = link.Notes ?? string.Empty;
+        IsNotesRichText = WinWork.UI.Utils.NotesContentFormat.IsRichText(link.Notes);
         Command = link.Command ?? string.Empty;
         IsHotclick = link.IsHotclick;
         IsWinStartEnabled = link.IsWinStartEnabled;
@@ -1505,7 +1520,10 @@ public class LinkDialogViewModel : ViewModelBase
         link.Name = _name.Trim();
         link.Url = string.IsNullOrWhiteSpace(_url) ? null : _url.Trim();
         link.Description = string.IsNullOrWhiteSpace(_description) ? null : _description.Trim();
+        // Rich-text notes (IsNotesRichText) are never edited through this control, so _notes still
+        // holds the original Base64 XamlPackage untouched — this just writes it back as-is.
         link.Notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim();
+        link.NotesSearchText = WinWork.UI.Utils.NotesContentFormat.ExtractSearchText(link.Notes);
         link.Type = _selectedLinkType;
         link.IsHotclick = _isHotclick;
         link.IsWinStartEnabled = _isWinStartEnabled;

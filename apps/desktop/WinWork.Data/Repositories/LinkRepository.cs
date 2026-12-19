@@ -141,6 +141,7 @@ public class LinkRepository : ILinkRepository
                        (l.Description != null && l.Description.ToLower().Contains(searchTerm)) ||
                        (l.Url != null && l.Url.ToLower().Contains(searchTerm)) ||
                        (l.Notes != null && l.Notes.ToLower().Contains(searchTerm)) ||
+                       (l.NotesSearchText != null && l.NotesSearchText.ToLower().Contains(searchTerm)) ||
                        (l.WhiteboardSearchText != null && l.WhiteboardSearchText.ToLower().Contains(searchTerm)) ||
                        (l.SpreadsheetSearchText != null && l.SpreadsheetSearchText.ToLower().Contains(searchTerm)))
             .OrderByDescending(l => l.AccessCount)
@@ -155,6 +156,7 @@ public class LinkRepository : ILinkRepository
             .Where(l => l.Name.ToLower().Contains(term) ||
                        (l.Description != null && l.Description.ToLower().Contains(term)) ||
                        (l.Notes != null && l.Notes.ToLower().Contains(term)) ||
+                       (l.NotesSearchText != null && l.NotesSearchText.ToLower().Contains(term)) ||
                        (l.WhiteboardSearchText != null && l.WhiteboardSearchText.ToLower().Contains(term)) ||
                        (l.SpreadsheetSearchText != null && l.SpreadsheetSearchText.ToLower().Contains(term)))
             .OrderByDescending(l => l.AccessCount)

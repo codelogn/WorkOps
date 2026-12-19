@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Diagnostics;
 
 namespace WinWork.Core.Utils;
 
@@ -38,7 +39,10 @@ public static class FeatureGateResolver
         bool? experimentalOverride)
     {
         if (definition == null)
+        {
+            Trace.WriteLine("FeatureGateResolver warning: unknown feature flag key resolved fail-open.");
             return true;
+        }
 
         // Edition is a hard gate: no override, in either direction, ever bypasses it.
         if (definition.MinEdition == FeatureEdition.Pro && currentEdition == FeatureEdition.Free)
@@ -64,6 +68,9 @@ public static class FeatureGateResolver
             var value = Assembly.GetEntryAssembly()?
                 .GetCustomAttributes<AssemblyMetadataAttribute>()
                 .FirstOrDefault(a => a.Key == "AppEdition")?.Value;
+
+            if (string.IsNullOrWhiteSpace(value))
+                Trace.WriteLine("FeatureGateResolver warning: AppEdition metadata missing; defaulting to Free.");
 
             return string.Equals(value, "Pro", StringComparison.OrdinalIgnoreCase)
                 ? FeatureEdition.Pro

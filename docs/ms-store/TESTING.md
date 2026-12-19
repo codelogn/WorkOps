@@ -40,7 +40,7 @@ its own Start menu entry.
 > (`WinWork_SingleInstance_Mutex` in `App.xaml.cs`) that is not namespaced per edition, so
 > launching the second one just activates the window of whichever is already running. This is
 > deliberate-by-consequence rather than a bug: both editions share the same
-> `%APPDATA%\WinWork\winwork.db`, and letting two processes write it concurrently would risk
+> `%APPDATA%\WinWork\workops.db`, and letting two processes write it concurrently would risk
 > SQLite lock contention. **To switch editions while testing, fully exit the running one first**
 > (tray icon → Exit, or `Get-Process WinWork.UI | Stop-Process`) — otherwise you'll be looking at
 > the old instance and think the new build didn't change anything.
@@ -88,7 +88,7 @@ and everything after it assumes the app actually launched with your real data in
 
 ### 4.1 Existing data (do this first)
 
-If you already run the portable/unpackaged build, your data lives at `%APPDATA%\WinWork\winwork.db`
+If you already run the portable/unpackaged build, your data lives at `%APPDATA%\WinWork\workops.db`
 today. A packaged app's calls to the same `Environment.SpecialFolder.ApplicationData` API can
 resolve to a different, package-isolated folder instead — untested until now, because it can only
 be observed by actually running as an installed package.
@@ -99,7 +99,7 @@ be observed by actually running as an installed package.
   publishing plan. Check `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Roaming\WinWork\`
   (packaged apps' redirected AppData root) to confirm that's where the new, empty database landed.
   The fix is a one-time migration step (`PackagedDataMigrationService`, described in the plan) that
-  copies `winwork.db` across on first packaged launch — not yet built, since it's only worth
+  copies `workops.db` across on first packaged launch — not yet built, since it's only worth
   building if this check actually reproduces the problem.
 
 ### 4.2 Explorer context menu

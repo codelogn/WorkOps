@@ -16,6 +16,24 @@ public class SettingsRepository : ISettingsRepository
         _context = context;
     }
 
+    /// <summary>
+    /// Returns true when the exception indicates the AppSettings table has not been created yet.
+    /// This happens on first launch, before database schema initialization runs.
+    /// </summary>
+    private static bool IsMissingSettingsTable(Exception ex)
+    {
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current is Microsoft.Data.Sqlite.SqliteException &&
+                current.Message.IndexOf("no such table", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public async Task<IEnumerable<AppSettings>> GetAllAsync()
     {
         return await _context.AppSettings
@@ -25,8 +43,17 @@ public class SettingsRepository : ISettingsRepository
 
     public async Task<AppSettings?> GetByKeyAsync(string key)
     {
-        return await _context.AppSettings
-            .FirstOrDefaultAsync(s => s.Key == key);
+        try
+        {
+            return await _context.AppSettings
+                .FirstOrDefaultAsync(s => s.Key == key);
+        }
+        catch (Exception ex) when (IsMissingSettingsTable(ex))
+        {
+            // First launch before schema initialization: the AppSettings table doesn't exist
+            // yet. Treat as "no persisted value" so callers fall back to defaults.
+            return null;
+        }
     }
 
     public async Task<string?> GetValueAsync(string key)
@@ -74,26 +101,37 @@ public class SettingsRepository : ISettingsRepository
 
     public async Task<bool> SetValueAsync(string key, string value)
     {
-        var setting = await GetByKeyAsync(key);
-        if (setting == null)
+        try
         {
-            setting = new AppSettings
+            var setting = await GetByKeyAsync(key);
+            if (setting == null)
             {
-                Key = key,
-                Value = value,
-                UpdatedAt = DateTime.UtcNow
-            };
-            _context.AppSettings.Add(setting);
-        }
-        else
-        {
-            setting.Value = value;
-            setting.UpdatedAt = DateTime.UtcNow;
-            _context.AppSettings.Update(setting);
-        }
+                setting = new AppSettings
+                {
+                    Key = key,
+                    Value = value,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                _context.AppSettings.Add(setting);
+            }
+            else
+            {
+                setting.Value = value;
+                setting.UpdatedAt = DateTime.UtcNow;
+                _context.AppSettings.Update(setting);
+            }
 
-        await _context.SaveChangesAsync();
-        return true;
+            await _context.SaveChangesAsync();
+            return true;
+        }
+        catch (Exception ex) when (IsMissingSettingsTable(ex))
+        {
+            // Schema not created yet (first launch pre-init). Persistence is deferred until
+            // the AppSettings table has been created by database initialization.
+            // Drop the failed pending insert so it can't be flushed later against a stale state.
+            _context.ChangeTracker.Clear();
+            return false;
+        }
     }
 
     public async Task<bool> SetValueAsync<T>(string key, T value) where T : struct
