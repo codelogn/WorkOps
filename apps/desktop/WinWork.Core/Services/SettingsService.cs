@@ -24,6 +24,7 @@ public class SettingsService : ISettingsService
         { "Hotkey.GlobalSearch", "Ctrl+Shift+W" },
         { "Hotkey.ToggleControlBar", "Ctrl+Shift+B" },
         { "MinimizeToTray", "true" },
+        { "TrayMenuOpenOnHover", "true" },
         { "StartWithWindows", "false" },
         { "ShowNotifications", "true" },
         { "DefaultNotificationType", "1" },

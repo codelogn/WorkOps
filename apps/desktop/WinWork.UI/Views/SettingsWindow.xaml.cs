@@ -456,6 +456,7 @@ public partial class SettingsWindow : Window
         new("Window transparency", "opacity transparent see through", "Interface", "Interface", "Window transparency (%):"),
         new("Dropdown background color", "popup dropdown colour menu", "Interface", "Interface", "Dropdown/popup background color (Hex):"),
         // Interface — System Tray
+        new("Open tray menu on hover", "system tray mouseover flyout", "Interface", "Interface", "Open tray menu on hover"),
         new("Tray menu background color", "system tray notification area colour", "Interface", "Interface", "Pick tray menu background color"),
         new("Tray menu transparency", "system tray opacity", "Interface", "Interface", "Tray menu transparency (%):"),
         // Interface — Web View
@@ -1234,6 +1235,8 @@ public partial class SettingsWindow : Window
         // ── Group 3: System Tray ─────────────────────────────────────────────
         AddSeparator();
         AddSectionSubHeader("System Tray");
+        AddCheckBox("Open tray menu on hover",
+            settingsService != null ? (await settingsService.GetSettingAsync<bool>("TrayMenuOpenOnHover") ?? true) : true);
         AddButton("Pick tray menu background color", async () =>
         {
             try
@@ -4078,6 +4081,9 @@ public partial class SettingsWindow : Window
             case "Enable system tray integration":
                 // System tray integration is always enabled in this app; nothing to persist.
                 break;
+            case "Open tray menu on hover":
+                await settingsService.SetSettingAsync("TrayMenuOpenOnHover", value);
+                break;
             case "Start minimized to tray":
                 await settingsService.SetMinimizeToTrayAsync(value);
                 break;
@@ -4148,6 +4154,9 @@ public partial class SettingsWindow : Window
             case "Enable system tray integration":
                 // System tray integration is always enabled in this app
                 // No need to persist this setting
+                break;
+            case "Open tray menu on hover":
+                await settingsService.SetSettingAsync("TrayMenuOpenOnHover", value);
                 break;
             case "Start minimized to tray":
                 await settingsService.SetMinimizeToTrayAsync(value);

@@ -22,6 +22,20 @@ public class SettingsServiceTests
         _sut = new SettingsService(_repo.Object);
     }
 
+    [Fact]
+    public async Task GetSettingAsync_TrayHoverMissing_DefaultsToEnabled()
+    {
+        Assert.Equal("true", await _sut.GetSettingAsync("TrayMenuOpenOnHover"));
+        _repo.Verify(r => r.SetValueAsync("TrayMenuOpenOnHover", "true"), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetSettingAsync_TrayHoverDisabled_PreservesPreference()
+    {
+        await _sut.SetSettingAsync("TrayMenuOpenOnHover", false);
+        Assert.False(await _sut.GetSettingAsync<bool>("TrayMenuOpenOnHover"));
+    }
+
     // ── GetSettingAsync (string) ───────────────────────────────────────────────
 
     [Fact]

@@ -23,6 +23,18 @@ public class HotNavsTrayService : IDisposable
     private ContextMenuStrip? _currentMenu;
     private DateTime _menuClosedTime = DateTime.MinValue;
 
+    private System.Windows.Forms.Timer? _hoverTimer;
+    private DateTime? _hoverStartedAt;
+    private DateTime _lastTrayMouseMove = DateTime.MinValue;
+    private DateTime? _outsideMenuSince;
+    private bool _showMenuInProgress;
+    private bool _clickRequestedWhileOpening;
+    private bool _disposed;
+    public static readonly TimeSpan HoverDwell = TimeSpan.FromMilliseconds(350);
+    public static readonly TimeSpan HoverLeave = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan MenuLeaveDelay = TimeSpan.FromMilliseconds(500);
+    public static readonly TimeSpan MenuReopenDelay = TimeSpan.FromMilliseconds(300);
+
     // Cached menu: static structure is expensive to rebuild (link/hotnav queries),
     // so reuse it across opens until data changes, settings change, or the TTL expires.
     private ContextMenuStrip? _cachedMenu;
@@ -71,12 +83,28 @@ public class HotNavsTrayService : IDisposable
             Visible = true
         };
 
+        _hoverTimer = new System.Windows.Forms.Timer { Interval = 50 };
+        _hoverTimer.Tick += async (_, _) => await OnHoverTimerTickAsync();
+        _notifyIcon.MouseMove += (_, _) =>
+        {
+            if (_disposed || _currentMenu != null)
+                return;
+
+            var now = DateTime.Now;
+            // Debounce movement within a single visit, not the dwell timer itself.
+            if (!IsTrayHoverRecent(_hoverStartedAt, _lastTrayMouseMove, now))
+                _hoverStartedAt = now;
+            _lastTrayMouseMove = now;
+            _hoverTimer.Start();
+        };
+
         _notifyIcon.MouseClick += async (s, e) =>
         {
+            ResetHover();
             if (e.Button == MouseButtons.Left)
             {
                 // If menu just closed (within 300ms), ignore this click to prevent flicker
-                if ((DateTime.Now - _menuClosedTime).TotalMilliseconds < 300)
+                if (DateTime.Now - _menuClosedTime < MenuReopenDelay)
                 {
                     return;
                 }
@@ -123,41 +151,157 @@ public class HotNavsTrayService : IDisposable
         };
     }
 
-    private async Task ShowMenuAsync()
+    private async Task ShowMenuAsync(bool fromHover = false)
     {
-        if (_notifyIcon == null)
+        if (_disposed || _notifyIcon == null || _currentMenu != null ||
+            DateTime.Now - _menuClosedTime < MenuReopenDelay)
             return;
 
-        // Load main app background color/opacity settings (same as all windows)
-        var settingsService = _serviceProvider.GetService<ISettingsService>();
-        string trayMenuColorHex = "#2B2D30"; // Default matches app windows
-        int trayMenuOpacity = 95; // Default matches app windows
+        if (_showMenuInProgress)
+        {
+            // A click during a slow hover build takes ownership of that pending open.
+            if (!fromHover)
+                _clickRequestedWhileOpening = true;
+            return;
+        }
+
+        _showMenuInProgress = true;
+        _clickRequestedWhileOpening = false;
+        try
+        {
+            // Load main app background color/opacity settings (same as all windows)
+            var settingsService = _serviceProvider.GetService<ISettingsService>();
+            string trayMenuColorHex = "#2B2D30"; // Default matches app windows
+            int trayMenuOpacity = 95; // Default matches app windows
         
-        if (settingsService != null)
+            bool openOnHover = settingsService == null ||
+                (await settingsService.GetSettingAsync<bool>("TrayMenuOpenOnHover") ?? true);
+            if (fromHover && !_clickRequestedWhileOpening && !openOnHover)
+            {
+                ResetHover();
+                return;
+            }
+
+            if (settingsService != null)
+            {
+                trayMenuColorHex = await settingsService.GetBackgroundColorAsync();
+                trayMenuOpacity = await settingsService.GetBackgroundOpacityAsync();
+            }
+
+            if (!IsMenuCacheValid(
+                    _cachedMenu != null && !_cachedMenu.IsDisposed, _menuCacheInvalidated,
+                    _menuCacheBuiltAt, DateTime.Now, MenuCacheTtl,
+                    _menuCacheColorHex, trayMenuColorHex, _menuCacheOpacity, trayMenuOpacity))
+            {
+                _cachedMenu?.Dispose();
+                _cachedMenu = await BuildMenuAsync(trayMenuColorHex, trayMenuOpacity);
+                _menuCacheBuiltAt = DateTime.Now;
+                _menuCacheColorHex = trayMenuColorHex;
+                _menuCacheOpacity = trayMenuOpacity;
+                _menuCacheInvalidated = false;
+            }
+
+            // Bar visibility can change between opens without invalidating the cache,
+            // so always refresh the Show/Hide labels just before displaying.
+            RefreshBarToggleLabels();
+
+            // Menu construction can await I/O. Do not open after the pointer has left,
+            // a click cancelled the hover, or the service was disposed in the meantime.
+            if (_disposed || (fromHover && !_clickRequestedWhileOpening && !ShouldOpenOnHover(
+                    openOnHover, false, _hoverStartedAt, _lastTrayMouseMove,
+                    _menuClosedTime, DateTime.Now)))
+                return;
+
+            _outsideMenuSince = null;
+            ResetHover();
+            _currentMenu = _cachedMenu;
+            _cachedMenu!.Show(Cursor.Position);
+            if (openOnHover)
+                _hoverTimer?.Start();
+        }
+        catch (Exception ex)
         {
-            trayMenuColorHex = await settingsService.GetBackgroundColorAsync();
-            trayMenuOpacity = await settingsService.GetBackgroundOpacityAsync();
+            // NotifyIcon and timer callbacks must not crash the desktop dispatcher.
+            System.Diagnostics.Debug.WriteLine($"Unable to open tray menu: {ex}");
+            _currentMenu = null;
+            ResetHover();
+        }
+        finally
+        {
+            _showMenuInProgress = false;
+            _clickRequestedWhileOpening = false;
+            if (_disposed)
+            {
+                _cachedMenu?.Dispose();
+                _cachedMenu = null;
+            }
+        }
+    }
+
+    private void ResetHover()
+    {
+        _hoverStartedAt = null;
+        if (_currentMenu == null)
+            _hoverTimer?.Stop();
+    }
+
+    private async Task OnHoverTimerTickAsync()
+    {
+        if (_disposed || _showMenuInProgress)
+            return;
+
+        var now = DateTime.Now;
+        if (_currentMenu is { Visible: true } menu)
+        {
+            bool inside = IsPointerInsideMenus(Cursor.Position, GetVisibleMenuBounds(menu));
+            _outsideMenuSince = inside ? null : _outsideMenuSince ?? now;
+            if (ShouldCloseOnLeave(inside, _outsideMenuSince, now))
+                menu.Close();
+            return;
         }
 
-        if (!IsMenuCacheValid(
-                _cachedMenu != null && !_cachedMenu.IsDisposed, _menuCacheInvalidated,
-                _menuCacheBuiltAt, DateTime.Now, MenuCacheTtl,
-                _menuCacheColorHex, trayMenuColorHex, _menuCacheOpacity, trayMenuOpacity))
+        if (!IsTrayHoverRecent(_hoverStartedAt, _lastTrayMouseMove, now))
         {
-            _cachedMenu?.Dispose();
-            _cachedMenu = await BuildMenuAsync(trayMenuColorHex, trayMenuOpacity);
-            _menuCacheBuiltAt = DateTime.Now;
-            _menuCacheColorHex = trayMenuColorHex;
-            _menuCacheOpacity = trayMenuOpacity;
-            _menuCacheInvalidated = false;
+            ResetHover();
+            return;
         }
 
-        // Bar visibility can change between opens without invalidating the cache,
-        // so always refresh the Show/Hide labels just before displaying.
-        RefreshBarToggleLabels();
+        if (ShouldOpenOnHover(true, false, _hoverStartedAt, _lastTrayMouseMove, _menuClosedTime, now))
+            await ShowMenuAsync(fromHover: true);
+    }
 
-        _currentMenu = _cachedMenu;
-        _cachedMenu!.Show(Cursor.Position);
+    // NotifyIcon has no MouseLeave. A gap in MouseMove events ends the visit.
+    public static bool IsTrayHoverRecent(DateTime? startedAt, DateTime lastMove, DateTime now) =>
+        startedAt.HasValue && now - lastMove < HoverLeave;
+
+    public static bool ShouldOpenOnHover(
+        bool enabled, bool menuOpenOrOpening, DateTime? startedAt,
+        DateTime lastMove, DateTime closedAt, DateTime now) =>
+        enabled && !menuOpenOrOpening &&
+        IsTrayHoverRecent(startedAt, lastMove, now) &&
+        now - startedAt!.Value >= HoverDwell &&
+        now - closedAt >= MenuReopenDelay;
+
+    public static bool ShouldCloseOnLeave(bool pointerInside, DateTime? outsideSince, DateTime now) =>
+        !pointerInside && outsideSince.HasValue && now - outsideSince.Value >= MenuLeaveDelay;
+
+    public static bool IsPointerInsideMenus(Point pointer, IEnumerable<Rectangle> visibleMenuBounds) =>
+        visibleMenuBounds.Any(bounds => bounds.Contains(pointer));
+
+    private static IEnumerable<Rectangle> GetVisibleMenuBounds(ToolStripDropDown menu)
+    {
+        if (!menu.Visible)
+            yield break;
+
+        yield return menu.Bounds;
+        foreach (ToolStripMenuItem item in menu.Items.OfType<ToolStripMenuItem>())
+        {
+            // Do not instantiate unopened lazy dropdowns just to check their bounds.
+            if (!item.HasDropDownItems || !item.DropDown.Visible)
+                continue;
+            foreach (var bounds in GetVisibleMenuBounds(item.DropDown))
+                yield return bounds;
+        }
     }
 
     /// <summary>
@@ -227,6 +371,8 @@ public class HotNavsTrayService : IDisposable
         { 
             _currentMenu = null; 
             _menuClosedTime = DateTime.Now;
+            _outsideMenuSince = null;
+            ResetHover();
         };
         
         using (var scope = _serviceProvider.CreateScope())
@@ -854,6 +1000,11 @@ public class HotNavsTrayService : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        _hoverTimer?.Stop();
+        _hoverTimer?.Dispose();
+        _hoverTimer = null;
+        _currentMenu = null;
         _cachedMenu?.Dispose();
         _cachedMenu = null;
         _notifyIcon?.Dispose();
