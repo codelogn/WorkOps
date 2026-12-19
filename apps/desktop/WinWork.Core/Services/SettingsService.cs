@@ -29,6 +29,7 @@ public class SettingsService : ISettingsService
         { "QuickNotes.Expanded", "false" },
         { "Widget.QuickNotes.Mode", "Topmost" },
         { "MinimizeToTray", "true" },
+        { "TrayMenuOpenOnHover", "true" },
         { "StartWithWindows", "false" },
         { "ShowNotifications", "true" },
         { "DefaultNotificationType", "1" },
