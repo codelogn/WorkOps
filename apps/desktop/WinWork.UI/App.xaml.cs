@@ -2062,6 +2062,9 @@ public partial class App : Application
                 services.AddWinWorkUI();
                 
                 // Register main window and other windows
+                services.AddSingleton(sp => new WinWork.Core.Services.WeatherService(
+                    new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) },
+                    sp.GetRequiredService<WinWork.Core.Services.ISettingsService>()));
                 services.AddTransient<MainWindow>();
                 services.AddTransient<MainWindowViewModel>();
                 services.AddTransient<WinWork.UI.Views.HotNavsWindow>();
@@ -2923,6 +2926,24 @@ public partial class App : Application
     /// <summary>
     /// Show the desktop terminal workspace widget.
     /// </summary>
+    private WinWork.UI.Views.WeatherWidgetWindow? _weatherWidget;
+
+    public void ShowWeatherWidget()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (_weatherWidget == null)
+            {
+                _weatherWidget = new WinWork.UI.Views.WeatherWidgetWindow(
+                    Services.GetRequiredService<WinWork.Core.Services.WeatherService>(),
+                    Services.GetRequiredService<WinWork.Core.Services.ISettingsService>());
+                _weatherWidget.Closed += (_, _) => _weatherWidget = null;
+            }
+            _weatherWidget.Show();
+            _weatherWidget.Activate();
+        });
+    }
+
     public void ShowDesktopTerminalWorkspaceWidget()
     {
         Dispatcher.InvokeAsync(async () =>

@@ -273,6 +273,9 @@ namespace WinWork.UI.Views
             (App.Current as App)?.ShowGlobalSearch(query);
         }
 
+        private void Weather_Click(object sender, RoutedEventArgs e)
+            => (App.Current as App)?.ShowWeatherWidget();
+
         private void TerminalToggle_Click(object sender, RoutedEventArgs e)
         {
             var app = App.Current as App;
