@@ -40,6 +40,12 @@
     <None Include="Help\topics\**\*.*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- WorkOps browser extension (Chrome/Edge, MV3) shipped beside the exe; Settings → Browser Extension
+       copies it to Documents\WorkOps\BrowserExtension for "Load unpacked". -->
+  <ItemGroup>
+    <None Include="..\..\browser-extension\extension\**\*.*" LinkBase="BrowserExtension" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>

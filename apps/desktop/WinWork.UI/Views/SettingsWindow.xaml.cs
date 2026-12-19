@@ -497,6 +497,7 @@ public partial class SettingsWindow : Window
         new("Logging", "logs logging diagnostics troubleshoot", "Logging", "Logging", ""),
         new("AI Chat", "ai chat openai anthropic ollama assistant llm", "AiChat", "AI Chat", ""),
         new("MCP Server", "mcp server api integration model context protocol", "McpServer", "MCP Server", ""),
+        new("Browser Extension", "chrome edge browser extension bookmark save page bridge pairing key", "BrowserExtension", "Browser Extension", ""),
         new("Development", "developer technical database schema tables credentials diagnostics storage locations", "Development", "Developer Tools", ""),
         new("About WorkOps", "about version info credits", "About", "About", ""),
     };
@@ -854,6 +855,9 @@ public partial class SettingsWindow : Window
                 break;
             case "McpServer":
                 _ = LoadMcpServerSettingsAsync();
+                break;
+            case "BrowserExtension":
+                _ = LoadBrowserExtensionSettingsAsync();
                 break;
             case "Help":
                 LoadHelpOverview();
@@ -3800,10 +3804,6 @@ public partial class SettingsWindow : Window
             string.IsNullOrWhiteSpace(info.BackupFolder) ? DatabaseBackupService.GetDefaultBackupFolder() : info.BackupFolder!));
 
         AddSeparator();
-        AddButton("🔄 Refresh System Info", () =>
-        {
-            SettingsContentPanel.Children.Clear();
-        AddSeparator();
         AddSectionSubHeader("Data & Log Locations");
         AddDescription("Every folder or file WorkOps reads or writes outside its own install directory. Missing folders are recreated automatically the next time WorkOps starts — a red ✗ below means something is genuinely missing right now; a ⚪ means that item is optional and simply hasn't been configured yet.");
         foreach (var location in AppDataLocations.GetAll())
@@ -3816,6 +3816,10 @@ public partial class SettingsWindow : Window
             AddButton("📂 Open in Explorer", () => OpenFolderInExplorer(openPath));
         }
 
+        AddSeparator();
+        AddButton("🔄 Refresh System Info", () =>
+        {
+            SettingsContentPanel.Children.Clear();
             _ = LoadSystemInfoSettingsAsync(forceRefresh: true);
         });
         AddButton("💾 Save Diagnostics Report", () => SaveDiagnosticsReport(info.ToReportText()));

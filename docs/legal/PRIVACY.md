@@ -21,6 +21,11 @@ does send data somewhere is opt-in and uses details you provide yourself.
 - SSH and RDP credentials you save for Server/Terminal connections are stored using the **Windows
   Credential Manager** (a Windows-managed, per-user, encrypted store) — never in the database and
   never transmitted anywhere except to the host you're connecting to.
+- **Browser extension bridge**: WinWork runs a small API on `127.0.0.1` (this computer only) so the
+  optional WorkOps browser extension can save and search your links. It accepts requests only from
+  this PC, never from ordinary websites, and only with a pairing key stored in your local settings.
+  Page titles, URLs and descriptions you save go straight from your browser into your local
+  database and nowhere else. You can turn it off in Settings → Advanced → Browser Extension.
 
 ## Data sent elsewhere — only if you turn a feature on
 

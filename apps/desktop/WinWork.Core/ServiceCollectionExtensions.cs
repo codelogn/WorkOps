@@ -31,6 +31,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
         services.AddSingleton<IGlobalHotkeysService, GlobalHotkeysService>();
         services.AddSingleton<IMcpServerService, McpServerService>();
+        // Local API for the WorkOps browser extension (loopback only, pairing-key auth)
+        services.AddSingleton<IBrowserBridgeService, WinWork.Core.BrowserBridge.BrowserBridgeService>();
     services.AddSingleton<HotNavsTrayService>();
     services.AddSingleton<HotclicksTrayService>();
     services.AddSingleton<UnifiedTrayService>();

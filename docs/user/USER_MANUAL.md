@@ -222,6 +222,7 @@ code --new-window --goto package.json:25
 - **Case-insensitive**, partial matching
 - Clear the search box to show all items
 - **Global Search** hotkey opens a search overlay from anywhere
+- **From the browser**: the WorkOps browser extension searches your web links from Chrome/Edge (`Alt+Shift+F`) and saves the current page (`Alt+Shift+W`). See [Browser Extension](BROWSER_EXTENSION.md)
 - **Result width** — desktop search, Control Bar quick search, edge-dock results, and Global Search use a **400px**-wide results surface so names are easier to read
 - **Background** — when **Settings → Interface → Use common style for all windows** is on, search popups use the same **Application background color** and opacity as other WinWork windows
 
@@ -637,9 +638,9 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 ### Help & Troubleshooting
 - **In-app Documentation** — click **?** on the main window, control bar, Spreadsheet, To Do List, Settings, Global Search, or Whiteboard to open the Help window (embedded topics with search and links that open Spreadsheet, Settings, logs, etc.)
 - **Settings → Help & Troubleshooting → System Info & Logs** — version, database, migrations, integrity check, log file shortcuts, diagnostics export
-- **Settings → Help & Troubleshooting → About** — app info with links to System Info
   - **Data & Log Locations** subsection lists every folder/file WinWork reads or writes (database, backups, startup/debug logs, WebView2 data, sync config) with a live found/missing status and an **Open in Explorer** button per row — useful for confirming where your data actually lives, especially since not everything is under the same AppData root
   - Missing folders are recreated automatically the next time WinWork starts, so a fresh or moved profile self-heals instead of failing silently
+- **Settings → Help & Troubleshooting → About** — app info with links to System Info
 - **Settings → Advanced → Developer Tools** — credentials viewer, background services (moved from old Development page)
 - Startup / install failures show a **WW-####** error code with **Open debug logs** and **Learn more** (see [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md#ww-error-codes))
 

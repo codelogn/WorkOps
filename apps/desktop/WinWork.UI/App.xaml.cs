@@ -1783,6 +1783,24 @@ public partial class App : Application
                 }
             }
 
+            // Start the Browser Bridge (local API used by the WorkOps browser extension)
+            try
+            {
+                var bridgeSettings = _host.Services.GetService<WinWork.Core.Services.ISettingsService>();
+                var bridge = _host.Services.GetService<WinWork.Core.Interfaces.IBrowserBridgeService>();
+                if (bridgeSettings != null && bridge != null)
+                {
+                    var running = await WinWork.Core.BrowserBridge.BrowserBridgeSettings.ApplyAsync(bridgeSettings, bridge);
+                    FileLogger.Log(running
+                        ? $"SUCCESS: Browser Bridge listening on http://127.0.0.1:{bridge.Port}"
+                        : $"Browser Bridge not started: {bridge.LastError ?? "disabled in settings"}");
+                }
+            }
+            catch (Exception bridgeEx)
+            {
+                FileLogger.Log($"ERROR: Browser Bridge start failed: {bridgeEx.Message}", Microsoft.Extensions.Logging.LogLevel.Error);
+            }
+
             // Start ReminderService for ToDo and other reminder notifications
             try
             {
@@ -1984,6 +2002,14 @@ public partial class App : Application
             {
                 disposable.Dispose();
             }
+        }
+        catch { }
+
+        // Release the Browser Bridge port before the host is torn down
+        try
+        {
+            var bridge = _host?.Services.GetService<WinWork.Core.Interfaces.IBrowserBridgeService>();
+            if (bridge != null) await bridge.StopAsync();
         }
         catch { }
         

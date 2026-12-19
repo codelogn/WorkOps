@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- No color-scheme declaration on purpose: a mismatch with the host page makes Chrome
+       paint the overlay iframe opaque. Theme comes from CSS variables instead. -->
+  <title>WorkOps</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <main class="panel" id="panel" aria-label="WorkOps">
+    <header class="bar">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon32.png" alt="">
+        <span>WorkOps</span>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tab-add" data-view="add" aria-selected="true">Save page</button>
+        <button class="tab" role="tab" id="tab-search" data-view="search" aria-selected="false">Search</button>
+      </nav>
+      <div class="bar-actions">
+        <button class="icon-btn" id="btn-options" title="Extension options" aria-label="Options">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-close" title="Close (Esc)" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Connection problems (offline / not paired / bad key) -->
+    <section class="notice" id="notice" hidden>
+      <div class="notice-title" id="notice-title"></div>
+      <div class="notice-body" id="notice-body"></div>
+      <div class="notice-actions">
+        <button class="btn" id="notice-retry">Retry</button>
+        <button class="btn primary" id="notice-options">Open options</button>
+      </div>
+    </section>
+
+    <!-- Save page -->
+    <section class="view" id="view-add" role="tabpanel" aria-labelledby="tab-add">
+      <form id="add-form" autocomplete="off" novalidate>
+        <div class="dup" id="dup" hidden>
+          <span class="dup-text" id="dup-text"></span>
+          <button type="button" class="link-btn" id="dup-toggle">Save as new instead</button>
+        </div>
+
+        <label class="field">
+          <span class="label">Name</span>
+          <input id="f-name" type="text" maxlength="300" required spellcheck="false">
+        </label>
+        <div class="chips" id="name-chips" aria-label="Name suggestions"></div>
+
+        <label class="field">
+          <span class="label">URL</span>
+          <input id="f-url" type="url" maxlength="4000" required spellcheck="false">
+        </label>
+
+        <label class="field">
+          <span class="label">Description</span>
+          <textarea id="f-desc" rows="3" maxlength="2000" placeholder="From the page's meta description"></textarea>
+        </label>
+
+        <div class="row">
+          <label class="field grow">
+            <span class="label">Folder</span>
+            <select id="f-folder"></select>
+          </label>
+          <button type="button" class="fav" id="f-fav" aria-pressed="false" title="Favorite">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg>
+            <span>Favorite</span>
+          </button>
+        </div>
+
+        <div class="form-error" id="add-error" role="alert" hidden></div>
+
+        <footer class="actions">
+          <span class="hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> save · <kbd>Esc</kbd> close</span>
+          <button type="button" class="btn" id="btn-cancel">Cancel</button>
+          <button type="submit" class="btn primary" id="btn-save">Save</button>
+        </footer>
+      </form>
+
+      <div class="saved" id="saved" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        <div class="saved-text" id="saved-text">Saved</div>
+      </div>
+    </section>
+
+    <!-- Search -->
+    <section class="view" id="view-search" role="tabpanel" aria-labelledby="tab-search" hidden>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Search your WorkOps links…" spellcheck="false"
+               role="combobox" aria-controls="results" aria-expanded="true" aria-autocomplete="list">
+      </div>
+      <div class="results-caption" id="results-caption"></div>
+      <ul class="results" id="results" role="listbox" aria-label="Results"></ul>
+      <div class="empty" id="results-empty" hidden></div>
+      <footer class="search-hints">
+        <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+        <span><kbd>Enter</kbd> new tab</span>
+        <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> this tab</span>
+        <span><kbd>Shift</kbd>+<kbd>Enter</kbd> background</span>
+      </footer>
+      <div class="export-row">
+        <span class="export-status" id="export-status" role="status"></span>
+        <button type="button" class="btn small" id="btn-export" title="Download all your WorkOps web links as a CSV file">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+          Export CSV
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script src="lib/page-meta.js"></script>
+  <script src="lib/prefs.js"></script>
+  <script src="lib/export.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

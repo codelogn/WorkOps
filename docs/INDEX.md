@@ -40,6 +40,11 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Connection system with variable mapping
   - Execution engine and history
 
+- **[Browser Extension](user/BROWSER_EXTENSION.md)** — Save pages and search links from Chrome/Edge
+  - Frosted overlay pre-filled with page title, URL and meta description; folder picker, duplicate detection
+  - Search web links and open them in a new, current or background tab
+  - Local Browser Bridge API, developer reference: [dev/BROWSER_BRIDGE.md](dev/BROWSER_BRIDGE.md)
+
 - **[Sync User Guide](user/SYNC_USER_GUIDE.md)** — Storage modes and sync
   - Local Only, Remote Only, Local + Sync (hybrid)
   - Setup, conflict resolution, auto-sync

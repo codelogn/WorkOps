@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark light">
+  <title>WorkOps Bookmarks — Options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/icon48.png" alt="" width="40" height="40">
+      <div>
+        <h1>WorkOps Bookmarks</h1>
+        <p class="sub">Save pages to WorkOps and search your links from the browser.</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Connect to WorkOps</h2>
+      <ol class="steps">
+        <li>In WorkOps open <b>Settings → Advanced → Browser Extension</b>.</li>
+        <li>Click <b>Copy</b> next to the pairing key and paste it below.</li>
+      </ol>
+
+      <label class="field">
+        <span>Pairing key</span>
+        <div class="inline">
+          <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key from WorkOps">
+          <button id="toggleKey" class="ghost" type="button">Show</button>
+        </div>
+      </label>
+
+      <label class="field narrow">
+        <span>Port</span>
+        <input id="port" type="number" min="1024" max="65535" placeholder="5838">
+      </label>
+
+      <div class="inline">
+        <button id="test" class="primary" type="button">Save &amp; test connection</button>
+        <span id="status" class="status" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Appearance</h2>
+      <div class="appearance">
+        <div class="controls">
+          <label class="field">
+            <span>Theme</span>
+            <select id="theme">
+              <option value="workops">Match WorkOps</option>
+              <option value="auto">Match system</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+            <small id="workopsInfo" class="workops-info" hidden>
+              <i id="workopsSwatch" class="swatch"></i><span id="workopsText"></span>
+              <button id="refreshWorkops" class="link" type="button">Refresh</button>
+            </small>
+          </label>
+          <label class="field">
+            <span>Panel opacity <output id="opacityOut"></output></span>
+            <input id="opacity" type="range" step="1">
+            <small>Lower is more see-through. 100% is solid.</small>
+          </label>
+          <label class="field">
+            <span>Background blur <output id="blurOut"></output></span>
+            <input id="blur" type="range" step="1">
+            <small>How much the page behind the panel is blurred. 0 = sharp.</small>
+          </label>
+          <label class="field">
+            <span>Dim page <output id="dimOut"></output></span>
+            <input id="dim" type="range" step="1">
+            <small>Darkens the rest of the page while the panel is open.</small>
+          </label>
+          <button id="resetAppearance" class="ghost" type="button">Reset to defaults</button>
+        </div>
+        <div class="preview" id="preview" aria-hidden="true">
+          <div class="preview-page">
+            <b>Example page</b>
+            <p>WorkOps keeps your links, notes and apps one keystroke away.</p>
+            <span class="blob a"></span><span class="blob b"></span><span class="blob c"></span>
+          </div>
+          <div class="preview-dim"></div>
+          <div class="preview-panel">
+            <div class="preview-title">Save page</div>
+            <div class="preview-field"></div>
+            <div class="preview-field short"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Your bookmarks</h2>
+      <p class="muted">Download every web link saved in WorkOps (name, URL, description, folder, favorite, dates, open count) as a CSV file for Excel or Google Sheets.</p>
+      <div class="inline">
+        <button id="exportCsv" class="primary" type="button">Export bookmarks to CSV</button>
+        <span id="exportStatus" class="status" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Keyboard shortcuts</h2>
+      <ul class="shortcuts" id="shortcuts"></ul>
+      <button id="editShortcuts" class="ghost" type="button">Change shortcuts…</button>
+    </section>
+  </main>
+  <script src="lib/prefs.js"></script>
+  <script src="lib/export.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

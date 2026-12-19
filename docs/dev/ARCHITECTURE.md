@@ -123,6 +123,7 @@ WinWork.sln
 | `IGlobalHotkeysService` | Win32 global hotkey registration |
 | `ISystemTrayService` | System tray icon, menu, balloon tips |
 | `IMcpServerService` | MCP (Model Context Protocol) server for AI integration |
+| `IBrowserBridgeService` | Loopback HTTP API for the browser extension (see [BROWSER_BRIDGE.md](BROWSER_BRIDGE.md)) |
 | `IStorageConfiguration` | Storage mode management (Local/Remote/Sync) |
 | `ISyncService` | Bidirectional sync with conflict resolution |
 | `IRemoteApiClient` | HTTP/JWT client for remote API |

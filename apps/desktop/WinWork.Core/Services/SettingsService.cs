@@ -50,6 +50,10 @@ public class SettingsService : ISettingsService
         { "AiChat.MaxToolIterations", "8" },
         { "AiChat.ConfirmDestructiveActions", "true" },
         { "AiChat.AutoStartMcpServer", "true" },
+        { "BrowserBridge.Enabled", "true" },
+        { "BrowserBridge.Port", "5838" },
+        { "BrowserBridge.ApiKey", "" },
+        { "BrowserBridge.DefaultFolder", "Browser" },
         { "AiChat.SystemPromptExtra", "" },
         { "AiChat.Opacity", "95" },
         { "AiChat.BackgroundColor", "" },
@@ -331,10 +335,6 @@ public class SettingsService : ISettingsService
         }
     }
 
-    private void UpdateCache(string key, string value)
-    {
-        _cache?.AddOrUpdate(key, value, (_, _) => value);
-    }
     private static bool IsMissingSettingsTable(Exception ex)
     {
         for (var current = ex; current != null; current = current.InnerException)
@@ -346,15 +346,19 @@ public class SettingsService : ISettingsService
         return false;
     }
 
+    private void UpdateCache(string key, string value)
+    {
+        _cache?.AddOrUpdate(key, value, (_, _) => value);
+    }
 
     private void InvalidateCache()
     {
         _cache = null;
+        _cacheIsProvisional = false;
     }
 
     public async Task<T?> GetSettingAsync<T>(string key) where T : struct
     {
-        _cacheIsProvisional = false;
         await EnsureCacheLoadedAsync();
 
         if (_cache!.TryGetValue(key, out var cached) && TryConvertStruct<T>(cached, out var parsed))

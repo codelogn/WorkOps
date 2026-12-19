@@ -296,6 +296,7 @@
                                         <TreeViewItem Header="Logging" Tag="Logging"/>
                                         <TreeViewItem Header="AI Chat" Tag="AiChat"/>
                                         <TreeViewItem Header="MCP Server" Tag="McpServer"/>
+                                        <TreeViewItem Header="Browser Extension" Tag="BrowserExtension"/>
                                         <TreeViewItem Header="Developer Tools" Tag="Development"/>
                                     </TreeViewItem>
                                 </TreeView>
