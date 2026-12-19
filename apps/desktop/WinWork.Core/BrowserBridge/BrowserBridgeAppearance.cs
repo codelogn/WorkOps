@@ -19,7 +19,7 @@ public static class BrowserBridgeAppearance
 
     /// <summary>
     /// Parses #RGB, #RRGGBB or WPF-style #AARRGGBB (the '#' is optional). Alpha is ignored: the
-    /// extension has its own opacity slider.
+    /// opacity is supplied separately from the WorkOps BackgroundOpacity setting.
     /// </summary>
     public static bool TryParseColor(string? value, out (byte R, byte G, byte B) rgb)
     {
@@ -59,11 +59,11 @@ public static class BrowserBridgeAppearance
     }
 
     /// <summary>Builds the /api/v1/appearance payload. Without a usable colour the palette follows the theme.</summary>
-    public static BridgeAppearance Build(string? theme, string? backgroundColor)
+    public static BridgeAppearance Build(string? theme, string? backgroundColor, int opacity = 95)
     {
         var t = NormalizeTheme(theme);
         return TryParseColor(backgroundColor, out var rgb)
-            ? new BridgeAppearance(t, ToHex(rgb), PaletteFor(rgb))
-            : new BridgeAppearance(t, null, t);
+            ? new BridgeAppearance(t, ToHex(rgb), PaletteFor(rgb), Math.Clamp(opacity, 10, 100))
+            : new BridgeAppearance(t, null, t, Math.Clamp(opacity, 10, 100));
     }
 }

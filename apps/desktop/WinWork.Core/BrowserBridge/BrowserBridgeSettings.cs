@@ -49,7 +49,7 @@ public static class BrowserBridgeSettings
 
     /// <summary>GET /api/v1/appearance: the WorkOps theme and window background colour for "Match WorkOps".</summary>
     public static async Task<BridgeAppearance> GetAppearanceAsync(ISettingsService settings) =>
-        BrowserBridgeAppearance.Build(await settings.GetThemeAsync(), await settings.GetBackgroundColorAsync());
+        BrowserBridgeAppearance.Build(await settings.GetThemeAsync(), await settings.GetBackgroundColorAsync(), await settings.GetBackgroundOpacityAsync());
 
     /// <summary>
     /// Starts, restarts or stops the bridge to match the stored settings.

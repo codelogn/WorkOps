@@ -55,7 +55,12 @@ the WorkOps card in `chrome://extensions`.
 - Searches the **name, URL, description and notes** of your **web links** (other link types such
   as files or apps aren't included). Every word you type must match; matches in the name rank
   highest, then favourites and frequently used links.
-- With an empty search box you see your favourites and most-used links.
+- With an empty search box you see up to five favourites and most-used links under
+  **Frequently used**, then up to eight **Recently added** links in slightly smaller text.
+  Recently added means web links newly saved to WorkOps, from any folder or saving method,
+  not Chrome bookmarks, browsing history, recently edited links or recently opened links.
+  A link can appear in both sections. Arrow keys and opening gestures work across both.
+  Start typing to search all your WorkOps web links instead.
 
 | Key | Action |
 |---|---|
@@ -96,11 +101,19 @@ In the extension's options (gear icon in the panel, or right-click the toolbar i
     fetched each time the panel connects and remembered for when WorkOps isn't running. After
     changing the WorkOps colour, reopen the panel or click **Refresh** in the options.
   - **Match system** / **Dark** / **Light** use the extension's built-in colours.
-- **Panel opacity** (10–100%): lower is more see-through; 100% is solid.
+- **Match WorkOps opacity** (on by default): with the **Match WorkOps** theme, also follows
+  the desktop app's background opacity. Reopen the panel or use **Refresh** after changing
+  WorkOps appearance. The extension keeps its own blur and page dim settings, so browser glass
+  is similar to, not an exact reproduction of, Windows acrylic.
+- **Panel opacity** (10–100%): lower is more see-through; 100% is solid. Moving this slider
+  turns off **Match WorkOps opacity**, keeping your custom value until you check it again.
+  Other themes always use the slider. Before the first successful fetch, or with an older
+  WorkOps version that doesn't report opacity, the extension uses its saved slider value
+  (72% initially). Existing installations also default to matching; move the slider to opt out.
 - **Background blur** (0–40 px): how much the page behind the panel is blurred; 0 keeps it sharp.
 - **Dim page** (0–60%): darkens the rest of the page while the panel is open.
 - A live preview next to the sliders shows the result; **Reset to defaults** returns to
-  Match WorkOps, 72% opacity, 22 px blur and 18% dim.
+  Match WorkOps with opacity matching on (72% fallback), 22 px blur and 18% dim.
 
 Very low opacity with little blur makes text harder to read on busy pages; raise the blur first.
 - **Change shortcuts…** opens `chrome://extensions/shortcuts`.

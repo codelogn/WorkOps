@@ -20,8 +20,9 @@ public sealed record BridgeExport(string FileName, int Count, string Csv);
 /// GET /api/v1/appearance: WorkOps colours for the extension's "Match WorkOps" theme.
 /// <paramref name="Theme"/> is the WorkOps theme (dark/light/auto); <paramref name="Background"/>
 /// is #RRGGBB or null; <paramref name="Palette"/> is the text palette readable on that background.
+/// <paramref name="Opacity"/> is the WorkOps background opacity, from 10 to 100 percent.
 /// </summary>
-public sealed record BridgeAppearance(string Theme, string? Background, string Palette);
+public sealed record BridgeAppearance(string Theme, string? Background, string Palette, int Opacity = 95);
 
 /// <summary>Body of POST /api/v1/links (create) and PUT /api/v1/links/{id} (update).</summary>
 public sealed class BridgeSaveRequest

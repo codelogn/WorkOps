@@ -11,10 +11,10 @@
   'use strict';
 
   const THEMES = ['workops', 'auto', 'dark', 'light'];
-  const DEFAULTS = Object.freeze({ theme: 'workops', opacity: 72, blur: 22, dim: 18 });
+  const DEFAULTS = Object.freeze({ theme: 'workops', matchOpacity: true, opacity: 72, blur: 22, dim: 18 });
   /** [min, max] for each numeric preference: panel tint %, page blur px, page dim %. */
   const LIMITS = Object.freeze({ opacity: [10, 100], blur: [0, 40], dim: [0, 60] });
-  const KEYS = ['theme', 'opacity', 'blur', 'dim', 'workopsAppearance'];
+  const KEYS = ['matchOpacity', 'theme', 'opacity', 'blur', 'dim', 'workopsAppearance'];
 
   function clampNumber(value, [min, max], fallback) {
     const n = Number(value);
@@ -27,6 +27,7 @@
     const s = raw || {};
     return {
       theme: THEMES.includes(s.theme) ? s.theme : DEFAULTS.theme,
+      matchOpacity: s.matchOpacity !== false,
       opacity: clampNumber(s.opacity, LIMITS.opacity, DEFAULTS.opacity),
       blur: clampNumber(s.blur, LIMITS.blur, DEFAULTS.blur),
       dim: clampNumber(s.dim, LIMITS.dim, DEFAULTS.dim),
@@ -56,5 +57,12 @@
     return { palette, tint: a ? hexToTint(a.background) : null };
   }
 
-  return { THEMES, DEFAULTS, LIMITS, KEYS, normalize, hexToTint, resolveTheme, clampNumber };
+  /** Only Match WorkOps follows app opacity. Older bridges keep the local slider fallback. */
+  function resolveOpacity(prefs, appearance) {
+    return prefs.theme === 'workops' && prefs.matchOpacity
+      ? clampNumber(appearance && appearance.opacity, LIMITS.opacity, prefs.opacity)
+      : prefs.opacity;
+  }
+
+  return { resolveOpacity, THEMES, DEFAULTS, LIMITS, KEYS, normalize, hexToTint, resolveTheme, clampNumber };
 });

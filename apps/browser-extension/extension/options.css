@@ -22,7 +22,7 @@ h2 { font-size: 15px; margin: 0 0 12px; }
 .field small { color: var(--muted); }
 .narrow { max-width: 200px; }
 .inline { display: flex; gap: 8px; align-items: center; }
-input:not([type=range]), select {
+input:not([type=range]):not([type=checkbox]), select {
   font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line);
   border-radius: 9px; padding: 8px 10px; width: 100%; outline: none;
 }
@@ -76,3 +76,5 @@ button.link:hover { text-decoration: underline; }
 .preview-title { font-weight: 700; font-size: 12.5px; margin-bottom: 8px; }
 .preview-field { height: 18px; border-radius: 6px; background: currentColor; opacity: .14; margin-bottom: 7px; }
 .preview-field.short { width: 60%; margin-bottom: 0; }
+
+input[type=checkbox] { width: auto; accent-color: var(--accent); vertical-align: middle; }

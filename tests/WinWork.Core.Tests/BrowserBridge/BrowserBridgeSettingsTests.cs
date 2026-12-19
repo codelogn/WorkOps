@@ -126,8 +126,10 @@ public class BrowserBridgeSettingsTests
         _settings.Setup(s => s.GetThemeAsync()).ReturnsAsync("Light");
         _settings.Setup(s => s.GetBackgroundColorAsync()).ReturnsAsync("#FFF5F5F7");
 
+        _settings.Setup(s => s.GetBackgroundOpacityAsync()).ReturnsAsync(63);
+
         var a = await BrowserBridgeSettings.GetAppearanceAsync(_settings.Object);
 
-        Assert.Equal(new BridgeAppearance("light", "#F5F5F7", "light"), a);
+        Assert.Equal(new BridgeAppearance("light", "#F5F5F7", "light", 63), a);
     }
 }

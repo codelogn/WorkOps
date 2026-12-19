@@ -30,6 +30,10 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Test browser extension
+        shell: bash
+        run: node --test apps/browser-extension/tests/*.test.js
+
       - name: Build React workflow designer
         working-directory: apps/desktop/WinWork.UI/wwwroot/workflow-designer
         run: |
