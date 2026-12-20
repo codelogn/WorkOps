@@ -144,6 +144,7 @@ public class NotificationComponent : IAppComponent
 
     private void PlaySound(string? soundPath)
     {
+#if WINDOWS
         if (string.IsNullOrEmpty(soundPath))
         {
             SystemSounds.Beep.Play();
@@ -159,6 +160,9 @@ public class NotificationComponent : IAppComponent
         {
             SystemSounds.Beep.Play();
         }
+#else
+        throw new PlatformNotSupportedException("Sound playback requires a host implementation.");
+#endif
     }
 
     private string ReplaceVariables(string text, Dictionary<string, object> variables)

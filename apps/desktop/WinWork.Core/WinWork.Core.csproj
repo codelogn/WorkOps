@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\WinWork.Data\WinWork.Data.csproj" />
@@ -11,8 +11,8 @@
     <PackageReference Include="DynamicExpresso.Core" Version="2.16.1" />
     <PackageReference Include="JsonPath.Net" Version="2.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.9" />
-    <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
-    <PackageReference Include="System.Speech" Version="8.0.0" />
+    <PackageReference Condition="$(TargetFramework.Contains('-windows'))" Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
+    <PackageReference Condition="$(TargetFramework.Contains('-windows'))" Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,10 +20,35 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <TargetFrameworks>net9.0;net9.0-windows10.0.19041.0</TargetFrameworks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
+    <UseWindowsForms Condition="$(TargetFramework.Contains('-windows'))">true</UseWindowsForms>
   </PropertyGroup>
 
+  <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <Compile Remove="Interfaces/HotkeyKey.cs" />
+  </ItemGroup>
+
+  <!-- Keep the Windows compilation set intact. Only the portable target removes
+       OS adapters; hosts register their own implementations of shared interfaces. -->
+  <ItemGroup Condition="!$(TargetFramework.Contains('-windows'))">
+    <Compile Remove="Services/GlobalHotkeysService.cs" />
+    <Compile Remove="Services/AppHotkeyService.cs" />
+    <Compile Remove="Services/SystemTrayService.cs" />
+    <Compile Remove="Services/HotNavsTrayService.cs" />
+    <Compile Remove="Services/HotclicksTrayService.cs" />
+    <Compile Remove="Services/UnifiedTrayService.cs" />
+    <Compile Remove="Services/ToastService.cs" />
+    <Compile Remove="Services/ConPtySessionService.cs" />
+    <Compile Remove="Services/ExternalTerminalLauncher.cs" />
+    <Compile Remove="Services/SshSessionLauncher.cs" />
+    <Compile Remove="Services/WindowsCredentialManagerStorage.cs" />
+    <Compile Remove="Services/WindowsRecentItemsSource.cs" />
+    <Compile Remove="Services/Components/TextToSpeechComponent.cs" />
+    <Compile Remove="Services/ShellContextMenuService.cs" />
+    <Compile Remove="Utils/DarkToolStripRenderer.cs" />
+    <Compile Remove="Utils/PackagedAppHelper.cs" />
+  </ItemGroup>
 </Project>
