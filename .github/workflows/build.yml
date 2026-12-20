@@ -5,7 +5,7 @@ on:
     branches: [ main, master ]
     tags: [ 'v*.*.*' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, refactor/portable-shared-libs ]
 
 permissions:
   contents: write   # required to create GitHub Releases
@@ -141,4 +141,39 @@ jobs:
       - name: Build portable shared libraries
         run: dotnet build apps/desktop/WinWork.Core/WinWork.Core.csproj -f net9.0
       - name: Test portable shared logic
+        env:
+          # macOS /var is a symlink; retain strict certificate path checks.
+          TMPDIR: ${{ runner.temp }}
         run: dotnet test tests/WinWork.Portable.Tests/WinWork.Portable.Tests.csproj --verbosity minimal
+
+  mac-app:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Test Mac logic and render real Avalonia views headlessly
+        env:
+          WORKOPS_RENDER_DIR: ${{ runner.temp }}/workops-headless
+        run: dotnet test tests/WorkOps.Mac.Tests/WorkOps.Mac.Tests.csproj --verbosity minimal
+      - name: Build self-contained app and ad-hoc signed DMG
+        run: bash scripts/mac/build-dmg.sh ${{ matrix.rid }}
+      - name: Upload unsigned-distribution DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkOps-Mac-${{ matrix.rid }}-${{ github.sha }}
+          path: artifacts/mac/WorkOps-${{ matrix.rid }}.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload headless renders (not macOS runtime screenshots)
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkOps-headless-${{ matrix.rid }}-${{ github.sha }}
+          path: ${{ runner.temp }}/workops-headless/*.png
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,207 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using WinWork.Core.Interfaces;
+using WinWork.Core.Services;
+using WinWork.Data;
+using WinWork.Models;
+using WorkOps.Mac.Platform;
+
+namespace WorkOps.Mac;
+
+public sealed record LinkDraft(int Id, int? ParentId, string Name, LinkType Type,
+    string Url, string Notes, string Tags);
+public sealed record MacPreferences(int Opacity, string BackgroundColor, string Shortcut,
+    string City, string Unit, bool IncludeWebsites, bool TrayEnabled,
+    bool WeatherEnabled, bool RecentEnabled);
+
+/// <summary>Short-lived EF scopes, serialized writes and the same Core services/schema as Windows.</summary>
+public sealed class MacWorkspace : IDisposable
+{
+    private readonly ServiceProvider _services;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    public string DatabasePath { get; }
+    public event EventHandler? Changed;
+
+    public MacWorkspace(string databasePath, IMacProcess process)
+    {
+        DatabasePath = databasePath;
+        var services = new ServiceCollection();
+        services.AddWinWorkDatabase(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString());
+        // Register only the core set: unsupported automation/terminal/sync features never start.
+        services.AddSingleton(process);
+        services.AddScoped<ILinkOpenerService, MacLinkOpener>();
+        services.AddScoped<ILinkService, LinkService>();
+        services.AddScoped<ITagService, TagService>();
+        services.AddScoped<ISettingsService, SettingsService>();
+        services.AddScoped<IHotNavService, HotNavService>();
+        services.AddScoped<QuickNoteService>();
+        services.AddSingleton<IDataChangeNotifier, DataChangeNotifier>();
+        _services = services.BuildServiceProvider();
+    }
+
+    public Task InitializeAsync() => WithScope(async provider =>
+    {
+        var directory = Path.GetDirectoryName(DatabasePath);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        var db = provider.GetRequiredService<WinWorkDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var result = await DatabaseConfiguration.EnsureSchemaUpdatesAsync(db);
+        if (result.HasFailures) throw new IOException("The WorkOps database schema could not be initialized.");
+        return true;
+    });
+
+    private async Task<T> WithScope<T>(Func<IServiceProvider, Task<T>> operation)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            using var scope = _services.CreateScope();
+            return await operation(scope.ServiceProvider);
+        }
+        finally { _gate.Release(); }
+    }
+
+    public Task<IReadOnlyList<Link>> ReadLibraryAsync() => WithScope(async provider =>
+        await provider.GetRequiredService<ILinkService>().GetAllLinksFlatAsync());
+
+    public async Task<Link> SaveLinkAsync(LinkDraft draft)
+    {
+        if (!MacLinkOpener.SupportedTypes.Contains(draft.Type)) throw new ArgumentException("Unsupported link type.");
+        var names = ParseTags(draft.Tags);
+        var saved = await WithScope(async provider =>
+        {
+            var db = provider.GetRequiredService<WinWorkDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var links = provider.GetRequiredService<ILinkService>();
+            var tags = provider.GetRequiredService<ITagService>();
+            var link = draft.Id == 0 ? new Link { ParentId = draft.ParentId,
+                SortOrder = await links.GetMaxSortOrderAsync(draft.ParentId) + 1 }
+                : await links.GetLinkAsync(draft.Id) ?? throw new KeyNotFoundException("Link no longer exists.");
+            link.Name = draft.Name.Trim();
+            link.Url = draft.Url.Trim();
+            link.Type = draft.Type;
+            // Preserve Windows rich-text payloads; Mac only edits their other fields.
+            if (!IsRichNote(link.Notes))
+            {
+                link.Notes = draft.Notes;
+                link.NotesSearchText = draft.Notes;
+            }
+            link = draft.Id == 0 ? await links.CreateLinkAsync(link) : await links.UpdateLinkAsync(link);
+            foreach (var old in (await tags.GetTagsForLinkAsync(link.Id)).ToArray())
+                if (!names.Contains(old.Name, StringComparer.OrdinalIgnoreCase))
+                    await tags.RemoveTagFromLinkAsync(link.Id, old.Id);
+            foreach (var name in names)
+            {
+                var tag = await tags.GetTagByNameAsync(name) ??
+                    await tags.CreateTagAsync(new Tag { Name = name, Color = "#60A5FA" });
+                await tags.AddTagToLinkAsync(link.Id, tag.Id);
+            }
+            await transaction.CommitAsync();
+            return link;
+        });
+        Changed?.Invoke(this, EventArgs.Empty);
+        return saved;
+    }
+
+    public async Task DeleteAsync(int id)
+    {
+        await WithScope(provider => provider.GetRequiredService<ILinkService>().DeleteLinkAsync(id));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task<Link> SaveQuickNoteAsync(string content)
+    {
+        var result = await WithScope(provider => provider.GetRequiredService<QuickNoteService>().SaveAsync(content));
+        Changed?.Invoke(this, EventArgs.Empty);
+        return result;
+    }
+
+    public Task OpenAsync(Link link) => WithScope(async provider =>
+    {
+        var opener = provider.GetRequiredService<ILinkOpenerService>();
+        if (!await opener.OpenAsync(link)) throw new InvalidOperationException("Unable to open this item.");
+        await provider.GetRequiredService<ILinkService>().UpdateAccessInfoAsync(link.Id);
+        return true;
+    });
+
+    public Task<MacPreferences> ReadPreferencesAsync() => WithScope(async provider =>
+    {
+        var settings = provider.GetRequiredService<ISettingsService>();
+        return new MacPreferences(await settings.GetBackgroundOpacityAsync(),
+            await settings.GetBackgroundColorAsync(),
+            await settings.GetSettingAsync("Mac.Hotkey.QuickNotes") ?? "Cmd+Option+N",
+            await settings.GetSettingAsync("Weather.City") ?? "",
+            await settings.GetSettingAsync("Weather.Unit") ?? "C",
+            await settings.GetSettingAsync<bool>("RecentItems.IncludeWebsites") ?? false,
+            await settings.GetSettingAsync<bool>("Mac.Tray.Enabled") ?? true,
+            await settings.GetSettingAsync<bool>("Mac.Weather.Enabled") ?? false,
+            await settings.GetSettingAsync<bool>("Mac.RecentItems.Enabled") ?? false);
+    });
+
+    public async Task SavePreferencesAsync(MacPreferences value)
+    {
+        if (value.Opacity is < 10 or > 100 || !MacShortcut.TryParse(value.Shortcut, out _) ||
+            value.Unit is not ("C" or "F") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(value.BackgroundColor, "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"))
+            throw new ArgumentException("Check opacity (10–100), background hex color, shortcut and temperature unit.");
+        await WithScope(async provider =>
+        {
+            var db = provider.GetRequiredService<WinWorkDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var settings = provider.GetRequiredService<ISettingsService>();
+            if (!await settings.SetBackgroundOpacityAsync(value.Opacity) ||
+                !await settings.SetBackgroundColorAsync(value.BackgroundColor) ||
+                !await settings.SetSettingAsync("Mac.Hotkey.QuickNotes", value.Shortcut) ||
+                !await settings.SetSettingAsync("Weather.City", value.City.Trim()) ||
+                !await settings.SetSettingAsync("Weather.Unit", value.Unit) ||
+                !await settings.SetSettingAsync("RecentItems.IncludeWebsites", value.IncludeWebsites) ||
+                !await settings.SetSettingAsync("Mac.Tray.Enabled", value.TrayEnabled) ||
+                !await settings.SetSettingAsync("Mac.Weather.Enabled", value.WeatherEnabled) ||
+                !await settings.SetSettingAsync("Mac.RecentItems.Enabled", value.RecentEnabled))
+                throw new IOException("Settings could not be saved.");
+            await transaction.CommitAsync();
+            return true;
+        });
+    }
+
+    public Task<string> ReadSettingAsync(string key) => WithScope(async provider =>
+        await provider.GetRequiredService<ISettingsService>().GetSettingAsync(key) ?? "");
+    public Task SetSettingAsync(string key, string value) => WithScope(async provider =>
+    {
+        if (!await provider.GetRequiredService<ISettingsService>().SetSettingAsync(key, value))
+            throw new IOException("Setting could not be saved.");
+        return true;
+    });
+    public Task<WeatherForecast?> ReadWeatherAsync(string city) => WithScope(provider =>
+        new WeatherService(_http, provider.GetRequiredService<ISettingsService>()).GetForecastAsync(city));
+    public Task<IReadOnlyList<HotNav>> ReadHotNavsAsync() => WithScope(async provider =>
+        (IReadOnlyList<HotNav>)(await provider.GetRequiredService<IHotNavService>().GetAllAsync()).ToArray());
+
+    public async Task AddHotNavAsync(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+            throw new ArgumentException("Choose an existing absolute folder path.");
+        await WithScope(async provider =>
+        {
+            await provider.GetRequiredService<IHotNavService>().CreateAsync(new HotNav
+            {
+                Name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar)),
+                MaxDepth = 8, Roots = [new HotNavRoot { Path = path, SortOrder = 0 }]
+            });
+            return true;
+        });
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public static string[] ParseTags(string input)
+    {
+        var tags = input.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (tags.Any(tag => tag.Length > 100)) throw new ArgumentException("Tags must be 100 characters or fewer.");
+        return tags;
+    }
+    public static bool IsRichNote(string? content) => content?.TrimStart().StartsWith("UEsDB", StringComparison.Ordinal) == true;
+    public void Dispose() { _http.Dispose(); _services.Dispose(); _gate.Dispose(); }
+}

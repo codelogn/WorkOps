@@ -426,3 +426,5 @@ apps/desktop/WinWork.UI/wwwroot/workflow-designer/dist/
 # Secrets
 .env
 apps/web/.env
+# macOS build bundles and headless proof output
+/artifacts/mac/
