@@ -5,6 +5,10 @@ namespace WinWork.Core.Interfaces;
 /// </summary>
 public interface IStorageConfiguration
 {
+    bool UsePeerSync => false;
+    string? PeerFingerprint => null;
+    string? PeerInstanceId => null;
+    Task SetPeerConfigAsync(string baseUrl, string fingerprint, string instanceId) => throw new NotSupportedException();
     StorageMode CurrentMode { get; }
     string? ApiBaseUrl { get; }
     string? ApiUsername { get; }

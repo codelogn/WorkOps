@@ -38,7 +38,22 @@ public class StorageConfiguration : IStorageConfiguration
             _config.Mode = StorageMode.LocalOnly;
     }
 
+    public bool UsePeerSync => _config.UsePeerSync;
+    public string? PeerFingerprint => _config.PeerFingerprint;
+    public string? PeerInstanceId => _config.PeerInstanceId;
     public StorageMode CurrentMode => _config.Mode;
+    public async Task SetPeerConfigAsync(string baseUrl, string fingerprint, string instanceId)
+    {
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !string.IsNullOrEmpty(uri.UserInfo))
+            throw new ArgumentException("LAN sync requires an HTTPS host URL.");
+        _config.ApiBaseUrl = baseUrl.TrimEnd('/');
+        _config.ApiUsername = null; _config.ApiPassword = null;
+        _config.PeerFingerprint = fingerprint; _config.PeerInstanceId = instanceId;
+        _config.UsePeerSync = true;
+        _config.ClientId ??= Guid.NewGuid().ToString("N");
+        _config.Mode = StorageMode.LocalWithSync;
+        await SaveConfigAsync();
+    }
     public string? ApiBaseUrl => _config.ApiBaseUrl;
     public string? ApiUsername => _config.ApiUsername;
     public string? ApiPassword => _config.ApiPassword;
@@ -55,6 +70,8 @@ public class StorageConfiguration : IStorageConfiguration
 
     public async Task SetApiConfigAsync(string baseUrl, string username, string password)
     {
+        _config.UsePeerSync = false;
+        _config.PeerFingerprint = null; _config.PeerInstanceId = null;
         _config.ApiBaseUrl = baseUrl.TrimEnd('/');
         _config.ApiUsername = username;
         _config.ApiPassword = password;
@@ -150,11 +167,14 @@ public class StorageConfiguration : IStorageConfiguration
                 Directory.CreateDirectory(dir);
 
             var json = JsonSerializer.Serialize(_config, s_jsonOptions);
-            await File.WriteAllTextAsync(_configFilePath, json);
+            var temp = _configFilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try { await File.WriteAllTextAsync(temp, json); File.Move(temp, _configFilePath, overwrite: true); }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to save storage config");
+            throw;
         }
     }
 
@@ -208,6 +228,9 @@ public class StorageConfiguration : IStorageConfiguration
 /// </summary>
 public class StorageConfigData
 {
+    public bool UsePeerSync { get; set; }
+    public string? PeerFingerprint { get; set; }
+    public string? PeerInstanceId { get; set; }
     public StorageMode Mode { get; set; } = StorageMode.LocalOnly;
     public string? ApiBaseUrl { get; set; }
     public string? ApiUsername { get; set; }
