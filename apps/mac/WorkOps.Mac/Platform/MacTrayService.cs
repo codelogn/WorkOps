@@ -71,12 +71,15 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
             children.Items.Add(new NativeMenuItemSeparator());
             try
             {
-                foreach (var child in Directory.EnumerateFileSystemEntries(path)
+                var entries = Directory.EnumerateFileSystemEntries(path).Take(501).ToArray();
+                foreach (var child in entries
                     .Where(p => !Path.GetFileName(p).StartsWith('.') &&
                         (File.GetAttributes(p) & FileAttributes.ReparsePoint) == 0 &&
                         (includeFiles || Directory.Exists(p)))
                     .OrderBy(p => !Directory.Exists(p)).ThenBy(Path.GetFileName).Take(100))
                     children.Items.Add(PathItem(child, includeFiles, depth - 1));
+                if (entries.Length > 100)
+                    children.Items.Add(new NativeMenuItem("Limited preview · Open folder for all items") { IsEnabled = false });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { children.Items.Add(new NativeMenuItem("Folder cannot be read") { IsEnabled = false }); }

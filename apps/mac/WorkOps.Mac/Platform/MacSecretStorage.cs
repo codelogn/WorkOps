@@ -15,7 +15,8 @@ public sealed class MacSecretStorage(IMacProcess process) : ISecretStorage
             ["find-generic-password", "-s", Service, "-a", key, "-w"]);
         if (result.ExitCode == 44) return null;
         Check(result);
-        return result.Output.TrimEnd('\r', '\n');
+        // security appends one LF; preserve any newline that belongs to the secret.
+        return result.Output.EndsWith('\\n') ? result.Output[..^1] : result.Output;
     }
     public async Task DeleteAsync(string key)
     {

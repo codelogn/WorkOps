@@ -95,6 +95,8 @@ public class PlatformTests
         await storage.DeleteAsync("missing");
         process.Result = new(0, "secret\n", "");
         Assert.Equal("secret", await storage.RetrieveAsync("key"));
+        process.Result = new(0, "secret\\n\\n", "");
+        Assert.Equal("secret\\n", await storage.RetrieveAsync("key"));
         Assert.True(await storage.ExistsAsync("key"));
         process.Result = new(1, "sensitive output", "sensitive error");
         var exception = await Assert.ThrowsAsync<IOException>(() => storage.RetrieveAsync("key"));
