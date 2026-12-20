@@ -9,11 +9,12 @@ public sealed class PeerCertificateTests : IDisposable
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "workops-peer-tests", Guid.NewGuid().ToString("N"));
 
     [Theory]
-    [InlineData(true, X509KeyStorageFlags.UserKeySet)]
-    [InlineData(false, X509KeyStorageFlags.EphemeralKeySet)]
-    public void StorageFlags_Platform_UsesTlsServerCompatibleKeyLifetime(bool isWindows, X509KeyStorageFlags expected)
+    [InlineData(true, false, X509KeyStorageFlags.UserKeySet)]
+    [InlineData(false, false, X509KeyStorageFlags.EphemeralKeySet)]
+    [InlineData(false, true, X509KeyStorageFlags.DefaultKeySet)]
+    public void StorageFlags_Platform_UsesTlsServerCompatibleKeyLifetime(bool isWindows, bool isMacOS, X509KeyStorageFlags expected)
     {
-        var flags = PeerCertificateStore.StorageFlags(isWindows);
+        var flags = PeerCertificateStore.StorageFlags(isWindows, isMacOS);
         Assert.Equal(expected, flags);
         Assert.False(flags.HasFlag(X509KeyStorageFlags.PersistKeySet));
     }
