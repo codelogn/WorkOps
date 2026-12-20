@@ -188,7 +188,8 @@ public sealed class PeerSyncIntegrationTests
         await using var pair = await Pair.Create();
         var url = pair.Url;
         await pair.StopHost();
-        using var http = new HttpClient(PeerCertificatePin.CreateHandler(pair.Fingerprint)) { Timeout = TimeSpan.FromSeconds(2) };
+        // Windows retries a refused localhost connect for ~2s before failing, so allow longer than that.
+        using var http = new HttpClient(PeerCertificatePin.CreateHandler(pair.Fingerprint)) { Timeout = TimeSpan.FromSeconds(15) };
         await Assert.ThrowsAsync<HttpRequestException>(() => http.GetAsync(url + "/api/peer/hello"));
     }
     [Theory]
