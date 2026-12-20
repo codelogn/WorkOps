@@ -4,8 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Services;
 using WinWork.Data;
+using WinWork.Data.Repositories;
 using WinWork.Models;
 using WorkOps.Mac.Platform;
+using WorkOps.Mac.Sync;
+using WinWork.Core.PeerSync;
 
 namespace WorkOps.Mac;
 
@@ -22,6 +25,7 @@ public sealed class MacWorkspace : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     public string DatabasePath { get; }
+    public MacPeerSync PeerSync { get; }
     public event EventHandler? Changed;
 
     public MacWorkspace(string databasePath, IMacProcess process)
@@ -29,7 +33,7 @@ public sealed class MacWorkspace : IDisposable
         DatabasePath = databasePath;
         var services = new ServiceCollection();
         services.AddWinWorkDatabase(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString());
-        // Register only the core set: unsupported automation/terminal/sync features never start.
+        // Register only portable core-set services and opt-in LAN sync.
         services.AddSingleton(process);
         services.AddScoped<ILinkOpenerService, MacLinkOpener>();
         services.AddScoped<ILinkService, LinkService>();
@@ -37,8 +41,19 @@ public sealed class MacWorkspace : IDisposable
         services.AddScoped<ISettingsService, SettingsService>();
         services.AddScoped<IHotNavService, HotNavService>();
         services.AddScoped<QuickNoteService>();
+        services.AddScoped<ISyncTrackingRepository, SyncTrackingRepository>();
         services.AddSingleton<IDataChangeNotifier, DataChangeNotifier>();
+        services.AddSingleton<ISecretStorage>(new MacSecretStorage(process));
+        services.AddSingleton(new MacPeerConfiguration(databasePath + ".peer.json"));
+        services.AddSingleton<IStorageConfiguration>(p => p.GetRequiredService<MacPeerConfiguration>());
+        services.AddSingleton<PeerSyncStore>();
+        services.AddSingleton<PeerSyncHost>();
+        services.AddSingleton<PeerSyncManager>();
+        services.AddSingleton<PeerDiscoveryService>();
+        services.AddSingleton<MacPeerSync>();
         _services = services.BuildServiceProvider();
+        PeerSync = _services.GetRequiredService<MacPeerSync>();
+        PeerSync.DataChanged += () => Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public Task InitializeAsync() => WithScope(async provider =>
@@ -203,5 +218,5 @@ public sealed class MacWorkspace : IDisposable
         return tags;
     }
     public static bool IsRichNote(string? content) => content?.TrimStart().StartsWith("UEsDB", StringComparison.Ordinal) == true;
-    public void Dispose() { _http.Dispose(); _services.Dispose(); _gate.Dispose(); }
+    public void Dispose() { PeerSync.Dispose(); _http.Dispose(); _services.Dispose(); _gate.Dispose(); }
 }

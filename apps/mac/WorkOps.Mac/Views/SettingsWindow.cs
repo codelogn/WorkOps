@@ -26,6 +26,8 @@ public sealed class SettingsWindow : GlassWindow
             await workspace.AddHotNavAsync(path.Text ?? "");
             path.Clear(); Status.Text = "Hot Nav added to the menu bar.";
         }));
+        var peerPanel = new PeerSyncPanel(workspace.PeerSync);
+        Closed += (_, _) => peerPanel.Close();
         var form = new TabControl { Items =
         {
             new TabItem { FontSize = 14, Header = "Appearance", Content = new ScrollViewer { Content = Ui.Stack(
@@ -41,7 +43,9 @@ public sealed class SettingsWindow : GlassWindow
                 Ui.Text("Menu bar", 17), tray, path, addNav,
                 Ui.Text("Folders open on click. Native macOS menus do not support the Windows hover flyout.", 12, Ui.Muted),
                 Ui.Rule(), Ui.Text("Database", 17), Ui.Text(workspace.DatabasePath, 12, Ui.Muted),
-                Ui.Text("LAN sync and Windows-only features are not included in this version.", 12, Ui.Muted)) } }
+                Ui.Text("Back up this file before replacing your library. Windows-only features remain unavailable.", 12, Ui.Muted)) } }
+            ,new TabItem { FontSize = 14, Header = "LAN sync", Content = new ScrollViewer
+                { Content = peerPanel } }
         }};
         Content = Frame("Make it yours", "Changes use the shared WorkOps settings database.",
             form,

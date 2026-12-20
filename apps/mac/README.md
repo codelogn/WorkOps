@@ -68,21 +68,19 @@ Database: `Environment.GetFolderPath(ApplicationData)/WorkOps/workops.db` —
 on macOS, `~/Library/Application Support/WorkOps/workops.db`. It uses the same
 `WinWork.Data` EF model and `EnsureSchemaUpdatesAsync`, with no EF migrations.
 Keep backups before replacing or copying an existing database. This first version
-does not automatically import a Windows database or configure LAN sync.
+does not automatically import a Windows database. LAN sync is configured in Settings → LAN sync.
 
 Windows rich-text XamlPackage notes are shown using their searchable-text preview,
 read-only. Editing other fields preserves the original rich payload. New Mac notes
 are plain text/Markdown, which the Windows app supports.
 
 Terminal/ConPTY, Windows automation, whiteboard, spreadsheets, embedded browser,
-and sync UI are hidden, not shown as non-working controls. No PeerSync files are
-changed. The Mac host starts only the core-set services, not background Windows
+are hidden, not shown as non-working controls. The portable PeerSync protocol and security are unchanged. The Mac host starts only the core-set services, not background Windows
 automation, MCP or browser bridge servers.
 
 Keychain (`security` CLI) implements `ISecretStorage`, `say` implements the
 `IAppComponent` speech seam, osascript implements `IToastService`; these adapters
-are available for future features but credentials and workflow/TTS UI are not
-exposed in the core set. The Keychain CLI can prompt for access, and its secret-write
+store LAN client keys; general credential-management and workflow/TTS UI are not exposed in the core set. The Keychain CLI can prompt for access, and its secret-write
 argument exists transiently in the process argument list. A future Security.framework
 adapter can remove that CLI limitation before adding credential-management UI.
 
@@ -91,6 +89,32 @@ best effort (up to 200 candidates from the last week with a five-second scan
 budget, plus bounded helper timeouts), not a complete activity history. Missing,
 restricted, encrypted or uncheckpointed browser history can be omitted. The app
 does not request extra permissions to get around restrictions.
+
+## Local network sync (Mac ↔ Windows)
+
+1. On **one** Mac or Windows instance, enable **Share on local network** in Settings.
+   Save the API key shown once (on Mac it clears after 60 seconds or leaving the tab).
+   Sharing is opt-in and restores on next launch. Allow WorkOps local-network/firewall
+   access on your trusted private LAN; never forward port 47820 to the internet.
+2. On the other instance, leave sharing off and choose **Find devices**. Select
+   the host and compare its certificate fingerprint with the sharing device's Settings
+   through a trusted channel before entering its API key. Discovery is unauthenticated.
+3. Choose **Pair with key**, then **Sync now**. Local edits on either device travel
+   both ways. Paired Mac clients automatically sync every 30 seconds while running;
+   sharing Mac libraries refresh every 30 seconds to display incoming edits.
+4. **Regenerate API key** revokes old client keys: re-pair each client with the new key.
+   **Unpair** stops client sync and removes its Keychain credential, retaining local
+   data and database identity history. Use a separate/backed-up database for a different
+   host; changing hosts on an existing mapped database is intentionally blocked.
+
+Host keys remain **hash-only** in SQLite. Client keys use the Mac Keychain adapter;
+TLS certificates are pinned after pairing. LAN-only, non-secret pairing metadata is
+stored beside the database in `workops.db.peer.json`. Existing Windows/cloud storage
+configuration is not imported or rewritten. Sync errors/conflict counts appear in the
+LAN tab; conflicts retain both versions rather than silently overwriting. Conflict
+resolution UI is currently Windows-only. Last-sync time is for this running client's
+successful sync, not a persistent audit log of other clients' requests to a host.
+See [LAN transport/security limits](../../docs/lan-peer-transport.md).
 
 ## Tests and visual proof
 

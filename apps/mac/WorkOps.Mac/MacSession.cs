@@ -50,19 +50,21 @@ public sealed class MacSession : IDisposable
     public async Task InitializeAsync()
     {
         await _workspace.InitializeAsync();
+        try { await _workspace.PeerSync.RestoreAsync(); }
+        catch (Exception ex) { Main.Status.Text = "LAN sync could not start: " + ex.Message; }
         _tray.Initialize("WorkOps");
         var preferences = await _workspace.ReadPreferencesAsync();
         await Main.RefreshAsync();
         await ApplyAsync(preferences, startup: true);
         _ready = true; Main.IsEnabled = true;
     }
-    private async void OnWorkspaceChanged(object? sender, EventArgs e)
+    private void OnWorkspaceChanged(object? sender, EventArgs e)
     {
-        await Main.Run(async () =>
+        Dispatcher.UIThread.Post(() => _ = Main.Run(async () =>
         {
             await Main.RefreshAsync();
             _tray.RefreshMenu(await _workspace.ReadHotNavsAsync(), await _workspace.ReadLibraryAsync());
-        });
+        }));
     }
     private static void Show(Window window) { window.Show(); window.Activate(); }
     public async Task ShowNotesAsync()

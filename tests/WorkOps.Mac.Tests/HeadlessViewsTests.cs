@@ -128,6 +128,18 @@ public class HeadlessViewsTests
             var settings = new SettingsWindow(workspace, preferences with { City = "Dhaka" }, _ => Task.CompletedTask);
             windows.Add(settings);
             await Capture(settings, "settings", output, preferences);
+            var settingsTabs = settings.GetVisualDescendants().OfType<TabControl>().Single();
+            settingsTabs.SelectedIndex = 3;
+            await Capture(settings, "settings-lan", output, preferences);
+            Assert.Contains(settings.GetVisualDescendants().OfType<CheckBox>(), c => Equals(c.Content, "Share on local network"));
+            var keyInput = settings.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "PairKey");
+            keyInput.Text = "transient-test-secret";
+            settingsTabs.SelectedIndex = 0;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(string.IsNullOrEmpty(keyInput.Text));
+            settingsTabs.SelectedIndex = 3;
+            await Capture(settings, "settings-lan", output, preferences);
+
             var tabs = settings.GetVisualDescendants().OfType<TabControl>().Single();
             tabs.SelectedIndex = 1;
             await Capture(settings, "settings-widgets", output, preferences);
