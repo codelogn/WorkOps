@@ -137,7 +137,7 @@ public static class PeerCertificatePin
             UseProxy = false,
             CheckCertificateRevocationList = false,
             ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
-                cert != null && Matches(cert, normalized)
+                cert != null && (Matches(cert, normalized) ? true : throw new PeerCertificateChangedException())
         };
     }
 

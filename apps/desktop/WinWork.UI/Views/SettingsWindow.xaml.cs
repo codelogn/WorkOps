@@ -3297,6 +3297,15 @@ public partial class SettingsWindow : Window
                 if (!viewToken.IsCancellationRequested)
                     peerStatus.Text = "Pairing cancelled. If settings were already saved, restart before retrying.";
             }
+            catch (PeerCertificateChangedException)
+            {
+                if (!viewToken.IsCancellationRequested)
+                    peerStatus.Text = "The paired host certificate changed. Connection refused before sending your key. Verify the host fingerprint; do not bypass this warning.";
+            }
+            catch (InvalidOperationException ex)
+            {
+                if (!viewToken.IsCancellationRequested) peerStatus.Text = ex.Message;
+            }
             catch (Exception)
             {
                 if (!viewToken.IsCancellationRequested)

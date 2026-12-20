@@ -59,10 +59,29 @@ public class SyncService : ISyncService
         _scopeFactory = scopeFactory;
     }
 
+    private PeerSync.PeerReplication Peer => new(_api, _config, _scopeFactory ?? throw new InvalidOperationException("Peer sync requires a database scope factory."));
+    private async Task<SyncResult> RunPeerAsync(bool push)
+    {
+        if (!await _syncLock.WaitAsync(TimeSpan.FromSeconds(5)))
+            return new SyncResult { Success = false, Error = "Sync already in progress locally" };
+        try
+        {
+            IsSyncing = true;
+            var result = push ? await Peer.PushAsync() : await Peer.PullAsync();
+            if (result.Success) LastSyncTime = DateTime.UtcNow;
+            foreach (var conflict in result.Conflicts) OnConflictDetected(conflict);
+            OnSyncCompleted(result);
+            return result;
+        }
+        catch (Exception ex) { var result = new SyncResult { Success = false, Error = ex.Message }; OnSyncCompleted(result); return result; }
+        finally { IsSyncing = false; _syncLock.Release(); }
+    }
+
     // ─── Push ───────────────────────────────────────────────────────
 
     public async Task<SyncResult> PushChangesAsync()
     {
+        if (_config.UsePeerSync) return await RunPeerAsync(true);
         if (!await _syncLock.WaitAsync(TimeSpan.FromSeconds(5)))
             return new SyncResult { Success = false, Error = "Sync already in progress locally" };
 
@@ -253,6 +272,7 @@ public class SyncService : ISyncService
 
     public async Task<SyncResult> PullChangesAsync()
     {
+        if (_config.UsePeerSync) return await RunPeerAsync(false);
         SyncLog("PULL START");
         if (!await _syncLock.WaitAsync(TimeSpan.FromSeconds(5)))
             return new SyncResult { Success = false, Error = "Sync already in progress locally" };
@@ -453,6 +473,7 @@ public class SyncService : ISyncService
             PushedCount = pushResult.PushedCount,
             PulledCount = pullResult.PulledCount,
             ConflictCount = pushResult.ConflictCount + pullResult.ConflictCount,
+            ErrorCount = pushResult.ErrorCount + pullResult.ErrorCount,
             Conflicts = pushResult.Conflicts.Concat(pullResult.Conflicts).ToList(),
             Errors = pushResult.Errors.Concat(pullResult.Errors).ToList(),
             LockedByOtherClient = pushResult.LockedByOtherClient,
@@ -464,6 +485,7 @@ public class SyncService : ISyncService
 
     public async Task<SyncResult> FullUploadAsync()
     {
+        if (_config.UsePeerSync) return await PushChangesAsync();
         if (!await _syncLock.WaitAsync(TimeSpan.FromSeconds(5)))
             return new SyncResult { Success = false, Error = "Sync already in progress" };
 
@@ -1023,6 +1045,7 @@ public class SyncService : ISyncService
 
     public async Task<SyncResult> FullDownloadAsync()
     {
+        if (_config.UsePeerSync) return await PullChangesAsync();
         if (!await _syncLock.WaitAsync(TimeSpan.FromSeconds(5)))
             return new SyncResult { Success = false, Error = "Sync already in progress" };
 
@@ -1057,6 +1080,14 @@ public class SyncService : ISyncService
 
     public async Task ResolveConflictAsync(SyncConflict conflict, ConflictResolution resolution, object? mergedData = null)
     {
+        if (_config.UsePeerSync)
+        {
+            await _syncLock.WaitAsync();
+            try { await Peer.ResolveAsync(conflict, resolution, mergedData); }
+            finally { _syncLock.Release(); }
+            return;
+        }
+
         _logger.LogInformation("Resolving conflict for {EntityType}#{LocalId}: {Resolution}",
             conflict.EntityType, conflict.LocalId, resolution);
 
@@ -1148,6 +1179,13 @@ public class SyncService : ISyncService
 
     public async Task<List<SyncConflict>> GetPendingConflictsAsync()
     {
+        if (_config.UsePeerSync && _scopeFactory != null)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var entries = await scope.ServiceProvider.GetRequiredService<WinWorkDbContext>().SyncTrackingEntries.AsNoTracking().Where(e => e.Status == SyncStatus.Conflicted).ToListAsync();
+            return entries.Select(PeerSync.PeerReplication.Conflict).ToList();
+        }
+
         var conflicted = await _tracking.GetConflictedEntriesAsync();
         return conflicted.Select(e => new SyncConflict
         {

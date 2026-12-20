@@ -58,7 +58,10 @@ Discovery's hello information is unauthenticated: matching names, addresses or
 advertised fingerprints alone do not establish identity. The confirmation is a
 trust-on-first-use step, and pairing checks the actual TLS certificate against
 the confirmed fingerprint before saving the connection. Do not bypass a mismatch.
-If the host certificate changes, verify it on the host and pair again.
+A changed saved certificate is refused even if the host IP changes. Verify it
+on the host; do not bypass the pin warning. This version requires an explicitly
+separate/backed-up database configuration for a different host/certificate
+rather than silently resetting an existing database's sync identity.
 
 Pairing tests the connection; it is not a report that every item has synced.
 The legacy Flask **Upload All Local Data** / **Download All Remote Data** actions
@@ -78,6 +81,8 @@ Use **Sync & Conflicts** after restarting into Local + Sync. LAN conflicts
 support **Keep Server**, **Keep Client**, and **Merge**; **Save As Copy** is not
 supported. If the host deleted an item, **Keep Client** cannot resurrect it:
 make a local copy first if you need its contents, then accept the deletion.
+A database already synced to another source of truth cannot simply reuse those
+integer ID mappings for a LAN host; use a separate/backed-up local database.
 Keep a backup before the first sync and review the sync result; pairing success
 alone does not establish data convergence.
 

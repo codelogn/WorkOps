@@ -29,7 +29,7 @@ Task<IReadOnlyList<DiscoveredPeer>> FindAsync(
 
 - `PeerHostInfo`: `Enabled`, `Running`, `Port`, `InstanceName`, `InstanceId`,
   `Fingerprint`, nullable `Error`. The UI distinguishes configured/enabled from
-  a listener actually running. Port validation is 1–65535, default 47820.
+  a listener actually running. Hosting accepts ports 1024–65535 (discovery accepts 1–65535), default 47820.
 - `DiscoveredPeer`: `BaseUrl`, `Hello`. The UI displays
   `Hello.InstanceName`, `InstanceId`, `Platform`, `AppVersion`, and
   `CertFingerprint`.
@@ -93,6 +93,46 @@ guarantees from the historical Flask descriptions below.
 
 These are peer-path contracts, not a claim that the legacy Flask adapter was
 repaired or that the manual acceptance cases below have passed.
+
+### Schema, endpoints and automated verification
+
+`DatabaseConfiguration.EnsureSchemaUpdatesAsync` (SchemaRevision 6) installs
+`PeerSyncSchema`: a global monotonic `PeerSyncClock`, latest per-entity
+`PeerSyncVersions` including deletion tombstones, per-client `PeerSyncClientIds`,
+independent `PeerSyncCursors`, and a database-bound `PeerSyncPairing` identity.
+SQLite INSERT/UPDATE/DELETE triggers version host-local EF or SQL writes in the
+same transaction, including synchronous SaveChanges; rollbacks publish nothing.
+No EF migrations are added. Existing rows are bootstrapped once, idempotently.
+Changing a database's source of truth with existing remote mappings is refused;
+use a separate/backed-up database rather than reusing another server's IDs.
+
+The host implements POST `/api/sync/push`, `/pull`, `/lock`,
+`/lock/heartbeat`, `/resolve-conflict`; GET `/status`, `/lock/status`;
+and DELETE `/lock?client_id=...`. Mutations require the caller's live lock;
+TTL is clamped to 5–120 seconds. Each pushed entity is an independent atomic
+transaction and errors do not acknowledge failed writes. Pull is a consistent
+SQLite snapshot. Optional peer push fields `server_id` and `references` carry
+explicit identity/FK mappings; Flask mode is unchanged. `/api/peer/hello` is the
+only unauthenticated route and returns exactly five public identity fields;
+`/api/peer/status` returns that same shape after API-key authentication.
+Browser Origin requests and non-private/non-loopback sources are rejected.
+
+Run the complete supplemental Linux suite from the checkout root:
+
+```bash
+DOTNET_BIN=/tmp/dotnet/dotnet bash scripts/peer-sync-portable-tests.sh
+```
+
+It compiles exact production PeerSync, SyncService, WinWorkApiClient, and Data
+context/schema sources as **plain net9.0**, then runs committed xUnit tests with
+real SQLite and HTTPS Kestrel loopback. It covers create/update/delete in both
+directions, ID collisions, FK mapping, stale-version conflicts, KeepServer,
+KeepClient, Merge, host deletions, independent pull cursors, local version bumps
+and rollback, schema idempotence, hello/auth/locks, key throttling, pin changes,
+transport/discovery bounds and JWT compatibility. This supplements—not replaces—
+the full Windows suite run by Build and Release CI. mDNS is a small bounded IPv4
+DNS-SD responder/browser with no external package; see
+[`../lan-peer-transport.md`](../lan-peer-transport.md) for limits.
 
 ### Verification boundary
 
@@ -165,7 +205,7 @@ services.AddWinWorkRemoteFull(config); // API client + remote repos + services
 
 // LocalWithSync — hybrid
 services.AddWinWorkDatabase(dbPath);  // local SQLite repos
-services.AddWinWorkCore();             // business services  
+services.AddWinWorkCore();             // business services
 services.AddWinWorkSync(config);       // API client + sync tracking + SyncService
 ```
 
@@ -620,11 +660,11 @@ CREATE TABLE IF NOT EXISTS SyncTrackingEntries (
     IsDeleted INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS IX_SyncTracking_EntityType_LocalId 
+CREATE UNIQUE INDEX IF NOT EXISTS IX_SyncTracking_EntityType_LocalId
     ON SyncTrackingEntries(EntityType, LocalId);
-CREATE INDEX IF NOT EXISTS IX_SyncTracking_Status 
+CREATE INDEX IF NOT EXISTS IX_SyncTracking_Status
     ON SyncTrackingEntries(Status);
-CREATE INDEX IF NOT EXISTS IX_SyncTracking_EntityType_Status 
+CREATE INDEX IF NOT EXISTS IX_SyncTracking_EntityType_Status
     ON SyncTrackingEntries(EntityType, Status);
 ```
 
