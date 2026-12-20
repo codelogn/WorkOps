@@ -126,3 +126,13 @@ payload limits, redirects, serialization, monotonic throttling, bounded
 discovery concurrency/cancellation, DNS compression, and malformed datagrams.
 This supplements rather than replaces the Windows-targeted full suite and
 real multi-machine/firewall testing.
+
+## Windows TLS private-key lifetime
+
+The host PFX is imported using `UserKeySet` on Windows because Schannel cannot
+serve TLS using an `EphemeralKeySet` import (clients observe a TLS handshake EOF).
+`PersistKeySet` is deliberately omitted: the runtime owns cleanup when the
+certificate is disposed. Unix continues using `EphemeralKeySet`. This changes
+key-provider lifetime, not the certificate bytes, fingerprint, or pin validation.
+The Windows CI real-Kestrel pairing/sync tests exercise the native Schannel path;
+the Linux portable harness alone cannot verify it.

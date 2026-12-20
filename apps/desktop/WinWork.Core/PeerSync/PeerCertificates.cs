@@ -89,6 +89,13 @@ public sealed class PeerCertificateStore(string directory)
         return Load(path);
     }
 
+    // Schannel cannot use an ephemeral private-key import for TLS server credentials.
+    // UserKeySet lets Windows materialize the key for Schannel for the certificate's
+    // lifetime; omitting PersistKeySet leaves cleanup to certificate disposal.
+    // Unix TLS supports a truly ephemeral key, so keep it off disk there.
+    internal static X509KeyStorageFlags StorageFlags(bool isWindows) =>
+        isWindows ? X509KeyStorageFlags.UserKeySet : X509KeyStorageFlags.EphemeralKeySet;
+
     private static X509Certificate2 Load(string path)
     {
         // Re-check after creation/races; the profile directory must be trusted by the local user.
@@ -96,7 +103,7 @@ public sealed class PeerCertificateStore(string directory)
             throw new IOException("Peer certificate file must not be a symbolic link.");
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        var cert = X509CertificateLoader.LoadPkcs12FromFile(path, null, X509KeyStorageFlags.EphemeralKeySet);
+        var cert = X509CertificateLoader.LoadPkcs12FromFile(path, null, StorageFlags(OperatingSystem.IsWindows()));
         if (!cert.HasPrivateKey || cert.NotAfter.ToUniversalTime() <= DateTime.UtcNow ||
             cert.NotBefore.ToUniversalTime() > DateTime.UtcNow)
         {
