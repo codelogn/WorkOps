@@ -7,7 +7,15 @@ namespace WinWork.Core.Services;
 public enum WeatherCondition { Clear, PartlyCloudy, Cloudy, Fog, Drizzle, Rain, Snow, Thunder, Unknown }
 
 public sealed record WeatherDay(DateOnly Date, double MaximumCelsius, double MinimumCelsius, WeatherCondition Condition);
-public sealed record WeatherForecast(string City, string Location, DateTimeOffset FetchedAt, int UtcOffsetSeconds, IReadOnlyList<WeatherDay> Days);
+public sealed record WeatherForecast(string City, string Location, DateTimeOffset FetchedAt, int UtcOffsetSeconds, IReadOnlyList<WeatherDay> Days, WeatherCurrent? Current = null);
+
+public sealed record WeatherCurrent(double TemperatureCelsius, double ApparentCelsius, WeatherCondition Condition)
+{
+    public string Describe(string unit) =>
+        $"Now {WeatherService.ConvertTemperature(TemperatureCelsius, unit):0}°{unit}, " +
+        (Condition == WeatherCondition.PartlyCloudy ? "Partly cloudy" : Condition.ToString()) +
+        $", feels like {WeatherService.ConvertTemperature(ApparentCelsius, unit):0}°{unit}";
+}
 
 /// <summary>Seven local calendar days from Open-Meteo, cached for 45 minutes and across app restarts.
 /// Temperatures stay in Celsius internally so unit changes never require another request.</summary>
@@ -49,7 +57,7 @@ public sealed class WeatherService(HttpClient http, ISettingsService settings)
                 var latitude = place.GetProperty("latitude").GetDouble().ToString(CultureInfo.InvariantCulture);
                 var longitude = place.GetProperty("longitude").GetDouble().ToString(CultureInfo.InvariantCulture);
                 using var forecast = JsonDocument.Parse(await http.GetStringAsync(
-                    $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7", cancellationToken));
+                    $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,apparent_temperature,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7", cancellationToken));
                 var root = forecast.RootElement;
                 var daily = root.GetProperty("daily");
                 var dates = daily.GetProperty("time");
@@ -64,7 +72,7 @@ public sealed class WeatherService(HttpClient http, ISettingsService settings)
                     max[i].GetDouble(), min[i].GetDouble(), GetCondition(codes[i].GetInt32()))).ToArray();
                 var location = place.GetProperty("name").GetString() ?? city;
                 if (place.TryGetProperty("country", out var country)) location += $", {country.GetString()}";
-                _cached = new WeatherForecast(city, location, now, root.GetProperty("utc_offset_seconds").GetInt32(), days);
+                _cached = new WeatherForecast(city, location, now, root.GetProperty("utc_offset_seconds").GetInt32(), days, ParseCurrent(root));
                 // A storage problem must not discard a successful network result.
                 try { await settings.SetSettingAsync("Weather.Cache", JsonSerializer.Serialize(_cached)); }
                 catch { }
@@ -78,6 +86,24 @@ public sealed class WeatherService(HttpClient http, ISettingsService settings)
             }
         }
         finally { _gate.Release(); }
+    }
+
+    // Optional current data must never discard an otherwise valid daily forecast.
+    private static WeatherCurrent? ParseCurrent(JsonElement root)
+    {
+        if (!root.TryGetProperty("current", out var current) || current.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!current.TryGetProperty("temperature_2m", out var temperature)
+            || temperature.ValueKind != JsonValueKind.Number) return null;
+        var actual = temperature.GetDouble();
+        if (!double.IsFinite(actual)) return null;
+        if (!current.TryGetProperty("apparent_temperature", out var apparent)
+            || apparent.ValueKind != JsonValueKind.Number) return null;
+        var feels = apparent.GetDouble();
+        if (!double.IsFinite(feels)) return null;
+        if (!current.TryGetProperty("weather_code", out var code)
+            || code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out var wmo)) return null;
+        return new WeatherCurrent(actual, feels, GetCondition(wmo));
     }
 
     public static WeatherCondition GetCondition(int code) => code switch

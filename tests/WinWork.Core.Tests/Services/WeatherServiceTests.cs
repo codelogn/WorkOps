@@ -8,6 +8,70 @@ namespace WinWork.Core.Tests.Services;
 
 public class WeatherServiceTests
 {
+
+    [Theory]
+    [InlineData("current-valid", true)]
+    [InlineData("current-unknown", true)]
+    [InlineData("current-missing", false)]
+    [InlineData("current-null", false)]
+    [InlineData("current-wrong-shape", false)]
+    [InlineData("current-empty", false)]
+    [InlineData("current-temperature-null", false)]
+    [InlineData("current-temperature-string", false)]
+    [InlineData("current-apparent-missing", false)]
+    [InlineData("current-apparent-null", false)]
+    [InlineData("current-apparent-string", false)]
+    [InlineData("current-code-missing", false)]
+    [InlineData("current-code-null", false)]
+    [InlineData("current-code-fraction", false)]
+    [InlineData("current-code-overflow", false)]
+    [InlineData("current-temperature-infinity", false)]
+    [InlineData("current-apparent-infinity", false)]
+    public async Task GetForecast_CurrentFixture_PreservesDailyForecast(string name, bool hasCurrent)
+    {
+        var assembly = typeof(WeatherServiceTests).Assembly;
+        using var reader = new StreamReader(assembly.GetManifestResourceStream(
+            assembly.GetManifestResourceNames().Single(n => n.EndsWith(name + ".json")))!);
+        var handler = new Handler(Geo, await reader.ReadToEndAsync());
+        var settings = Settings();
+        var forecast = await new WeatherService(new HttpClient(handler), settings.Object).GetForecastAsync("London");
+        Assert.NotNull(forecast);
+        Assert.Equal(7, forecast.Days.Count);
+        Assert.Equal(hasCurrent, forecast.Current != null);
+        Assert.Contains("current=temperature_2m,apparent_temperature,weather_code", handler.Requests[1].Query);
+        if (name == "current-valid")
+        {
+            Assert.Equal(new WeatherCurrent(12, 9, WeatherCondition.PartlyCloudy), forecast.Current);
+            settings.Verify(s => s.SetSettingAsync("Weather.Cache",
+                It.Is<string>(cache => cache.Contains("\"TemperatureCelsius\":12"))), Times.Once);
+        }
+        if (name == "current-unknown") Assert.Equal(WeatherCondition.Unknown, forecast.Current!.Condition);
+    }
+
+    [Theory]
+    [InlineData("C", "Now 12°C, Partly cloudy, feels like 9°C")]
+    [InlineData("F", "Now 54°F, Partly cloudy, feels like 48°F")]
+    public void Describe_CurrentWeather_UsesSelectedUnit(string unit, string expected)
+        => Assert.Equal(expected, new WeatherCurrent(12, 9, WeatherCondition.PartlyCloudy).Describe(unit));
+
+    [Fact]
+    public void Describe_OtherCondition_UsesConditionName()
+        => Assert.Contains("Rain", new WeatherCurrent(1, -2, WeatherCondition.Rain).Describe("C"));
+
+    [Fact]
+    public async Task GetForecast_PersistedCurrent_RetainsCurrentAcrossRestart()
+    {
+        var days = Enumerable.Range(0, 7).Select(i => new WeatherDay(
+            DateOnly.FromDateTime(DateTime.UtcNow.AddDays(i)), 10, 1, WeatherCondition.Clear)).ToArray();
+        var cached = new WeatherForecast("London", "London", DateTimeOffset.UtcNow, 0, days,
+            new WeatherCurrent(12, 9, WeatherCondition.PartlyCloudy));
+        var handler = new Handler();
+        var forecast = await new WeatherService(new HttpClient(handler), Settings(JsonSerializer.Serialize(cached)).Object)
+            .GetForecastAsync("London");
+        Assert.Equal(cached.Current, forecast!.Current);
+        Assert.Empty(handler.Requests);
+    }
+
     private const string Geo = """{"results":[{"name":"London","country":"United Kingdom","latitude":51.5,"longitude":-0.12}]}""";
 
     private static string Forecast(int count = 7) => JsonSerializer.Serialize(new

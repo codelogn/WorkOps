@@ -22,6 +22,7 @@ public partial class WeatherWidgetWindow : Window
     private string _unit = "C";
     private WeatherForecast? _forecast;
     private bool _busy;
+    private bool _currentPinned;
 
     public WeatherWidgetWindow(WeatherService weather, ISettingsService settings)
     {
@@ -30,6 +31,7 @@ public partial class WeatherWidgetWindow : Window
         _settings = settings;
         WindowTracking.Track(this, "Weather");
         _timer.Tick += async (_, _) => await RefreshAsync();
+        SizeChanged += (_, _) => { if (IsLoaded) ClampPosition(); };
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -45,12 +47,12 @@ public partial class WeatherWidgetWindow : Window
             MainBorder.Background = new SolidColorBrush(color);
             if (double.TryParse(await _settings.GetSettingAsync("Weather.Left"), NumberStyles.Float, CultureInfo.InvariantCulture, out var left)
                 && double.TryParse(await _settings.GetSettingAsync("Weather.Top"), NumberStyles.Float, CultureInfo.InvariantCulture, out var top)
-                && left >= SystemParameters.VirtualScreenLeft && left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 50
-                && top >= SystemParameters.VirtualScreenTop && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 50)
+                && double.IsFinite(left) && double.IsFinite(top))
             {
                 Left = left;
                 Top = top;
             }
+            ClampPosition();
             WidgetDisplayMode.Apply(this, await _settings.GetWidgetModeAsync("Weather"));
             _timer.Start();
             await RefreshAsync();
@@ -91,8 +93,13 @@ public partial class WeatherWidgetWindow : Window
     private void Render()
     {
         LocationLabel.Text = _forecast?.Location ?? (string.IsNullOrWhiteSpace(_city) ? "Set your city" : _city);
+        var current = _forecast?.Current?.Describe(_unit);
+        MainBorder.ToolTip = current;
+        CurrentLabel.Text = current;
+        CurrentLabel.Visibility = _currentPinned && current != null ? Visibility.Visible : Visibility.Collapsed;
         DaysList.ItemsSource = _forecast?.Days.Select((day, index) => new
         {
+            IsToday = day.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddSeconds(_forecast.UtcOffsetSeconds)),
             Day = index == 0 && day.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddSeconds(_forecast.UtcOffsetSeconds))
                 ? "Today" : day.Date.ToString("ddd", CultureInfo.CurrentCulture),
             Icon = day.Condition switch
@@ -138,13 +145,50 @@ public partial class WeatherWidgetWindow : Window
         Render();
     }
 
-    private async void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void ClampPosition()
     {
-        // Do not start a drag from the close button.
-        if (e.OriginalSource is not System.Windows.Controls.TextBlock) return;
+        // WPF window coordinates are DIPs; WinForms screen bounds are device pixels.
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var position = WidgetPlacement.Clamp(Left, Top, ActualWidth, ActualHeight,
+            System.Windows.Forms.Screen.AllScreens.Select(screen =>
+            {
+                var area = screen.WorkingArea;
+                return new WidgetArea(area.Left / dpi.DpiScaleX, area.Top / dpi.DpiScaleY,
+                    area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY);
+            }));
+        Left = position.Left;
+        Top = position.Top;
+    }
+
+    private async void Widget_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var today = false;
+        for (DependencyObject? source = e.OriginalSource as DependencyObject; source != null;)
+        {
+            if (source is System.Windows.Controls.Primitives.ButtonBase
+                or System.Windows.Controls.Primitives.TextBoxBase
+                or System.Windows.Documents.Hyperlink) return;
+            if (source is System.Windows.Controls.Border { Tag: true }) today = true;
+            source = source is System.Windows.Media.Visual
+                ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source);
+        }
+        var left = Left;
+        var top = Top;
+        e.Handled = true;
         DragMove();
-        await _settings.SetSettingAsync("Weather.Left", Left.ToString(CultureInfo.InvariantCulture));
-        await _settings.SetSettingAsync("Weather.Top", Top.ToString(CultureInfo.InvariantCulture));
+        if (today && Math.Abs(Left - left) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(Top - top) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            _currentPinned = !_currentPinned;
+            Render();
+        }
+        ClampPosition();
+        try
+        {
+            await _settings.SetSettingAsync("Weather.Left", Left.ToString(CultureInfo.InvariantCulture));
+            await _settings.SetSettingAsync("Weather.Top", Top.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex) { FileLogger.LogException(ex, "Weather widget position"); }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
