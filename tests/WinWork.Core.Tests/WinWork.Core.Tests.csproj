@@ -29,4 +29,5 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup><EmbeddedResource Include="Fixtures/Weather/*.json" /></ItemGroup>
 </Project>

@@ -17,6 +17,27 @@ namespace WinWork.Core.Tests.PeerSync;
 public sealed class PeerSyncIntegrationTests
 {
     [Fact]
+    public async Task Pull_UpdatedLink_UsesOriginUpdatedTimeAndPreservesCreated()
+    {
+        await using var pair = await Pair.Create();
+        var created = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var updated = new DateTime(2026, 12, 20, 9, 12, 0, DateTimeKind.Utc);
+        var id = await pair.HostWrite(db =>
+        {
+            var link = new Link { Name = "timestamp", CreatedAt = created, UpdatedAt = created };
+            db.Links.Add(link); return link;
+        });
+        Assert.True((await pair.Sync.PullChangesAsync()).Success);
+        await pair.HostChange(id, l => { l.Name = "timestamp-edited"; l.UpdatedAt = updated; });
+        Assert.True((await pair.Sync.PullChangesAsync()).Success);
+        using var scope = pair.Client.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+        var actual = await db.Links.SingleAsync(l => l.Name == "timestamp-edited");
+        Assert.Equal(created, actual.CreatedAt);
+        Assert.Equal(updated, actual.UpdatedAt);
+    }
+
+    [Fact]
     public async Task Sync_TwoSqliteInstances_CreateUpdateDeleteBothDirectionsAndResolveConflict()
     {
         await using var pair = await Pair.Create();

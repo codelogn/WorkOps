@@ -13,7 +13,7 @@ See [Mac setup, unsigned first launch, builds and limitations](../../apps/mac/RE
 3. Add a link; use search to find names, tags or note text. Double-click opens it.
 4. Press Cmd+Option+N, write a thought and choose **Save new note**. Every save
    creates a separate item under **Quick Notes**. Change the shortcut in Settings.
-5. Set a weather city/unit and add a local Hot Nav folder in Settings.
+5. Set a [weather](WEATHER.md) city/unit and add a local Hot Nav folder in Settings.
 6. Recent websites are off by default. Opt in under **Widgets & privacy** to include
    local Chrome/Edge history; Safari is not accessed.
 

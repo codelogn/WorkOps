@@ -27,6 +27,11 @@ public sealed class LinkEditorWindow : GlassWindow
         var form = Ui.Stack(Ui.Field("Name", name), Ui.Field("Type", type),
             Ui.Field("URL or absolute path", url), Ui.Field("Tags, separated by commas", tags),
             Ui.Field("Note", notes), Ui.Text(explanation, 12, Ui.Muted));
+        if (link != null)
+        {
+            form.Children.Insert(0, Ui.Text("Updated " + WinWork.Core.Utils.ItemTimestampFormatter.Format(link.UpdatedAt), 10, Ui.Muted));
+            form.Children.Insert(0, Ui.Text("Created " + WinWork.Core.Utils.ItemTimestampFormatter.Format(link.CreatedAt), 10, Ui.Muted));
+        }
         var save = Ui.Button("Save link", () => _ = Run(async () =>
         {
             await workspace.SaveLinkAsync(new(link?.Id ?? 0, parent, name.Text ?? "",

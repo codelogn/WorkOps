@@ -58,6 +58,15 @@ public sealed class MainWindow : GlassWindow
             var detail = Ui.Stack(Ui.Text(link.Name, 15),
                 Ui.Text(link.Type is LinkType.Notes or LinkType.StickyNote ? "Note · " + (link.NotesSearchText ?? "").Split('\n')[0]
                     : link.Url ?? "Folder", 12, Ui.Muted));
+            detail.Children.Add(new WrapPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = "Created " + WinWork.Core.Utils.ItemTimestampFormatter.Format(link.CreatedAt),
+                        FontSize = 10, Foreground = Ui.Muted, Margin = new Thickness(0, 0, 12, 0) },
+                    Ui.Text("Updated " + WinWork.Core.Utils.ItemTimestampFormatter.Format(link.UpdatedAt), 10, Ui.Muted)
+                }
+            });
             detail.Spacing = 5;
             Grid.SetColumn(detail, 1); row.Children.Add(detail);
             var tags = Ui.Text(string.Join("  ", link.LinkTags.Select(t => "#" + t.Tag.Name)), 12, Brush.Parse("#93BDFC"));

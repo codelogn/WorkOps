@@ -23,6 +23,14 @@
                 
                 <StackPanel>
                     
+                    <!-- Read-only metadata; shared by LinkDialog and the inline editor. -->
+                    <WrapPanel Margin="0,0,0,12" Visibility="{Binding DeleteButtonVisibility}">
+                        <TextBlock Text="{Binding CreatedTimestamp, StringFormat=Created {0}}"
+                                   FontSize="10" Foreground="#88FFFFFF" Margin="0,0,16,0"/>
+                        <TextBlock Text="{Binding UpdatedTimestamp, StringFormat=Updated {0}}"
+                                   FontSize="10" Foreground="#88FFFFFF"/>
+                    </WrapPanel>
+
                     <!-- Link Name -->
                     <StackPanel Margin="0,0,0,16">
                         <TextBlock Text="Name *" 

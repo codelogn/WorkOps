@@ -738,7 +738,10 @@ public class SyncService : ISyncService
             if (existing != null)
             {
                 // Entity exists — update its data from server
+                var createdAt = (existing as Link)?.CreatedAt;
                 ApplyJsonToEntity(existing, entityData.Value, modelType);
+                if (existing is Link existingLink && createdAt.HasValue)
+                    existingLink.CreatedAt = createdAt.Value;
                 RemapForeignKeys(existing, entityType, modelType, idMap);
                 var actualId = (int)(existing.GetType().GetProperty("Id")?.GetValue(existing) ?? entityId);
                 return actualId;

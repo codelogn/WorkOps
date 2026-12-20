@@ -57,6 +57,8 @@ public class SettingsService : ISettingsService
         { "Weather.City", "" },
         { "Weather.Unit", WeatherService.DefaultUnit(System.Globalization.CultureInfo.CurrentCulture) },
         { "Weather.Cache", "" },
+        { "Mac.Weather.Left", "" },
+        { "Mac.Weather.Top", "" },
         { "Weather.Left", "" },
         { "Weather.Top", "" },
         { "Widget.Weather.Mode", "Normal" },

@@ -19,4 +19,5 @@
     <Compile Include="../WinWork.Core.Tests/**/*.cs"
              Exclude="../WinWork.Core.Tests/obj/**;../WinWork.Core.Tests/bin/**;../WinWork.Core.Tests/Services/HotNavsTray*Tests.cs;../WinWork.Core.Tests/Utils/ShellPathResolverTests.cs;../WinWork.Core.Tests/Utils/TerminalCwdResolverTests.cs" />
   </ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../WinWork.Core.Tests/Fixtures/Weather/*.json" /></ItemGroup>
 </Project>

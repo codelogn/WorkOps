@@ -240,13 +240,24 @@ public class LinkRepository : ILinkRepository
         var tracked = _context.ChangeTracker.Entries<Link>()
             .FirstOrDefault(e => e.Entity.Id == link.Id);
 
+        // CreatedAt is immutable even when callers send a detached/partial object.
+        var storedCreatedAt = tracked != null
+            ? tracked.Property(l => l.CreatedAt).OriginalValue
+            : await _context.Links.AsNoTracking()
+                .Where(l => l.Id == link.Id).Select(l => l.CreatedAt).SingleAsync();
+        link.CreatedAt = storedCreatedAt;
+
         if (tracked == null)
         {
             _context.Links.Update(link);
+            _context.Entry(link).Property(l => l.CreatedAt).IsModified = false;
         }
-        else if (!ReferenceEquals(tracked.Entity, link))
+        else
         {
-            tracked.CurrentValues.SetValues(link);
+            if (!ReferenceEquals(tracked.Entity, link))
+                tracked.CurrentValues.SetValues(link);
+            tracked.Property(l => l.CreatedAt).CurrentValue = storedCreatedAt;
+            tracked.Property(l => l.CreatedAt).IsModified = false;
         }
         // else: `link` IS the tracked instance — EF already detects its changes automatically.
 
