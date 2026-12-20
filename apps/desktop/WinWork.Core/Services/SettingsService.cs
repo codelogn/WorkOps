@@ -19,6 +19,12 @@ public class SettingsService : ISettingsService
     // Default settings
     private readonly Dictionary<string, string> _defaults = new()
     {
+#if !WINDOWS
+        { "Mac.Hotkey.QuickNotes", "Cmd+Option+N" },
+        { "Mac.Tray.Enabled", "true" },
+        { "Mac.Weather.Enabled", "false" },
+        { "Mac.RecentItems.Enabled", "false" },
+#endif
         { "Theme", "Dark" },
         { "GlobalHotkey", "Ctrl+Alt+L" },
         { "Hotkey.GlobalSearch", "Ctrl+Shift+W" },

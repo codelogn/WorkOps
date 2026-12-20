@@ -5,6 +5,17 @@ namespace WinWork.Core.Tests.Services;
 
 public class RecentItemsServiceTests
 {
+    [Fact]
+    public void Merge_MacAppBundles_ClassifiesOnlyBundleItselfAsApp()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var items = RecentItemsService.Merge(
+            [new RecentTarget("App", "/Applications/Notes.app", now, true),
+             new RecentTarget("File", "/Applications/Notes.app/data.txt", now, true)], []);
+        Assert.Equal(RecentItemKind.App, items.Single(item => item.Name == "App").Kind);
+        Assert.Equal(RecentItemKind.File, items.Single(item => item.Name == "File").Kind);
+    }
+
     private static readonly DateTimeOffset Now = new(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
     private static long WebKit(DateTimeOffset time)
         => (time - new DateTimeOffset(1601, 1, 1, 0, 0, 0, TimeSpan.Zero)).Ticks / 10;
