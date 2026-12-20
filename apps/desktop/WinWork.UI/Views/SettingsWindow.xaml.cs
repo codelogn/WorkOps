@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using WinWork.UI.Utils;
 using WinWork.Core.Interfaces;
 using WinWork.Core.Remote;
+using WinWork.Core.PeerSync;
 using WinWork.Core.Utils;
 using WinWork.Core.AI;
 using WinWork.Core.AI.Providers;
@@ -30,6 +31,10 @@ public partial class SettingsWindow : Window
     private CancellationTokenSource? _transparencyCts;
     // Holds the last pending transparency save task so we can await it on close
     private Task? _pendingTransparencySave;
+    // Cancel peer operations and clear one-time secrets when their page is left.
+    private CancellationTokenSource? _peerSettingsCts;
+    private Action? _clearPeerSecrets;
+    private bool _peerPairedRestartRequired;
     // Tracks whether the currently applied theme is Light
     private bool _isLightTheme = false;
 
@@ -187,6 +192,7 @@ public partial class SettingsWindow : Window
 
     private async void SettingsWindow_Closing(object? sender, CancelEventArgs e)
     {
+        ClearPeerSettingsPage();
         try
         {
             // Don't cancel the debounce token here — cancelling will abort the pending save and
@@ -486,6 +492,9 @@ public partial class SettingsWindow : Window
         // Data & storage
         new("Database settings", "database sqlite file optimize", "Database", "Database", "Database file path:"),
         new("Remote API", "remote server sync api cloud connect", "RemoteApi", "Remote API", ""),
+        new("Share on local network", "lan peer host sharing firewall port instance name", "RemoteApi", "Remote API", "Share on local network"),
+        new("LAN API key & fingerprint", "lan peer key generate regenerate copy certificate security", "RemoteApi", "Remote API", "This device's certificate fingerprint:"),
+        new("Find WorkOps on my network", "lan peer discovery pair local network", "RemoteApi", "Remote API", "Find WorkOps on my network"),
         new("Sync & conflicts", "sync conflict merge remote", "SyncConflicts", "Sync & Conflicts", ""),
         new("Backup folder", "backup folder location retention", "Backup", "Backup", "Backup folder:"),
         new("Backup interval", "backup frequency hours", "Backup", "Backup", "Backup interval (hours):"),
@@ -796,6 +805,7 @@ public partial class SettingsWindow : Window
 
     private void LoadSettingsContent(string settingsCategory)
     {
+        ClearPeerSettingsPage();
         SettingsContentPanel.Children.Clear();
 
         if (_hiddenSettingsCategoryTags.Contains(settingsCategory))
@@ -2133,8 +2143,8 @@ public partial class SettingsWindow : Window
     private async Task LoadRemoteApiSettingsAsync()
     {
         AddSectionHeader("Remote API Settings");
-        AddDescription("Connect to a remote WorkOps API server to sync your data across multiple devices. " +
-            "When remote mode is active, data is stored on the server and accessible from any connected client.");
+        AddDescription("Choose local storage, pair with a WorkOps device on your local network, " +
+            "or connect to an existing Flask API server. Storage-mode changes and pairing require a restart.");
 
         // Get current config
         var storageConfig = TryGetService<IStorageConfiguration>();
@@ -2171,10 +2181,16 @@ public partial class SettingsWindow : Window
             AddStatusMessage("⚠️ Storage mode changed. Restart the application for changes to take effect.", isWarning: true);
         });
 
+        AddPeerSyncSettings();
+        if (storageConfig?.UsePeerSync == true)
+            AddDescription("A LAN peer connection is configured. Flask bulk upload/download are disabled; " +
+                "use Sync Now after restarting WorkOps.");
+
         // ─── Server Connection ────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Server Connection");
-        AddDescription("Configure the remote API server URL and credentials.");
+        AddSectionSubHeader("Flask Server Connection (JWT)");
+        AddDescription("Existing Flask server connection: use a username/password, not a LAN API key. " +
+            "Saving this connection replaces the configured server; do not save it over an active LAN pairing.");
 
         // API URL
         var urlPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
@@ -2388,6 +2404,11 @@ public partial class SettingsWindow : Window
         };
         syncNowButton.Click += async (s, e) =>
         {
+            if (_peerPairedRestartRequired)
+            {
+                AddStatusToPanel(syncStatusPanel, "Restart WorkOps to activate the paired LAN connection.", isError: true);
+                return;
+            }
             if (syncService == null)
             {
                 AddStatusToPanel(syncStatusPanel, "❌ Sync service not available. Enable Remote mode and restart.", isError: true);
@@ -2431,8 +2452,14 @@ public partial class SettingsWindow : Window
             FontSize = 14,
             Margin = new Thickness(0, 0, 8, 0)
         };
+        uploadButton.IsEnabled = !(storageConfig?.UsePeerSync ?? false);
         uploadButton.Click += async (s, e) =>
         {
+            if (_peerPairedRestartRequired || (storageConfig?.UsePeerSync ?? false))
+            {
+                AddStatusToPanel(syncStatusPanel, "Flask bulk upload is not used for LAN peers. Restart after pairing, then use Sync Now.", isError: true);
+                return;
+            }
             if (syncService == null)
             {
                 AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
@@ -2476,8 +2503,14 @@ public partial class SettingsWindow : Window
             Padding = new Thickness(16, 8, 16, 8),
             FontSize = 14
         };
+        downloadButton.IsEnabled = !(storageConfig?.UsePeerSync ?? false);
         downloadButton.Click += async (s, e) =>
         {
+            if (_peerPairedRestartRequired || (storageConfig?.UsePeerSync ?? false))
+            {
+                AddStatusToPanel(syncStatusPanel, "Flask bulk download is not used for LAN peers. Restart after pairing, then use Sync Now.", isError: true);
+                return;
+            }
             if (syncService == null)
             {
                 AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
@@ -2546,6 +2579,11 @@ public partial class SettingsWindow : Window
     private async Task LoadSyncConflictsSettingsAsync()
     {
         AddSectionHeader("Sync & Conflicts");
+        if (_peerPairedRestartRequired)
+        {
+            AddDescription("Restart WorkOps to activate the paired LAN connection before syncing.");
+            return;
+        }
 
         var syncService = TryGetService<ISyncService>();
         var storageConfig = TryGetService<IStorageConfiguration>();
@@ -2865,6 +2903,416 @@ public partial class SettingsWindow : Window
         grid.Children.Add(card);
     }
 
+    private void ClearPeerSettingsPage()
+    {
+        _peerSettingsCts?.Cancel();
+        _peerSettingsCts?.Dispose();
+        _peerSettingsCts = null;
+        _clearPeerSecrets?.Invoke();
+        _clearPeerSecrets = null;
+    }
+
+    private void AddPeerSyncSettings()
+    {
+        AddSeparator();
+        AddSectionSubHeader("Local Network Sync");
+        AddDescription("Share this device's local data or pair with another WorkOps device on a trusted LAN. " +
+            "This is separate from the Flask server username/password connection below.");
+
+        var manager = TryGetService<PeerSyncManager>();
+        var discovery = TryGetService<PeerDiscoveryService>();
+        var storage = TryGetService<IStorageConfiguration>();
+        bool canHost = storage?.CurrentMode == StorageMode.LocalOnly;
+        AddDescription("Hosting uses this device's local database in Local Only mode. " +
+            "A client pairs in Local + Sync mode; a device already using an upstream server cannot also host.");
+        if (manager == null)
+        {
+            AddDescription("Local network sync is unavailable in this session. Restart WorkOps after updating.");
+            return;
+        }
+
+        _peerSettingsCts = new CancellationTokenSource();
+        var viewToken = _peerSettingsCts.Token;
+        PeerHostInfo? hostInfo = null;
+        bool updating = false;
+        bool hostBusy = true;
+        CancellationTokenSource? operationCts = null;
+        Action updateControls = () => { };
+
+        TextBox Field(string label, string value, bool readOnly = false)
+        {
+            var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = label, Foreground = GetForegroundBrush(), FontSize = 14,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+            var field = new TextBox
+            {
+                Text = value, IsReadOnly = readOnly, FontSize = 14, Padding = new Thickness(8),
+                Background = GetControlBackgroundBrush(), Foreground = GetForegroundBrush(),
+                BorderBrush = GetControlBorderBrush(), HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            System.Windows.Automation.AutomationProperties.SetName(field, label);
+            panel.Children.Add(field);
+            SettingsContentPanel.Children.Add(panel);
+            return field;
+        }
+
+        Button ActionButton(string label) => new Button
+        {
+            Content = label, Style = (Style)FindResource("ModernButtonStyle"), FontSize = 14,
+            Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 8, 8)
+        };
+
+        TextBlock StatusLine(string text)
+        {
+            var line = new TextBlock
+            {
+                Text = text, Foreground = GetForegroundBrush(), TextWrapping = TextWrapping.Wrap,
+                FontSize = 14, Margin = new Thickness(0, 0, 0, 12)
+            };
+            System.Windows.Automation.AutomationProperties.SetLiveSetting(
+                line, System.Windows.Automation.AutomationLiveSetting.Polite);
+            SettingsContentPanel.Children.Add(line);
+            return line;
+        }
+
+        var share = new CheckBox
+        {
+            Content = "Share on local network", Foreground = GetForegroundBrush(),
+            FontSize = 14, Margin = new Thickness(0, 0, 0, 12), IsEnabled = false
+        };
+        SettingsContentPanel.Children.Add(share);
+        var portBox = Field("LAN port:", "47820");
+        var nameBox = Field("Instance name:", Environment.MachineName);
+        var hostStatus = StatusLine("Reading local sharing status…");
+        var hostActions = new WrapPanel();
+        var apply = ActionButton("Apply sharing settings");
+        var refresh = ActionButton("Refresh status");
+        hostActions.Children.Add(apply);
+        hostActions.Children.Add(refresh);
+        SettingsContentPanel.Children.Add(hostActions);
+        AddDescription("First enable may trigger Windows Firewall: allow WorkOps only on trusted private networks. " +
+            "On a Mac, allow WorkOps in System Settings → Privacy & Security → Local Network. " +
+            "Do not expose this port to the internet.");
+
+        var fingerprint = Field("This device's certificate fingerprint:", "", readOnly: true);
+        var copyFingerprint = ActionButton("Copy fingerprint");
+        SettingsContentPanel.Children.Add(copyFingerprint);
+        AddDescription("The host stores only an API-key hash. A saved key cannot be revealed again. " +
+            "If you lose it, regenerate it and pair clients again. A new key is displayed only here, " +
+            "until you leave this page or close Settings. Treat it as a password.");
+        var keyBox = Field("New API key (save it now):", "", readOnly: true);
+        var keyPanel = (StackPanel)keyBox.Parent;
+        keyPanel.Visibility = Visibility.Collapsed;
+        var keyActions = new WrapPanel();
+        var generate = ActionButton("Generate / regenerate API key");
+        var copyKey = ActionButton("Copy new API key");
+        copyKey.Visibility = Visibility.Collapsed;
+        keyActions.Children.Add(generate);
+        keyActions.Children.Add(copyKey);
+        SettingsContentPanel.Children.Add(keyActions);
+
+        void ShowHostInfo(PeerHostInfo info)
+        {
+            hostInfo = info;
+            updating = true;
+            share.IsChecked = info.Enabled;
+            updating = false;
+            portBox.Text = info.Port.ToString();
+            nameBox.Text = info.InstanceName;
+            fingerprint.Text = info.Fingerprint;
+            hostStatus.Text = info.Running
+                ? $"Running — {info.InstanceName}, port {info.Port}\nInstance ID: {info.InstanceId}"
+                : info.Enabled ? "Enabled, but not running." : "Sharing is disabled.";
+            if (!string.IsNullOrWhiteSpace(info.Error))
+                hostStatus.Text += $"\n{info.Error}";
+            updateControls();
+        }
+
+        async Task RefreshHostAsync()
+        {
+            hostBusy = true;
+            updateControls();
+            try
+            {
+                var info = await manager.GetInfoAsync();
+                if (!viewToken.IsCancellationRequested) ShowHostInfo(info);
+            }
+            catch (Exception)
+            {
+                if (!viewToken.IsCancellationRequested)
+                    hostStatus.Text = "Could not read sharing status. Try Refresh status.";
+            }
+            finally
+            {
+                hostBusy = false;
+                if (!viewToken.IsCancellationRequested) updateControls();
+            }
+        }
+
+        bool ReadPort(TextBox box, TextBlock status, out int port)
+        {
+            if (int.TryParse(box.Text.Trim(), out port) && port is >= 1 and <= 65535) return true;
+            status.Text = "Enter a port between 1 and 65535.";
+            box.Focus();
+            return false;
+        }
+
+        async Task ApplyHostAsync()
+        {
+            if (updating || hostBusy || hostInfo == null) return;
+            bool enabled = share.IsChecked == true;
+            if (!ReadPort(portBox, hostStatus, out var port) || string.IsNullOrWhiteSpace(nameBox.Text))
+            {
+                if (string.IsNullOrWhiteSpace(nameBox.Text)) hostStatus.Text = "Enter an instance name.";
+                updating = true;
+                share.IsChecked = hostInfo.Enabled;
+                updating = false;
+                return;
+            }
+            if (enabled && !hostInfo.Enabled && MessageBox.Show(this,
+                "Enable LAN sharing on this trusted network?\n\nWindows Firewall may ask for access. " +
+                "Allow private networks only; do not forward this port on your router.\n\n" +
+                "Mac peers must allow WorkOps in Privacy & Security → Local Network.",
+                "Enable local network sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                updating = true;
+                share.IsChecked = false;
+                updating = false;
+                return;
+            }
+            hostBusy = true;
+            updateControls();
+            hostStatus.Text = enabled ? "Starting local sharing…" : "Stopping local sharing…";
+            try
+            {
+                var info = await manager.SetEnabledAsync(enabled, port, nameBox.Text.Trim());
+                if (!viewToken.IsCancellationRequested) ShowHostInfo(info);
+            }
+            catch (Exception)
+            {
+                if (!viewToken.IsCancellationRequested)
+                {
+                    updating = true;
+                    share.IsChecked = hostInfo.Enabled;
+                    updating = false;
+                    hostStatus.Text = "Sharing could not be changed. Refresh status and check the port/firewall.";
+                }
+            }
+            finally
+            {
+                hostBusy = false;
+                if (!viewToken.IsCancellationRequested) updateControls();
+            }
+        }
+
+        share.Checked += async (_, _) => await ApplyHostAsync();
+        share.Unchecked += async (_, _) => await ApplyHostAsync();
+        apply.Click += async (_, _) => await ApplyHostAsync();
+        refresh.Click += async (_, _) => await RefreshHostAsync();
+        generate.Click += async (_, _) =>
+        {
+            if (MessageBox.Show(this,
+                "Generate a new API key? Any existing key stops working and paired clients must pair again. " +
+                "Save the new key now; only its hash is kept on this host.",
+                "Replace LAN API key", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            hostBusy = true;
+            updateControls();
+            keyBox.Clear();
+            keyPanel.Visibility = copyKey.Visibility = Visibility.Collapsed;
+            try
+            {
+                var key = await manager.RegenerateApiKeyAsync();
+                if (viewToken.IsCancellationRequested) return;
+                keyBox.Text = key;
+                keyPanel.Visibility = copyKey.Visibility = Visibility.Visible;
+                hostStatus.Text = "New API key generated. Save it securely and pair clients with this key.";
+            }
+            catch (Exception)
+            {
+                if (!viewToken.IsCancellationRequested)
+                    hostStatus.Text = "Could not generate the API key. Try again; never share keys in logs.";
+            }
+            finally
+            {
+                hostBusy = false;
+                if (!viewToken.IsCancellationRequested) updateControls();
+            }
+        };
+        void CopyValue(string value, TextBlock status)
+        {
+            try
+            {
+                Clipboard.SetText(value);
+                status.Text = "Copied. Clear the clipboard after transferring secrets securely.";
+            }
+            catch (Exception) { status.Text = "Clipboard is unavailable. Select and copy the value manually."; }
+        }
+        copyFingerprint.Click += (_, _) => CopyValue(fingerprint.Text, hostStatus);
+        copyKey.Click += (_, _) => CopyValue(keyBox.Text, hostStatus);
+
+        AddSectionSubHeader("Find WorkOps on my network");
+        AddDescription("Use the host's LAN port below. Disable sharing on this device before pairing it as a client. " +
+            "Discovery is advisory: device names and hello fingerprints are not authenticated. " +
+            "Compare the certificate fingerprint directly with the host before pairing.");
+        var searchPort = Field("Discovery port:", "47820");
+        var searchActions = new WrapPanel();
+        var find = ActionButton("Find WorkOps on my network");
+        var cancel = ActionButton("Cancel");
+        cancel.IsEnabled = false;
+        searchActions.Children.Add(find);
+        searchActions.Children.Add(cancel);
+        SettingsContentPanel.Children.Add(searchActions);
+        var peerStatus = StatusLine(discovery == null
+            ? "Discovery is unavailable in this session. Restart WorkOps after updating."
+            : "Ready to search. Sharing must be enabled on the host.");
+        var peers = new ListBox
+        {
+            MaxHeight = 200, Background = GetControlBackgroundBrush(), Foreground = GetForegroundBrush(),
+            BorderBrush = GetControlBorderBrush(), Margin = new Thickness(0, 0, 0, 12)
+        };
+        System.Windows.Automation.AutomationProperties.SetName(peers, "Discovered WorkOps hosts");
+        SettingsContentPanel.Children.Add(peers);
+        var peerFingerprint = Field("Selected host's advertised fingerprint (verify on host):", "", readOnly: true);
+        var peerKey = new PasswordBox
+        {
+            FontSize = 14, Padding = new Thickness(8), Background = GetControlBackgroundBrush(),
+            Foreground = GetForegroundBrush(), BorderBrush = GetControlBorderBrush(),
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        SettingsContentPanel.Children.Add(new TextBlock
+        {
+            Text = "Selected host's API key:", Foreground = GetForegroundBrush(),
+            FontSize = 14, Margin = new Thickness(0, 0, 0, 4)
+        });
+        System.Windows.Automation.AutomationProperties.SetName(peerKey, "Selected host's API key");
+        SettingsContentPanel.Children.Add(peerKey);
+        var pair = ActionButton("Test & pair selected host");
+        SettingsContentPanel.Children.Add(pair);
+        bool paired = false;
+        DiscoveredPeer? SelectedPeer() => (peers.SelectedItem as ListBoxItem)?.Tag as DiscoveredPeer;
+        updateControls = () =>
+        {
+            bool idle = operationCts == null;
+            find.IsEnabled = idle && discovery != null && !paired;
+            searchPort.IsEnabled = peers.IsEnabled = peerKey.IsEnabled = idle && !paired;
+            cancel.IsEnabled = !idle;
+            pair.IsEnabled = idle && !paired && !hostBusy && hostInfo != null && !hostInfo.Enabled
+                && SelectedPeer() != null && !string.IsNullOrWhiteSpace(peerKey.Password);
+            bool hostIdle = !hostBusy && idle && !paired;
+            share.IsEnabled = hostIdle && hostInfo != null && (canHost || hostInfo.Enabled);
+            portBox.IsEnabled = nameBox.IsEnabled = hostIdle && canHost;
+            apply.IsEnabled = generate.IsEnabled = hostIdle && hostInfo != null && canHost;
+            refresh.IsEnabled = hostIdle;
+            copyFingerprint.IsEnabled = !string.IsNullOrWhiteSpace(fingerprint.Text);
+        };
+        peers.SelectionChanged += (_, _) =>
+        {
+            peerKey.Clear();
+            peerFingerprint.Text = SelectedPeer()?.Hello.CertFingerprint ?? "";
+            updateControls();
+        };
+        peerKey.PasswordChanged += (_, _) => updateControls();
+        cancel.Click += (_, _) => operationCts?.Cancel();
+        find.Click += async (_, _) =>
+        {
+            if (discovery == null || !ReadPort(searchPort, peerStatus, out var port)) return;
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(viewToken);
+            operationCts = cts;
+            peers.Items.Clear();
+            peerFingerprint.Clear();
+            updateControls();
+            peerStatus.Text = "Searching the local network…";
+            try
+            {
+                var results = await discovery.FindAsync(port, cts.Token);
+                cts.Token.ThrowIfCancellationRequested();
+                foreach (var peer in results)
+                    peers.Items.Add(new ListBoxItem
+                    {
+                        Tag = peer, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                        Content = new TextBlock
+                        {
+                            Text = $"{peer.Hello.InstanceName} — {peer.Hello.Platform} {peer.Hello.AppVersion}\n" +
+                                $"{peer.BaseUrl}\nInstance ID: {peer.Hello.InstanceId}",
+                            TextWrapping = TextWrapping.Wrap, Foreground = GetForegroundBrush()
+                        }
+                    });
+                peerStatus.Text = results.Count == 0
+                    ? "No hosts found. Check sharing, port, firewall, Local Network permission and Wi-Fi isolation."
+                    : $"Found {results.Count} host(s). Select one, enter its API key, then test and pair.";
+            }
+            catch (OperationCanceledException)
+            {
+                if (!viewToken.IsCancellationRequested) peerStatus.Text = "Search cancelled.";
+            }
+            catch (Exception)
+            {
+                if (!viewToken.IsCancellationRequested)
+                    peerStatus.Text = "Search failed. Check the network and port, then try again.";
+            }
+            finally
+            {
+                operationCts = null;
+                if (!viewToken.IsCancellationRequested) updateControls();
+            }
+        };
+        pair.Click += async (_, _) =>
+        {
+            var peer = SelectedPeer();
+            if (peer == null || string.IsNullOrWhiteSpace(peer.Hello.CertFingerprint))
+            {
+                peerStatus.Text = "Select a host with a certificate fingerprint before pairing.";
+                return;
+            }
+            if (MessageBox.Show(this,
+                $"Verify this fingerprint directly in Settings on the intended host:\n\n" +
+                $"{peer.Hello.InstanceName}\n{peer.BaseUrl}\n\n{peer.Hello.CertFingerprint}\n\n" +
+                "Discovery hello is unauthenticated (trust on first use). A matching name is not proof of identity. " +
+                "Continue only if the full fingerprint matches the host.\n\n" +
+                "Pairing tests the key, saves this connection, and selects Local + Sync. Restart is required.",
+                "Verify host certificate fingerprint", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(viewToken);
+            operationCts = cts;
+            updateControls();
+            peerStatus.Text = "Testing and pairing with host…";
+            try
+            {
+                await manager.PairAsync(peer.BaseUrl, peerKey.Password, cts.Token,
+                    expectedFingerprint: peer.Hello.CertFingerprint);
+                paired = true;
+                _peerPairedRestartRequired = true;
+                peerKey.Clear();
+                if (!viewToken.IsCancellationRequested)
+                    peerStatus.Text = "Paired. Local + Sync and credentials are saved. Restart WorkOps, then use " +
+                        "Sync Now / Sync & Conflicts below. Do not save the Flask connection over this pairing.";
+            }
+            catch (OperationCanceledException)
+            {
+                if (!viewToken.IsCancellationRequested)
+                    peerStatus.Text = "Pairing cancelled. If settings were already saved, restart before retrying.";
+            }
+            catch (Exception)
+            {
+                if (!viewToken.IsCancellationRequested)
+                    peerStatus.Text = "Pairing failed. Recheck the API key and host fingerprint. " +
+                        "A regenerated host key requires pairing again.";
+            }
+            finally
+            {
+                operationCts = null;
+                if (!viewToken.IsCancellationRequested) updateControls();
+            }
+        };
+        _clearPeerSecrets = () => { keyBox.Clear(); peerKey.Clear(); };
+        updateControls();
+        _ = RefreshHostAsync();
+    }
     private T? TryGetService<T>() where T : class
     {
         try

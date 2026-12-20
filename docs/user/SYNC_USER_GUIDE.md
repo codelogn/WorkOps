@@ -1,5 +1,105 @@
 # WinWork Sync — User Guide
 
+## Local network sync (desktop peers)
+
+LAN sync connects a WorkOps client to another WorkOps desktop host on a trusted
+local network. It uses a host API key and a verified certificate fingerprint,
+**not** the Flask server username/password. Pairing selects **Local + Sync
+(Hybrid)**; restart the client before using sync. No Flask deployment is needed
+for this path. The host must use **Local Only**; a device already paired to an
+upstream peer/server cannot also host.
+
+### 1. Share the host
+
+1. On the device holding the local data, use **Local Only (Offline)** mode
+   (restart after a mode change), then open **Settings → Data & Storage →
+   Remote API** and find **Local Network Sync**. This page is available in
+   editions that include Remote API & Sync.
+2. Choose an **Instance name** and **LAN port** (default **47820**).
+3. Check **Share on local network**. Read and accept the private-network warning.
+   The checkbox applies immediately; use **Apply sharing settings** after editing
+   the port/name. **Refresh status** shows whether sharing is enabled, actually
+   running, or has an error. Enabled does not by itself mean running.
+4. If Windows Firewall asks, allow WorkOps on a **trusted private network only**.
+   On macOS, allow WorkOps under **System Settings → Privacy & Security → Local
+   Network**. Both devices need to be reachable on the same LAN; guest Wi-Fi or
+   access-point isolation can prevent discovery.
+5. Select **Generate / regenerate API key**, confirm replacement, and securely
+   save the displayed key. Use **Copy new API key** to transfer it privately.
+   Also use **Copy fingerprint** for the host certificate fingerprint.
+
+**The host stores only the API-key hash.** The plaintext is shown only immediately
+after generation/regeneration and disappears when you leave the page or close
+Settings. You cannot reveal an old key. If it is lost, regenerate it and pair
+clients again. Regeneration invalidates the old key. Do not put keys in chat,
+screenshots, logs or bug reports; clear the clipboard after transferring one.
+
+Keep the host running while clients sync. Unchecking **Share on local network**
+stops sharing; it does not delete your local data. Do not forward the port on
+your router or expose it to the internet.
+
+### 2. Find, verify and pair a client
+
+1. On the other device, open the same settings page and find **Find WorkOps on my
+   network**.
+2. Set **Discovery port** to the host's LAN port and click **Find WorkOps on my
+   network**. **Cancel** stops an active search; navigating away also cancels it.
+3. Select the intended result. Results show the instance name, platform/version,
+   address and instance ID. Paste its API key into **Selected host's API key**.
+4. Click **Test & pair selected host**. Compare the **entire fingerprint** in the
+   confirmation with the fingerprint shown directly in the host's Settings
+   (or obtained from the host over another trusted channel). Choose **No** if it
+   differs or cannot be verified.
+5. On success, credentials are saved through the operating-system secret store
+   and the client is set to **Local + Sync**. **Restart WorkOps**. Use the existing
+   **Sync Now** and **Sync & Conflicts** controls for subsequent sync operations.
+
+Discovery's hello information is unauthenticated: matching names, addresses or
+advertised fingerprints alone do not establish identity. The confirmation is a
+trust-on-first-use step, and pairing checks the actual TLS certificate against
+the confirmed fingerprint before saving the connection. Do not bypass a mismatch.
+If the host certificate changes, verify it on the host and pair again.
+
+Pairing tests the connection; it is not a report that every item has synced.
+The legacy Flask **Upload All Local Data** / **Download All Remote Data** actions
+are not the LAN initial-sync flow. Do not save a Flask connection over a peer
+pairing unless you intend to switch back to the Flask server.
+
+### LAN data and conflicts
+
+LAN connections use **encrypted HTTPS only**, with no HTTP fallback. The peer
+sync scope is the existing 16 entity types: links, tags, apps, app steps, app
+triggers, app versions, app execution logs, app setting/app settings records,
+notifications, hot navs, hot nav roots, component types, component instances,
+instance versions and step connections. Machine-local `PeerSync.*` settings are
+excluded.
+
+Use **Sync & Conflicts** after restarting into Local + Sync. LAN conflicts
+support **Keep Server**, **Keep Client**, and **Merge**; **Save As Copy** is not
+supported. If the host deleted an item, **Keep Client** cannot resurrect it:
+make a local copy first if you need its contents, then accept the deletion.
+Keep a backup before the first sync and review the sync result; pairing success
+alone does not establish data convergence.
+
+### LAN troubleshooting
+
+| Problem | Check |
+|---|---|
+| No hosts found | Host sharing is running; discovery port matches the host; both devices are reachable; private-network firewall access / macOS Local Network permission is allowed; guest-network isolation is off. |
+| Enabled but not running | Read the lifecycle status/error, check for a port already in use, then apply sharing settings or refresh status. |
+| Pairing fails | Verify the full host fingerprint and API key. A regenerated key requires pairing again. Never include the key in a support report. |
+| Mode change has not taken effect | Restart WorkOps after pairing. |
+| Host is offline or sharing is disabled | Work locally, then retry sync when the host is reachable. |
+
+Disable sharing on a device before pairing it as a client.
+
+The sections below describe the **existing Flask/JWT server workflow**. They
+must not be read as a claim that every legacy migration/conflict action has been
+verified against a LAN peer.
+
+---
+
+
 ## Overview
 
 WinWork supports three storage modes that let you choose how and where your data lives. Whether you want a fully offline experience, a cloud-only setup, or a hybrid that works offline and syncs when connected — WinWork has you covered.

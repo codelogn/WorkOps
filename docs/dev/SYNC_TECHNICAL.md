@@ -1,5 +1,120 @@
 # WinWork Sync — Developer Technical Documentation
 
+## LAN desktop peer path
+
+The desktop settings page also supports a LAN peer host, independently of the
+legacy Flask/JWT server described in the remainder of this document. A paired
+client uses the existing `LocalWithSync` mode and existing sync UI after restart;
+hosting and pairing are separate actions. Hosting is restricted to `LocalOnly`;
+`RemoteOnly` and upstream `LocalWithSync` cannot host, avoiding source-of-truth loops. The peer modules must be registered
+even when starting in local-only mode. Settings uses `TryGetService` and shows an
+unavailable state if the manager/discovery module is absent.
+
+### Settings-to-core interface
+
+Namespace: `WinWork.Core.PeerSync`.
+
+```csharp
+// PeerSyncManager
+Task<PeerHostInfo> GetInfoAsync();
+Task<PeerHostInfo> SetEnabledAsync(bool enabled, int port, string instanceName);
+Task<string> RegenerateApiKeyAsync();
+Task PairAsync(string baseUrl, string apiKey, CancellationToken ct = default,
+    string? expectedFingerprint = null);
+
+// PeerDiscoveryService
+Task<IReadOnlyList<DiscoveredPeer>> FindAsync(
+    int port = 47820, CancellationToken ct = default);
+```
+
+- `PeerHostInfo`: `Enabled`, `Running`, `Port`, `InstanceName`, `InstanceId`,
+  `Fingerprint`, nullable `Error`. The UI distinguishes configured/enabled from
+  a listener actually running. Port validation is 1–65535, default 47820.
+- `DiscoveredPeer`: `BaseUrl`, `Hello`. The UI displays
+  `Hello.InstanceName`, `InstanceId`, `Platform`, `AppVersion`, and
+  `CertFingerprint`.
+- `SetEnabledAsync` owns persistence and start/stop/reconfigure lifecycle; the
+  view does not maintain a second settings store. First enable asks the user
+  to confirm private-network firewall / macOS Local Network permission guidance.
+- `RegenerateApiKeyAsync` is an explicit confirmed replacement operation.
+  The host persists only a hash; the return value is the only plaintext display
+  opportunity. Settings keeps it in the current page only, offers copy, and
+  clears it on navigation/close. Lost keys require regeneration and re-pairing.
+- `FindAsync` and pairing use linked cancellation tokens for **Cancel** and
+  page/window lifetime. The view does not log key-bearing exception details.
+- `PairAsync` tests host authentication using `X-WorkOps-Api-Key` at
+  `/api/peer/status`, verifies/pins the actual TLS certificate, saves client
+  credentials via `ISecretStorage`, and persists `LocalWithSync`.
+  The view passes `expectedFingerprint: peer.Hello.CertFingerprint` after an
+  explicit user verification prompt, then tells the user to restart. Settings
+  never stores the API key in generic key/value settings or the Flask password
+  field.
+
+### Trust and operational constraints
+
+Discovery hello is **unauthenticated advisory data**, not an authenticated
+identity assertion. Users must compare the complete advertised fingerprint with
+the host's Settings via a trusted channel. The manager must bind the pairing TLS
+connection to the passed expected fingerprint before using/saving the credential;
+merely pinning whatever certificate is first observed is not sufficient to honor
+the confirmation. The prompt defaults to **No**. Fingerprint mismatches must fail,
+not silently rotate trust.
+
+LAN sharing is for trusted private networks. Do not expose the host port to the
+internet. Windows Firewall permission and macOS Local Network permission are
+operating-system actions, not permissions the Windows UI can grant itself.
+The host must remain running and reachable. A successful pairing only verifies
+connection/authentication/configuration; it does not prove data convergence.
+
+`IStorageConfiguration.UsePeerSync` distinguishes a paired LAN connection from
+Flask/JWT mode; `PeerFingerprint` and `PeerInstanceId` identify the pinned peer.
+The manager uses `SetPeerConfigAsync(baseUrl, fingerprint, instanceId)` and stores
+the key separately. Settings disables the legacy bulk buttons for peer mode and
+requires restart before using sync after a new pairing.
+
+The peer path uses the existing sync entity allowlist; `PeerSync.*` local
+configuration must not be replicated as application settings. Legacy Flask bulk
+upload/download actions are not the LAN initial-sync protocol. Do not infer LAN
+payload, delete, relationship, conflict-resolution, lock or convergence
+guarantees from the historical Flask descriptions below.
+
+### LAN data contract (separate from Flask)
+
+- HTTPS is required; there is no cleartext HTTP fallback.
+- The peer path supports the 16 existing `SyncEntityTypes` listed in the legacy
+  section below, excluding machine-local `PeerSync.*` appsettings.
+- The LAN SyncService adapter maintains host/local ID mapping rather than
+  assuming that independent SQLite databases share integer primary keys.
+- Pull cursors are independent of push acknowledgements: acknowledging a local
+  push must not advance a pull cursor past unseen host changes.
+- LAN conflict resolution supports KeepServer, KeepClient and Merge. SaveAsCopy
+  is explicitly rejected. KeepClient is rejected for a host-deleted item; the
+  user must copy locally before accepting deletion if they want to retain it.
+
+These are peer-path contracts, not a claim that the legacy Flask adapter was
+repaired or that the manual acceptance cases below have passed.
+
+### Verification boundary
+
+The Windows settings code-behind is exempt from xUnit tests under the repository
+test policy. A Linux WPF cross-build can check references but cannot exercise
+native controls, firewall prompts, discovery or a two-device pairing. Before
+release, verify on real supported desktops:
+
+- Enable/disable/reconfigure, restart, occupied-port error and status refresh.
+- First enable warning, one-time key display/copy, navigation/close clearing,
+  regeneration invalidating the old key, and fingerprint copy.
+- Empty discovery results, cancellation (including navigation/close), host
+  selection, incorrect key, fingerprint mismatch, and successful pairing.
+- Restart into LocalWithSync; exercise the implemented entity/data sync contract
+  separately from pairing and retain the ordinary Flask/JWT UI path.
+
+This checklist is an acceptance plan, **not a claim these runtime cases passed**.
+The remaining sections document the legacy Flask implementation and protocol.
+
+---
+
+
 ## Architecture Overview
 
 WinWork's sync system implements a **local-first, bidirectional sync** architecture with server-side locking, per-entity conflict tracking, and 3 configurable storage modes. The design prioritizes offline resilience and data safety.
