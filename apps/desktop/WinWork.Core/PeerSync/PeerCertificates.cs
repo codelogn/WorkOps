@@ -92,9 +92,12 @@ public sealed class PeerCertificateStore(string directory)
     // Schannel cannot use an ephemeral private-key import for TLS server credentials.
     // UserKeySet lets Windows materialize the key for Schannel for the certificate's
     // lifetime; omitting PersistKeySet leaves cleanup to certificate disposal.
-    // Unix TLS supports a truly ephemeral key, so keep it off disk there.
-    internal static X509KeyStorageFlags StorageFlags(bool isWindows) =>
-        isWindows ? X509KeyStorageFlags.UserKeySet : X509KeyStorageFlags.EphemeralKeySet;
+    // Apple's keychain backend does not support EphemeralKeySet. DefaultKeySet
+    // creates a temporary keychain import managed by certificate disposal.
+    // Linux supports a truly ephemeral key, so keep it off disk there.
+    internal static X509KeyStorageFlags StorageFlags(bool isWindows, bool isMacOS = false) =>
+        isWindows ? X509KeyStorageFlags.UserKeySet :
+        isMacOS ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet;
 
     private static X509Certificate2 Load(string path)
     {
@@ -103,7 +106,7 @@ public sealed class PeerCertificateStore(string directory)
             throw new IOException("Peer certificate file must not be a symbolic link.");
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        var cert = X509CertificateLoader.LoadPkcs12FromFile(path, null, StorageFlags(OperatingSystem.IsWindows()));
+        var cert = X509CertificateLoader.LoadPkcs12FromFile(path, null, StorageFlags(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS()));
         if (!cert.HasPrivateKey || cert.NotAfter.ToUniversalTime() <= DateTime.UtcNow ||
             cert.NotBefore.ToUniversalTime() > DateTime.UtcNow)
         {
