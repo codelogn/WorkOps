@@ -25,6 +25,11 @@ public class SettingsService : ISettingsService
         { "Mac.Weather.Enabled", "false" },
         { "Mac.RecentItems.Enabled", "false" },
 #endif
+        { "PeerSync.Enabled", "false" },
+        { "PeerSync.Port", "47820" },
+        { "PeerSync.InstanceName", "" },
+        { "PeerSync.InstanceId", "" },
+        { "PeerSync.ApiKeyHash", "" },
         { "Theme", "Dark" },
         { "GlobalHotkey", "Ctrl+Alt+L" },
         { "Hotkey.GlobalSearch", "Ctrl+Shift+W" },

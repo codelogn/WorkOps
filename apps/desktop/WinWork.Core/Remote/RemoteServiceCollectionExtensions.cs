@@ -28,10 +28,14 @@ public static class RemoteServiceCollectionExtensions
         services.AddSingleton<IRemoteApiClient>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<WinWorkApiClient>>();
-            var httpClient = new HttpClient();
+            var httpClient = config.UsePeerSync
+                ? new HttpClient(WinWork.Core.PeerSync.PeerCertificatePin.CreateHandler(config.PeerFingerprint ?? "")) { Timeout = TimeSpan.FromSeconds(30) }
+                : new HttpClient();
             var client = new WinWorkApiClient(httpClient, logger);
             if (!string.IsNullOrEmpty(config.ApiBaseUrl))
                 client.SetBaseUrl(config.ApiBaseUrl);
+            if (config.UsePeerSync)
+                client.SetApiKeyProvider(() => sp.GetRequiredService<ISecretStorage>().RetrieveAsync(WinWork.Core.PeerSync.PeerSyncManager.CredentialKey(config.PeerInstanceId ?? "")));
             return client;
         });
 
@@ -106,10 +110,14 @@ public static class RemoteServiceCollectionExtensions
         services.AddSingleton<IRemoteApiClient>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<WinWorkApiClient>>();
-            var httpClient = new HttpClient();
+            var httpClient = config.UsePeerSync
+                ? new HttpClient(WinWork.Core.PeerSync.PeerCertificatePin.CreateHandler(config.PeerFingerprint ?? "")) { Timeout = TimeSpan.FromSeconds(30) }
+                : new HttpClient();
             var client = new WinWorkApiClient(httpClient, logger);
             if (!string.IsNullOrEmpty(config.ApiBaseUrl))
                 client.SetBaseUrl(config.ApiBaseUrl);
+            if (config.UsePeerSync)
+                client.SetApiKeyProvider(() => sp.GetRequiredService<ISecretStorage>().RetrieveAsync(WinWork.Core.PeerSync.PeerSyncManager.CredentialKey(config.PeerInstanceId ?? "")));
             return client;
         });
 

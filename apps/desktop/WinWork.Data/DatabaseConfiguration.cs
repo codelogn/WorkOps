@@ -29,7 +29,7 @@ public static class DatabaseConfiguration
     /// Increment when <see cref="EnsureSchemaUpdatesAsync"/> gains new required steps.
     /// Stored in App.SchemaRevision setting to detect pending manual schema work.
     /// </summary>
-    public const int SchemaRevision = 5;
+    public const int SchemaRevision = 6;
 
     /// <summary>
     /// Configuration file name for database path override
@@ -885,6 +885,16 @@ public static class DatabaseConfiguration
         catch (Exception ex)
         {
             result.AddFailure("ComponentTypes.ConfigSchema", ex.Message);
+        }
+
+        try
+        {
+            await PeerSyncSchema.EnsureAsync(context);
+            result.AddSuccess("LAN peer sync versions and triggers");
+        }
+        catch (Exception ex)
+        {
+            result.AddFailure("LAN peer sync versions and triggers", ex.Message);
         }
 
         return result;

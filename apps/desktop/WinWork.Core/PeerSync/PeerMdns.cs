@@ -1,0 +1,196 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace WinWork.Core.PeerSync;
+
+internal static class PeerLanNetwork
+{
+    internal static readonly IPAddress Group = IPAddress.Parse("224.0.0.251");
+    internal static readonly IPEndPoint Multicast = new(Group, 5353);
+
+    internal static IReadOnlyList<IPAddress> Addresses() =>
+        NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up &&
+                n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
+            .Select(a => a.Address).Distinct().Take(8).ToArray();
+
+    internal static IReadOnlyList<Uri> SubnetCandidates(IEnumerable<IPAddress> addresses, int port)
+    {
+        var own = addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork).ToHashSet();
+        var prefixes = own.Select(a => string.Join('.', a.GetAddressBytes().Take(3))).Distinct().Take(4);
+        return prefixes.SelectMany(prefix => Enumerable.Range(1, 254)
+                .Select(last => IPAddress.Parse($"{prefix}.{last}")))
+            .Where(a => !own.Contains(a) && !IPAddress.IsLoopback(a))
+            .Select(a => new Uri($"https://{a}:{port}/")).ToArray();
+    }
+
+    internal static UdpClient Open(IReadOnlyList<IPAddress> addresses)
+    {
+        var client = new UdpClient(AddressFamily.InterNetwork);
+        try
+        {
+            client.ExclusiveAddressUse = false;
+            client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            client.Client.Bind(new IPEndPoint(IPAddress.Any, 5353));
+            client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
+            var joined = 0;
+            foreach (var address in addresses)
+                try { client.JoinMulticastGroup(Group, address); joined++; }
+                catch (SocketException) { }
+            if (joined == 0) throw new SocketException((int)SocketError.NetworkUnreachable);
+            return client;
+        }
+        catch { client.Dispose(); throw; }
+    }
+
+    internal static async Task MulticastAsync(UdpClient client, byte[] packet, IReadOnlyList<IPAddress> addresses,
+        CancellationToken cancellationToken)
+    {
+        foreach (var address in addresses)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, address.GetAddressBytes());
+                await client.SendAsync(packet, Multicast, cancellationToken).ConfigureAwait(false);
+            }
+            catch (SocketException) { }
+        }
+    }
+}
+
+/// <summary>
+/// IPv4 DNS-SD advertiser. Unique labels derive from the installation ID (not a user-controlled
+/// DNS name); identity remains in HTTPS hello. Dispose sends best-effort TTL-zero goodbye.
+/// If multicast cannot bind, construction fails so the host can log this and use /24 discovery.
+/// </summary>
+public sealed class PeerMdnsAdvertiser : IDisposable
+{
+    private readonly UdpClient _client;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _loop;
+    private readonly IReadOnlyList<IPAddress> _addresses;
+    private readonly string _label;
+    private readonly int _port;
+    private int _disposed;
+
+    public PeerMdnsAdvertiser(PeerHello hello, int port = 47820)
+    {
+        ArgumentNullException.ThrowIfNull(hello);
+        if (!hello.IsValid()) throw new ArgumentException("Invalid peer hello.", nameof(hello));
+        if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
+        _port = port;
+        _label = "workops-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hello.InstanceId)))[..24].ToLowerInvariant();
+        _addresses = PeerLanNetwork.Addresses();
+        _client = PeerLanNetwork.Open(_addresses);
+        _loop = RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            var announcement = PeerMdnsProtocol.Announcement(_label, _label, _port, _addresses);
+            await PeerLanNetwork.MulticastAsync(_client, announcement, _addresses, _stop.Token).ConfigureAwait(false);
+            // Two unsolicited announcements, then refresh well before the 120-second TTL.
+            var refresh = Task.Delay(TimeSpan.FromSeconds(1), _stop.Token);
+            var receive = _client.ReceiveAsync(_stop.Token).AsTask();
+            var lastResponse = Environment.TickCount64 - 1000;
+            while (!_stop.IsCancellationRequested)
+            {
+                if (await Task.WhenAny(receive, refresh).ConfigureAwait(false) == refresh)
+                {
+                    await refresh.ConfigureAwait(false);
+                    await PeerLanNetwork.MulticastAsync(_client, announcement, _addresses, _stop.Token).ConfigureAwait(false);
+                    refresh = Task.Delay(TimeSpan.FromSeconds(60), _stop.Token);
+                    continue;
+                }
+                var result = await receive.ConfigureAwait(false);
+                receive = _client.ReceiveAsync(_stop.Token).AsTask();
+                var packet = PeerMdnsProtocol.Parse(result.Buffer);
+                if (packet is not { IsResponse: false } ||
+                    !packet.Questions.Any(q => q.Equals(PeerMdnsProtocol.Service, StringComparison.OrdinalIgnoreCase) ||
+                        q.Equals($"{_label}.{PeerMdnsProtocol.Service}", StringComparison.OrdinalIgnoreCase) ||
+                        q.Equals($"{_label}.local", StringComparison.OrdinalIgnoreCase)) ||
+                    Environment.TickCount64 - lastResponse < 1000)
+                    continue;
+                lastResponse = Environment.TickCount64;
+                if (packet.WantsUnicast || result.RemoteEndPoint.Port != 5353)
+                {
+                    var response = PeerMdnsProtocol.Announcement(_label, _label, _port, _addresses, id: packet.Id);
+                    await _client.SendAsync(response, result.RemoteEndPoint, _stop.Token).ConfigureAwait(false);
+                }
+                else await PeerLanNetwork.MulticastAsync(_client, announcement, _addresses, _stop.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException) { }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _stop.Cancel();
+        try { _loop.GetAwaiter().GetResult(); }
+        finally
+        {
+            try
+            {
+                using var goodbye = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+                PeerLanNetwork.MulticastAsync(_client,
+                    PeerMdnsProtocol.Announcement(_label, _label, _port, _addresses, ttl: 0),
+                    _addresses, goodbye.Token).GetAwaiter().GetResult();
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException) { }
+            _client.Dispose();
+            _stop.Dispose();
+        }
+    }
+}
+
+internal sealed class PeerMdnsBrowser
+{
+    internal async Task<IReadOnlyList<Uri>> FindAsync(CancellationToken cancellationToken)
+    {
+        var addresses = PeerLanNetwork.Addresses();
+        using var socket = PeerLanNetwork.Open(addresses);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        var records = new Dictionary<string, (PeerMdnsProtocol.Record Value, long Expires)>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            await PeerLanNetwork.MulticastAsync(socket, PeerMdnsProtocol.Query(), addresses, deadline.Token).ConfigureAwait(false);
+            while (true)
+            {
+                var packet = PeerMdnsProtocol.Parse((await socket.ReceiveAsync(deadline.Token).ConfigureAwait(false)).Buffer);
+                if (packet is not { IsResponse: true }) continue;
+                foreach (var record in packet.Records)
+                {
+                    var key = $"{record.Name}/{record.Type}/{record.Target}/{record.Address}";
+                    if (record.Ttl == 0) records.Remove(key);
+                    else if (records.Count < 512 || records.ContainsKey(key))
+                        records[key] = (record, Environment.TickCount64 + record.Ttl * 1000L);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+        cancellationToken.ThrowIfCancellationRequested();
+        return Candidates(records.Values.Where(r => r.Expires > Environment.TickCount64).Select(r => r.Value));
+    }
+
+    internal static IReadOnlyList<Uri> Candidates(IEnumerable<PeerMdnsProtocol.Record> records)
+    {
+        var all = records.ToArray();
+        return (from ptr in all
+                where ptr.Type == 12 && ptr.Name.Equals(PeerMdnsProtocol.Service, StringComparison.OrdinalIgnoreCase) && ptr.Ttl > 0
+                from srv in all
+                where srv.Type == 33 && srv.Name.Equals(ptr.Target, StringComparison.OrdinalIgnoreCase) && srv.Port is > 0 and <= 65535 && srv.Ttl > 0
+                from a in all
+                where a.Type == 1 && a.Address != null && a.Name.Equals(srv.Target, StringComparison.OrdinalIgnoreCase) && a.Ttl > 0
+                select new Uri($"https://{a.Address}:{srv.Port}/")).Distinct().Take(256).ToArray();
+    }
+}

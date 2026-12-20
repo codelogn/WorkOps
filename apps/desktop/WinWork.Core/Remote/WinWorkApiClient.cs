@@ -26,7 +26,16 @@ public class WinWorkApiClient : IRemoteApiClient
     private string? _storedUsername;
     private string? _storedPassword;
     
-    public bool IsAuthenticated => _accessToken != null && _tokenExpiry > DateTime.UtcNow;
+    private Func<Task<string?>>? _apiKeyProvider;
+    public bool IsAuthenticated => _apiKeyProvider != null || (_accessToken != null && _tokenExpiry > DateTime.UtcNow);
+
+    public void SetApiKey(string key) => SetApiKeyProvider(() => Task.FromResult<string?>(key));
+    public void SetApiKeyProvider(Func<Task<string?>> provider)
+    {
+        _apiKeyProvider = provider;
+        _accessToken = null; _refreshToken = null;
+        _storedUsername = null; _storedPassword = null;
+    }
     
     public WinWorkApiClient(HttpClient httpClient, ILogger<WinWorkApiClient> logger)
     {
@@ -48,6 +57,7 @@ public class WinWorkApiClient : IRemoteApiClient
     
     public async Task<bool> LoginAsync(string username, string password)
     {
+        _apiKeyProvider = null;
         // Always store credentials so EnsureAuthenticatedAsync can retry later
         // even if this attempt fails (e.g. server was down at startup)
         _storedUsername = username;
@@ -170,7 +180,14 @@ public class WinWorkApiClient : IRemoteApiClient
             
             var request = new HttpRequestMessage(method, endpoint);
             
-            if (_accessToken != null)
+            if (_apiKeyProvider != null)
+            {
+                if (_httpClient.BaseAddress?.Scheme != "https") throw new InvalidOperationException("LAN API keys may only be sent over pinned HTTPS.");
+                var key = await _apiKeyProvider();
+                if (string.IsNullOrEmpty(key)) throw new InvalidOperationException("Peer API key is missing. Pair again in Settings.");
+                request.Headers.Add("X-WorkOps-Api-Key", key);
+            }
+            else if (_accessToken != null)
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
             }
@@ -184,7 +201,7 @@ public class WinWorkApiClient : IRemoteApiClient
             var response = await _httpClient.SendAsync(request);
             
             // Handle 401 - try token refresh, then re-login
-            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            if (_apiKeyProvider == null && response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {
                 if (await RefreshTokenAsync() || (_storedUsername != null && await LoginAsync(_storedUsername!, _storedPassword!)))
                 {
@@ -229,12 +246,16 @@ public class WinWorkApiClient : IRemoteApiClient
         catch (Exception ex)
         {
             _logger.LogError(ex, "API request failed: {Method} {Endpoint}", method, endpoint);
-            return new ApiResponse<T> { Success = false, Error = ex.Message, StatusCode = 0 };
+            var error = ex.Message;
+            for (Exception? cause = ex; cause != null; cause = cause.InnerException)
+                if (cause is WinWork.Core.PeerSync.PeerCertificateChangedException) error = cause.Message;
+            return new ApiResponse<T> { Success = false, Error = error, StatusCode = 0 };
         }
     }
     
     private async Task EnsureAuthenticatedAsync()
     {
+        if (_apiKeyProvider != null) return;
         // If we have a token that's about to expire, try refreshing it first
         if (_accessToken != null && _tokenExpiry <= DateTime.UtcNow.AddMinutes(5))
         {

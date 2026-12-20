@@ -906,7 +906,7 @@ public partial class App : Application
 
                             // Auto-login if credentials are stored
                             var config = StorageConfiguration.GetStartupConfig();
-                            if (!string.IsNullOrEmpty(config.ApiUsername) && !string.IsNullOrEmpty(config.ApiPassword))
+                            if (!config.UsePeerSync && !string.IsNullOrEmpty(config.ApiUsername) && !string.IsNullOrEmpty(config.ApiPassword))
                             {
                                 try
                                 {
@@ -1822,6 +1822,13 @@ public partial class App : Application
                 FileLogger.Log($"ERROR: Browser Bridge start failed: {bridgeEx.Message}", Microsoft.Extensions.Logging.LogLevel.Error);
             }
 
+            try
+            {
+                var peer = _host.Services.GetService<WinWork.Core.PeerSync.PeerSyncManager>();
+                if (peer != null) await peer.RestoreAsync();
+            }
+            catch (Exception ex) { FileLogger.Log($"LAN peer host start failed: {ex.Message}", Microsoft.Extensions.Logging.LogLevel.Error); }
+
             // Start ReminderService for ToDo and other reminder notifications
             try
             {
@@ -2026,6 +2033,13 @@ public partial class App : Application
         }
         catch { }
 
+        try
+        {
+            var peer = _host?.Services.GetService<WinWork.Core.PeerSync.PeerSyncManager>();
+            if (peer != null) await peer.StopAsync();
+        }
+        catch { }
+
         // Release the Browser Bridge port before the host is torn down
         try
         {
@@ -2079,6 +2093,11 @@ public partial class App : Application
                         break;
                 }
                 
+                services.AddSingleton<WinWork.Core.PeerSync.PeerSyncStore>();
+                services.AddSingleton<WinWork.Core.PeerSync.PeerSyncHost>();
+                services.AddSingleton<WinWork.Core.PeerSync.PeerSyncManager>();
+                services.AddSingleton<WinWork.Core.PeerSync.PeerDiscoveryService>();
+
                 // Configure UI services
                 services.AddWinWorkUI();
                 
