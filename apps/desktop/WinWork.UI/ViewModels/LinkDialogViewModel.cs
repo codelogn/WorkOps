@@ -30,6 +30,8 @@ public class LinkDialogViewModel : ViewModelBase
     // SelectedLinkTypeItem removed: selection is driven by SelectedLinkType enum
     private bool _isEditMode;
     private Link? _originalLink;
+    public string CreatedTimestamp => WinWork.Core.Utils.ItemTimestampFormatter.Format(_originalLink?.CreatedAt ?? DateTime.MinValue);
+    public string UpdatedTimestamp => WinWork.Core.Utils.ItemTimestampFormatter.Format(_originalLink?.UpdatedAt ?? DateTime.MinValue);
     private LinkTreeItemViewModel? _parentItem;
     private LinkTreeItemViewModel? _selectedParent;
     private string _terminalShell = string.Empty;
@@ -1106,6 +1108,8 @@ public class LinkDialogViewModel : ViewModelBase
         
         // First set edit state and selected type so UI bindings react immediately
         _originalLink = link;
+        OnPropertyChanged(nameof(CreatedTimestamp));
+        OnPropertyChanged(nameof(UpdatedTimestamp));
         IsEditMode = true;
 
         // Set the SelectedLinkType early to drive UI visibility and ComboBox selection

@@ -48,6 +48,9 @@ public class HeadlessViewsTests
             await workspace.SaveQuickNoteAsync("Plan the next release\nKeep the first version focused.");
             await main.RefreshAsync();
             await Capture(main, "main-library", output, preferences);
+            var rowTexts = main.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            Assert.Equal(3, rowTexts.Count(t => t.StartsWith("Created ")));
+            Assert.Equal(3, rowTexts.Count(t => t.StartsWith("Updated ")));
             var search = main.GetVisualDescendants().OfType<TextBox>().Single();
             search.Text = "Avalonia";
             await Task.Delay(30);
@@ -62,6 +65,9 @@ public class HeadlessViewsTests
             var editor = new LinkEditorWindow(workspace, (await workspace.ReadLibraryAsync()).First(l => l.Type == LinkType.WebUrl));
             windows.Add(editor);
             await Capture(editor, "link-editor", output, preferences);
+            var editorTexts = editor.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            Assert.Single(editorTexts.Where(t => t.StartsWith("Created ")));
+            Assert.Single(editorTexts.Where(t => t.StartsWith("Updated ")));
             var note = new QuickNoteWindow(workspace) { NoteText = "A new idea, ready to save.\nEvery save is an independent note." };
             windows.Add(note);
             await Capture(note, "quick-note", output, preferences);
