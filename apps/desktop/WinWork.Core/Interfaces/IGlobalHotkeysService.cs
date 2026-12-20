@@ -1,4 +1,8 @@
+#if WINDOWS
 using System.Windows.Forms;
+#else
+using Keys = WinWork.Core.Interfaces.HotkeyKey;
+#endif
 
 namespace WinWork.Core.Interfaces;
 

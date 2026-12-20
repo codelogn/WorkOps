@@ -91,6 +91,7 @@ public class RuleActionExecutor : IRuleActionExecutor
 
     private static void PlaySound(string path)
     {
+#if WINDOWS
         if (string.IsNullOrWhiteSpace(path))
         {
             SystemSounds.Beep.Play();
@@ -106,6 +107,10 @@ public class RuleActionExecutor : IRuleActionExecutor
         {
             SystemSounds.Beep.Play();
         }
+    
+#else
+        throw new PlatformNotSupportedException("Sound playback requires a host implementation.");
+#endif
     }
 
     private static async Task SendWebhookAsync(Dictionary<string, string> config, Link link, string? content)

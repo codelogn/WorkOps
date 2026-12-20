@@ -719,6 +719,7 @@ public class SettingsService : ISettingsService
         return validModifiers.Any(modifier => hotkey.Contains(modifier, StringComparison.OrdinalIgnoreCase));
     }
 
+#if WINDOWS
     // Must match the manifest's <uap5:StartupTask TaskId="..."> exactly (Package.appxmanifest).
     private const string StartupTaskId = "WinWorkStartupTask";
 
@@ -782,4 +783,8 @@ public class SettingsService : ISettingsService
             System.Diagnostics.Debug.WriteLine($"StartupTask update failed: {ex.Message}");
         }
     }
+#else
+    // Startup-at-login is host-specific; portable settings never write Windows state.
+    private static Task UpdateWindowsStartupAsync(bool enable) => Task.CompletedTask;
+#endif
 }

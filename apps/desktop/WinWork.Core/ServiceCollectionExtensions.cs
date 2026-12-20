@@ -23,7 +23,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<QuickNoteService>();
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<ISettingsService, SettingsService>();
+#if WINDOWS
         services.AddSingleton<IRecentItemsSource, WindowsRecentItemsSource>();
+#endif
         services.AddSingleton<RecentItemsService>();
         services.AddScoped<IFeatureGateService, FeatureGateService>();
         services.AddScoped<ISampleDataSeedService, SampleDataSeedService>();
@@ -31,16 +33,28 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ILinkOpenerService, LinkOpenerService>();
         services.AddScoped<IImportExportService, ImportExportService>();
         services.AddScoped<INotificationService, NotificationService>();
+#if WINDOWS
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
+#endif
+#if WINDOWS
         services.AddSingleton<IGlobalHotkeysService, GlobalHotkeysService>();
+#endif
         services.AddSingleton<IMcpServerService, McpServerService>();
         // Local API for the WorkOps browser extension (loopback only, pairing-key auth)
         services.AddSingleton<IBrowserBridgeService, WinWork.Core.BrowserBridge.BrowserBridgeService>();
+#if WINDOWS
     services.AddSingleton<HotNavsTrayService>();
+#endif
+#if WINDOWS
     services.AddSingleton<HotclicksTrayService>();
+#endif
+#if WINDOWS
     services.AddSingleton<UnifiedTrayService>();
+#endif
 
+#if WINDOWS
         services.AddSingleton<IToastService, ToastService>();
+#endif
         services.AddSingleton<ReminderService>();
         services.AddSingleton<CronSchedulerService>();
         
@@ -55,7 +69,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAppStepService, AppStepService>();
         services.AddScoped<IAppTriggerService, AppTriggerService>();
         services.AddSingleton<ICronSchedulerService, AppCronSchedulerService>();
+#if WINDOWS
         services.AddSingleton<AppHotkeyService>();
+#endif
         services.AddScoped<ITieredSettingsService, TieredSettingsService>();
         
         // Workflow execution services
@@ -64,9 +80,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IWorkflowExecutor, WorkflowExecutor>();
 
         // Terminals services
+#if WINDOWS
         services.AddSingleton<ISecretStorage, WindowsCredentialManagerStorage>();
+#endif
         services.AddSingleton<ITerminalDependencyService, TerminalDependencyService>();
+#if WINDOWS
         services.AddSingleton<ShellContextMenuService>();
+#endif
 
         // Link Rule Engine
         services.AddScoped<ILinkRuleService, LinkRuleService>();

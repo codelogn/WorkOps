@@ -300,6 +300,7 @@ public class EventAutomationEvaluator
                 catch { data["value"] = "0"; }
                 break;
             case "CpuUsage":
+#if WINDOWS
                 // Quick snapshot via PerformanceCounter (takes ~1s)
                 using (var cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total"))
                 {
@@ -308,6 +309,9 @@ public class EventAutomationEvaluator
                     data["value"] = ((int)cpuCounter.NextValue()).ToString();
                 }
                 break;
+#else
+                throw new PlatformNotSupportedException("CPU counters require a host implementation.");
+#endif
             case "MemoryUsage":
                 var gcInfo = GC.GetGCMemoryInfo();
                 var totalMem = gcInfo.TotalAvailableMemoryBytes;
@@ -746,6 +750,7 @@ public class EventAutomationEvaluator
 
     private static void PlaySound(string path)
     {
+#if WINDOWS
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             SystemSounds.Beep.Play();
@@ -753,5 +758,9 @@ public class EventAutomationEvaluator
         }
         using var player = new SoundPlayer(path);
         player.Play();
+    
+#else
+        throw new PlatformNotSupportedException("Sound playback requires a host implementation.");
+#endif
     }
 }

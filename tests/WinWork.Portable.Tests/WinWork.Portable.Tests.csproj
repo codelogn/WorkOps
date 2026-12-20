@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Preserve InternalsVisibleTo access used by the linked existing tests. -->
+    <AssemblyName>WinWork.Core.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../apps/desktop/WinWork.Core/WinWork.Core.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.9" />
+    <PackageReference Include="Moq" Version="4.20.72" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <Using Include="Xunit" />
+    <!-- Reuse real tests through the production project reference, not extracted code. -->
+    <Compile Include="../WinWork.Core.Tests/**/*.cs"
+             Exclude="../WinWork.Core.Tests/obj/**;../WinWork.Core.Tests/bin/**;../WinWork.Core.Tests/Services/HotNavsTray*Tests.cs;../WinWork.Core.Tests/Utils/ShellPathResolverTests.cs;../WinWork.Core.Tests/Utils/TerminalCwdResolverTests.cs" />
+  </ItemGroup>
+</Project>

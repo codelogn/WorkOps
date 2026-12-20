@@ -69,7 +69,9 @@ public class ComponentExecutorFactory : IComponentExecutorFactory
         RegisterExecutor("form", typeof(Services.Components.FormComponent));
         RegisterExecutor("database", typeof(Services.Components.DatabaseComponent));
         RegisterExecutor("web_search", typeof(Services.Components.WebSearchComponent));
+#if WINDOWS
         RegisterExecutor("text_to_speech", typeof(Services.Components.TextToSpeechComponent));
+#endif
     }
 
     /// <summary>

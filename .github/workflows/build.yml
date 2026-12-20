@@ -130,3 +130,15 @@ jobs:
           files: WinWork-${{ github.ref_name }}-win-x64-portable.zip
           generate_release_notes: true
           fail_on_unmatched_files: true
+
+  portable:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build portable shared libraries
+        run: dotnet build apps/desktop/WinWork.Core/WinWork.Core.csproj -f net9.0
+      - name: Test portable shared logic
+        run: dotnet test tests/WinWork.Portable.Tests/WinWork.Portable.Tests.csproj --verbosity minimal
