@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -77,8 +78,40 @@ public class HeadlessViewsTests
             windows.Add(weather);
             weather.DisplayForecast(new("Dhaka", "Dhaka, Bangladesh", DateTimeOffset.UtcNow, 21600,
                 Enumerable.Range(0, 7).Select(i => new WeatherDay(DateOnly.FromDateTime(DateTime.Today).AddDays(i),
-                    26 + i, 17 + i, (WeatherCondition)(i % 7))).ToArray()), "C");
+                    26 + i, 17 + i, (WeatherCondition)(i % 7))).ToArray(), new WeatherCurrent(12, 9, WeatherCondition.PartlyCloudy)), "C");
             await Capture(weather, "weather", output, preferences);
+            Assert.Equal("Now 12°C, Partly cloudy, feels like 9°C", ToolTip.GetTip(weather));
+            var today = weather.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Today");
+            var current = weather.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == ToolTip.GetTip(weather) as string);
+            Assert.False(current.IsVisible);
+            var todayPoint = today.TranslatePoint(new Point(10, 8), weather)!.Value;
+            weather.MouseMove(todayPoint);
+            weather.MouseDown(todayPoint, MouseButton.Left);
+            weather.MouseUp(todayPoint, MouseButton.Left);
+            Assert.True(current.IsVisible);
+            await Capture(weather, "weather-current-pinned", output, preferences);
+            todayPoint = today.TranslatePoint(new Point(10, 8), weather)!.Value;
+            weather.MouseDown(todayPoint, MouseButton.Left);
+            weather.MouseUp(todayPoint, MouseButton.Left);
+            Assert.False(current.IsVisible);
+            weather.DisplayForecast(new("Dhaka", "Dhaka", DateTimeOffset.UtcNow, 0,
+                Enumerable.Range(0, 7).Select(i => new WeatherDay(DateOnly.FromDateTime(DateTime.Today).AddDays(i),
+                    20, 10, WeatherCondition.Clear)).ToArray(), new WeatherCurrent(12, 9, WeatherCondition.PartlyCloudy)), "F");
+            Assert.Equal("Now 54°F, Partly cloudy, feels like 48°F", ToolTip.GetTip(weather));
+            weather.Position = new PixelPoint(20000, -20000);
+            await weather.SavePositionAsync();
+            var saved = weather.Position;
+            Assert.NotEqual(new PixelPoint(20000, -20000), saved);
+            Assert.Equal(saved.X.ToString(), await workspace.ReadSettingAsync("Mac.Weather.Left"));
+            Assert.Equal(saved.Y.ToString(), await workspace.ReadSettingAsync("Mac.Weather.Top"));
+            weather.Position = new PixelPoint(0, 0);
+            await weather.RestorePositionAsync();
+            Assert.Equal(saved, weather.Position);
+            weather.DisplayForecast(new("Dhaka", "Dhaka", DateTimeOffset.UtcNow, 0,
+                Enumerable.Range(0, 7).Select(i => new WeatherDay(DateOnly.FromDateTime(DateTime.Today).AddDays(i),
+                    20, 10, WeatherCondition.Clear)).ToArray()), "C");
+            Assert.Null(ToolTip.GetTip(weather));
+            Assert.False(current.IsVisible);
             var recent = new RecentItemsWindow(workspace, new RecentItemsService(new Platform.MacRecentItemsSource(new FakeProcess())), new FakeProcess());
             windows.Add(recent);
             recent.DisplayItems([
@@ -103,6 +136,68 @@ public class HeadlessViewsTests
             foreach (var window in windows) window.Close();
             SqliteConnection.ClearAllPools();
             if (Directory.Exists(directory) && !output.StartsWith(directory, StringComparison.Ordinal)) Directory.Delete(directory, true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("bad", "100")]
+    [InlineData("20000", "-20000")]
+    [InlineData("-20000", "20000")]
+    public async Task Weather_RestoresSavedPosition_InsideVisibleScreen(string left, string top)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "WorkOps-Weather-" + Guid.NewGuid().ToString("N"));
+        using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+        await workspace.InitializeAsync();
+        await workspace.SetSettingAsync("Mac.Weather.Left", left);
+        await workspace.SetSettingAsync("Mac.Weather.Top", top);
+        var window = new WeatherWindow(workspace);
+        try
+        {
+            window.Show();
+            await window.RestorePositionAsync();
+            var area = window.Screens.All[0].WorkingArea;
+            Assert.InRange(window.Position.X, area.X, area.Right - 1);
+            Assert.InRange(window.Position.Y, area.Y, area.Bottom - 1);
+            await window.SavePositionAsync();
+            Assert.Equal(window.Position.X.ToString(), await workspace.ReadSettingAsync("Mac.Weather.Left"));
+        }
+        finally
+        {
+            window.Close();
+            await Task.Delay(30);
+            SqliteConnection.ClearAllPools();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Weather_DraggingToday_DoesNotPinCurrent()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "WorkOps-Weather-" + Guid.NewGuid().ToString("N"));
+        using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+        await workspace.InitializeAsync();
+        var window = new WeatherWindow(workspace);
+        try
+        {
+            window.DisplayForecast(new("London", "London", DateTimeOffset.UtcNow, 0,
+                Enumerable.Range(0, 7).Select(i => new WeatherDay(DateOnly.FromDateTime(DateTime.Today).AddDays(i),
+                    20, 10, WeatherCondition.Clear)).ToArray(), new WeatherCurrent(12, 9, WeatherCondition.PartlyCloudy)), "C");
+            window.Show();
+            await window.RestorePositionAsync();
+            window.UpdateLayout();
+            var today = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Today");
+            var point = today.TranslatePoint(new Point(10, 8), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.Position = new PixelPoint(window.Position.X + 10, window.Position.Y + 10);
+            window.MouseUp(point, MouseButton.Left);
+            var current = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == ToolTip.GetTip(window) as string);
+            Assert.False(current.IsVisible);
+            Assert.Contains("Open-Meteo", window.Status.Text);
+        }
+        finally
+        {
+            window.Close();
+            await Task.Delay(30);
+            SqliteConnection.ClearAllPools();
         }
     }
 
