@@ -53,7 +53,9 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
             var hash = await settings.GetSettingAsync("PeerSync.ApiKeyHash");
             if (string.IsNullOrWhiteSpace(hash)) { hash = PeerApiKey.Hash(PeerApiKey.Generate()); await Save(settings.SetSettingAsync("PeerSync.ApiKeyHash", hash)); }
             _certificate ??= new PeerCertificateStore(PeerLocalPaths.GetDefaultDirectory()).LoadOrCreate();
-            var hello = new PeerHello(instanceName.Trim(), id!, Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown", RuntimeInformation.OSDescription, PeerCertificatePin.GetFingerprint(_certificate));
+            // Darwin's OSDescription includes the full kernel build and exceeds the
+            // public hello's 64-character platform bound. Advertise a compact OS/arch ID.
+            var hello = new PeerHello(instanceName.Trim(), id!, Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown", RuntimeInformation.RuntimeIdentifier, PeerCertificatePin.GetFingerprint(_certificate));
             await host.StartAsync(port, hash!, hello, _certificate);
             await Save(settings.SetSettingAsync("PeerSync.Port", port));
             await Save(settings.SetSettingAsync("PeerSync.InstanceName", instanceName.Trim()));

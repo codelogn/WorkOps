@@ -68,6 +68,13 @@ public sealed class PeerSyncTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(key));
         process.Result = new(0, key + "\n", "");
         var info = await host.PeerSync.GetInfoAsync();
+        using (var http = new HttpClient(WinWork.Core.PeerSync.PeerCertificatePin.CreateHandler(info.Fingerprint)))
+        {
+            var json = await http.GetStringAsync($"https://127.0.0.1:{info.Port}/api/peer/hello");
+            var hello = System.Text.Json.JsonSerializer.Deserialize<WinWork.Core.PeerSync.PeerHello>(json)!;
+            Assert.True(hello.IsValid(), json);
+            Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, hello.Platform);
+        }
         var peer = new WinWork.Core.PeerSync.DiscoveredPeer($"https://127.0.0.1:{info.Port}",
             new WinWork.Core.PeerSync.PeerHello(info.InstanceName, info.InstanceId, "test", "test", info.Fingerprint));
         await host.SaveQuickNoteAsync("host note");
