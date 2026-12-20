@@ -133,6 +133,9 @@ jobs:
 
   portable:
     runs-on: macos-latest
+    env:
+      # macOS /var is a symlink; certificate storage deliberately rejects symlink ancestors.
+      TMPDIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
