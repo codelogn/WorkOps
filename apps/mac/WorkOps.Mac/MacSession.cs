@@ -20,6 +20,9 @@ public sealed class MacSession : IDisposable
     private WeatherWindow? _weather;
     private RecentItemsWindow? _recent;
     private SettingsWindow? _settings;
+    private TodoWindow? _todos;
+    private NotificationsWindow? _history;
+    private NotificationOverlay? _overlay;
     private bool _ready;
     private bool _exiting;
     public MainWindow Main { get; }
@@ -27,12 +30,18 @@ public sealed class MacSession : IDisposable
     public MacSession(IClassicDesktopStyleApplicationLifetime desktop, MacWorkspace workspace, IMacProcess process)
     {
         _desktop = desktop; _workspace = workspace; _process = process;
-        _notifications = new(process); _tray = new(process, _notifications);
+        _notifications = workspace.Toasts;
+        _notifications.SetCustomNotificationHandler((title, message) =>
+        {
+            _overlay?.Close(); _overlay = new NotificationOverlay(title, message); _overlay.Show();
+        }); _tray = new(process, _notifications);
         Main = new(workspace);
         Main.IsEnabled = false;
         Main.QuickNotesRequested += () => _ = Main.Run(ShowNotesAsync);
         Main.WeatherRequested += () => _ = Main.Run(ShowWeatherAsync);
         Main.RecentRequested += () => _ = Main.Run(ShowRecentAsync);
+        Main.TodosRequested += () => _ = Main.Run(ShowTodosAsync);
+        Main.NotificationsRequested += () => _ = Main.Run(ShowNotificationsAsync);
         Main.SettingsRequested += () => _ = Main.Run(ShowSettingsAsync);
         Main.Closing += (_, e) =>
         {
@@ -56,6 +65,7 @@ public sealed class MacSession : IDisposable
         var preferences = await _workspace.ReadPreferencesAsync();
         await Main.RefreshAsync();
         await ApplyAsync(preferences, startup: true);
+        _workspace.StartReminders();
         _ready = true; Main.IsEnabled = true;
     }
     private void OnWorkspaceChanged(object? sender, EventArgs e)
@@ -98,6 +108,18 @@ public sealed class MacSession : IDisposable
         _recent.ApplyAppearance(await _workspace.ReadPreferencesAsync());
         Show(_recent); await _recent.Run(_recent.RefreshAsync);
     }
+    public async Task ShowTodosAsync()
+    {
+        if (_todos == null) { _todos = new(_workspace); _todos.Closed += (_, _) => _todos = null; }
+        _todos.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        Show(_todos); await _todos.Run(_todos.RefreshAsync);
+    }
+    public async Task ShowNotificationsAsync()
+    {
+        if (_history == null) { _history = new(_workspace); _history.Closed += (_, _) => _history = null; }
+        _history.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        Show(_history); await _history.Run(_history.RefreshAsync);
+    }
     public async Task ShowSettingsAsync()
     {
         if (_settings != null) { Show(_settings); return; }
@@ -128,6 +150,7 @@ public sealed class MacSession : IDisposable
         Main.ApplyAppearance(preferences); _notes?.ApplyAppearance(preferences);
         _weather?.ApplyAppearance(preferences); _recent?.ApplyAppearance(preferences);
         _settings?.ApplyAppearance(preferences);
+        _todos?.ApplyAppearance(preferences); _history?.ApplyAppearance(preferences);
         if (startup && MacShortcut.TryParse(preferences.Shortcut, out var shortcut) &&
             !_hotkeys.RegisterHotKey("QuickNotes", shortcut!.Key, shortcut.Modifiers))
             Main.Status.Text = "Quick Notes shortcut unavailable. Choose another in Settings.";
@@ -140,6 +163,7 @@ public sealed class MacSession : IDisposable
     public void Dispose()
     {
         _exiting = true; _workspace.Changed -= OnWorkspaceChanged;
+        _overlay?.Close();
         _hotkeys.Dispose(); _tray.Dispose(); _notifications.Dispose();
         _workspace.Dispose();
     }

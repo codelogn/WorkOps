@@ -23,6 +23,8 @@ public sealed class MainWindow : GlassWindow
     public event Action? WeatherRequested;
     public event Action? RecentRequested;
     public event Action? SettingsRequested;
+    public event Action? TodosRequested;
+    public event Action? NotificationsRequested;
 
     public MainWindow(MacWorkspace workspace)
     {
@@ -33,6 +35,8 @@ public sealed class MainWindow : GlassWindow
         var sidebar = Ui.Stack(Ui.Text("WorkOps", 24), Ui.Text("Your everyday workspace", 12, Ui.Muted),
             Ui.Rule(),
             Ui.Button("All links", () => { _folder = null; _search.Text = ""; ShowLinks(); }),
+            Ui.Button("To-dos", () => TodosRequested?.Invoke()),
+            Ui.Button("Notifications", () => NotificationsRequested?.Invoke()),
             Ui.Button("Quick notes", () => QuickNotesRequested?.Invoke()),
             Ui.Button("Weather", () => WeatherRequested?.Invoke()),
             Ui.Button("Recent items", () => RecentRequested?.Invoke()),
