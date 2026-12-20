@@ -27,7 +27,8 @@ public sealed class RecentItemsService(IRecentItemsSource source)
             .Where(t => t.Exists && !string.IsNullOrWhiteSpace(t.Target))
             .Select(t => new RecentItem(
                 string.IsNullOrWhiteSpace(t.Name) ? t.Target : t.Name, t.Target, t.AccessedAt,
-                t.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                (t.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    || t.Target.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
                     ? RecentItemKind.App : RecentItemKind.File))
             .OrderByDescending(t => t.AccessedAt)
             .DistinctBy(t => t.Target, StringComparer.OrdinalIgnoreCase);
