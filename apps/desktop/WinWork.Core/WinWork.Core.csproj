@@ -50,6 +50,5 @@
     <Compile Remove="Services/ShellContextMenuService.cs" />
     <Compile Remove="Utils/DarkToolStripRenderer.cs" />
     <Compile Remove="Utils/PackagedAppHelper.cs" />
-    <Compile Remove="Interfaces/ISystemTrayService.cs" />
   </ItemGroup>
 </Project>

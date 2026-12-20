@@ -8,9 +8,9 @@ are reused directly. No EF migrations or schema changes are introduced.
 
 `AddWinWorkCore` registers common implementations. Non-Windows hosts must register
 `IRecentItemsSource`, `IGlobalHotkeysService`, `ISecretStorage` and `IToastService`
-before resolving features that need them. The legacy `ISystemTrayService` contract
-uses WinForms/System.Drawing types and remains Windows-only; portable hosts own
-their native tray menu. The logical `HotkeyKey` enum is portable-only; Windows
+before resolving features that need them. `ISystemTrayService` keeps its original Windows signature; the portable
+target accepts icon streams and a portable notification severity instead of
+WinForms/System.Drawing types. Hosts map those to their native tray menu. The logical `HotkeyKey` enum is portable-only; Windows
 hotkey callers keep the identical WinForms Keys signature.
 
 Windows sound and PerformanceCounter branches are compiled unchanged for Windows;

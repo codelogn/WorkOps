@@ -1,5 +1,10 @@
+#if WINDOWS
 using System.Drawing;
 using System.Windows.Forms;
+#else
+using Icon = System.IO.Stream;
+using ToolTipIcon = WinWork.Core.Interfaces.TrayNotificationIcon;
+#endif
 
 namespace WinWork.Core.Interfaces;
 
