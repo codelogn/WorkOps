@@ -105,6 +105,40 @@ public sealed class MacPeerSync(IServiceScopeFactory scopes, MacPeerConfiguratio
         catch (Exception ex) { Status = "Sync failed: " + ex.Message; }
         finally { _gate.Release(); }
     }
+    // The outer gate serializes resolution with automatic/manual sync and pairing.
+    private async Task<T> WithSyncService<T>(Func<SyncService, Task<T>> action)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (!IsPaired) throw new InvalidOperationException("Pair with a device first.");
+            using var http = new HttpClient(PeerCertificatePin.CreateHandler(config.PeerFingerprint ?? ""))
+                { Timeout = TimeSpan.FromSeconds(30) };
+            var api = new WinWorkApiClient(http, NullLogger<WinWorkApiClient>.Instance);
+            api.SetBaseUrl(config.ApiBaseUrl!);
+            api.SetApiKeyProvider(() => secrets.RetrieveAsync(PeerSyncManager.CredentialKey(config.PeerInstanceId!)));
+            using var scope = scopes.CreateScope();
+            var service = new SyncService(api, config, scope.ServiceProvider.GetRequiredService<ISyncTrackingRepository>(),
+                NullLogger<SyncService>.Instance, scopes);
+            return await action(service);
+        }
+        finally { _gate.Release(); }
+    }
+    public Task<List<SyncConflict>> ReadConflictsAsync() => Task.Run(() =>
+        WithSyncService(service => service.GetPendingConflictsAsync()));
+    public Task ResolveConflictAsync(SyncConflict conflict, ConflictResolution resolution) => Task.Run(async () =>
+    {
+        if (resolution is not (ConflictResolution.KeepServer or ConflictResolution.KeepClient))
+            throw new ArgumentException("Choose the host or local version.");
+        await WithSyncService(async service =>
+        {
+            await service.ResolveConflictAsync(conflict, resolution);
+            Status = "Conflict resolved; sync to send any retained local changes";
+            return true;
+        });
+        DataChanged?.Invoke();
+    });
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;

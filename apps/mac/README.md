@@ -33,6 +33,20 @@ The app bundles the .NET runtime; end users do not need the SDK.
 
 ## Included
 
+- To-dos: global searchable list with Active/Completed filters and Updated/Name/Due/
+  Priority sorting. Add/edit task titles, status, description, local due time, priority
+  and interval reminders; complete/reopen and delete with confirmation. Bulk add
+  accepts up to 200 newline-separated titles in one transaction (not the Windows
+  spreadsheet-style bulk editor). Changes use the shared LinkService and sync normally.
+- Notifications: latest 200 history entries, unread filtering/count, mark one/all read,
+  delete and confirmed clear. Shared ReminderService runs every 30 seconds while
+  WorkOps is open, recording through NotificationService. Its existing interval
+  reminders are independent of the due date, can apply to completed items, and
+  may fire again after app restart; disable the task’s reminder to stop it.
+  Styles 0/1 use macOS `osascript` notifications (allow WorkOps notifications in
+  System Settings); style 2 shows a dismissible, 12-second in-app overlay.
+  Existing Windows speech style is preserved and falls back to a native notification
+  on Mac. macOS Focus/notification permissions may suppress native banners.
 - Links: folder navigation, search (including tags/notes), open in the default Mac
   app, add/edit/delete, and comma-separated tags. Deleting a WorkOps folder
   requires confirmation and deletes its child links, never filesystem files.
@@ -111,8 +125,12 @@ Host keys remain **hash-only** in SQLite. Client keys use the Mac Keychain adapt
 TLS certificates are pinned after pairing. LAN-only, non-secret pairing metadata is
 stored beside the database in `workops.db.peer.json`. Existing Windows/cloud storage
 configuration is not imported or rewritten. Sync errors/conflict counts appear in the
-LAN tab; conflicts retain both versions rather than silently overwriting. Conflict
-resolution UI is currently Windows-only. Last-sync time is for this running client's
+LAN tab; conflicts retain both versions rather than silently overwriting. Choose
+**Review conflicts** to compare full host/local payloads, then **Accept host** or
+**Keep local**, with confirmation. Keep local queues your version for the next
+sync. Host deletions and stale-version errors are handled by the shared conflict
+service; sync/refresh and review again after an error. LAN does not support Save
+as Copy, and the Mac UI does not expose manual JSON merge or resolve-all. Last-sync time is for this running client's
 successful sync, not a persistent audit log of other clients' requests to a host.
 See [LAN transport/security limits](../../docs/lan-peer-transport.md).
 
@@ -125,7 +143,7 @@ WORKOPS_RENDER_DIR=/tmp/workops-headless dotnet test tests/WorkOps.Mac.Tests/Wor
 ```
 
 The Mac tests run on Linux/macOS, exercising parsers, path helpers, argument
-construction, SQLite/real shared services and a Quick Note save through an actual
+construction, SQLite/real shared services, task/history CRUD, real HTTPS conflict resolution and saves through actual
 Avalonia button. Avalonia.Headless renders the actual app windows with fixture
 data: these are **headless renders, not macOS runtime screenshots**. They do not
 prove native blur, Carbon hotkey delivery, menu behavior, Keychain permissions,

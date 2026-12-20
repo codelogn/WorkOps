@@ -3,6 +3,7 @@ using WorkOps.Mac.Sync;
 
 namespace WorkOps.Mac.Tests;
 
+[Collection("Mac LAN listener")]
 public sealed class PeerSyncTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "WorkOps-LAN-" + Guid.NewGuid().ToString("N"));

@@ -9,6 +9,7 @@ using WinWork.Models;
 using WorkOps.Mac.Platform;
 using WorkOps.Mac.Sync;
 using WinWork.Core.PeerSync;
+using WinWork.Core.Utils;
 
 namespace WorkOps.Mac;
 
@@ -26,6 +27,8 @@ public sealed class MacWorkspace : IDisposable
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     public string DatabasePath { get; }
     public MacPeerSync PeerSync { get; }
+    public MacNotifications Toasts { get; }
+    private readonly ReminderService _reminders;
     public event EventHandler? Changed;
 
     public MacWorkspace(string databasePath, IMacProcess process)
@@ -35,6 +38,10 @@ public sealed class MacWorkspace : IDisposable
         services.AddWinWorkDatabase(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString());
         // Register only portable core-set services and opt-in LAN sync.
         services.AddSingleton(process);
+        services.AddSingleton<IToastService, MacNotifications>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddSingleton<ReminderService>();
         services.AddScoped<ILinkOpenerService, MacLinkOpener>();
         services.AddScoped<ILinkService, LinkService>();
         services.AddScoped<ITagService, TagService>();
@@ -53,6 +60,8 @@ public sealed class MacWorkspace : IDisposable
         services.AddSingleton<MacPeerSync>();
         _services = services.BuildServiceProvider();
         PeerSync = _services.GetRequiredService<MacPeerSync>();
+        Toasts = (MacNotifications)_services.GetRequiredService<IToastService>();
+        _reminders = _services.GetRequiredService<ReminderService>();
         PeerSync.DataChanged += () => Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -77,6 +86,72 @@ public sealed class MacWorkspace : IDisposable
         }
         finally { _gate.Release(); }
     }
+
+    public void StartReminders() => _reminders.Start();
+
+    public Task<Link> SaveTodoAsync(int id, string name, string? status, DateTime? dueUtc,
+        int? priority, string description, bool remind, int interval, int notificationType) => WithScope(async provider =>
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Enter a task title.");
+        if (priority is < 1 || interval < 1 || notificationType is < 0 or > 3)
+            throw new ArgumentException("Priority and reminder interval must be positive.");
+        var service = provider.GetRequiredService<ILinkService>();
+        var link = id == 0 ? new Link { Type = LinkType.ToDo } :
+            await service.GetLinkAsync(id) ?? throw new InvalidOperationException("Task no longer exists.");
+        if (link.Type != LinkType.ToDo) throw new ArgumentException("This item is not a to-do.");
+        link.Name = name.Trim(); link.Status = ToDoStatus.Normalize(status); link.StartAt = dueUtc;
+        link.Priority = priority; link.Description = description;
+        link.EnableReminder = remind; link.MinutesInterval = interval; link.NotificationType = notificationType;
+        var result = id == 0 ? await service.CreateLinkAsync(link) : await service.UpdateLinkAsync(link);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return result;
+    });
+
+    public Task SetTodoStatusAsync(int id, string status) => WithScope(async provider =>
+    {
+        var service = provider.GetRequiredService<ILinkService>();
+        var link = await service.GetLinkAsync(id) ?? throw new InvalidOperationException("Task no longer exists.");
+        if (link.Type != LinkType.ToDo) throw new ArgumentException("This item is not a to-do.");
+        link.Status = ToDoStatus.Normalize(status);
+        await service.UpdateLinkAsync(link);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    });
+
+    public Task<int> AddTodosAsync(string text) => WithScope(async provider =>
+    {
+        var names = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (names.Length == 0 || names.Length > 200)
+            throw new ArgumentException("Enter between 1 and 200 task titles, one per line.");
+        var db = provider.GetRequiredService<WinWorkDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var service = provider.GetRequiredService<ILinkService>();
+        foreach (var name in names)
+            await service.CreateLinkAsync(new Link { Name = name, Type = LinkType.ToDo, Status = "Not Started" });
+        await transaction.CommitAsync();
+        Changed?.Invoke(this, EventArgs.Empty);
+        return names.Length;
+    });
+
+    public Task<Notification[]> ReadNotificationsAsync() => WithScope(async provider =>
+        (await provider.GetRequiredService<INotificationService>().GetRecentAsync(200)).ToArray());
+    public Task<int> ReadUnreadCountAsync() => WithScope(provider =>
+        provider.GetRequiredService<INotificationService>().GetUnreadCountAsync());
+    public Task UpdateNotificationsAsync(int? id = null, bool delete = false) => WithScope(async provider =>
+    {
+        var service = provider.GetRequiredService<INotificationService>();
+        if (delete) { if (id.HasValue) await service.DeleteAsync(id.Value); else await service.ClearAsync(); }
+        else { if (id.HasValue) await service.MarkReadAsync(id.Value); else await service.MarkAllReadAsync(); }
+        return true;
+    });
+
+    /// <summary>Persists history through the shared service, then uses the same native adapter as ReminderService.</summary>
+    public Task NotifyAsync(string title, string message, int type) => WithScope(async provider =>
+    {
+        await provider.GetRequiredService<INotificationService>().LogAsync(title, message, type);
+        Toasts.ShowReminder(title, message, type);
+        return true;
+    });
 
     public Task<IReadOnlyList<Link>> ReadLibraryAsync() => WithScope(async provider =>
         await provider.GetRequiredService<ILinkService>().GetAllLinksFlatAsync());
@@ -218,5 +293,5 @@ public sealed class MacWorkspace : IDisposable
         return tags;
     }
     public static bool IsRichNote(string? content) => content?.TrimStart().StartsWith("UEsDB", StringComparison.Ordinal) == true;
-    public void Dispose() { PeerSync.Dispose(); _http.Dispose(); _services.Dispose(); _gate.Dispose(); }
+    public void Dispose() { _reminders.Stop(); PeerSync.Dispose(); _http.Dispose(); _services.Dispose(); _gate.Dispose(); }
 }

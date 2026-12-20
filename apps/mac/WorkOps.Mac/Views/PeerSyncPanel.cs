@@ -70,13 +70,20 @@ public sealed class PeerSyncPanel : StackPanel
         }));
         var unpair = Ui.Button("Unpair", () => _ = Run(async () => { await sync.UnpairAsync(); await RefreshAsync(); }));
         var now = Ui.Button("Sync now", () => _ = Run(async () => { await sync.SyncNowAsync(); await RefreshAsync(); }));
+        var conflicts = Ui.Button("Review conflicts", () => _ = Run(async () =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window owner) return;
+            var window = new SyncConflictWindow(sync) { Background = owner.Background };
+            window.Show(owner);
+            await window.Run(window.RefreshAsync);
+        }));
         var content = Ui.Stack(Ui.Text("Local network sync", 17),
             Ui.Text("LAN changes apply immediately; no Save settings needed.", 12, Ui.Muted), _status,
             Ui.Text("Choose one Mac or Windows device to share. Pair other devices to it for bidirectional sync. No cloud account needed.", 12, Ui.Muted),
             _share, Ui.Text("New keys appear once, for 60 seconds. Save it securely; regeneration disconnects existing clients until re-paired.", 12, Ui.Muted),
             _hostKey, Actions(regenerate, dismiss), Ui.Rule(), find, _peers,
             Ui.Text("Verify this fingerprint in the sharing device’s Settings before entering its API key. Discovery alone is not trusted.", 12, Ui.Muted),
-            _identity, _pairKey, Actions(pair, unpair, now),
+            _identity, _pairKey, Actions(pair, unpair, now, conflicts),
             Ui.Text("Automatic sync runs every 30 seconds while paired. Unpair keeps local data and host history; a different host needs a separate database.", 12, Ui.Muted));
         content.Spacing = 8;
         Children.Add(content);
