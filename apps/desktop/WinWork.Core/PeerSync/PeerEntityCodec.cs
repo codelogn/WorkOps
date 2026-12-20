@@ -65,6 +65,8 @@ internal static class PeerEntityCodec
         foreach (var property in db.Model.FindEntityType(entity.GetType())!.GetProperties())
         {
             if (property.IsPrimaryKey() || property.PropertyInfo?.SetMethod == null) continue;
+            if (entity is Link && property.Name == nameof(Link.CreatedAt)
+                && db.Entry(entity).State != EntityState.Detached) continue;
             if (data.TryGetProperty(Name(property.Name), out var value))
                 property.PropertyInfo.SetValue(entity, value.Deserialize(property.ClrType));
         }

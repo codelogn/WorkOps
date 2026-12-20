@@ -9,6 +9,7 @@
         xmlns:models="clr-namespace:WinWork.Models;assembly=WinWork.Models"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:utils="clr-namespace:WinWork.UI.Utils"
+        xmlns:converters="clr-namespace:WinWork.UI.Converters"
         mc:Ignorable="d"
         Title="{Binding Title}" 
         Height="600" Width="1000"
@@ -30,6 +31,7 @@
     
     <Window.Resources>
         <ResourceDictionary>
+            <converters:ItemTimestampConverter x:Key="ItemTimestampConverter"/>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles/ModernStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
@@ -333,6 +335,10 @@
                                                             Tag="{Binding Id}"
                                                             Click="RecentItem_Click">
                                                         <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto"/>
+                                                                <RowDefinition Height="Auto"/>
+                                                            </Grid.RowDefinitions>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*"/>
                                                                 <ColumnDefinition Width="Auto"/>
@@ -344,6 +350,10 @@
                                                                        Text="{Binding LastAccessedAt, StringFormat='{}{0:MMM d, h:mm tt}'}" 
                                                                        FontSize="10" Foreground="#88FFFFFF"
                                                                        VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                                            <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,2,0,0">
+                                                                <TextBlock Text="{Binding CreatedAt, Converter={StaticResource ItemTimestampConverter}, StringFormat=Created {0}}" FontSize="10" Foreground="#88FFFFFF" Margin="0,0,12,0"/>
+                                                                <TextBlock Text="{Binding UpdatedAt, Converter={StaticResource ItemTimestampConverter}, StringFormat=Updated {0}}" FontSize="10" Foreground="#88FFFFFF"/>
+                                                            </WrapPanel>
                                                         </Grid>
                                                     </Button>
                                                 </DataTemplate>
@@ -504,7 +514,8 @@
                                         <!-- Define the hierarchical data template for LinkTreeItemViewModel -->
                                         <HierarchicalDataTemplate DataType="{x:Type vm:LinkTreeItemViewModel}" 
                                                                   ItemsSource="{Binding Children}">
-                                            <StackPanel Orientation="Horizontal">
+                                            <StackPanel>
+                                              <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="{Binding Icon}"
                                                            Margin="0,0,5,0"
                                                            Foreground="Orange"/>
@@ -525,6 +536,13 @@
                                                          VerticalAlignment="Center"
                                                          KeyDown="RenameBox_KeyDown"
                                                          LostFocus="RenameBox_LostFocus"/>
+                                              </StackPanel>
+                                              <WrapPanel Margin="17,2,0,0">
+                                                <TextBlock Text="{Binding Link.CreatedAt, Converter={StaticResource ItemTimestampConverter}, StringFormat=Created {0}}"
+                                                           FontSize="10" Foreground="#88FFFFFF" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{Binding Link.UpdatedAt, Converter={StaticResource ItemTimestampConverter}, StringFormat=Updated {0}}"
+                                                           FontSize="10" Foreground="#88FFFFFF"/>
+                                              </WrapPanel>
                                             </StackPanel>
                                         </HierarchicalDataTemplate>
                                     </TreeView.Resources>

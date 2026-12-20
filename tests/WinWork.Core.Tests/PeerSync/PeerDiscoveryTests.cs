@@ -61,7 +61,10 @@ public sealed class PeerDiscoveryTests
                 Interlocked.Increment(ref probes);
                 var current = Interlocked.Increment(ref active);
                 lock (candidates) maximum = Math.Max(maximum, current);
-                try { await Task.Delay(5, ct); }
+                // Only need an async scheduling point to exercise overlap. A wall-clock
+                // delay can outlive the real 500ms probe timeout on busy CI runners,
+                // turning this concurrency/dedup test into an accidental timeout test.
+                try { await Task.Yield(); }
                 finally { Interlocked.Decrement(ref active); }
                 return new(uri.GetLeftPart(UriPartial.Authority), Hello(uri.Host));
             });
