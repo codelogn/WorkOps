@@ -758,7 +758,6 @@ public class EventAutomationEvaluator
         }
         using var player = new SoundPlayer(path);
         player.Play();
-    
 #else
         throw new PlatformNotSupportedException("Sound playback requires a host implementation.");
 #endif

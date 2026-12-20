@@ -107,7 +107,6 @@ public class RuleActionExecutor : IRuleActionExecutor
         {
             SystemSounds.Beep.Play();
         }
-    
 #else
         throw new PlatformNotSupportedException("Sound playback requires a host implementation.");
 #endif

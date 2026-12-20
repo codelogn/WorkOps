@@ -160,7 +160,6 @@ public class NotificationComponent : IAppComponent
         {
             SystemSounds.Beep.Play();
         }
-    
 #else
         throw new PlatformNotSupportedException("Sound playback requires a host implementation.");
 #endif
