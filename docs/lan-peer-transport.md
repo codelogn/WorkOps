@@ -136,3 +136,22 @@ certificate is disposed. Unix continues using `EphemeralKeySet`. This changes
 key-provider lifetime, not the certificate bytes, fingerprint, or pin validation.
 The Windows CI real-Kestrel pairing/sync tests exercise the native Schannel path;
 the Linux portable harness alone cannot verify it.
+
+
+## macOS app
+
+Avalonia Settings → **LAN sync** uses the portable `PeerSyncManager`, host,
+discovery and replication implementation, with Keychain client-key storage.
+Either Windows or Mac may be the sharing host. Choose one sharing host and pair
+other instances to it; this is not multi-master mesh replication. Hosts restore
+opt-in sharing at launch and stop their HTTPS listener at exit. Mac clients sync
+both directions every 30 seconds while running, with an explicit **Sync now**.
+Mac Settings displays the selected discovery fingerprint before accepting a key;
+verify it on the host through a trusted channel. Regenerated host keys are visible
+only transiently, and leaving the tab clears both host and pairing key fields.
+Mac host libraries refresh every 30 seconds for incoming client changes.
+Unpair removes the Keychain key, keeping the local library and sync identity history.
+The existing host-ID/history protections still prohibit silently switching source
+of truth. Windows-only conflict resolution remains necessary for pending conflicts.
+Windows database file import is not included. See `apps/mac/README.md` for setup
+and native validation limits (Keychain prompts, firewall, local-network permission).
