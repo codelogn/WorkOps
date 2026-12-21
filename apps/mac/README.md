@@ -26,6 +26,11 @@ bash scripts/mac/build-app.sh osx-arm64
 bash scripts/mac/build-dmg.sh osx-x64
 ```
 
+Source-built SDKs such as Homebrew's `dotnet@9` lack the WindowsDesktop SDK; WinWork.Core
+then builds only its portable `net9.0` target, which is all the Mac app needs. When running
+`WinWork.Portable.Tests` locally, point `TMPDIR` at a non-symlinked directory (e.g. under
+`/private/tmp`), because certificate storage rejects the `/var` → `/private/var` symlink.
+
 Outputs: `artifacts/mac/<rid>/WorkOps.app`, `artifacts/mac/WorkOps-<rid>.dmg`.
 No Apple credentials are needed. `--dry-run` after the RID prints the packaging
 plan even on Linux. Actual `sips`, `iconutil`, `hdiutil` and codesign require macOS.
