@@ -1,16 +1,42 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using WorkOps.Mac.Platform;
 
 namespace WorkOps.Mac.Views;
 
 public sealed class SettingsWindow : GlassWindow
 {
-    public SettingsWindow(MacWorkspace workspace, MacPreferences preferences, Func<MacPreferences, Task> save)
+    private MacPreferences _current;
+    private readonly DebouncedAppearanceSaver? _appearanceSaver;
+    public AppearancePanel Appearance { get; }
+
+    /// <param name="preview">Applies a changed appearance to every open window; defaults to this window only.</param>
+    /// <param name="persistAppearance">Saves transparency/colour shortly after each change, like the Windows slider.</param>
+    public SettingsWindow(MacWorkspace workspace, MacPreferences preferences, Func<MacPreferences, Task> save,
+        Action<MacPreferences>? preview = null, Func<int, string, Task>? persistAppearance = null,
+        TimeSpan? persistDelay = null)
     {
         Title = "Settings"; Width = 570; Height = 740;
-        var opacity = new NumericUpDown { Minimum = 10, Maximum = 100, Value = preferences.Opacity };
-        var color = Ui.Input("#2B2D30", preferences.BackgroundColor);
+        _current = preferences;
+        Appearance = new AppearancePanel(preferences.Opacity, preferences.BackgroundColor, MacAppearance.CurrentDefaultOpacity);
+        if (persistAppearance != null)
+        {
+            _appearanceSaver = new DebouncedAppearanceSaver(persistAppearance, persistDelay);
+            _appearanceSaver.Saved += error => Dispatcher.UIThread.Post(() =>
+            {
+                Status.Classes.Remove("error");
+                if (error == null) Status.Text = "Appearance saved.";
+                else { Status.Text = "Appearance not saved: " + error.Message; Status.Classes.Add("error"); }
+            });
+            Closed += (_, _) => _ = _appearanceSaver.FlushAsync();
+        }
+        Appearance.Changed += (opacity, color) =>
+        {
+            _current = _current with { Opacity = opacity, BackgroundColor = color };
+            if (preview != null) preview(_current); else ApplyAppearance(_current);
+            _appearanceSaver?.Schedule(opacity, color);
+        };
         var shortcut = Ui.Input("Cmd+Option+N", preferences.Shortcut);
         var city = Ui.Input("City name", preferences.City);
         var unit = new ComboBox { ItemsSource = new[] { "C", "F" }, SelectedItem = preferences.Unit,
@@ -31,8 +57,7 @@ public sealed class SettingsWindow : GlassWindow
         var form = new TabControl { Items =
         {
             new TabItem { FontSize = 14, Header = "Appearance", Content = new ScrollViewer { Content = Ui.Stack(
-                Ui.Text("Appearance", 17), Ui.Field("Background opacity (%)", opacity), Ui.Field("Background color", color),
-                Ui.Text("Acrylic → blur → transparent, depending on macOS support.", 12, Ui.Muted),
+                Appearance,
                 Ui.Rule(), Ui.Text("Quick notes", 17), Ui.Field("Global shortcut", shortcut),
                 Ui.Text("Cmd, Option, Ctrl, Shift + a letter, digit, Space or F1–F12. No Accessibility permission needed.", 12, Ui.Muted)) } },
             new TabItem { FontSize = 14, Header = "Widgets & privacy", Content = new ScrollViewer { Content = Ui.Stack(
@@ -51,7 +76,10 @@ public sealed class SettingsWindow : GlassWindow
             form,
             Ui.Button("Save settings", () => _ = Run(async () =>
             {
-                await save(new((int)(opacity.Value ?? 95), color.Text ?? "#2B2D30",
+                if (!Appearance.IsColorValid)
+                    throw new ArgumentException("Fix the background color (#RRGGBB or #AARRGGBB) before saving.");
+                if (_appearanceSaver != null) await _appearanceSaver.FlushAsync();
+                await save(new(Appearance.Opacity, Appearance.Color,
                     shortcut.Text ?? "", city.Text ?? "", unit.SelectedItem as string ?? "C",
                     websites.IsChecked == true, tray.IsChecked == true,
                     weather.IsChecked == true, recent.IsChecked == true));

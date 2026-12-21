@@ -232,10 +232,11 @@ public sealed class MacWorkspace : IDisposable
 
     public async Task SavePreferencesAsync(MacPreferences value)
     {
-        if (value.Opacity is < 10 or > 100 || !MacShortcut.TryParse(value.Shortcut, out _) ||
+        if (value.Opacity is < MacAppearance.MinOpacity or > MacAppearance.MaxOpacity || !MacShortcut.TryParse(value.Shortcut, out _) ||
             value.Unit is not ("C" or "F") ||
-            !System.Text.RegularExpressions.Regex.IsMatch(value.BackgroundColor, "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"))
+            !MacAppearance.TryNormalizeColor(value.BackgroundColor, out var backgroundColor))
             throw new ArgumentException("Check opacity (10–100), background hex color, shortcut and temperature unit.");
+        value = value with { BackgroundColor = backgroundColor };
         await WithScope(async provider =>
         {
             var db = provider.GetRequiredService<WinWorkDbContext>();
@@ -251,6 +252,28 @@ public sealed class MacWorkspace : IDisposable
                 !await settings.SetSettingAsync("Mac.Weather.Enabled", value.WeatherEnabled) ||
                 !await settings.SetSettingAsync("Mac.RecentItems.Enabled", value.RecentEnabled))
                 throw new IOException("Settings could not be saved.");
+            await transaction.CommitAsync();
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// Saves only window transparency and background colour (the shared BackgroundOpacity/BackgroundColor
+    /// keys Windows uses), atomically. Called by the live Settings controls.
+    /// </summary>
+    public async Task SaveAppearanceAsync(int opacity, string color)
+    {
+        if (opacity is < MacAppearance.MinOpacity or > MacAppearance.MaxOpacity)
+            throw new ArgumentOutOfRangeException(nameof(opacity), "Transparency must be 10–100%.");
+        if (!MacAppearance.TryNormalizeColor(color, out var normalized))
+            throw new ArgumentException("Use a #RRGGBB or #AARRGGBB background color.", nameof(color));
+        await WithScope(async provider =>
+        {
+            var db = provider.GetRequiredService<WinWorkDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var settings = provider.GetRequiredService<ISettingsService>();
+            if (!await settings.SetBackgroundOpacityAsync(opacity) || !await settings.SetBackgroundColorAsync(normalized))
+                throw new IOException("Appearance could not be saved.");
             await transaction.CommitAsync();
             return true;
         });

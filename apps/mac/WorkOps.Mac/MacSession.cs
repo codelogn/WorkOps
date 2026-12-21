@@ -141,7 +141,7 @@ public sealed class MacSession : IDisposable
     {
         if (_settings != null) { Show(_settings); return; }
         var current = await _workspace.ReadPreferencesAsync();
-        _settings = new(_workspace, current, SavePreferencesAsync);
+        _settings = new(_workspace, current, SavePreferencesAsync, PreviewAppearance, _workspace.SaveAppearanceAsync);
         _settings.Closed += (_, _) => _settings = null;
         _settings.ApplyAppearance(current); Show(_settings);
     }
@@ -162,12 +162,18 @@ public sealed class MacSession : IDisposable
         }
         await ApplyAsync(preferences);
     }
-    private async Task ApplyAsync(MacPreferences preferences, bool startup = false)
+    /// <summary>Live Settings preview: every open window, including hidden widgets and editors.</summary>
+    private void PreviewAppearance(MacPreferences preferences)
     {
         Main.ApplyAppearance(preferences); _notes?.ApplyAppearance(preferences);
         _weather?.ApplyAppearance(preferences); _recent?.ApplyAppearance(preferences);
         _settings?.ApplyAppearance(preferences);
         _todos?.ApplyAppearance(preferences); _history?.ApplyAppearance(preferences);
+        GlassWindow.ApplyAppearanceTo(_desktop.Windows, preferences);
+    }
+    private async Task ApplyAsync(MacPreferences preferences, bool startup = false)
+    {
+        PreviewAppearance(preferences);
         if (startup && MacShortcut.TryParse(preferences.Shortcut, out var shortcut) &&
             !_hotkeys.RegisterHotKey("QuickNotes", shortcut!.Key, shortcut.Modifiers))
             Main.Status.Text = "Quick Notes shortcut unavailable. Choose another in Settings.";

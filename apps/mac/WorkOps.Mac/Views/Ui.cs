@@ -123,10 +123,17 @@ public class GlassWindow : Window
     }
     public void ApplyAppearance(MacPreferences preferences)
     {
-        if (!Color.TryParse(preferences.BackgroundColor, out var color)) color = Color.Parse("#2B2D30");
-        Background = new SolidColorBrush(Color.FromArgb(
-            (byte)Math.Round(Math.Clamp(preferences.Opacity, 10, 100) / 100.0 * 255), color.R, color.G, color.B));
         // Do not fade controls/text with Window.Opacity; only the material background.
+        Background = new SolidColorBrush(MacAppearance.BackgroundFor(preferences.Opacity, preferences.BackgroundColor));
+        var solid = MacAppearance.ParseColor(preferences.BackgroundColor);
+        TransparencyBackgroundFallback = new SolidColorBrush(Color.FromRgb(solid.R, solid.G, solid.B));
+    }
+    /// <summary>Live preview: applies one appearance to every open WorkOps window.</summary>
+    public static int ApplyAppearanceTo(IEnumerable<Window> windows, MacPreferences preferences)
+    {
+        var count = 0;
+        foreach (var window in windows.OfType<GlassWindow>().ToList()) { window.ApplyAppearance(preferences); count++; }
+        return count;
     }
     public async Task Run(Func<Task> action)
     {
