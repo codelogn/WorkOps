@@ -52,22 +52,39 @@ public sealed class MacSession : IDisposable
         _tray.ShowMainWindow += (_, _) => Show(Main);
         _tray.ExitApplication += (_, _) => Exit();
         _tray.QuickNotesRequested = () => _ = Main.Run(ShowNotesAsync);
+        _tray.SearchRequested = () => { ShowMain(); Main.FocusSearch(); };
+        _tray.SettingsRequested = () => _ = Main.Run(ShowSettingsAsync);
+        _tray.TodosRequested = () => _ = Main.Run(ShowTodosAsync);
+        _tray.NotificationsRequested = () => _ = Main.Run(ShowNotificationsAsync);
+        _tray.WeatherRequested = () => _ = Main.Run(ShowWeatherAsync);
+        _tray.RecentRequested = () => _ = Main.Run(ShowRecentAsync);
+        // The macOS app menu's Quit (Cmd+Q) calls TryShutdown; do not let close-to-menu-bar cancel it.
+        _desktop.ShutdownRequested += (_, _) => _exiting = true;
         _hotkeys.HotKeyPressed += (_, _) => Dispatcher.UIThread.Post(() => _ = Main.Run(ShowNotesAsync));
         _workspace.Changed += OnWorkspaceChanged;
     }
 
     public async Task InitializeAsync()
     {
-        await _workspace.InitializeAsync();
-        try { await _workspace.PeerSync.RestoreAsync(); }
-        catch (Exception ex) { Main.Status.Text = "LAN sync could not start: " + ex.Message; }
-        _tray.Initialize("WorkOps");
-        var preferences = await _workspace.ReadPreferencesAsync();
-        await Main.RefreshAsync();
-        await ApplyAsync(preferences, startup: true);
-        _workspace.StartReminders();
-        _ready = true; Main.IsEnabled = true;
+        try
+        {
+            await _workspace.InitializeAsync();
+            try { await _workspace.PeerSync.RestoreAsync(); }
+            catch (Exception ex) { Main.Status.Text = "LAN sync could not start: " + ex.Message; }
+            _tray.Initialize("WorkOps");
+            var preferences = await _workspace.ReadPreferencesAsync();
+            await Main.RefreshAsync();
+            await ApplyAsync(preferences, startup: true);
+            _workspace.StartReminders();
+            _ready = true;
+        }
+        finally
+        {
+            // A startup failure is reported in the status line; it must never leave the whole window disabled.
+            Main.IsEnabled = true;
+        }
     }
+    public void ShowMain() => Show(Main);
     private void OnWorkspaceChanged(object? sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(() => _ = Main.Run(async () =>

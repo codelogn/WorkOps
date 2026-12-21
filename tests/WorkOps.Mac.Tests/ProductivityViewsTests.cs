@@ -80,8 +80,8 @@ public class ProductivityViewsTests
             await Capture(conflicts, "sync-conflicts-empty");
             var main = new MainWindow(workspace); windows.Add(main);
             await main.RefreshAsync(); await Capture(main, "main-productivity");
-            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, "To-dos"));
-            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, "Notifications"));
+            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), b => Equals(ToolTip.GetTip(b), "To-dos"));
+            Assert.Contains(main.GetVisualDescendants().OfType<Button>(), b => Equals(ToolTip.GetTip(b), "Notifications"));
 
             async Task Capture(GlassWindow window, string name)
             {
