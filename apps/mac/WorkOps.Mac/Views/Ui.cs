@@ -27,6 +27,10 @@ public static class Icons
     public const string Up = "M19 12 H5 M12 19 l-7 -7 l7 -7";
     public const string Open = "M5 12 h14 M12 5 l7 7 l-7 7";
     public const string Edit = "M12 20 h9 M16.5 3.5 a2.12 2.12 0 0 1 3 3 L7 19 l-4 1 l1 -4 Z";
+    public const string Star = "M12 2 l3.09 6.26 L22 9.27 l-5 4.87 l1.18 6.88 L12 17.77 l-6.18 3.25 L7 14.14 L2 9.27 l6.91 -1.01 Z";
+    public const string Timer = "M10 2 h4 M12 14 l3 -3 M4 14 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0";
+    public const string Tag = "M12.59 2.59 A2 2 0 0 0 11.17 2 H4 a2 2 0 0 0 -2 2 v7.17 a2 2 0 0 0 0.59 1.42 l8.7 8.7 a2.43 2.43 0 0 0 3.42 0 l6.58 -6.58 a2.43 2.43 0 0 0 0 -3.42 Z M7.5 7.5 h0.01";
+    public const string Transfer = "M17 3 l4 4 l-4 4 M3 7 h18 M7 21 l-4 -4 l4 -4 M21 17 H3";
     public const string Trash = "M3 6 h18 M8 6 V4 a2 2 0 0 1 2 -2 h4 a2 2 0 0 1 2 2 v2 M19 6 l-1 14 a2 2 0 0 1 -2 2 H8 a2 2 0 0 1 -2 -2 L5 6";
 }
 
@@ -121,7 +125,7 @@ public class GlassWindow : Window
         MinWidth = 340;
         MinHeight = 220;
     }
-    public void ApplyAppearance(MacPreferences preferences)
+    public virtual void ApplyAppearance(MacPreferences preferences)
     {
         // Do not fade controls/text with Window.Opacity; only the material background.
         Background = new SolidColorBrush(MacAppearance.BackgroundFor(preferences.Opacity, preferences.BackgroundColor));

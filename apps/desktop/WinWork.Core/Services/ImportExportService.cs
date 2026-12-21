@@ -19,9 +19,11 @@ public class ImportExportService : IImportExportService
             var bookmarks = JsonSerializer.Deserialize<ChromeBookmarks>(json);
             
             var links = new List<Link>();
-            if (bookmarks?.roots?.bookmarks_bar?.children != null)
+            // Chrome and Edge name the root "bookmark_bar"; "bookmarks_bar" is kept for older test files.
+            var bar = bookmarks?.roots?.bookmark_bar ?? bookmarks?.roots?.bookmarks_bar;
+            if (bar?.children != null)
             {
-                ProcessChromeBookmarkFolder(bookmarks.roots.bookmarks_bar.children, links, null);
+                ProcessChromeBookmarkFolder(bar.children, links, null);
             }
             
             return links;
@@ -252,6 +254,7 @@ public class ChromeBookmarks
 
 public class ChromeRoots
 {
+    public ChromeBookmarkFolder? bookmark_bar { get; set; }
     public ChromeBookmarkFolder? bookmarks_bar { get; set; }
 }
 

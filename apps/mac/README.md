@@ -54,6 +54,23 @@ The app bundles the .NET runtime; end users do not need the SDK.
 
 ## Included
 
+Feature-by-feature comparison with Windows: [docs/mac-parity.md](../../docs/mac-parity.md).
+
+- Every shared item type except Event Automation: the editor has the Windows per-type sections
+  (terminal command and shell, SSH/RDP server, terminal workspace sessions, web service request,
+  slideshow pages, sticky-note colours, to-do fields, folder-path targets) and keeps fields it does not show.
+- Terminal, Terminal Workspace and SSH Server items open in Terminal.app (Settings → Menu bar & data
+  → Terminal app takes iTerm, Ghostty, Warp or any .app path). WorkOps writes a one-shot `.command`
+  script under `~/Library/Caches/WorkOps/Launch` that deletes itself when it starts; no Automation
+  permission is needed. RDP servers open Microsoft's Windows App through an `rdp://` link.
+- Whiteboards open in the default browser with the same Excalidraw app as Windows, served by WorkOps
+  on 127.0.0.1 with a per-launch token; keep WorkOps open while drawing. `build-app.sh` bundles the
+  whiteboard build when npm is available.
+- Spreadsheets, notes, sticky notes and web-service responses open in their own windows.
+- Library: context menu (rename, cut/copy/paste, duplicate, favorites, copy URL, Show in Finder),
+  Favorites and Recently opened views, Cmd shortcuts, Tags, Hot Navs, Times, Import & export
+  (WorkOps JSON, Chrome/Edge/Firefox/Safari bookmarks, HTML/CSV) and database backup.
+
 - To-dos: global searchable list with Active/Completed filters and Updated/Name/Due/
   Priority sorting. Add/edit task titles, status, description, local due time, priority
   and interval reminders; complete/reopen and delete with confirmation. Bulk add
@@ -117,8 +134,9 @@ Windows rich-text XamlPackage notes are shown using their searchable-text previe
 read-only. Editing other fields preserves the original rich payload. New Mac notes
 are plain text/Markdown, which the Windows app supports.
 
-Terminal/ConPTY, Windows automation, whiteboard, spreadsheets, embedded browser,
-are hidden, not shown as non-working controls. The portable PeerSync protocol and security are unchanged. The Mac host starts only the core-set services, not background Windows
+The embedded ConPTY terminal, embedded browser (Web View and Slideshow open in the default browser),
+workflow automation, AI chat, rules and Event Automation are not in the Mac app; such items stay in the
+library and open on Windows. The portable PeerSync protocol and security are unchanged. The Mac host starts only the core-set services, not background Windows
 automation, MCP or browser bridge servers.
 
 Keychain (`security` CLI) implements `ISecretStorage`, `say` implements the

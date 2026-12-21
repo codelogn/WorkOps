@@ -27,7 +27,7 @@ public class LinkTreeTests
         L(4, 1, "Team docs", sort: 2, url: "https://example.org/docs"),
         L(5, null, "Personal", LinkType.Folder, 1),
         L(6, 5, "Sunday pasta", LinkType.Notes, 1, notes: "Garlic, olive oil"),
-        L(7, null, "Build server", LinkType.Terminal, 3),
+        L(7, null, "Build server", LinkType.EventAutomation, 3),
         L(8, null, "Atlas", LinkType.WebUrl, 3, url: "https://atlas.example.org"),
     ];
 
@@ -108,7 +108,9 @@ public class LinkTreeTests
     {
         Assert.NotEqual(LinkTypeVisuals.For(LinkType.Folder).Icon, LinkTypeVisuals.For(LinkType.WebUrl).Icon);
         Assert.NotEqual(LinkTypeVisuals.For(LinkType.Notes).Icon, LinkTypeVisuals.For(LinkType.StickyNote).Icon);
-        Assert.Equal("Windows only · Terminal", LinkTypeVisuals.Describe(L(1, null, "x", LinkType.Terminal)));
+        Assert.Equal("Windows only · EventAutomation", LinkTypeVisuals.Describe(L(1, null, "x", LinkType.EventAutomation)));
+        Assert.Equal("Terminal · shell", LinkTypeVisuals.Describe(L(1, null, "x", LinkType.Terminal)));
+        Assert.Equal("Server · not set up", LinkTypeVisuals.Describe(L(1, null, "x", LinkType.Server)));
         Assert.Equal("Folder", LinkTypeVisuals.Describe(L(1, null, "x", LinkType.Folder)));
     }
 
@@ -233,7 +235,9 @@ public class LinkTreeTests
             // Context menu: Windows tree actions; "Move to top level" really moves.
             var calendarMenu = main.BuildNodeMenu(LinkTreeModel.Find(main.TreeRoots, calendar.Id)!);
             var headers = calendarMenu.Items.OfType<MenuItem>().ToDictionary(m => (string)m.Header!);
-            Assert.Equal(["Open", "Edit…", "New link here…", "New folder here…", "Move to top level", "Delete…", "Refresh"], headers.Keys);
+            Assert.Equal(["Open", "Edit…", "Rename…", "Cut", "Copy", "Paste here", "Duplicate", "Add to Favorites", "Copy URL",
+                "New item here…", "New folder here…", "Move to top level", "Delete…", "Refresh"], headers.Keys);
+            Assert.False(headers["Paste here"].IsEnabled); // Nothing cut or copied yet.
             Assert.False(headers["Move to top level"].IsEnabled);
             var figmaMenu = main.BuildNodeMenu(LinkTreeModel.Find(main.TreeRoots, figma.Id)!);
             figmaMenu.Items.OfType<MenuItem>().Single(m => (string)m.Header! == "Move to top level")
@@ -262,7 +266,7 @@ public class LinkTreeTests
 
             // A folder can't go into its own subfolder; Windows-only items explain instead of failing silently.
             await Assert.ThrowsAsync<InvalidOperationException>(() => main.MoveAsync(work, design));
-            var terminal = new Link { Id = -1, Name = "Build server", Type = LinkType.Terminal };
+            var terminal = new Link { Id = -1, Name = "Build server", Type = LinkType.EventAutomation };
             Assert.Contains("Windows app", (await Assert.ThrowsAsync<InvalidOperationException>(() => main.OpenAsync(terminal))).Message);
         }
         finally

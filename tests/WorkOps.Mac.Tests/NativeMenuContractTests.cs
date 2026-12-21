@@ -173,7 +173,7 @@ public class NativeMenuContractTests
         Button Find(string label) => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<Button>()
             .Single(b => Equals(ToolTip.GetTip(b), label));
         Assert.False(Find("Open").IsEnabled);
-        Assert.True(Find("New link").IsEnabled);
+        Assert.True(Find("New item").IsEnabled);
         var list = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<ListBox>().Single();
         list.SelectedIndex = 0;
         Dispatcher.UIThread.RunJobs();

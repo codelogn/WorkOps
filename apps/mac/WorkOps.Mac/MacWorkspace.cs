@@ -17,10 +17,10 @@ public sealed record LinkDraft(int Id, int? ParentId, string Name, LinkType Type
     string Url, string Notes, string Tags);
 public sealed record MacPreferences(int Opacity, string BackgroundColor, string Shortcut,
     string City, string Unit, bool IncludeWebsites, bool TrayEnabled,
-    bool WeatherEnabled, bool RecentEnabled);
+    bool WeatherEnabled, bool RecentEnabled, string TerminalApp = MacTerminalLauncher.DefaultTerminalApp);
 
 /// <summary>Short-lived EF scopes, serialized writes and the same Core services/schema as Windows.</summary>
-public sealed class MacWorkspace : IDisposable
+public sealed partial class MacWorkspace : IDisposable
 {
     private readonly ServiceProvider _services;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -31,9 +31,10 @@ public sealed class MacWorkspace : IDisposable
     private readonly ReminderService _reminders;
     public event EventHandler? Changed;
 
+    private readonly IMacProcess _process;
     public MacWorkspace(string databasePath, IMacProcess process)
     {
-        DatabasePath = databasePath;
+        DatabasePath = databasePath; _process = process;
         var services = new ServiceCollection();
         services.AddWinWorkDatabase(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString());
         // Register only portable core-set services and opt-in LAN sync.
@@ -42,7 +43,9 @@ public sealed class MacWorkspace : IDisposable
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddSingleton<ReminderService>();
-        services.AddScoped<ILinkOpenerService, MacLinkOpener>();
+        services.AddSingleton<MacTerminalLauncher>();
+        services.AddScoped<ILinkOpenerService>(p => new MacLinkOpener(process, p.GetRequiredService<MacTerminalLauncher>(),
+            p.GetRequiredService<ILinkRepository>(), p.GetRequiredService<ISettingsService>()));
         services.AddScoped<ILinkService, LinkService>();
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<ISettingsService, SettingsService>();
@@ -251,7 +254,8 @@ public sealed class MacWorkspace : IDisposable
             await settings.GetSettingAsync<bool>("RecentItems.IncludeWebsites") ?? false,
             await settings.GetSettingAsync<bool>("Mac.Tray.Enabled") ?? true,
             await settings.GetSettingAsync<bool>("Mac.Weather.Enabled") ?? false,
-            await settings.GetSettingAsync<bool>("Mac.RecentItems.Enabled") ?? false);
+            await settings.GetSettingAsync<bool>("Mac.RecentItems.Enabled") ?? false,
+            await settings.GetSettingAsync(MacLinkOpener.TerminalAppSetting) is { Length: > 0 } app ? app : MacTerminalLauncher.DefaultTerminalApp);
     });
 
     public async Task SavePreferencesAsync(MacPreferences value)
@@ -260,6 +264,8 @@ public sealed class MacWorkspace : IDisposable
             value.Unit is not ("C" or "F") ||
             !MacAppearance.TryNormalizeColor(value.BackgroundColor, out var backgroundColor))
             throw new ArgumentException("Check opacity (10–100), background hex color, shortcut and temperature unit.");
+        if (!IsValidTerminalApp(value.TerminalApp))
+            throw new ArgumentException("Enter a terminal app name such as Terminal, iTerm or Ghostty, or the full path of the .app.");
         value = value with { BackgroundColor = backgroundColor };
         await WithScope(async provider =>
         {
@@ -274,7 +280,8 @@ public sealed class MacWorkspace : IDisposable
                 !await settings.SetSettingAsync("RecentItems.IncludeWebsites", value.IncludeWebsites) ||
                 !await settings.SetSettingAsync("Mac.Tray.Enabled", value.TrayEnabled) ||
                 !await settings.SetSettingAsync("Mac.Weather.Enabled", value.WeatherEnabled) ||
-                !await settings.SetSettingAsync("Mac.RecentItems.Enabled", value.RecentEnabled))
+                !await settings.SetSettingAsync("Mac.RecentItems.Enabled", value.RecentEnabled) ||
+                !await settings.SetSettingAsync(MacLinkOpener.TerminalAppSetting, value.TerminalApp.Trim()))
                 throw new IOException("Settings could not be saved.");
             await transaction.CommitAsync();
             return true;
@@ -330,6 +337,15 @@ public sealed class MacWorkspace : IDisposable
             return true;
         });
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>An app name for <c>open -a</c> (letters, digits, spaces, dots, dashes) or an absolute path to a .app.</summary>
+    public static bool IsValidTerminalApp(string? value)
+    {
+        var app = value?.Trim() ?? "";
+        if (app.Length is 0 or > 200 || app.StartsWith('-')) return false;
+        if (app.StartsWith('/')) return app.EndsWith(".app", StringComparison.OrdinalIgnoreCase) && !app.Contains("..");
+        return app.All(ch => char.IsLetterOrDigit(ch) || ch is ' ' or '.' or '-' or '_');
     }
 
     public static string[] ParseTags(string input)

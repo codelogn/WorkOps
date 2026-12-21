@@ -38,6 +38,19 @@ public sealed class MainWindow : GlassWindow
     public event Action? SettingsRequested;
     public event Action? TodosRequested;
     public event Action? NotificationsRequested;
+    public event Action? TimesRequested;
+    public event Action? TagsRequested;
+    public event Action? HotNavsRequested;
+    public event Action? TransferRequested;
+    /// <summary>Notes, sticky notes, whiteboards, spreadsheets and web services open in their own windows.</summary>
+    public event Func<Link, Task>? ItemWindowRequested;
+    /// <summary>Which list the main pane shows: the library (folders), favorites or recently opened items.</summary>
+    public enum LibraryView { Library, Favorites, Recent }
+    private LibraryView _view = LibraryView.Library;
+    private ItemClipboard? _clipboard;
+    private readonly List<Button> _viewButtons = [];
+    public LibraryView View => _view;
+    public ItemClipboard? ItemClip => _clipboard;
 
     /// <summary>The folder/item hierarchy currently shown in the navigation tree.</summary>
     public IReadOnlyList<LinkTreeNode> TreeRoots => _roots;
@@ -50,7 +63,10 @@ public sealed class MainWindow : GlassWindow
         Title = "WorkOps";
         Width = 1300; Height = 720; MinWidth = 960; MinHeight = 500;
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("220,280,*") };
-        var all = Ui.IconButton(Icons.Link, "All links", ShowAllLinks, "nav", "selected");
+        var all = Ui.IconButton(Icons.Link, "All items", ShowAllLinks, "nav", "selected");
+        var favorites = Ui.IconButton(Icons.Star, "Favorites", () => ShowView(LibraryView.Favorites), "nav");
+        var recent = Ui.IconButton(Icons.Clock, "Recently opened", () => ShowView(LibraryView.Recent), "nav");
+        _viewButtons.AddRange([all, favorites, recent]);
         var brand = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(6, 0, 0, 2),
@@ -67,13 +83,17 @@ public sealed class MainWindow : GlassWindow
         var tools = Ui.Styled("TOOLS", "section"); tools.Margin = new Thickness(10, 14, 0, 2);
         var sidebar = new StackPanel { Spacing = 2, Children =
         {
-            brand, library, all,
+            brand, library, all, favorites, recent,
             tools,
             Ui.IconButton(Icons.Todo, "To-dos", () => TodosRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Bell, "Notifications", () => NotificationsRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Note, "Quick notes", () => QuickNotesRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Cloud, "Weather", () => WeatherRequested?.Invoke(), "nav"),
-            Ui.IconButton(Icons.Clock, "Recent items", () => RecentRequested?.Invoke(), "nav"),
+            Ui.IconButton(Icons.Clock, "Recent files", () => RecentRequested?.Invoke(), "nav"),
+            Ui.IconButton(Icons.Timer, "Times", () => TimesRequested?.Invoke(), "nav"),
+            Ui.IconButton(Icons.Tag, "Tags", () => TagsRequested?.Invoke(), "nav"),
+            Ui.IconButton(Icons.Folder, "Hot Navs", () => HotNavsRequested?.Invoke(), "nav"),
+            Ui.IconButton(Icons.Transfer, "Import & export", () => TransferRequested?.Invoke(), "nav"),
         } };
         var settings = Ui.IconButton(Icons.Settings, "Settings", () => SettingsRequested?.Invoke(), "nav");
         var railContent = new DockPanel { Margin = new Thickness(12, 24, 12, 16) };
@@ -90,7 +110,7 @@ public sealed class MainWindow : GlassWindow
         var right = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"), Margin = new Thickness(32, 28, 32, 20) };
         Grid.SetColumn(right, 2); grid.Children.Add(right);
         var header = new DockPanel { LastChildFill = true };
-        var add = Ui.IconButton(Icons.Plus, "New link", () => _ = Run(() => EditAsync(null)), "accent");
+        var add = Ui.IconButton(Icons.Plus, "New item", () => _ = Run(() => EditAsync(null)), "accent");
         add.VerticalAlignment = VerticalAlignment.Top;
         DockPanel.SetDock(add, Dock.Right); header.Children.Add(add);
         var titles = Ui.Stack(_heading, _count); titles.Spacing = 4;
@@ -141,6 +161,12 @@ public sealed class MainWindow : GlassWindow
         {
             if (e.Key == Key.Enter) { e.Handled = true; _ = Run(OpenSelectedAsync); }
         };
+        _links.ContextRequested += (_, e) =>
+        {
+            if (_links.SelectedItem is Link selected) { _links.ContextMenu = BuildItemMenu(selected); }
+            else _links.ContextMenu = BuildBlankMenu(_folder);
+        };
+        KeyDown += (_, e) => { if (HandleShortcut(e.Key, e.KeyModifiers)) e.Handled = true; };
         _links.SelectionChanged += (_, _) => UpdateActions();
         Grid.SetRow(_links, 2); right.Children.Add(_links);
         _open = Ui.IconButton(Icons.Open, "Open", () => _ = Run(OpenSelectedAsync), "accent");
@@ -196,11 +222,13 @@ public sealed class MainWindow : GlassWindow
         }, RoutingStrategies.Tunnel);
         _tree.ContextMenu = new ContextMenu { ItemsSource = new Control[]
         {
-            Item("New link…", () => _ = Run(() => EditAsync(null, null, null))),
+            Item("New item…", () => _ = Run(() => EditAsync(null, null, null))),
             Item("New folder…", () => _ = Run(() => EditAsync(null, null, LinkType.Folder))),
+            Item("Paste at top level", () => _ = Run(() => PasteAsync(null)), _clipboard != null),
             new Separator(),
             Item("Refresh", () => _ = Run(RefreshAsync))
         } };
+        _tree.ContextRequested += (_, _) => _tree.ContextMenu = BuildBlankMenu(null);
         DragDrop.SetAllowDrop(_tree, true);
         _tree.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
@@ -271,24 +299,146 @@ public sealed class MainWindow : GlassWindow
         return row;
     }
 
-    /// <summary>Row menu with the Windows tree's core actions that work on Mac.</summary>
-    public ContextMenu BuildNodeMenu(LinkTreeNode node)
+    /// <summary>Row menu with the Windows tree's actions.</summary>
+    public ContextMenu BuildNodeMenu(LinkTreeNode node) => BuildItemMenu(node.Link);
+
+    /// <summary>The Windows item context menu: open, edit, rename, cut/copy/paste, duplicate, favorite, copy URL, add, move, delete.</summary>
+    public ContextMenu BuildItemMenu(Link link)
     {
-        var link = node.Link;
-        var here = node.IsFolder ? link.Id : link.ParentId;
-        return new ContextMenu { ItemsSource = new Control[]
+        var supported = MacLinkOpener.SupportedTypes.Contains(link.Type);
+        var folder = link.Type == LinkType.Folder;
+        var here = folder ? link.Id : link.ParentId;
+        var items = new List<Control>
         {
-            Item(node.IsFolder ? "Show contents" : "Open", () => _ = Run(() => OpenAsync(link)), node.IsSupported),
-            Item("Edit…", () => _ = Run(() => EditAsync(link)), node.IsSupported),
+            Item(folder ? "Show contents" : "Open", () => _ = Run(() => OpenAsync(link)), supported),
+            Item("Edit…", () => _ = Run(() => EditAsync(link)), supported),
+            Item("Rename…", () => _ = Run(() => RenameAsync(link))),
             new Separator(),
-            Item("New link here…", () => _ = Run(() => EditAsync(null, here, null))),
+            Item("Cut", () => SetClipboard(link, true)),
+            Item("Copy", () => SetClipboard(link, false)),
+            Item(folder ? "Paste into folder" : "Paste here", () => _ = Run(() => PasteAsync(here)), _clipboard != null),
+            Item("Duplicate", () => _ = Run(() => DuplicateAsync(link))),
+            new Separator(),
+            Item(link.IsFavorite ? "Remove from Favorites" : "Add to Favorites", () => _ = Run(() => ToggleFavoriteAsync(link))),
+        };
+        if (!string.IsNullOrWhiteSpace(link.Url) && MacLinkOpener.UsesUrl(link.Type))
+            items.Add(Item(link.Type is LinkType.WebUrl or LinkType.WebView ? "Copy URL" : "Copy path", () => _ = Run(() => CopyTextAsync(link.Url!))));
+        if (link.Type is LinkType.FilePath or LinkType.FolderPath or LinkType.Application && !string.IsNullOrWhiteSpace(link.Url))
+            items.Add(Item("Show in Finder", () => _ = Run(() => _workspace.RevealAsync(link.Url!))));
+        if (link.Type == LinkType.Server)
+            items.Add(Item("Copy password", () => _ = Run(() => CopyPasswordAsync(link))));
+        items.AddRange([
+            new Separator(),
+            Item("New item here…", () => _ = Run(() => EditAsync(null, here, null))),
             Item("New folder here…", () => _ = Run(() => EditAsync(null, here, LinkType.Folder))),
             Item("Move to top level", () => _ = Run(() => MoveAsync(link, null)), link.ParentId != null),
             new Separator(),
             Item("Delete…", () => _ = Run(() => DeleteAsync(link))),
             new Separator(),
             Item("Refresh", () => _ = Run(RefreshAsync))
-        } };
+        ]);
+        return new ContextMenu { ItemsSource = items };
+    }
+
+    /// <summary>Menu for empty space in the list or tree: add, paste and refresh.</summary>
+    public ContextMenu BuildBlankMenu(int? folder) => new()
+    {
+        ItemsSource = new Control[]
+        {
+            Item("New item…", () => _ = Run(() => EditAsync(null, folder, null))),
+            Item("New folder…", () => _ = Run(() => EditAsync(null, folder, LinkType.Folder))),
+            Item("Paste", () => _ = Run(() => PasteAsync(folder)), _clipboard != null),
+            new Separator(),
+            Item("Refresh", () => _ = Run(RefreshAsync))
+        }
+    };
+
+    private Link? Selected => _links.SelectedItem as Link ?? (_tree.SelectedItem as LinkTreeNode)?.Link;
+
+    /// <summary>Cmd+C/X/V copy, cut and paste items, Cmd+D duplicates, Cmd+N adds, Cmd+Delete deletes, Cmd+F searches.</summary>
+    public bool HandleShortcut(Key key, KeyModifiers modifiers)
+    {
+        if (FocusManager?.GetFocusedElement() is TextBox) return false; // Let text fields keep their own copy/paste.
+        if (modifiers != KeyModifiers.Meta && modifiers != (KeyModifiers.Meta | KeyModifiers.Shift)) return false;
+        var selected = Selected;
+        var shift = modifiers.HasFlag(KeyModifiers.Shift);
+        switch (key)
+        {
+            case Key.C when selected != null: SetClipboard(selected, false); return true;
+            case Key.X when selected != null: SetClipboard(selected, true); return true;
+            case Key.V when _clipboard != null: _ = Run(() => PasteAsync(FolderForNewItem())); return true;
+            case Key.D when selected != null: _ = Run(() => DuplicateAsync(selected)); return true;
+            case Key.N: _ = Run(() => EditAsync(null, FolderForNewItem(), shift ? LinkType.Folder : null)); return true;
+            case Key.Back or Key.Delete when selected != null: _ = Run(() => DeleteAsync(selected)); return true;
+            case Key.F: FocusSearch(); return true;
+            case Key.R when selected != null && shift: _ = Run(() => RenameAsync(selected)); return true;
+            default: return false;
+        }
+    }
+
+    public void SetClipboard(Link link, bool cut)
+    {
+        _clipboard = new ItemClipboard(link.Id, cut);
+        Status.Classes.Remove("error");
+        Status.Text = cut ? $"Cut “{link.Name}”. Choose a folder and paste." : $"Copied “{link.Name}”. Choose a folder and paste.";
+    }
+
+    public async Task PasteAsync(int? folder)
+    {
+        if (_clipboard is not { } clip) return;
+        var target = folder != null && _library.FirstOrDefault(l => l.Id == folder) is { Type: not LinkType.Folder } item ? item.ParentId : folder;
+        var copy = await _workspace.PasteAsync(clip, target);
+        if (clip.IsCut) _clipboard = null; // A cut pastes once, like Windows.
+        await RefreshAsync();
+        SelectInTree(copy?.Id ?? clip.Id);
+        var where = target == null ? "the top level" : "“" + (_library.FirstOrDefault(l => l.Id == target)?.Name ?? "folder") + "”";
+        Status.Text = clip.IsCut ? $"Moved to {where}." : $"Pasted a copy into {where}.";
+    }
+
+    public async Task DuplicateAsync(Link link)
+    {
+        var copy = await _workspace.DuplicateAsync(link.Id, link.ParentId);
+        await RefreshAsync();
+        SelectInTree(copy.Id);
+        Status.Text = $"Duplicated as “{copy.Name}”.";
+    }
+
+    private async Task RenameAsync(Link link)
+    {
+        var dialog = new InputWindow("Rename", "Enter a new name.", link.Name, "Rename");
+        dialog.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        if (await dialog.ShowDialog<string?>(this) is { } name && name.Trim() != link.Name)
+        {
+            await _workspace.RenameAsync(link.Id, name);
+            await RefreshAsync();
+        }
+    }
+
+    public async Task ToggleFavoriteAsync(Link link)
+    {
+        await _workspace.SetFavoriteAsync(link.Id, !link.IsFavorite);
+        await RefreshAsync();
+        Status.Text = link.IsFavorite ? $"Removed “{link.Name}” from Favorites." : $"Added “{link.Name}” to Favorites.";
+    }
+
+    private async Task CopyTextAsync(string text)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } board) { await board.SetTextAsync(text); Status.Text = "Copied."; }
+    }
+
+    private async Task CopyPasswordAsync(Link link)
+    {
+        var password = await _workspace.ReadServerPasswordAsync(link)
+            ?? throw new InvalidOperationException("No password is saved for this server on this Mac. Edit it to add one.");
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } board)
+        {
+            await board.SetTextAsync(password);
+            Status.Text = "Password copied. It clears from the clipboard in 60 seconds.";
+            _ = Task.Delay(TimeSpan.FromSeconds(60)).ContinueWith(async _ =>
+            {
+                if (await board.GetTextAsync() == password) await board.SetTextAsync("");
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
     }
 
     private static MenuItem Item(string header, Action action, bool enabled = true)
@@ -319,7 +469,22 @@ public sealed class MainWindow : GlassWindow
 
     private void ShowAllLinks()
     {
+        _view = LibraryView.Library;
         _folder = null; _search.Text = ""; ShowLinks(); SelectInTree(null);
+    }
+
+    /// <summary>Favorites and Recently opened, like the Windows Quick Access sidebar.</summary>
+    public void ShowView(LibraryView view)
+    {
+        _view = view;
+        if (view != LibraryView.Library) _folder = null;
+        ShowLinks();
+    }
+
+    private void MarkView()
+    {
+        for (var i = 0; i < _viewButtons.Count; i++)
+            if (i == (int)_view) _viewButtons[i].Classes.Add("selected"); else _viewButtons[i].Classes.Remove("selected");
     }
 
     public void FocusSearch() { _search.Focus(); _search.SelectAll(); }
@@ -328,8 +493,8 @@ public sealed class MainWindow : GlassWindow
     {
         var link = _links.SelectedItem as Link;
         _open.IsEnabled = _edit.IsEnabled = link != null && MacLinkOpener.SupportedTypes.Contains(link.Type);
+        _up.IsVisible = _folder != null && _view == LibraryView.Library;
         _delete.IsEnabled = link != null;
-        _up.IsVisible = _folder != null;
     }
     public async Task RefreshAsync()
     {
@@ -372,6 +537,7 @@ public sealed class MainWindow : GlassWindow
     /// <summary>Tree selection drives the list: a folder shows its contents, an item shows its folder with it selected.</summary>
     public void ShowNode(LinkTreeNode node)
     {
+        _view = LibraryView.Library;
         if (QueryText.Length == 0)
         {
             _folder = node.IsFolder ? node.Link.Id : node.Link.ParentId;
@@ -384,12 +550,37 @@ public sealed class MainWindow : GlassWindow
     private void ShowLinks()
     {
         var query = QueryText;
-        var rows = _library.Where(l => query.Length == 0 ? l.ParentId == _folder : LinkTreeModel.Matches(l, query))
-            .OrderBy(l => l.Type != LinkType.Folder).ThenBy(l => l.SortOrder).ThenBy(l => l.Name).ToArray();
+        IEnumerable<Link> source = _view switch
+        {
+            LibraryView.Favorites => _library.Where(l => l.IsFavorite),
+            LibraryView.Recent => _library.Where(l => l.LastAccessedAt != null),
+            _ => _library
+        };
+        Link[] rows;
+        if (_view == LibraryView.Recent)
+            rows = source.Where(l => query.Length == 0 || LinkTreeModel.Matches(l, query))
+                .OrderByDescending(l => l.LastAccessedAt).Take(50).ToArray();
+        else if (_view == LibraryView.Favorites)
+            rows = source.Where(l => query.Length == 0 || LinkTreeModel.Matches(l, query)).OrderBy(l => l.Name).ToArray();
+        else
+            rows = source.Where(l => query.Length == 0 ? l.ParentId == _folder : LinkTreeModel.Matches(l, query))
+                .OrderBy(l => l.Type != LinkType.Folder).ThenBy(l => l.SortOrder).ThenBy(l => l.Name).ToArray();
         _links.ItemsSource = rows;
-        _heading.Text = _folder == null ? "All links" : _library.FirstOrDefault(l => l.Id == _folder)?.Name ?? "Folder";
-        _count.Text = rows.Length == 0 ? "No links yet. Add a link or capture a quick note."
+        _heading.Text = _view switch
+        {
+            LibraryView.Favorites => "Favorites",
+            LibraryView.Recent => "Recently opened",
+            _ => _folder == null ? "All items" : _library.FirstOrDefault(l => l.Id == _folder)?.Name ?? "Folder"
+        };
+        _count.Text = rows.Length == 0
+            ? _view switch
+            {
+                LibraryView.Favorites => "No favorites yet. Right-click an item and choose Add to Favorites.",
+                LibraryView.Recent => "No recently opened items.",
+                _ => "Nothing here yet. Add an item or capture a quick note."
+            }
             : $"{rows.Length} {(rows.Length == 1 ? "item" : "items")} · double-click to open";
+        MarkView();
         UpdateActions();
     }
     private async Task OpenSelectedAsync()
@@ -408,8 +599,23 @@ public sealed class MainWindow : GlassWindow
         }
         else if (!MacLinkOpener.SupportedTypes.Contains(link.Type))
             throw new InvalidOperationException($"“{link.Name}” is a {link.Type} item. Open it in the Windows app.");
+        else if (link.Type is LinkType.Notes or LinkType.StickyNote or LinkType.Whiteboard or LinkType.Spreadsheet or LinkType.WebService
+                 && ItemWindowRequested != null)
+        {
+            await ItemWindowRequested(link);
+            await _workspace.MarkOpenedAsync(link.Id);
+        }
         else if (link.Type is LinkType.Notes or LinkType.StickyNote) await EditAsync(link);
-        else await _workspace.OpenAsync(link);
+        else
+        {
+            await _workspace.OpenAsync(link);
+            Status.Text = link.Type switch
+            {
+                LinkType.WebView => "Opened in your default browser (Web view items have no embedded browser on Mac).",
+                LinkType.Slideshow => "Opened the slideshow pages in your default browser.",
+                _ => ""
+            };
+        }
     }
 
     /// <summary>Moves with the Windows drop rules (folder → inside, item → after it, empty space → top level).</summary>
@@ -429,7 +635,7 @@ public sealed class MainWindow : GlassWindow
     private async Task EditAsync(Link? link, int? parent, LinkType? type)
     {
         // New is always explicit; Edit without a selection must not create a blank link.
-        var window = new LinkEditorWindow(_workspace, link, parent, type);
+        var window = new LinkEditorWindow(_workspace, link, parent, type, _library);
         window.ApplyAppearance(await _workspace.ReadPreferencesAsync());
         await window.ShowDialog(this);
         await RefreshAsync();
@@ -455,6 +661,27 @@ public sealed class ConfirmWindow : GlassWindow
             {
                 Ui.Button("Cancel", () => Close(false)),
                 delete
+            }
+        });
+    }
+}
+
+/// <summary>Single-line text prompt (Rename, new sheet name…). Returns the text, or null when cancelled.</summary>
+public sealed class InputWindow : GlassWindow
+{
+    public TextBox Input { get; }
+    public InputWindow(string title, string message, string value, string action)
+    {
+        Title = title; Width = 460; Height = 280; CanResize = false;
+        Input = Ui.Input("", value);
+        Input.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Close(Input.Text); } };
+        Opened += (_, _) => { Input.Focus(); Input.SelectAll(); };
+        Content = Frame(title, message, Input, new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 12, Children =
+            {
+                Ui.Button("Cancel", () => Close(null)),
+                Ui.Button(action, () => Close(Input.Text), true)
             }
         });
     }

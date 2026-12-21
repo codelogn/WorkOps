@@ -7,6 +7,7 @@ case "$rid" in osx-arm64|osx-x64) ;; *) echo "Use osx-arm64 or osx-x64." >&2; ex
 app="$root/artifacts/mac/$rid/WorkOps.app"
 if [[ "${2:-}" == --dry-run ]]; then
   echo "PLAN ONLY (requires macOS): publish net9.0 self-contained for $rid to $app/Contents/MacOS"
+  echo "PLAN ONLY: npm ci + npm run build the shared whiteboard app; copy dist to $app/Contents/MacOS/whiteboard-app"
   echo "PLAN ONLY: sips + iconutil convert assets/winwork-logo.png; write Info.plist"
   echo "PLAN ONLY: codesign --force --deep --sign - $app; codesign --verify --deep --strict $app"
   exit 0
@@ -21,6 +22,17 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 dotnet publish "$root/apps/mac/WorkOps.Mac/WorkOps.Mac.csproj" -c Release -f net9.0 -r "$rid" \
   --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false \
   -o "$app/Contents/MacOS"
+# Whiteboards open in the browser with the same Excalidraw app Windows embeds. Bundle its build when npm is
+# available (WORKOPS_SKIP_WHITEBOARD=1 skips it); without it the app explains that the editor is missing.
+whiteboard="$root/apps/desktop/WinWork.UI/wwwroot/whiteboard-app"
+if [[ "${WORKOPS_SKIP_WHITEBOARD:-0}" != 1 ]] && command -v npm >/dev/null; then
+  if [[ ! -f "$whiteboard/dist/index.html" || "${WORKOPS_REBUILD_WHITEBOARD:-0}" == 1 ]]; then
+    (cd "$whiteboard" && npm ci --no-audit --no-fund && npm run build)
+  fi
+  cp -R "$whiteboard/dist" "$app/Contents/MacOS/whiteboard-app"
+else
+  echo "Note: npm not found or WORKOPS_SKIP_WHITEBOARD=1; whiteboards will not open in this build." >&2
+fi
 iconset="$(mktemp -d)/WorkOps.iconset"
 mkdir -p "$iconset"
 trap 'rm -rf "$(dirname "$iconset")"' EXIT

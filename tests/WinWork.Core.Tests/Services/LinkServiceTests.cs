@@ -61,6 +61,23 @@ public class LinkServiceTests
     }
 
     [Fact]
+    public async Task ValidateLinkAsync_ServerType_NoUrlRequired_ReturnsTrue()
+    {
+        // Server items keep host/port/user in ServerConfigJson; Url stays empty.
+        var link = new LinkBuilder().WithType(LinkType.Server).WithName("Prod").WithUrl(null).Build();
+        link.ServerConfigJson = new ServerConfig { Host = "prod", Port = 22 }.ToJson();
+        Assert.True(await _sut.ValidateLinkAsync(link));
+    }
+
+    [Fact]
+    public async Task CreateLinkAsync_ServerType_WithoutUrl_IsCreated()
+    {
+        var link = new LinkBuilder().WithType(LinkType.Server).WithName("Prod").WithUrl(null).Build();
+        _repo.Setup(r => r.CreateAsync(link)).ReturnsAsync(link);
+        Assert.Same(link, await _sut.CreateLinkAsync(link));
+    }
+
+    [Fact]
     public async Task ValidateLinkAsync_TerminalType_WithCommand_ReturnsTrue()
     {
         var link = new LinkBuilder().WithType(LinkType.Terminal).WithName("MyTerminal").WithCommand("dir").Build();
@@ -354,6 +371,32 @@ public class LinkServiceTests
         Assert.All(childCopies, c => Assert.Equal(folderCopy.Id, c.ParentId));
         Assert.Contains(childCopies, c => c.Name == "A");
         Assert.Contains(childCopies, c => c.Name == "B");
+    }
+
+    [Fact]
+    public async Task DuplicateLinkAsync_CopiesWhiteboardSpreadsheetPriorityAndNoteSearchText()
+    {
+        var source = new LinkBuilder().WithId(1).WithName("Board").WithType(LinkType.Whiteboard).WithUrl(null).Build();
+        source.WhiteboardConfigJson = "{\"excalidrawData\":\"{}\"}";
+        source.WhiteboardSearchText = "launch";
+        source.SpreadsheetConfigJson = "{\"sheets\":[]}";
+        source.SpreadsheetSearchText = "rent";
+        source.Priority = 2;
+        source.NotesSearchText = "plain";
+        _repo.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(source);
+        _repo.Setup(r => r.GetMaxSortOrderAsync(null)).ReturnsAsync(0);
+        _repo.Setup(r => r.GetChildrenAsync(1)).ReturnsAsync(Array.Empty<Link>());
+        Link? created = null;
+        _repo.Setup(r => r.CreateAsync(It.IsAny<Link>())).ReturnsAsync((Link l) => { l.Id = 9; created = l; return l; });
+
+        await _sut.DuplicateLinkAsync(1, null);
+
+        Assert.Equal(source.WhiteboardConfigJson, created!.WhiteboardConfigJson);
+        Assert.Equal("launch", created.WhiteboardSearchText);
+        Assert.Equal(source.SpreadsheetConfigJson, created.SpreadsheetConfigJson);
+        Assert.Equal("rent", created.SpreadsheetSearchText);
+        Assert.Equal(2, created.Priority);
+        Assert.Equal("plain", created.NotesSearchText);
     }
 
     // ── OpenLinkAsync ──────────────────────────────────────────────────────────

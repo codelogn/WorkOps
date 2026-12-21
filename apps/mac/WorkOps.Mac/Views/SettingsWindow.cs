@@ -46,6 +46,7 @@ public sealed class SettingsWindow : GlassWindow
         var tray = new CheckBox { Content = "Show WorkOps in the menu bar", IsChecked = preferences.TrayEnabled };
         var weather = new CheckBox { Content = "Show weather widget at launch", IsChecked = preferences.WeatherEnabled };
         var recent = new CheckBox { Content = "Show recent items widget at launch", IsChecked = preferences.RecentEnabled };
+        var terminalApp = Ui.Input("Terminal", preferences.TerminalApp);
         var path = Ui.Input("Absolute folder path for a new Hot Nav");
         var addNav = Ui.Button("Add Hot Nav folder", () => _ = Run(async () =>
         {
@@ -66,7 +67,9 @@ public sealed class SettingsWindow : GlassWindow
                 Ui.Text("History is read locally, on refresh, only with this option enabled. No Safari access.", 12, Ui.Muted)) } },
             new TabItem { FontSize = 14, Header = "Menu bar & data", Content = new ScrollViewer { Content = Ui.Stack(
                 Ui.Text("Menu bar", 17), tray, path, addNav,
-                Ui.Text("Folders open on click. Native macOS menus do not support the Windows hover flyout.", 12, Ui.Muted),
+                Ui.Text("Folders open on click. Native macOS menus do not support the Windows hover flyout. Manage every Hot Nav from Hot Navs in the sidebar.", 12, Ui.Muted),
+                Ui.Rule(), Ui.Text("Terminal", 17), Ui.Field("Terminal app for Terminal, workspace and SSH server items", terminalApp),
+                Ui.Text("Terminal by default. iTerm, Ghostty, Warp or the path of another .app also work if they open .command files.", 12, Ui.Muted),
                 Ui.Rule(), Ui.Text("Database", 17), Ui.Text(workspace.DatabasePath, 12, Ui.Muted),
                 Ui.Text("Back up this file before replacing your library. Windows-only features remain unavailable.", 12, Ui.Muted)) } }
             ,new TabItem { FontSize = 14, Header = "LAN sync", Content = new ScrollViewer
@@ -82,7 +85,7 @@ public sealed class SettingsWindow : GlassWindow
                 await save(new(Appearance.Opacity, Appearance.Color,
                     shortcut.Text ?? "", city.Text ?? "", unit.SelectedItem as string ?? "C",
                     websites.IsChecked == true, tray.IsChecked == true,
-                    weather.IsChecked == true, recent.IsChecked == true));
+                    weather.IsChecked == true, recent.IsChecked == true, terminalApp.Text ?? ""));
                 Status.Text = "Settings saved.";
             }), true));
     }
