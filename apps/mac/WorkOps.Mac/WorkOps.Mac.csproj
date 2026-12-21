@@ -12,6 +12,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="11.3.24" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.9" />
     <ProjectReference Include="../../desktop/WinWork.Core/WinWork.Core.csproj" />
     <AvaloniaResource Include="../../../assets/winwork-logo.png" Link="Assets/workops.png" />

@@ -23,6 +23,8 @@ public sealed class App : Application
         RequestedThemeVariant = ThemeVariant.Dark;
         Styles.Add(new FluentTheme());
         Styles.Add(new StyleInclude(new Uri("avares://WorkOps.Mac/"))
+            { Source = new Uri("avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml") });
+        Styles.Add(new StyleInclude(new Uri("avares://WorkOps.Mac/"))
             { Source = new Uri("avares://WorkOps.Mac/Styles/WorkOpsTheme.axaml") });
         Resources["SystemAccentColor"] = Avalonia.Media.Color.Parse("#0A84FF");
         // Set before the native exporter runs (AfterSetup) so it adopts this menu instead of creating

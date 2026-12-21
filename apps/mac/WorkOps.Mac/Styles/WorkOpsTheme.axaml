@@ -200,4 +200,20 @@
   <Style Selector="TextBlock.status.error">
     <Setter Property="Foreground" Value="#FF8A80" />
   </Style>
+  <!-- Appearance presets: round colour swatches; the active one gets an accent ring -->
+  <Style Selector="Button.swatch">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource WoSurfaceHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource WoStrokeStrong}" />
+  </Style>
+  <Style Selector="Button.swatch.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{StaticResource WoAccent}" />
+  </Style>
+  <Style Selector="Button.swatch.selected">
+    <Setter Property="BorderBrush" Value="{StaticResource WoAccent}" />
+  </Style>
 </Styles>
