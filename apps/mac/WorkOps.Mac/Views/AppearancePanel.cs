@@ -20,6 +20,7 @@ public sealed class AppearancePanel : StackPanel
     private readonly TextBlock _error;
     private readonly ColorView _picker;
     private readonly WrapPanel _presets;
+    private readonly int _defaultOpacity;
     private bool _updating;
 
     public int Opacity => MacAppearance.ClampOpacity(_slider.Value);
@@ -32,8 +33,10 @@ public sealed class AppearancePanel : StackPanel
     public TextBox ColorInput => _hex;
     public ColorView Picker => _picker;
 
-    public AppearancePanel(int opacity, string color)
+    /// <param name="defaultOpacity">Opacity restored by "Reset to default" (the shared edition default).</param>
+    public AppearancePanel(int opacity, string color, int defaultOpacity = MacAppearance.DefaultOpacity)
     {
+        _defaultOpacity = MacAppearance.ClampOpacity(defaultOpacity);
         Spacing = 12;
         Color = MacAppearance.TryNormalizeColor(color, out var normalized) ? normalized : MacAppearance.DefaultColor;
         _slider = new Slider
@@ -151,7 +154,7 @@ public sealed class AppearancePanel : StackPanel
         if (before == Color) Raise();
     }
 
-    public void Reset() => SetValues(MacAppearance.DefaultOpacity, MacAppearance.DefaultColor);
+    public void Reset() => SetValues(_defaultOpacity, MacAppearance.DefaultColor);
 
     private void UpdateColorVisuals()
     {

@@ -19,7 +19,7 @@ public sealed class SettingsWindow : GlassWindow
     {
         Title = "Settings"; Width = 570; Height = 740;
         _current = preferences;
-        Appearance = new AppearancePanel(preferences.Opacity, preferences.BackgroundColor);
+        Appearance = new AppearancePanel(preferences.Opacity, preferences.BackgroundColor, MacAppearance.CurrentDefaultOpacity);
         if (persistAppearance != null)
         {
             _appearanceSaver = new DebouncedAppearanceSaver(persistAppearance, persistDelay);

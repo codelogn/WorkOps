@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Avalonia.Media;
+using WinWork.Core.Utils;
 
 namespace WorkOps.Mac;
 
@@ -16,8 +17,9 @@ public static partial class MacAppearance
 {
     public const int MinOpacity = 10;
     public const int MaxOpacity = 100;
-    /// <summary>Shared SettingsService defaults (Pro edition): 95% over graphite.</summary>
+    /// <summary>Shared SettingsService default opacity for Pro; Free builds start at 80%.</summary>
     public const int DefaultOpacity = 95;
+    public const int FreeDefaultOpacity = 80;
     public const string DefaultColor = "#FF2B2D30";
 
     public static readonly IReadOnlyList<AppearancePreset> Presets =
@@ -70,6 +72,13 @@ public static partial class MacAppearance
         var alpha = ClampOpacity(opacity) / 100.0 * (parsed.A / 255.0);
         return Color.FromArgb((byte)Math.Round(alpha * 255), parsed.R, parsed.G, parsed.B);
     }
+
+    /// <summary>Mirrors SettingsService's edition-specific BackgroundOpacity default.</summary>
+    public static int DefaultOpacityFor(FeatureEdition edition) =>
+        edition == FeatureEdition.Free ? FreeDefaultOpacity : DefaultOpacity;
+
+    /// <summary>The default this build's shared SettingsService reports, used by "Reset to default".</summary>
+    public static int CurrentDefaultOpacity => DefaultOpacityFor(FeatureGateResolver.DetermineCurrentEdition());
 
     public static string FormatOpacity(double value) => $"{ClampOpacity(value)}%";
 }

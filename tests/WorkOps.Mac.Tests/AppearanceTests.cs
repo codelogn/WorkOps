@@ -64,6 +64,28 @@ public class AppearanceLogicTests
     }
 
     [Fact]
+    public void DefaultOpacity_MirrorsSharedSettingsEditionDefaults()
+    {
+        Assert.Equal(80, MacAppearance.DefaultOpacityFor(WinWork.Core.Utils.FeatureEdition.Free));
+        Assert.Equal(95, MacAppearance.DefaultOpacityFor(WinWork.Core.Utils.FeatureEdition.Pro));
+    }
+
+    [Fact]
+    public async Task DefaultOpacity_EqualsWhatSharedSettingsServiceReportsOnAFreshDatabase()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "WorkOps-AppearanceDefault-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            var fresh = await workspace.ReadPreferencesAsync();
+            Assert.Equal(MacAppearance.CurrentDefaultOpacity, fresh.Opacity);
+            Assert.Equal(MacAppearance.DefaultColor, fresh.BackgroundColor);
+        }
+        finally { SqliteConnection.ClearAllPools(); try { Directory.Delete(directory, true); } catch { } }
+    }
+
+    [Fact]
     public async Task DebouncedSaver_SavesOnlyTheLatestValueAfterQuietPeriod()
     {
         var saves = new List<(int, string)>();
@@ -185,6 +207,10 @@ public class AppearanceViewsTests
         Assert.Equal("95%", readout.Text);
         Assert.Equal(MacAppearance.DefaultColor, panel.ColorInput.Text);
         host.Close();
+
+        var free = new AppearancePanel(40, "#000000", defaultOpacity: 80);
+        free.Reset();
+        Assert.Equal((80, MacAppearance.DefaultColor), (free.Opacity, free.Color));
     }
 
     [AvaloniaFact]
