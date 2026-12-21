@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using WinWork.Core.Services;
+using WinWork.Models;
 using WorkOps.Mac.Platform;
 using WorkOps.Mac.Views;
 
@@ -23,6 +24,12 @@ public sealed class MacSession : IDisposable
     private TodoWindow? _todos;
     private NotificationsWindow? _history;
     private NotificationOverlay? _overlay;
+    private TagsWindow? _tags;
+    private HotNavsWindow? _hotNavs;
+    private TransferWindow? _transfer;
+    private TimesWindow? _times;
+    private readonly Dictionary<int, Window> _itemWindows = new();
+    private MacBoardServer? _boards;
     private bool _ready;
     private bool _exiting;
     public MainWindow Main { get; }
@@ -43,6 +50,11 @@ public sealed class MacSession : IDisposable
         Main.TodosRequested += () => _ = Main.Run(ShowTodosAsync);
         Main.NotificationsRequested += () => _ = Main.Run(ShowNotificationsAsync);
         Main.SettingsRequested += () => _ = Main.Run(ShowSettingsAsync);
+        Main.TagsRequested += () => _ = Main.Run(ShowTagsAsync);
+        Main.HotNavsRequested += () => _ = Main.Run(ShowHotNavsAsync);
+        Main.TransferRequested += () => _ = Main.Run(ShowTransferAsync);
+        Main.TimesRequested += () => _ = Main.Run(ShowTimesAsync);
+        Main.ItemWindowRequested += OpenItemWindowAsync;
         Main.Closing += (_, e) =>
         {
             if (_exiting) return;
@@ -58,6 +70,7 @@ public sealed class MacSession : IDisposable
         _tray.NotificationsRequested = () => _ = Main.Run(ShowNotificationsAsync);
         _tray.WeatherRequested = () => _ = Main.Run(ShowWeatherAsync);
         _tray.RecentRequested = () => _ = Main.Run(ShowRecentAsync);
+        _tray.OpenItemRequested = link => Main.OpenAsync(link);
         // The macOS app menu's Quit (Cmd+Q) calls TryShutdown; do not let close-to-menu-bar cancel it.
         _desktop.ShutdownRequested += (_, _) => _exiting = true;
         _hotkeys.HotKeyPressed += (_, _) => Dispatcher.UIThread.Post(() => _ = Main.Run(ShowNotesAsync));
@@ -77,6 +90,7 @@ public sealed class MacSession : IDisposable
             await ApplyAsync(preferences, startup: true);
             _workspace.StartReminders();
             _ready = true;
+            await OpenAtLaunchAsync();
         }
         finally
         {
@@ -85,6 +99,79 @@ public sealed class MacSession : IDisposable
         }
     }
     public void ShowMain() => Show(Main);
+
+    /// <summary>
+    /// Items marked "Open when WorkOps starts" (the shared start-with-Windows flag) open after launch, and pinned
+    /// sticky notes come back on screen, as on Windows. One failure never stops the rest.
+    /// </summary>
+    private async Task OpenAtLaunchAsync()
+    {
+        var library = await _workspace.ReadLibraryAsync();
+        var failed = 0;
+        foreach (var link in library.Where(l => (l.IsWinStartEnabled || (l.Type == LinkType.StickyNote && l.StickyNotePinned))
+                     && l.Type != LinkType.Folder && Platform.MacLinkOpener.SupportedTypes.Contains(l.Type)).Take(20))
+        {
+            try { await Main.OpenAsync(link); }
+            catch (Exception) { failed++; }
+        }
+        if (failed > 0) Main.Status.Text = $"{failed} item(s) set to open at launch could not be opened on this Mac.";
+    }
+
+    /// <summary>Notes and sticky notes, whiteboards, spreadsheets and web services each get one window per item.</summary>
+    public async Task OpenItemWindowAsync(Link link)
+    {
+        if (link.Type == LinkType.Whiteboard) { await OpenWhiteboardAsync(link); return; }
+        if (_itemWindows.TryGetValue(link.Id, out var open)) { Show(open); return; }
+        var fresh = await _workspace.ReadItemAsync(link.Id) ?? throw new InvalidOperationException("This item no longer exists.");
+        GlassWindow window = fresh.Type switch
+        {
+            LinkType.Notes or LinkType.StickyNote => new NoteWindow(_workspace, fresh),
+            LinkType.Spreadsheet => new SpreadsheetWindow(_workspace, fresh),
+            LinkType.WebService => new WebServiceWindow(_workspace, fresh),
+            _ => throw new InvalidOperationException("This item has no window.")
+        };
+        window.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        _itemWindows[link.Id] = window;
+        window.Closed += (_, _) => _itemWindows.Remove(link.Id);
+        Show(window);
+        if (window is SpreadsheetWindow sheet) await sheet.Run(sheet.LoadAsync);
+    }
+
+    /// <summary>Whiteboards open in the default browser with the same Excalidraw editor as Windows, served by WorkOps on 127.0.0.1.</summary>
+    private async Task OpenWhiteboardAsync(Link link)
+    {
+        _boards ??= new MacBoardServer(_workspace, async id =>
+        {
+            if (await _workspace.ReadItemAsync(id) is { } target) await Dispatcher.UIThread.InvokeAsync(() => Main.OpenAsync(target));
+        });
+        await _boards.StartAsync();
+        var result = await _process.RunAsync("/usr/bin/open", [_boards.BoardUrl(link.Id)]);
+        if (result.ExitCode != 0) throw new IOException("macOS could not open the whiteboard in your browser.");
+        Main.Status.Text = $"Opened “{link.Name}” in your browser. Keep WorkOps open while you draw; it saves automatically.";
+    }
+
+    private async Task<T> ShowToolAsync<T>(T? existing, Func<T> create, Action<T?> set, Func<T, Task>? refresh = null) where T : GlassWindow
+    {
+        var window = existing;
+        if (window == null)
+        {
+            window = create();
+            window.Closed += (_, _) => set(null);
+            set(window);
+        }
+        window.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        Show(window);
+        if (refresh != null) await window.Run(() => refresh(window));
+        return window;
+    }
+    public Task ShowTagsAsync() => ShowToolAsync(_tags, () => new TagsWindow(_workspace), w => _tags = w, w => w.RefreshAsync());
+    public Task ShowHotNavsAsync() => ShowToolAsync(_hotNavs, () => new HotNavsWindow(_workspace), w => _hotNavs = w, w => w.RefreshAsync());
+    public Task ShowTimesAsync() => ShowToolAsync(_times, () => new TimesWindow(_workspace), w => _times = w, w => w.RefreshAsync());
+    public async Task ShowTransferAsync()
+    {
+        var folder = await _workspace.ReadSettingAsync("BackupFolder");
+        await ShowToolAsync(_transfer, () => new TransferWindow(_workspace, folder), w => _transfer = w);
+    }
     private void OnWorkspaceChanged(object? sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(() => _ = Main.Run(async () =>
@@ -169,6 +256,8 @@ public sealed class MacSession : IDisposable
         _weather?.ApplyAppearance(preferences); _recent?.ApplyAppearance(preferences);
         _settings?.ApplyAppearance(preferences);
         _todos?.ApplyAppearance(preferences); _history?.ApplyAppearance(preferences);
+        _tags?.ApplyAppearance(preferences); _hotNavs?.ApplyAppearance(preferences);
+        _transfer?.ApplyAppearance(preferences); _times?.ApplyAppearance(preferences);
         GlassWindow.ApplyAppearanceTo(_desktop.Windows, preferences);
     }
     private async Task ApplyAsync(MacPreferences preferences, bool startup = false)
@@ -188,6 +277,8 @@ public sealed class MacSession : IDisposable
         _exiting = true; _workspace.Changed -= OnWorkspaceChanged;
         _overlay?.Close();
         _hotkeys.Dispose(); _tray.Dispose(); _notifications.Dispose();
+        // Stop the local whiteboard server off the UI thread so its shutdown can never wait on the dispatcher.
+        if (_boards is { } boards) Task.Run(() => boards.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(3));
         _workspace.Dispose();
     }
 }

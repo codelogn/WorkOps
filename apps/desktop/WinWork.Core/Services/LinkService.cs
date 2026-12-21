@@ -125,7 +125,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
             if (string.IsNullOrWhiteSpace(link.Command))
                 throw new ArgumentException("Command is required for Terminal links", nameof(link));
         }
-        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation && link.Type != LinkType.WebService && link.Type != LinkType.Terminals && link.Type != LinkType.Whiteboard && link.Type != LinkType.Spreadsheet && string.IsNullOrWhiteSpace(link.Url))
+        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation && link.Type != LinkType.WebService && link.Type != LinkType.Terminals && link.Type != LinkType.Server && link.Type != LinkType.Whiteboard && link.Type != LinkType.Spreadsheet && string.IsNullOrWhiteSpace(link.Url))
         {
             throw new ArgumentException("URL is required for link types (except folders, notes, todos, slideshows, sticky notes, and whiteboards)", nameof(link));
         }
@@ -264,6 +264,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         EnableCronSchedule = source.EnableCronSchedule,
         Description = source.Description,
         Notes = source.Notes,
+        NotesSearchText = source.NotesSearchText,
         IconPath = source.IconPath,
         IsHotclick = source.IsHotclick,
         IsWinStartEnabled = source.IsWinStartEnabled,
@@ -276,6 +277,7 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         MinutesInterval = source.MinutesInterval,
         NotificationType = source.NotificationType,
         Status = source.Status,
+        Priority = source.Priority,
         TrayMenuPlacement = source.TrayMenuPlacement,
         MenuPlacement = source.MenuPlacement,
         FolderOpenTargets = source.FolderOpenTargets,
@@ -289,6 +291,10 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         WebServiceConfigJson = source.WebServiceConfigJson,
         TerminalsConfigJson = source.TerminalsConfigJson,
         ServerConfigJson = source.ServerConfigJson,
+        WhiteboardConfigJson = source.WhiteboardConfigJson,
+        WhiteboardSearchText = source.WhiteboardSearchText,
+        SpreadsheetConfigJson = source.SpreadsheetConfigJson,
+        SpreadsheetSearchText = source.SpreadsheetSearchText,
         // Intentionally NOT copied: IsFavorite (avoid duplicate favorites),
         // LastAccessedAt / AccessCount (fresh copy), IsExpanded / IsSelected (UI state).
     };
@@ -317,13 +323,14 @@ public class LinkService : WinWork.Core.Interfaces.ILinkService
         if (string.IsNullOrWhiteSpace(link.Name))
             return Task.FromResult(false);
 
-        // Terminal links validate by Command (not Url). Other types (except Folder/Notes/Time/ToDo) require Url and must pass opener validation.
+        // Terminal links validate by Command (not Url). Server items keep their connection in ServerConfigJson, not Url.
+        // Other types (except Folder/Notes/Time/ToDo) require Url and must pass opener validation.
         if (link.Type == LinkType.Terminal)
         {
             if (string.IsNullOrWhiteSpace(link.Command))
                 return Task.FromResult(false);
         }
-        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation && link.Type != LinkType.WebService && link.Type != LinkType.Terminals && link.Type != LinkType.Whiteboard && link.Type != LinkType.Spreadsheet)
+        else if (link.Type != LinkType.Folder && link.Type != LinkType.Notes && link.Type != LinkType.ToDo && link.Type != LinkType.Slideshow && link.Type != LinkType.StickyNote && link.Type != LinkType.EventAutomation && link.Type != LinkType.WebService && link.Type != LinkType.Terminals && link.Type != LinkType.Server && link.Type != LinkType.Whiteboard && link.Type != LinkType.Spreadsheet)
         {
             if (string.IsNullOrWhiteSpace(link.Url))
                 return Task.FromResult(false);

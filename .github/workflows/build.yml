@@ -157,6 +157,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Test Mac logic and render real Avalonia views headlessly
         env:
           WORKOPS_RENDER_DIR: ${{ runner.temp }}/workops-headless

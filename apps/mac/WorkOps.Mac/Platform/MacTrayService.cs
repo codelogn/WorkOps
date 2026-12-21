@@ -121,14 +121,14 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         var menu = new NativeMenu();
         var groups = links.Where(l => l.IsHotclick && l.Type != LinkType.Folder && MacLinkOpener.SupportedTypes.Contains(l.Type)
-                && l.Type is not (LinkType.Notes or LinkType.StickyNote))
+                && (OpenItemRequested != null || l.Type is not (LinkType.Notes or LinkType.StickyNote)))
             .SelectMany(l => l.LinkTags.Count == 0 ? [("Untagged", l)] : l.LinkTags.Select(t => (t.Tag.Name, l)))
             .GroupBy(g => g.Item1).OrderBy(g => g.Key == "Untagged").ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
         foreach (var group in groups)
         {
             var tag = new NativeMenu();
             foreach (var (_, link) in group.OrderBy(x => x.Item2.SortOrder).ThenBy(x => x.Item2.Name))
-                tag.Items.Add(Item(link.Name, () => OpenTarget(link.Url ?? "", link.Type)));
+                tag.Items.Add(Item(link.Name, () => OpenLink(link)));
             menu.Items.Add(new NativeMenuItem(group.Key) { Menu = tag });
         }
         if (menu.Items.Count == 0) menu.Items.Add(Disabled("No hotclick items"));
@@ -146,9 +146,10 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
             if (children.Items.Count == 0) children.Items.Add(Disabled("Empty folder"));
             return new NativeMenuItem(link.Name) { Menu = children };
         }
-        if (link.Type is LinkType.Notes or LinkType.StickyNote || !MacLinkOpener.SupportedTypes.Contains(link.Type))
+        if (!MacLinkOpener.SupportedTypes.Contains(link.Type) ||
+            (OpenItemRequested == null && link.Type is LinkType.Notes or LinkType.StickyNote))
             return null;
-        return Item(link.Name, () => OpenTarget(link.Url ?? "", link.Type));
+        return Item(link.Name, () => OpenLink(link));
     }
 
     private NativeMenuItem PathItem(string path, bool includeFiles, int depth)
@@ -200,6 +201,14 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         item.Click += (_, _) => Dispatcher.UIThread.Post(action);
         return item;
     }
+    /// <summary>Opens a library item the same way the main window does (every item type), when the session provides it.</summary>
+    public Func<Link, Task>? OpenItemRequested { get; set; }
+    private async void OpenLink(Link link)
+    {
+        if (OpenItemRequested == null) { OpenTarget(link.Url ?? "", link.Type); return; }
+        try { await OpenItemRequested(link); }
+        catch (Exception ex) { notifications.ShowReminder("Unable to open item", ex.Message); }
+    }
     private async void OpenTarget(string path, LinkType type)
     {
         try { await new MacLinkOpener(process).OpenAsync(path, type); }
@@ -221,5 +230,6 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         _icon?.Dispose(); _icon = null;
         QuickNotesRequested = SearchRequested = SettingsRequested = TodosRequested =
             NotificationsRequested = WeatherRequested = RecentRequested = null;
+        OpenItemRequested = null;
     }
 }

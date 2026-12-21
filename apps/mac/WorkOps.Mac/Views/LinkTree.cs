@@ -161,5 +161,21 @@ public static class LinkTypeVisuals
         !MacLinkOpener.SupportedTypes.Contains(link.Type) ? $"Windows only · {link.Type}"
         : link.Type is LinkType.Notes or LinkType.StickyNote ? "Note · " + (link.NotesSearchText ?? "").Split('\n')[0]
         : link.Type == LinkType.Folder ? "Folder"
+        : link.Type == LinkType.Server ? ServerSummary(link)
+        : link.Type == LinkType.Terminal ? "Terminal · " + (string.IsNullOrWhiteSpace(link.Command) ? "shell" : link.Command!.Split('\n')[0])
+        : link.Type == LinkType.Terminals ? $"Terminal workspace · {(TerminalsConfig.FromJson(link.TerminalsConfigJson)?.Profiles.Count ?? 0)} sessions"
+        : link.Type == LinkType.ToDo ? "To do · " + ToDoStatus.Normalize(link.Status)
+        : link.Type == LinkType.WebService ? "Web service · " + (WebServiceConfig.FromJson(link.WebServiceConfigJson) is { } w ? $"{w.Method} {w.Url}" : "not set up")
+        : link.Type == LinkType.Slideshow ? $"Slideshow · {MacLinkOpener.SlideshowUrls(link).Count} pages"
+        : link.Type == LinkType.Whiteboard ? "Whiteboard"
+        : link.Type == LinkType.Spreadsheet ? "Spreadsheet"
         : link.Url ?? "";
+
+    private static string ServerSummary(Link link)
+    {
+        var server = ServerConfig.FromJson(link.ServerConfigJson);
+        if (server == null) return "Server · not set up";
+        var who = string.IsNullOrWhiteSpace(server.Username) ? server.Host : server.Username + "@" + server.Host;
+        return (server.OS == ServerOS.Windows ? "RDP · " : "SSH · ") + who;
+    }
 }

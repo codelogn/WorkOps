@@ -22,6 +22,31 @@ public class ImportExportServiceTests : IDisposable
             try { File.Delete(f); } catch { }
     }
 
+    // ── ImportChromeBookmarksAsync ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task ImportChromeBookmarksAsync_RealChromeRootName_ImportsFoldersAndChildren()
+    {
+        // Chrome and Edge write roots.bookmark_bar (singular).
+        var json = """
+            {"roots":{"bookmark_bar":{"children":[
+              {"type":"folder","name":"Dev","children":[{"type":"url","name":"Docs","url":"https://docs.example"}]},
+              {"type":"url","name":"Home","url":"https://home.example"}]}}}
+            """;
+        var result = (await _sut.ImportChromeBookmarksAsync(TempFile(json, ".json"))).ToList();
+        Assert.Equal(["Dev", "Docs", "Home"], result.Select(l => l.Name));
+        Assert.Equal(LinkType.Folder, result[0].Type);
+        Assert.Equal(1, result[1].ParentId); // 1-based position of the "Dev" folder in the result.
+        Assert.Null(result[2].ParentId);
+    }
+
+    [Fact]
+    public async Task ImportChromeBookmarksAsync_LegacyPluralRootName_StillImports()
+    {
+        var json = """{"roots":{"bookmarks_bar":{"children":[{"type":"url","name":"A","url":"https://a.example"}]}}}""";
+        Assert.Single(await _sut.ImportChromeBookmarksAsync(TempFile(json, ".json")));
+    }
+
     // ── ParseFirefoxBookmarksHtml (tested via ImportFirefoxBookmarksAsync) ─────
 
     [Fact]
