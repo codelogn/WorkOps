@@ -21,6 +21,9 @@
 
   <PropertyGroup>
     <TargetFrameworks>net9.0;net9.0-windows10.0.19041.0</TargetFrameworks>
+    <!-- Source-built SDKs (e.g. Homebrew dotnet@9 on macOS) omit the WindowsDesktop SDK, so the
+         Windows target cannot even be evaluated there. Fall back to the portable target only. -->
+    <TargetFrameworks Condition="'$(OS)' != 'Windows_NT' and !Exists('$(MSBuildSDKsPath)/Microsoft.NET.Sdk.WindowsDesktop')">net9.0</TargetFrameworks>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

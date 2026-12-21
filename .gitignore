@@ -428,3 +428,10 @@ apps/desktop/WinWork.UI/wwwroot/workflow-designer/dist/
 apps/web/.env
 # macOS build bundles and headless proof output
 /artifacts/mac/
+.claude/settings.local.json
+
+# macOS Finder metadata and local disk images / backups from scripts/mac
+.DS_Store
+._*
+*.dmg
+WorkOps.app.previous/

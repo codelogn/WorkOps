@@ -14,6 +14,22 @@ The separate `WorkOps.Mac.sln` keeps Windows' existing `WinWork.sln` unchanged.
    Open Anyway** after the first attempt. Do not disable Gatekeeper system-wide.
 3. A managed Mac may prohibit unsigned apps. This version does not bypass that policy.
 
+## Build from source and install or upgrade
+
+From the repository root on the Mac (Xcode Command Line Tools and a .NET 9 SDK required):
+
+```sh
+bash scripts/mac/install.sh --pull   # update master, build for this Mac, install or upgrade, relaunch
+bash scripts/mac/package.sh --pull   # update master and build an installable DMG for this Mac
+bash scripts/mac/package.sh --all    # DMGs for both Apple Silicon and Intel
+```
+
+`install.sh` detects Apple Silicon or Intel and quits a running WorkOps (gracefully, then
+SIGTERM after 15 s). It swaps the bundle in `/Applications` and restores the old one if the
+swap fails. Your data in `~/Library/Application Support` is untouched. Options: `--skip-build`,
+`--no-launch`, `--dest ~/Applications`, `--keep-backup`, `--rid`, `--branch`. `--pull`
+only fast-forwards; it stops instead of merging if your branch has diverged.
+
 ## Develop / build
 
 Install the .NET 9 SDK and Xcode Command Line Tools (`xcode-select --install`).
@@ -25,6 +41,11 @@ dotnet build apps/mac/WorkOps.Mac.sln
 bash scripts/mac/build-app.sh osx-arm64
 bash scripts/mac/build-dmg.sh osx-x64
 ```
+
+Source-built SDKs such as Homebrew's `dotnet@9` lack the WindowsDesktop SDK; WinWork.Core
+then builds only its portable `net9.0` target, which is all the Mac app needs. When running
+`WinWork.Portable.Tests` locally, point `TMPDIR` at a non-symlinked directory (e.g. under
+`/private/tmp`), because certificate storage rejects the `/var` → `/private/var` symlink.
 
 Outputs: `artifacts/mac/<rid>/WorkOps.app`, `artifacts/mac/WorkOps-<rid>.dmg`.
 No Apple credentials are needed. `--dry-run` after the RID prints the packaging
