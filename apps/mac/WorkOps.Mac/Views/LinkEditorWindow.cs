@@ -8,14 +8,14 @@ namespace WorkOps.Mac.Views;
 
 public sealed class LinkEditorWindow : GlassWindow
 {
-    public LinkEditorWindow(MacWorkspace workspace, Link? link = null, int? parent = null)
+    public LinkEditorWindow(MacWorkspace workspace, Link? link = null, int? parent = null, LinkType? initialType = null)
     {
-        Title = link == null ? "New link" : "Edit link";
+        Title = link != null ? "Edit link" : initialType == LinkType.Folder ? "New folder" : "New link";
         Width = 560; Height = 740;
         var name = Ui.Input("A useful name", link?.Name);
         var url = Ui.Input("https://… or /Users/…", link?.Url);
         var type = new ComboBox { ItemsSource = MacLinkOpener.SupportedTypes,
-            SelectedItem = link?.Type ?? LinkType.WebUrl, HorizontalAlignment = HorizontalAlignment.Stretch };
+            SelectedItem = link?.Type ?? initialType ?? LinkType.WebUrl, HorizontalAlignment = HorizontalAlignment.Stretch };
         var tags = Ui.Input("work, reading, personal",
             string.Join(", ", link?.LinkTags.Select(t => t.Tag.Name) ?? []));
         var rich = MacWorkspace.IsRichNote(link?.Notes);

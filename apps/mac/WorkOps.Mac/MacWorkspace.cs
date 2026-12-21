@@ -195,6 +195,30 @@ public sealed class MacWorkspace : IDisposable
         return saved;
     }
 
+    /// <summary>
+    /// Moves an item through the shared LinkService (which rejects folder-into-descendant moves).
+    /// A null sort order appends after the target parent's last child, as the Windows tree does.
+    /// </summary>
+    public async Task MoveAsync(int id, int? parentId, int? sortOrder = null)
+    {
+        var moved = await WithScope(async provider =>
+        {
+            var links = provider.GetRequiredService<ILinkService>();
+            return await links.MoveLinkAsync(id, parentId, sortOrder ?? await links.GetMaxSortOrderAsync(parentId) + 1);
+        });
+        if (!moved) throw new KeyNotFoundException("That item no longer exists.");
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Remembers a folder's expanded state in the shared Link.IsExpanded column (the Windows tree reads it too).
+    /// Only that column is written so expanding does not change the item's "Updated" time. No Changed event:
+    /// expanding must not rebuild open windows.
+    /// </summary>
+    public Task SetExpandedAsync(int id, bool expanded) => WithScope(async provider =>
+        await provider.GetRequiredService<WinWorkDbContext>().Links.Where(l => l.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.IsExpanded, expanded)));
+
     public async Task DeleteAsync(int id)
     {
         await WithScope(provider => provider.GetRequiredService<ILinkService>().DeleteLinkAsync(id));
