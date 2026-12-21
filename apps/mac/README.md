@@ -74,6 +74,14 @@ The app bundles the .NET runtime; end users do not need the SDK.
 - Translucent dark windows: the same `BackgroundColor` and `BackgroundOpacity`
   settings as Windows, applied to the background rather than fading the text.
   Avalonia requests AcrylicBlur → Blur → Transparent, with an opaque fallback.
+  Settings → Appearance → *Window colors & transparency* mirrors the Windows
+  Interface group: a 10–100% transparency slider with a live readout, the
+  background color as hex (`#RRGGBB`/`#AARRGGBB`) or from a color picker, eight
+  presets and **Reset to default**. Changes preview live on every open window and
+  save automatically after a short pause (like the Windows slider); colours are
+  stored as `#AARRGGBB`. A colour's own alpha multiplies the transparency. Windows'
+  separate tray menu, web view, AI chat and dropdown colours have no Mac
+  equivalent (the menu-bar menu is native macOS).
 - Native menu-bar icon: Hot Nav folder trees (lazy, bounded directory scans),
   quick launch, Quick Note, show and quit. Add a local Hot Nav folder in Settings.
   Existing Windows paths appear disabled when unavailable on the Mac.
