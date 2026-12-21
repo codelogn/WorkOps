@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Data;
+using Avalonia.Interactivity;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -11,10 +15,18 @@ namespace WorkOps.Mac.Views;
 
 public sealed class MainWindow : GlassWindow
 {
+    /// <summary>Drag payload: the dragged item's id (in-app only).</summary>
+    public const string LinkFormat = "application/x-workops-link-id";
     private readonly MacWorkspace _workspace;
     private IReadOnlyList<Link> _library = [];
+    private IReadOnlyList<LinkTreeNode> _roots = [];
     private int? _folder;
+    private bool _syncingTree;
+    private Point? _dragStart;
+    private TreeViewItem? _dropTarget;
     private readonly ListBox _links = new() { Background = Brushes.Transparent };
+    private readonly TreeView _tree = new() { Background = Brushes.Transparent };
+    private readonly TextBlock _treeEmpty = Ui.Text("No folders or items yet.", 12, Ui.Muted);
     private readonly TextBox _search = Ui.Search("Search names, links and tags…");
     private readonly TextBlock _heading = Ui.Styled("All links", "title");
     private readonly TextBlock _count = Ui.Text("", 13, Ui.Muted);
@@ -27,13 +39,18 @@ public sealed class MainWindow : GlassWindow
     public event Action? TodosRequested;
     public event Action? NotificationsRequested;
 
+    /// <summary>The folder/item hierarchy currently shown in the navigation tree.</summary>
+    public IReadOnlyList<LinkTreeNode> TreeRoots => _roots;
+    /// <summary>The folder whose contents the list shows (null = top level).</summary>
+    public int? CurrentFolder => _folder;
+
     public MainWindow(MacWorkspace workspace)
     {
         _workspace = workspace;
         Title = "WorkOps";
-        Width = 1080; Height = 700; MinWidth = 780; MinHeight = 500;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("220,*") };
-        var all = Ui.IconButton(Icons.Link, "All links", () => { _folder = null; _search.Text = ""; ShowLinks(); }, "nav", "selected");
+        Width = 1300; Height = 720; MinWidth = 960; MinHeight = 500;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("220,280,*") };
+        var all = Ui.IconButton(Icons.Link, "All links", ShowAllLinks, "nav", "selected");
         var brand = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(6, 0, 0, 2),
@@ -68,8 +85,10 @@ public sealed class MainWindow : GlassWindow
             BorderThickness = new Thickness(0, 0, 1, 0), Child = railContent
         };
         grid.Children.Add(rail);
+        var treePane = BuildTreePane();
+        Grid.SetColumn(treePane, 1); grid.Children.Add(treePane);
         var right = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"), Margin = new Thickness(32, 28, 32, 20) };
-        Grid.SetColumn(right, 1); grid.Children.Add(right);
+        Grid.SetColumn(right, 2); grid.Children.Add(right);
         var header = new DockPanel { LastChildFill = true };
         var add = Ui.IconButton(Icons.Plus, "New link", () => _ = Run(() => EditAsync(null)), "accent");
         add.VerticalAlignment = VerticalAlignment.Top;
@@ -78,18 +97,14 @@ public sealed class MainWindow : GlassWindow
         header.Children.Add(titles); right.Children.Add(header);
         _search.Margin = new Thickness(0, 20, 0, 14);
         Grid.SetRow(_search, 1); right.Children.Add(_search);
-        _search.TextChanged += (_, _) => ShowLinks();
+        _search.TextChanged += (_, _) => { ShowTree(); ShowLinks(); };
         _links.ItemTemplate = new FuncDataTemplate<Link>((link, _) =>
         {
             if (link == null) return new Border();
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("44,*,Auto") };
-            var (icon, tint) = link.Type switch
-            {
-                LinkType.Folder => (Icons.Folder, "#F5B942"),
-                LinkType.Notes or LinkType.StickyNote => (Icons.Note, "#B18CFF"),
-                LinkType.FolderPath => (Icons.Folder, "#5AC8FA"),
-                _ => (Icons.External, "#5AA9FF")
-            };
+            var supported = MacLinkOpener.SupportedTypes.Contains(link.Type);
+            if (!supported) row.Opacity = 0.6;
+            var (icon, tint) = LinkTypeVisuals.For(link.Type);
             var badge = new Border
             {
                 Width = 32, Height = 32, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
@@ -98,9 +113,7 @@ public sealed class MainWindow : GlassWindow
             };
             ((Viewbox)badge.Child).HorizontalAlignment = HorizontalAlignment.Center;
             row.Children.Add(badge);
-            var detail = Ui.Stack(Ui.Styled(link.Name, "rowTitle"),
-                Ui.Text(link.Type is LinkType.Notes or LinkType.StickyNote ? "Note · " + (link.NotesSearchText ?? "").Split('\n')[0]
-                    : link.Url ?? "Folder", 12, Ui.Muted));
+            var detail = Ui.Stack(Ui.Styled(link.Name, "rowTitle"), Ui.Text(LinkTypeVisuals.Describe(link), 12, Ui.Muted));
             detail.Children.Add(new WrapPanel
             {
                 Children =
@@ -132,8 +145,8 @@ public sealed class MainWindow : GlassWindow
         Grid.SetRow(_links, 2); right.Children.Add(_links);
         _open = Ui.IconButton(Icons.Open, "Open", () => _ = Run(OpenSelectedAsync), "accent");
         _edit = Ui.IconButton(Icons.Edit, "Edit", () => { if (_links.SelectedItem is Link selected) _ = Run(() => EditAsync(selected)); });
-        _delete = Ui.IconButton(Icons.Trash, "Delete", () => _ = Run(DeleteSelectedAsync), "danger");
-        _up = Ui.IconButton(Icons.Up, "All links", () => { _folder = null; _search.Text = ""; ShowLinks(); }, "ghost");
+        _delete = Ui.IconButton(Icons.Trash, "Delete", () => { if (_links.SelectedItem is Link selected) _ = Run(() => DeleteAsync(selected)); }, "danger");
+        _up = Ui.IconButton(Icons.Up, "All links", ShowAllLinks, "ghost");
         var refresh = Ui.IconButton(Icons.Refresh, "Refresh", () => _ = Run(RefreshAsync), "ghost");
         var bar = new DockPanel { LastChildFill = false };
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _open, _edit, _delete } };
@@ -146,26 +159,232 @@ public sealed class MainWindow : GlassWindow
         Content = grid;
         UpdateActions();
     }
+
+    /// <summary>The navigation tree pane: folders and every item type, like the Windows main tree.</summary>
+    private Control BuildTreePane()
+    {
+        var title = Ui.Styled("FOLDERS & ITEMS", "section");
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var newFolder = new Button { Content = Ui.Icon(Icons.Plus, 14), Padding = new Thickness(7, 5), MinHeight = 26 };
+        newFolder.Classes.Add("ghost");
+        ToolTip.SetTip(newFolder, "New folder");
+        newFolder.Click += (_, _) => _ = Run(() => EditAsync(null, FolderForNewItem(), LinkType.Folder));
+        var header = new DockPanel { Margin = new Thickness(18, 28, 10, 8) };
+        DockPanel.SetDock(newFolder, Dock.Right);
+        header.Children.Add(newFolder); header.Children.Add(title);
+
+        _tree.Classes.Add("library");
+        _tree.Margin = new Thickness(8, 0, 8, 12);
+        _tree.ItemTemplate = new FuncTreeDataTemplate<LinkTreeNode>((node, _) => BuildTreeRow(node), node => node.Children);
+        // Expansion follows the node (restored from Link.IsExpanded, as on Windows) and user toggles flow back.
+        _tree.Styles.Add(new Style(x => x.OfType<TreeViewItem>())
+        {
+            Setters = { new Setter(TreeViewItem.IsExpandedProperty, new Binding(nameof(LinkTreeNode.IsExpanded), BindingMode.TwoWay)) }
+        });
+        _tree.SelectionChanged += (_, _) => { if (!_syncingTree && _tree.SelectedItem is LinkTreeNode node) ShowNode(node); };
+        _tree.DoubleTapped += (_, e) =>
+        {
+            // Folders expand/collapse natively on double-click; items open.
+            if ((e.Source as StyledElement)?.DataContext is LinkTreeNode { IsFolder: false } node) _ = Run(() => OpenAsync(node.Link));
+        };
+        _tree.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Enter || _tree.SelectedItem is not LinkTreeNode node) return;
+            e.Handled = true;
+            if (node.IsFolder) node.IsExpanded = !node.IsExpanded;
+            else _ = Run(() => OpenAsync(node.Link));
+        }, RoutingStrategies.Tunnel);
+        _tree.ContextMenu = new ContextMenu { ItemsSource = new Control[]
+        {
+            Item("New link…", () => _ = Run(() => EditAsync(null, null, null))),
+            Item("New folder…", () => _ = Run(() => EditAsync(null, null, LinkType.Folder))),
+            new Separator(),
+            Item("Refresh", () => _ = Run(RefreshAsync))
+        } };
+        DragDrop.SetAllowDrop(_tree, true);
+        _tree.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            var dragged = DraggedLink(e);
+            var target = (e.Source as StyledElement)?.DataContext as LinkTreeNode;
+            var valid = dragged != null && LinkTreeModel.ResolveDrop(_library, dragged, target?.Link) != null;
+            e.DragEffects = valid ? DragDropEffects.Move : DragDropEffects.None;
+            SetDropTarget(valid && target != null ? (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(true) : null);
+        });
+        _tree.AddHandler(DragDrop.DragLeaveEvent, (_, _) => SetDropTarget(null));
+        _tree.AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            SetDropTarget(null);
+            if (DraggedLink(e) is not { } dragged) return;
+            var target = ((e.Source as StyledElement)?.DataContext as LinkTreeNode)?.Link;
+            e.DragEffects = DragDropEffects.Move;
+            _ = Run(() => MoveAsync(dragged, target));
+        });
+
+        _treeEmpty.Margin = new Thickness(18, 4, 18, 0);
+        var pane = new DockPanel();
+        DockPanel.SetDock(header, Dock.Top); DockPanel.SetDock(_treeEmpty, Dock.Top);
+        pane.Children.Add(header); pane.Children.Add(_treeEmpty); pane.Children.Add(_tree);
+        return new Border
+        {
+            Background = Brush.Parse("#1A10141C"), BorderBrush = Brush.Parse("#14FFFFFF"),
+            BorderThickness = new Thickness(0, 0, 1, 0), Child = pane
+        };
+    }
+
+    private Control BuildTreeRow(LinkTreeNode node)
+    {
+        var (icon, tint) = LinkTypeVisuals.For(node.Link.Type);
+        var glyph = Ui.Icon(icon, 13, Brush.Parse(tint));
+        glyph.HorizontalAlignment = HorizontalAlignment.Center;
+        var badge = new Border
+        {
+            Width = 22, Height = 22, CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Color.Parse(tint), 0.16), Child = glyph
+        };
+        var name = new TextBlock
+        {
+            Text = node.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 0, 0)
+        };
+        Grid.SetColumn(name, 1);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Background = Brushes.Transparent, Children = { badge, name } };
+        if (!node.IsSupported) row.Opacity = 0.55;
+        ToolTip.SetTip(row, node.IsSupported ? LinkTypeVisuals.Describe(node.Link) : $"{node.Link.Type} item: opens in the Windows app");
+        row.ContextMenu = BuildNodeMenu(node);
+        row.PointerPressed += (_, e) => _dragStart = e.GetCurrentPoint(row).Properties.IsLeftButtonPressed ? e.GetPosition(this) : null;
+        row.PointerReleased += (_, _) => _dragStart = null;
+        row.PointerMoved += async (_, e) =>
+        {
+            if (_dragStart is not { } start || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            var point = e.GetPosition(this);
+            if (Math.Abs(point.X - start.X) < 6 && Math.Abs(point.Y - start.Y) < 6) return;
+            _dragStart = null;
+            try
+            {
+                var data = new DataObject();
+                data.Set(LinkFormat, node.Link.Id.ToString());
+                await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+            }
+            catch (Exception ex) { Status.Text = ex.Message; Status.Classes.Add("error"); }
+            finally { SetDropTarget(null); }
+        };
+        return row;
+    }
+
+    /// <summary>Row menu with the Windows tree's core actions that work on Mac.</summary>
+    public ContextMenu BuildNodeMenu(LinkTreeNode node)
+    {
+        var link = node.Link;
+        var here = node.IsFolder ? link.Id : link.ParentId;
+        return new ContextMenu { ItemsSource = new Control[]
+        {
+            Item(node.IsFolder ? "Show contents" : "Open", () => _ = Run(() => OpenAsync(link)), node.IsSupported),
+            Item("Edit…", () => _ = Run(() => EditAsync(link)), node.IsSupported),
+            new Separator(),
+            Item("New link here…", () => _ = Run(() => EditAsync(null, here, null))),
+            Item("New folder here…", () => _ = Run(() => EditAsync(null, here, LinkType.Folder))),
+            Item("Move to top level", () => _ = Run(() => MoveAsync(link, null)), link.ParentId != null),
+            new Separator(),
+            Item("Delete…", () => _ = Run(() => DeleteAsync(link))),
+            new Separator(),
+            Item("Refresh", () => _ = Run(RefreshAsync))
+        } };
+    }
+
+    private static MenuItem Item(string header, Action action, bool enabled = true)
+    {
+        var item = new MenuItem { Header = header, IsEnabled = enabled };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private Link? DraggedLink(DragEventArgs e) =>
+#pragma warning disable CS0618 // IDataObject is the drag payload API on Avalonia 11.
+        e.Data.Get(LinkFormat) is string text && int.TryParse(text, out var id) ? _library.FirstOrDefault(l => l.Id == id) : null;
+#pragma warning restore CS0618
+
+    private void SetDropTarget(TreeViewItem? item)
+    {
+        if (ReferenceEquals(item, _dropTarget)) return;
+        _dropTarget?.Classes.Remove("dropTarget");
+        _dropTarget = item;
+        _dropTarget?.Classes.Add("dropTarget");
+    }
+
+    private string QueryText => _search.Text?.Trim() ?? "";
+
+    private int? FolderForNewItem() => _tree.SelectedItem is LinkTreeNode node
+        ? node.IsFolder ? node.Link.Id : node.Link.ParentId
+        : _folder;
+
+    private void ShowAllLinks()
+    {
+        _folder = null; _search.Text = ""; ShowLinks(); SelectInTree(null);
+    }
+
     public void FocusSearch() { _search.Focus(); _search.SelectAll(); }
     /// <summary>Selection-dependent actions are disabled (not silently ignored) without a selection.</summary>
     private void UpdateActions()
     {
-        var selected = _links.SelectedItem is Link;
-        _open.IsEnabled = _edit.IsEnabled = _delete.IsEnabled = selected;
+        var link = _links.SelectedItem as Link;
+        _open.IsEnabled = _edit.IsEnabled = link != null && MacLinkOpener.SupportedTypes.Contains(link.Type);
+        _delete.IsEnabled = link != null;
         _up.IsVisible = _folder != null;
     }
     public async Task RefreshAsync()
     {
         _library = await _workspace.ReadLibraryAsync();
+        if (_folder != null && _library.All(l => l.Id != _folder)) _folder = null;
+        ShowTree();
         ShowLinks();
     }
+
+    /// <summary>Rebuilds the tree, keeping the selection; while searching only matches and their folders remain.</summary>
+    private void ShowTree()
+    {
+        var selected = (_tree.SelectedItem as LinkTreeNode)?.Link.Id;
+        var query = QueryText;
+        _roots = LinkTreeModel.Build(_library, query, query.Length == 0 ? PersistExpansion : null);
+        _syncingTree = true;
+        try { _tree.ItemsSource = _roots; }
+        finally { _syncingTree = false; }
+        _treeEmpty.Text = query.Length == 0 ? "No folders or items yet." : "No matches.";
+        _treeEmpty.IsVisible = _roots.Count == 0;
+        if (selected != null) SelectInTree(selected);
+    }
+
+    private async void PersistExpansion(LinkTreeNode node, bool expanded)
+    {
+        try { await _workspace.SetExpandedAsync(node.Link.Id, expanded); }
+        catch (Exception ex) { Status.Text = ex.Message; Status.Classes.Add("error"); }
+    }
+
+    /// <summary>Selects a tree node without redirecting the list, revealing its folders for display.</summary>
+    public void SelectInTree(int? id)
+    {
+        var node = id == null ? null : LinkTreeModel.Find(_roots, id.Value);
+        for (var parent = node?.Parent; parent != null; parent = parent.Parent) parent.ShowExpanded();
+        _syncingTree = true;
+        try { _tree.SelectedItem = node; }
+        finally { _syncingTree = false; }
+    }
+
+    /// <summary>Tree selection drives the list: a folder shows its contents, an item shows its folder with it selected.</summary>
+    public void ShowNode(LinkTreeNode node)
+    {
+        if (QueryText.Length == 0)
+        {
+            _folder = node.IsFolder ? node.Link.Id : node.Link.ParentId;
+            ShowLinks();
+        }
+        if (!node.IsFolder && _links.ItemsSource is IEnumerable<Link> rows)
+            _links.SelectedItem = rows.FirstOrDefault(l => l.Id == node.Link.Id);
+    }
+
     private void ShowLinks()
     {
-        var query = _search.Text?.Trim() ?? "";
-        var supported = _library.Where(l => MacLinkOpener.SupportedTypes.Contains(l.Type));
-        var rows = supported.Where(l => query.Length == 0 ? l.ParentId == _folder :
-            (l.Name + " " + l.Url + " " + l.NotesSearchText + " " +
-                string.Join(" ", l.LinkTags.Select(t => t.Tag.Name))).Contains(query, StringComparison.OrdinalIgnoreCase))
+        var query = QueryText;
+        var rows = _library.Where(l => query.Length == 0 ? l.ParentId == _folder : LinkTreeModel.Matches(l, query))
             .OrderBy(l => l.Type != LinkType.Folder).ThenBy(l => l.SortOrder).ThenBy(l => l.Name).ToArray();
         _links.ItemsSource = rows;
         _heading.Text = _folder == null ? "All links" : _library.FirstOrDefault(l => l.Id == _folder)?.Name ?? "Folder";
@@ -175,22 +394,48 @@ public sealed class MainWindow : GlassWindow
     }
     private async Task OpenSelectedAsync()
     {
-        if (_links.SelectedItem is not Link link) return;
-        if (link.Type == LinkType.Folder) { _folder = link.Id; _search.Text = ""; ShowLinks(); }
+        if (_links.SelectedItem is Link link) await OpenAsync(link);
+    }
+
+    /// <summary>Folders show their contents; notes open in the editor; Windows-only types explain themselves.</summary>
+    public async Task OpenAsync(Link link)
+    {
+        if (link.Type == LinkType.Folder)
+        {
+            _folder = link.Id; _search.Text = ""; ShowLinks();
+            SelectInTree(link.Id);
+            LinkTreeModel.Find(_roots, link.Id)?.ShowExpanded();
+        }
+        else if (!MacLinkOpener.SupportedTypes.Contains(link.Type))
+            throw new InvalidOperationException($"“{link.Name}” is a {link.Type} item. Open it in the Windows app.");
         else if (link.Type is LinkType.Notes or LinkType.StickyNote) await EditAsync(link);
         else await _workspace.OpenAsync(link);
     }
-    private async Task EditAsync(Link? link)
+
+    /// <summary>Moves with the Windows drop rules (folder → inside, item → after it, empty space → top level).</summary>
+    public async Task MoveAsync(Link dragged, Link? target)
+    {
+        if (target?.Id == dragged.Id) return;
+        var placement = LinkTreeModel.ResolveDrop(_library, dragged, target)
+            ?? throw new InvalidOperationException("A folder can't be moved into itself or one of its subfolders.");
+        await _workspace.MoveAsync(dragged.Id, placement.ParentId, placement.SortOrder);
+        await RefreshAsync();
+        SelectInTree(dragged.Id);
+        var parent = placement.ParentId == null ? null : _library.FirstOrDefault(l => l.Id == placement.ParentId);
+        Status.Text = parent == null ? $"Moved “{dragged.Name}” to the top level." : $"Moved “{dragged.Name}” to “{parent.Name}”.";
+    }
+
+    private Task EditAsync(Link? link) => EditAsync(link, _folder, null);
+    private async Task EditAsync(Link? link, int? parent, LinkType? type)
     {
         // New is always explicit; Edit without a selection must not create a blank link.
-        var window = new LinkEditorWindow(_workspace, link, _folder);
+        var window = new LinkEditorWindow(_workspace, link, parent, type);
         window.ApplyAppearance(await _workspace.ReadPreferencesAsync());
         await window.ShowDialog(this);
         await RefreshAsync();
     }
-    private async Task DeleteSelectedAsync()
+    private async Task DeleteAsync(Link link)
     {
-        if (_links.SelectedItem is not Link link) return;
         var dialog = new ConfirmWindow($"Delete “{link.Name}”?",
             link.Type == LinkType.Folder ? "This also deletes all items in this folder. This cannot be undone."
                 : "This removes the item from WorkOps. It does not delete the file on disk.");

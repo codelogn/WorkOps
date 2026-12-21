@@ -173,6 +173,32 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
+  <!-- Library navigation tree -->
+  <Style Selector="TreeView.library TreeViewItem">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Foreground" Value="{StaticResource WoText}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="TreeView.library TreeViewItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Margin" Value="0,1" />
+  </Style>
+  <Style Selector="TreeView.library TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="#12FFFFFF" />
+  </Style>
+  <Style Selector="TreeView.library TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{StaticResource WoSelected}" />
+  </Style>
+  <Style Selector="TreeView.library TreeViewItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{StaticResource WoSelectedHover}" />
+  </Style>
+  <Style Selector="TreeView.library TreeViewItem.dropTarget /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="#400A84FF" />
+    <Setter Property="BorderBrush" Value="{StaticResource WoAccent}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
   <!-- Typography helpers -->
   <Style Selector="TextBlock.title">
     <Setter Property="FontSize" Value="28" />
