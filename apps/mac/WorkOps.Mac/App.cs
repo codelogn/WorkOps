@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using WorkOps.Mac.Platform;
@@ -10,12 +12,41 @@ namespace WorkOps.Mac;
 
 public sealed class App : Application
 {
+    public const string ProductName = "WorkOps";
+    private MacSession? _session;
+
     public override void Initialize()
     {
+        // Avalonia.Native reads Name after Initialize for the macOS menu bar title and "Hide …" item;
+        // without it macOS shows "Avalonia Application".
+        Name = ProductName;
         RequestedThemeVariant = ThemeVariant.Dark;
         Styles.Add(new FluentTheme());
+        Styles.Add(new StyleInclude(new Uri("avares://WorkOps.Mac/"))
+            { Source = new Uri("avares://WorkOps.Mac/Styles/WorkOpsTheme.axaml") });
         Resources["SystemAccentColor"] = Avalonia.Media.Color.Parse("#0A84FF");
+        // Set before the native exporter runs (AfterSetup) so it adopts this menu instead of creating
+        // "About Avalonia"; Avalonia appends Services, Hide WorkOps, Hide Others, Show All and Quit.
+        NativeMenu.SetMenu(this, BuildAppMenu());
     }
+
+    public NativeMenu BuildAppMenu()
+    {
+        var about = new NativeMenuItem("About " + ProductName);
+        about.Click += (_, _) => _ = ShowAboutAsync();
+        var settings = new NativeMenuItem("Settings…") { Gesture = new KeyGesture(Key.OemComma, KeyModifiers.Meta) };
+        settings.Click += (_, _) => { if (_session is { } s) _ = s.Main.Run(s.ShowSettingsAsync); };
+        var main = new NativeMenuItem("Open Main Window") { Gesture = new KeyGesture(Key.D0, KeyModifiers.Meta) };
+        main.Click += (_, _) => _session?.ShowMain();
+        return new NativeMenu { about, new NativeMenuItemSeparator(), settings, main };
+    }
+
+    private async Task ShowAboutAsync()
+    {
+        var about = new AboutWindow();
+        if (_session?.Main is { IsVisible: true } owner) await about.ShowDialog(owner); else about.Show();
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -23,7 +54,7 @@ public sealed class App : Application
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var process = new MacProcess();
             var workspace = new MacWorkspace(MacPaths.DatabasePath, process);
-            var session = new MacSession(desktop, workspace, process);
+            var session = _session = new MacSession(desktop, workspace, process);
             desktop.MainWindow = session.Main;
             session.Main.Opened += async (_, _) => await session.Main.Run(session.InitializeAsync);
             desktop.Exit += (_, _) => session.Dispose();

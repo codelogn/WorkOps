@@ -15,5 +15,6 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.9" />
     <ProjectReference Include="../../desktop/WinWork.Core/WinWork.Core.csproj" />
     <AvaloniaResource Include="../../../assets/winwork-logo.png" Link="Assets/workops.png" />
+    <AvaloniaResource Include="Assets/tray-template.png" />
   </ItemGroup>
 </Project>
