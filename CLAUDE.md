@@ -28,7 +28,8 @@ dotnet test tests/WinWork.Core.Tests/WinWork.Core.Tests.csproj
 .\scripts\run-coverage.ps1
 
 # Publish desktop app to C:\bin\WinWork
-.\scripts\run_and_publish.ps1
+.\scripts\run_and_publish-pro.ps1    # Pro edition: adds Remote API, LAN (Windows-Mac) sync, Sync & Conflicts
+.\scripts\run_and_publish-free.ps1   # Free edition
 ```
 
 ## Testing — always write tests for new logic

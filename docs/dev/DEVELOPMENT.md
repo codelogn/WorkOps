@@ -89,8 +89,9 @@ dotnet ef database drop
 # Self-contained single file (recommended)
 dotnet publish apps/desktop/WinWork.UI --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true
 
-# Or use the automation script
-.\run_and_publish.ps1
+# Or use the automation scripts
+.\scripts\run_and_publish-free.ps1   # Free edition
+.\scripts\run_and_publish-pro.ps1    # Pro edition (Remote API, LAN sync, Sync & Conflicts)
 ```
 
 The publish script builds, publishes, and brands the executable with the custom icon. Output goes to `C:\bin\WinWork\` by default.

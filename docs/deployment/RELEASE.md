@@ -58,6 +58,15 @@ There is also a fuller script that rebuilds the React frontend first:
 powershell -ExecutionPolicy Bypass -NonInteractive -File scripts/run_and_publish.ps1
 ```
 
+It builds the **Free** edition unless you add `-Edition Pro`. The Pro edition adds Pro-only
+features such as Remote API, local network (Windows–Mac) sync and Sync & Conflicts; in a Free
+build those Settings pages are hidden. Two wrappers fix the edition for you:
+
+```powershell
+.\scripts\run_and_publish-free.ps1   # Free edition
+.\scripts\run_and_publish-pro.ps1    # Pro edition
+```
+
 ---
 
 ## 4. Manual publish command

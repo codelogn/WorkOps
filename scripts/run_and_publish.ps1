@@ -1,4 +1,11 @@
 # This PowerShell script is used to run and publish the application.
+#
+#   .\scripts\run_and_publish.ps1                 # Free edition (default)
+#   .\scripts\run_and_publish.ps1 -Edition Pro    # Pro edition: Remote API, LAN sync, Sync & Conflicts
+param(
+    [ValidateSet("Free", "Pro")]
+    [string]$Edition = "Free"
+)
 
 # Navigate to the application directory
 Set-Location -Path (Split-Path $PSScriptRoot -Parent)
@@ -92,12 +99,12 @@ try {
 Pop-Location
 
 # Build the UI project first to avoid CS5001 issues
-Write-Host "Building UI project with Git metadata..."
-dotnet build "apps\desktop\WinWork.UI\WinWork.UI.csproj" -c Release -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate"
+Write-Host "Building UI project with Git metadata (edition: $Edition)..."
+dotnet build "apps\desktop\WinWork.UI\WinWork.UI.csproj" -c Release -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate" -p:AppEdition=$Edition
 
 # Publish as single-file self-contained portable executable (~140-180MB with all .NET runtime bundled)
 Write-Host "Publishing application as single-file self-contained portable executable..."
-dotnet publish "apps\desktop\WinWork.UI\WinWork.UI.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate" -o "C:\bin\WinWork"
+dotnet publish "apps\desktop\WinWork.UI\WinWork.UI.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -p:GitCommitHash=$GitCommitHash -p:BuildDate="$BuildDate" -p:AppEdition=$Edition -o "C:\bin\WinWork"
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host "" -ForegroundColor Red
@@ -161,6 +168,7 @@ Write-Host "Main executable: WinWork.UI.exe (~180MB with full .NET 9 runtime inc
 Write-Host "Web assets: wwwroot\ (whiteboard + workflow designer - required beside the exe)"
 Write-Host "WebView2 Runtime: MicrosoftEdgeWebview2Setup.exe (included)"
 Write-Host "Build includes commit hash: $GitCommitHash"
+Write-Host "Edition: $Edition"
 Write-Host ""
 Write-Host "NOTE: WebView2 Runtime will be automatically installed on first launch if not present." -ForegroundColor Green
 Write-Host "Publish log: $publishLogPath" -ForegroundColor Green
