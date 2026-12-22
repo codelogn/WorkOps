@@ -26,6 +26,9 @@ public sealed class MacPeerSync(IServiceScopeFactory scopes, MacPeerConfiguratio
     public event Action? DataChanged;
     public Task<PeerHostInfo> GetInfoAsync() => manager.GetInfoAsync();
     public Task<IReadOnlyList<DiscoveredPeer>> FindAsync(CancellationToken ct) => discovery.FindAsync(cancellationToken: ct);
+    /// <summary>Checks one typed address when Find devices doesn't list the other device.</summary>
+    public Task<PeerAddressCheck> CheckAddressAsync(string address, CancellationToken ct) =>
+        Task.Run(() => discovery.CheckAddressAsync(address, cancellationToken: ct), ct);
     public Task RestoreAsync() => Task.Run(() => RestoreCoreAsync());
     private async Task RestoreCoreAsync()
     {

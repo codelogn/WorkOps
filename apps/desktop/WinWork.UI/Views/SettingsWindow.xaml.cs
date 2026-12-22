@@ -3021,6 +3021,27 @@ public partial class SettingsWindow : Window
         hostActions.Children.Add(apply);
         hostActions.Children.Add(refresh);
         SettingsContentPanel.Children.Add(hostActions);
+        // Other devices (a Mac especially) can't find or reach this PC unless Windows Firewall lets WorkOps in on
+        // Private networks. Windows' first prompt may have allowed only Public, or been dismissed.
+        var firewallButton = ActionButton("Allow WorkOps through Windows Firewall (Private networks)");
+        firewallButton.Click += (_, _) =>
+        {
+            try
+            {
+                var exe = Environment.ProcessPath ?? throw new InvalidOperationException("WorkOps's path is unknown.");
+                var port = int.TryParse(portBox.Text.Trim(), out var p) ? p : 47820;
+                var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", WindowsFirewallRules.CommandLine(exe, port))
+                    { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden };
+                using var process = System.Diagnostics.Process.Start(start);
+                process?.WaitForExit(15000);
+                hostStatus.Text = process?.ExitCode == 0
+                    ? $"Windows Firewall now allows WorkOps on Private networks (TCP {port} and mDNS). Make sure this network is set to Private in Windows Settings → Network & internet."
+                    : "Windows Firewall rules were not changed.";
+            }
+            catch (System.ComponentModel.Win32Exception) { hostStatus.Text = "Windows Firewall rules were not changed (the administrator prompt was cancelled)."; }
+            catch (Exception ex) { hostStatus.Text = "Windows Firewall rules were not changed: " + ex.Message; }
+        };
+        SettingsContentPanel.Children.Add(firewallButton);
         AddDescription("First enable may trigger Windows Firewall: allow WorkOps only on trusted private networks. " +
             "On a Mac, allow WorkOps in System Settings → Privacy & Security → Local Network. " +
             "Do not expose this port to the internet.");
@@ -3051,8 +3072,10 @@ public partial class SettingsWindow : Window
             portBox.Text = info.Port.ToString();
             nameBox.Text = info.InstanceName;
             fingerprint.Text = info.Fingerprint;
+            var addresses = PeerDiscoveryService.LocalAddresses();
             hostStatus.Text = info.Running
-                ? $"Running — {info.InstanceName}, port {info.Port}\nInstance ID: {info.InstanceId}"
+                ? $"Running — {info.InstanceName}, port {info.Port}\nInstance ID: {info.InstanceId}" +
+                  (addresses.Count == 0 ? "" : $"\nThis PC's address: {string.Join(", ", addresses.Select(a => a + ":" + info.Port))} (type it on the other device if it can't find this PC)")
                 : info.Enabled ? "Enabled, but not running." : "Sharing is disabled.";
             if (!string.IsNullOrWhiteSpace(info.Error))
                 hostStatus.Text += $"\n{info.Error}";

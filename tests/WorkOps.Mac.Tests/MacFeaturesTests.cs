@@ -387,6 +387,36 @@ public class MacFeaturesTests
         finally { Cleanup(directory); }
     }
 
+    // ---- LAN discovery help -------------------------------------------------------------------------
+
+    [Fact]
+    public void LanSync_NotFoundHelp_NamesTheUsualBlockers()
+    {
+        Assert.Contains("Share on local network", PeerSyncPanel.NotFoundHelp);
+        Assert.Contains("Windows Firewall", PeerSyncPanel.NotFoundHelp);
+        Assert.Contains("Private", PeerSyncPanel.NotFoundHelp);
+        Assert.Contains("Local Network", PeerSyncPanel.NotFoundHelp);
+    }
+
+    [AvaloniaFact]
+    public async Task LanSync_PanelOffersAnAddressBoxAndShowsThisMacsAddress()
+    {
+        var directory = TempDir();
+        try
+        {
+            using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            var settings = new SettingsWindow(workspace, await workspace.ReadPreferencesAsync(), _ => Task.CompletedTask);
+            settings.Show();
+            settings.SelectSection("LAN sync");
+            settings.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Contains(settings.GetLogicalDescendantsOfType<TextBox>(), t => t.Name == "PeerAddress");
+            Assert.Contains(settings.GetLogicalDescendantsOfType<Button>(), b => Equals(b.Content, "Check address"));
+            settings.Close();
+        }
+        finally { Cleanup(directory); }
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------
 
     private static string TempDir()

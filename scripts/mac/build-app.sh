@@ -67,6 +67,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- LAN sync: macOS asks once before WorkOps may find and connect to devices on the local network
+       (Privacy & Security → Local Network). The text explains why; the service is what WorkOps advertises. -->
+  <key>NSLocalNetworkUsageDescription</key><string>WorkOps finds and syncs with your other WorkOps devices (Mac or Windows) on this network.</string>
+  <key>NSBonjourServices</key><array><string>_workops._tcp</string></array>
   <!-- workops://add links: Safari's Share menu shortcut and the bookmarklet send pages to Save to WorkOps. -->
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>com.codelogn.workops.share</string>
