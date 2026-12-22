@@ -26,6 +26,11 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
     public string? LastError { get; private set; }
     public string? BaseUrl { get; private set; }
     public void UpdateKeyHash(string hash) => _keyHash = hash;
+    /// <summary>
+    /// Seals the host's saved server passwords with the caller's (already verified) API key, or returns null
+    /// when the host has not turned on password sharing. Set by <see cref="PeerSyncManager"/>.
+    /// </summary>
+    public Func<string, Task<string?>>? CredentialExport { get; set; }
 
     public async Task StartAsync(int port, string keyHash, PeerHello hello, X509Certificate2 certificate, bool loopbackOnly = false, CancellationToken ct = default)
     {
@@ -63,6 +68,24 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
             app.MapGet("/api/peer/hello", async (HttpContext ctx) => await Results.Json(hello).ExecuteAsync(ctx));
             app.MapGet("/api/peer/status", async (HttpContext ctx) => await Results.Json(hello).ExecuteAsync(ctx));
             app.MapGet("/api/sync/status", new RequestDelegate(StatusRoute));
+            app.MapPost(PeerCredentialShare.Route, async (HttpContext ctx) =>
+            {
+                // The middleware has verified this key; it is also the key the payload is sealed with.
+                var key = ctx.Request.Headers["X-WorkOps-Api-Key"].ToString();
+                await _requests.WaitAsync(ctx.RequestAborted);
+                IResult result;
+                try
+                {
+                    var sealedPayload = CredentialExport == null ? null : await CredentialExport(key);
+                    result = sealedPayload == null
+                        ? Results.Json(new { error = "This device does not share saved passwords. Turn it on in its LAN sync settings." }, statusCode: 403)
+                        : Results.Text(sealedPayload, "application/json");
+                }
+                catch (Exception) { result = Results.Json(new { error = "WorkOps could not read its saved passwords." }, statusCode: 500); }
+                finally { _requests.Release(); }
+                ctx.Response.Headers.CacheControl = "no-store";
+                await result.ExecuteAsync(ctx);
+            });
             app.MapPost("/api/sync/pull", (HttpContext ctx) => RespondAsync(ctx, async () => await store.PullAsync(await Read(ctx))));
             app.MapPost("/api/sync/push", (HttpContext ctx) => RespondAsync(ctx, async () =>
             {

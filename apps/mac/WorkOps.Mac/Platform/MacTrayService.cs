@@ -28,6 +28,13 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     public Action? NotificationsRequested { get; set; }
     public Action? WeatherRequested { get; set; }
     public Action? RecentRequested { get; set; }
+    public Action? SyncNowRequested { get; set; }
+    private WorkOps.Mac.Sync.SyncStatusDisplay _sync = WorkOps.Mac.Sync.SyncStatusDisplay.For(false, false, "", null, DateTime.UtcNow);
+    private bool _syncPaired;
+    private NativeMenuItem? _syncItem;
+    private NativeMenuItem? _syncNowItem;
+    /// <summary>The status line at the top of the menu (rebuilt with the menu; updated in place in between).</summary>
+    public NativeMenuItem? SyncItem => _syncItem;
     public bool IsVisible => _icon?.IsVisible == true;
     /// <summary>The single root menu exported to the status item. Its identity never changes.</summary>
     public NativeMenu Menu => _menu;
@@ -54,6 +61,13 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     private List<NativeMenuItemBase> BuildItems(IReadOnlyList<HotNav> hotnavs, IReadOnlyList<Link> links)
     {
         var items = new List<NativeMenuItemBase>();
+        // LAN sync at a glance: a coloured light and when this Mac last synced. Sync now only while paired.
+        _syncItem = new NativeMenuItem(_sync.MenuText) { IsEnabled = false };
+        items.Add(_syncItem);
+        _syncNowItem = Item("Sync now", () => SyncNowRequested?.Invoke());
+        _syncNowItem.IsVisible = _syncPaired;
+        items.Add(_syncNowItem);
+        items.Add(new NativeMenuItemSeparator());
         var navMenu = new NativeMenu();
         foreach (var nav in hotnavs.OrderBy(n => n.SortOrder))
         {
@@ -214,6 +228,14 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         try { await new MacLinkOpener(process).OpenAsync(path, type); }
         catch (Exception ex) { notifications.ShowReminder("Unable to open item", ex.Message); }
     }
+    /// <summary>Updates the sync line and tooltip without rebuilding the menu.</summary>
+    public void SetSyncStatus(WorkOps.Mac.Sync.SyncStatusDisplay display, bool paired)
+    {
+        _sync = display; _syncPaired = paired;
+        if (_syncItem != null) _syncItem.Header = display.MenuText;
+        if (_syncNowItem != null) _syncNowItem.IsVisible = paired;
+        if (_icon != null) _icon.ToolTipText = display.ToolTip;
+    }
     public void Show() { if (_icon != null) _icon.IsVisible = true; }
     public void Hide() { if (_icon != null) _icon.IsVisible = false; }
     public void ShowBalloonTip(string title, string text, TrayNotificationIcon icon = TrayNotificationIcon.Info, int timeout = 3000)
@@ -229,7 +251,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         _icon?.Dispose(); _icon = null;
         QuickNotesRequested = SearchRequested = SettingsRequested = TodosRequested =
-            NotificationsRequested = WeatherRequested = RecentRequested = null;
+            NotificationsRequested = WeatherRequested = RecentRequested = SyncNowRequested = null;
         OpenItemRequested = null;
     }
 }

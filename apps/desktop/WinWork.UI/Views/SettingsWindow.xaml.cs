@@ -2984,6 +2984,34 @@ public partial class SettingsWindow : Window
             FontSize = 14, Margin = new Thickness(0, 0, 0, 12), IsEnabled = false
         };
         SettingsContentPanel.Children.Add(share);
+        // Off by default: lets a paired device (such as the Mac app) copy saved Server/Terminal passwords,
+        // sealed with the pairing key over the pinned connection. Takes effect immediately.
+        var sharePasswords = new CheckBox
+        {
+            Content = "Let paired devices copy saved server passwords", Foreground = GetForegroundBrush(),
+            FontSize = 14, Margin = new Thickness(0, 0, 0, 4), IsEnabled = false
+        };
+        SettingsContentPanel.Children.Add(sharePasswords);
+        AddDescription("When on, a paired device can copy the passwords of Server and Terminal items into its own " +
+            "secure store (the Keychain on a Mac). They travel over the pinned LAN connection, encrypted with the pairing key.");
+        var passwordsLoading = true;
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            try { sharePasswords.IsChecked = await manager.GetShareServerPasswordsAsync(); sharePasswords.IsEnabled = true; }
+            catch (Exception) { sharePasswords.IsEnabled = false; }
+            finally { passwordsLoading = false; }
+        });
+        sharePasswords.Click += async (_, _) =>
+        {
+            if (passwordsLoading) return;
+            try { await manager.SetShareServerPasswordsAsync(sharePasswords.IsChecked == true); }
+            catch (Exception)
+            {
+                sharePasswords.IsChecked = !(sharePasswords.IsChecked == true);
+                MessageBox.Show("The password sharing setting could not be saved.", "Local Network Sync",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        };
         var portBox = Field("LAN port:", "47820");
         var nameBox = Field("Instance name:", Environment.MachineName);
         var hostStatus = StatusLine("Reading local sharing status…");

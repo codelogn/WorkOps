@@ -21,6 +21,7 @@ public class SettingsService : ISettingsService
     {
 #if !WINDOWS
         { "Mac.Hotkey.QuickNotes", "Cmd+Option+N" },
+        { "Mac.Hotkey.Search", "Cmd+Shift+Space" },
         { "Mac.Tray.Enabled", "true" },
         { "Mac.Weather.Enabled", "false" },
         { "Mac.RecentItems.Enabled", "false" },
@@ -30,6 +31,7 @@ public class SettingsService : ISettingsService
         { "PeerSync.InstanceName", "" },
         { "PeerSync.InstanceId", "" },
         { "PeerSync.ApiKeyHash", "" },
+        { "PeerSync.ShareServerPasswords", "false" },
         { "Theme", "Dark" },
         { "GlobalHotkey", "Ctrl+Alt+L" },
         { "Hotkey.GlobalSearch", "Ctrl+Shift+W" },

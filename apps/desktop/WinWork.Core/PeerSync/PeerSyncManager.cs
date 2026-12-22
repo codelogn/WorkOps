@@ -16,6 +16,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private X509Certificate2? _certificate;
+    private readonly bool _wired = Wire(host, scopes, secrets);
     public static string CredentialKey(string instanceId) => "WinWork:PeerSync:" + instanceId;
     private ISettingsService Settings(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<ISettingsService>();
 
@@ -120,5 +121,65 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
         finally { _gate.Release(); }
     }
     public Task StopAsync() => host.StopAsync();
+
+    private static bool Wire(PeerSyncHost host, IServiceScopeFactory scopes, ISecretStorage secrets)
+    {
+        host.CredentialExport = apiKey => ExportCredentialsAsync(scopes, secrets, apiKey);
+        return true;
+    }
+
+    /// <summary>Host side: whether paired devices may copy saved server passwords (off by default).</summary>
+    public async Task<bool> GetShareServerPasswordsAsync()
+    {
+        using var scope = scopes.CreateScope();
+        return await Settings(scope).GetSettingAsync<bool>(PeerCredentialShare.SettingKey) ?? false;
+    }
+    public async Task SetShareServerPasswordsAsync(bool enabled)
+    {
+        using var scope = scopes.CreateScope();
+        if (!await Settings(scope).SetSettingAsync(PeerCredentialShare.SettingKey, enabled))
+            throw new IOException("The password sharing setting could not be saved.");
+    }
+
+    internal static async Task<string?> ExportCredentialsAsync(IServiceScopeFactory scopes, ISecretStorage secrets, string apiKey)
+    {
+        using var scope = scopes.CreateScope();
+        var settings = scope.ServiceProvider.GetRequiredService<ISettingsService>();
+        if (await settings.GetSettingAsync<bool>(PeerCredentialShare.SettingKey) != true) return null;
+        var links = await scope.ServiceProvider.GetRequiredService<WinWorkDbContext>().Links.AsNoTracking()
+            .Where(l => l.Type == WinWork.Models.LinkType.Server || l.Type == WinWork.Models.LinkType.Terminals).ToListAsync();
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var key in PeerCredentialShare.CollectKeys(links).Take(PeerCredentialShare.MaxEntries))
+            if (await secrets.RetrieveAsync(key) is { Length: > 0 } secret) found[key] = secret;
+        return PeerCredentialShare.Seal(found, apiKey);
+    }
+
+    /// <summary>
+    /// Client side: copies the host's saved server passwords into this device's secret store (Keychain on a Mac),
+    /// over the pinned connection. Only keys that this device's own synced items reference are stored.
+    /// </summary>
+    public async Task<PeerCredentialImportResult> ImportCredentialsAsync(CancellationToken ct = default)
+    {
+        if (!config.UsePeerSync || config.ApiBaseUrl == null || config.PeerInstanceId == null || config.PeerFingerprint == null)
+            throw new InvalidOperationException("Pair with a device first.");
+        var apiKey = await secrets.RetrieveAsync(CredentialKey(config.PeerInstanceId))
+            ?? throw new InvalidOperationException("The pairing key is missing. Pair again.");
+        using var http = new HttpClient(PeerCertificatePin.CreateHandler(config.PeerFingerprint)) { Timeout = TimeSpan.FromSeconds(30) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(PeerCertificatePin.ValidateBaseUrl(config.ApiBaseUrl), PeerCredentialShare.Route.TrimStart('/')));
+        request.Headers.Add("X-WorkOps-Api-Key", apiKey);
+        using var response = await http.SendAsync(request, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            throw new InvalidOperationException("The other device doesn't share saved passwords yet. Turn on \"Let paired devices copy saved server passwords\" in its LAN sync settings, then try again.");
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (body.Length > 4 * 1024 * 1024) throw new InvalidDataException("The password payload is too large.");
+        var received = PeerCredentialShare.Open(body, apiKey);
+        using var scope = scopes.CreateScope();
+        var links = await scope.ServiceProvider.GetRequiredService<WinWorkDbContext>().Links.AsNoTracking()
+            .Where(l => l.Type == WinWork.Models.LinkType.Server || l.Type == WinWork.Models.LinkType.Terminals).ToListAsync(ct);
+        var (store, missing) = PeerCredentialShare.Select(received, PeerCredentialShare.CollectKeys(links));
+        foreach (var (key, secret) in store) await secrets.StoreAsync(key, secret);
+        return new(store.Count, missing);
+    }
     public void Dispose() { Task.Run(StopAsync).GetAwaiter().GetResult(); _certificate?.Dispose(); }
 }

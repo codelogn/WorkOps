@@ -30,6 +30,15 @@ public sealed class MacSession : IDisposable
     private TimesWindow? _times;
     private readonly Dictionary<int, Window> _itemWindows = new();
     private MacBoardServer? _boards;
+    private SearchWindow? _search;
+    private readonly Queue<ShareRequest> _shares = new();
+    private bool _sharing;
+    private readonly MacLoginItem _login = new();
+    private readonly DispatcherTimer _syncClock = new() { Interval = TimeSpan.FromSeconds(30) };
+    public const string QuickNotesHotkey = "QuickNotes";
+    public const string SearchHotkey = "Search";
+    /// <summary>Started by the login item: stay in the menu bar instead of showing the main window.</summary>
+    public bool StartHidden { get; set; }
     private bool _ready;
     private bool _exiting;
     public MainWindow Main { get; }
@@ -40,7 +49,7 @@ public sealed class MacSession : IDisposable
         _notifications = workspace.Toasts;
         _notifications.SetCustomNotificationHandler((title, message) =>
         {
-            _overlay?.Close(); _overlay = new NotificationOverlay(title, message); _overlay.Show();
+            _overlay?.Close(); _syncClock.Stop(); _overlay = new NotificationOverlay(title, message); _overlay.Show();
         }); _tray = new(process, _notifications);
         Main = new(workspace);
         Main.IsEnabled = false;
@@ -64,7 +73,8 @@ public sealed class MacSession : IDisposable
         _tray.ShowMainWindow += (_, _) => Show(Main);
         _tray.ExitApplication += (_, _) => Exit();
         _tray.QuickNotesRequested = () => _ = Main.Run(ShowNotesAsync);
-        _tray.SearchRequested = () => { ShowMain(); Main.FocusSearch(); };
+        _tray.SearchRequested = () => _ = Main.Run(ShowSearchAsync);
+        _tray.SyncNowRequested = () => _ = Main.Run(async () => { await _workspace.PeerSync.SyncNowAsync(); await UpdateSyncStatusAsync(); });
         _tray.SettingsRequested = () => _ = Main.Run(ShowSettingsAsync);
         _tray.TodosRequested = () => _ = Main.Run(ShowTodosAsync);
         _tray.NotificationsRequested = () => _ = Main.Run(ShowNotificationsAsync);
@@ -73,7 +83,10 @@ public sealed class MacSession : IDisposable
         _tray.OpenItemRequested = link => Main.OpenAsync(link);
         // The macOS app menu's Quit (Cmd+Q) calls TryShutdown; do not let close-to-menu-bar cancel it.
         _desktop.ShutdownRequested += (_, _) => _exiting = true;
-        _hotkeys.HotKeyPressed += (_, _) => Dispatcher.UIThread.Post(() => _ = Main.Run(ShowNotesAsync));
+        _hotkeys.HotKeyPressed += (_, name) => Dispatcher.UIThread.Post(() =>
+            _ = Main.Run(name == SearchHotkey ? ShowSearchAsync : ShowNotesAsync));
+        _workspace.PeerSync.StatusChanged += () => Dispatcher.UIThread.Post(() => _ = UpdateSyncStatusAsync());
+        _syncClock.Tick += (_, _) => _ = UpdateSyncStatusAsync(); // Keeps "3 min ago" current.
         _workspace.Changed += OnWorkspaceChanged;
     }
 
@@ -89,7 +102,12 @@ public sealed class MacSession : IDisposable
             await Main.RefreshAsync();
             await ApplyAsync(preferences, startup: true);
             _workspace.StartReminders();
+            await UpdateSyncStatusAsync();
+            _syncClock.Start();
             _ready = true;
+            // Without a menu bar icon there would be no way back to a hidden window.
+            if (StartHidden && !preferences.TrayEnabled) ShowMain();
+            _ = ShowNextShareAsync(); // Anything shared while WorkOps was starting.
             await OpenAtLaunchAsync();
         }
         finally
@@ -99,6 +117,61 @@ public sealed class MacSession : IDisposable
         }
     }
     public void ShowMain() => Show(Main);
+
+    /// <summary>A page or file shared from another app; asked about one at a time once WorkOps is ready.</summary>
+    public void EnqueueShare(ShareRequest request) => Dispatcher.UIThread.Post(() =>
+    {
+        if (_shares.Count < 20) _shares.Enqueue(request);
+        _ = ShowNextShareAsync();
+    });
+
+    private async Task ShowNextShareAsync()
+    {
+        if (!_ready || _sharing || _shares.Count == 0) return;
+        _sharing = true;
+        var request = _shares.Dequeue();
+        var window = new ShareWindow(_workspace, request);
+        window.Closed += (_, _) =>
+        {
+            _sharing = false;
+            if (window.Saved is { } saved) Main.Status.Text = $"Saved “{saved.Name}” to WorkOps.";
+            _ = ShowNextShareAsync();
+        };
+        try
+        {
+            window.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+            await window.Run(window.LoadAsync);
+            Show(window);
+        }
+        catch (Exception ex) { _sharing = false; Main.Status.Text = "Could not show Save to WorkOps: " + ex.Message; }
+    }
+
+    /// <summary>The menu bar's sync light and "last synced" line, from the LAN sync state.</summary>
+    public async Task UpdateSyncStatusAsync()
+    {
+        try
+        {
+            var sync = _workspace.PeerSync;
+            var sharing = !sync.IsPaired && (await sync.GetInfoAsync()).Running;
+            _tray.SetSyncStatus(Sync.SyncStatusDisplay.For(sync.IsPaired, sharing, sync.Status, sync.LastSync, DateTime.UtcNow), sync.IsPaired);
+        }
+        catch (Exception) { /* Status is informational; the next tick tries again. */ }
+    }
+
+    /// <summary>The global search box (shortcut or menu bar), reused so it appears instantly.</summary>
+    public async Task ShowSearchAsync()
+    {
+        if (_search == null)
+            _search = new SearchWindow(_workspace, async link =>
+            {
+                if (link.Type == LinkType.Folder) ShowMain();
+                await Main.OpenAsync(link);
+            });
+        _search.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        await _search.PrepareAsync();
+        Show(_search);
+        _search.Query.Focus();
+    }
 
     /// <summary>
     /// Items marked "Open when WorkOps starts" (the shared start-with-Windows flag) open after launch, and pinned
@@ -177,8 +250,22 @@ public sealed class MacSession : IDisposable
         Dispatcher.UIThread.Post(() => _ = Main.Run(async () =>
         {
             await Main.RefreshAsync();
-            _tray.RefreshMenu(await _workspace.ReadHotNavsAsync(), await _workspace.ReadLibraryAsync());
+            var library = await _workspace.ReadLibraryAsync();
+            _tray.RefreshMenu(await _workspace.ReadHotNavsAsync(), library);
+            RefreshNoteWindows(library);
         }));
+    }
+
+    /// <summary>Open notes follow changes saved elsewhere (the editor, LAN sync) and close when their item is deleted.</summary>
+    private void RefreshNoteWindows(IReadOnlyList<Link> library)
+    {
+        var byId = library.ToDictionary(l => l.Id);
+        foreach (var (id, window) in _itemWindows.ToArray())
+        {
+            if (window is not NoteWindow note) continue;
+            if (byId.TryGetValue(id, out var link)) note.ApplyExternal(link);
+            else note.Close();
+        }
     }
     private static void Show(Window window) { window.Show(); window.Activate(); }
     public async Task ShowNotesAsync()
@@ -228,7 +315,7 @@ public sealed class MacSession : IDisposable
     {
         if (_settings != null) { Show(_settings); return; }
         var current = await _workspace.ReadPreferencesAsync();
-        _settings = new(_workspace, current, SavePreferencesAsync, PreviewAppearance, _workspace.SaveAppearanceAsync);
+        _settings = new(_workspace, current, SavePreferencesAsync, PreviewAppearance, _workspace.SaveAppearanceAsync, loginItem: _login);
         _settings.Closed += (_, _) => _settings = null;
         _settings.ApplyAppearance(current); Show(_settings);
     }
@@ -237,16 +324,24 @@ public sealed class MacSession : IDisposable
         // Validate and register first. Registration failure leaves the old shortcut/settings intact.
         if (!MacShortcut.TryParse(preferences.Shortcut, out var shortcut))
             throw new ArgumentException("Use a valid shortcut such as Cmd+Option+N.");
+        if (!MacShortcut.TryParse(preferences.SearchShortcut, out var search))
+            throw new ArgumentException("Use a valid search shortcut such as Cmd+Shift+Space.");
+        if (shortcut == search) throw new ArgumentException("Quick Notes and Search need different shortcuts.");
         var previous = await _workspace.ReadPreferencesAsync();
-        if (!_hotkeys.RegisterHotKey("QuickNotes", shortcut!.Key, shortcut.Modifiers))
-            throw new InvalidOperationException("That shortcut is unavailable. Choose another combination.");
-        try { await _workspace.SavePreferencesAsync(preferences); }
-        catch
+        void Restore()
         {
-            if (MacShortcut.TryParse(previous.Shortcut, out var old))
-                _hotkeys.RegisterHotKey("QuickNotes", old!.Key, old.Modifiers);
-            throw;
+            if (MacShortcut.TryParse(previous.Shortcut, out var old)) _hotkeys.RegisterHotKey(QuickNotesHotkey, old!.Key, old.Modifiers);
+            if (MacShortcut.TryParse(previous.SearchShortcut, out var oldSearch)) _hotkeys.RegisterHotKey(SearchHotkey, oldSearch!.Key, oldSearch.Modifiers);
         }
+        if (!_hotkeys.RegisterHotKey(QuickNotesHotkey, shortcut!.Key, shortcut.Modifiers))
+            throw new InvalidOperationException("That Quick Notes shortcut is unavailable. Choose another combination.");
+        if (!_hotkeys.RegisterHotKey(SearchHotkey, search!.Key, search.Modifiers))
+        {
+            Restore();
+            throw new InvalidOperationException("That search shortcut is unavailable. Choose another combination.");
+        }
+        try { await _workspace.SavePreferencesAsync(preferences); }
+        catch { Restore(); throw; }
         await ApplyAsync(preferences);
     }
     /// <summary>Live Settings preview: every open window, including hidden widgets and editors.</summary>
@@ -264,8 +359,11 @@ public sealed class MacSession : IDisposable
     {
         PreviewAppearance(preferences);
         if (startup && MacShortcut.TryParse(preferences.Shortcut, out var shortcut) &&
-            !_hotkeys.RegisterHotKey("QuickNotes", shortcut!.Key, shortcut.Modifiers))
+            !_hotkeys.RegisterHotKey(QuickNotesHotkey, shortcut!.Key, shortcut.Modifiers))
             Main.Status.Text = "Quick Notes shortcut unavailable. Choose another in Settings.";
+        if (startup && MacShortcut.TryParse(preferences.SearchShortcut, out var searchKey) &&
+            !_hotkeys.RegisterHotKey(SearchHotkey, searchKey!.Key, searchKey.Modifiers))
+            Main.Status.Text = "Search shortcut unavailable. Choose another in Settings.";
         _tray.RefreshMenu(await _workspace.ReadHotNavsAsync(), await _workspace.ReadLibraryAsync());
         if (preferences.TrayEnabled) _tray.Show(); else _tray.Hide();
         if (preferences.WeatherEnabled) await ShowWeatherAsync(); else _weather?.Hide();

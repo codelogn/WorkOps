@@ -16,13 +16,20 @@ The separate `WorkOps.Mac.sln` keeps Windows' existing `WinWork.sln` unchanged.
 
 ## Build from source and install or upgrade
 
-From the repository root on the Mac (Xcode Command Line Tools and a .NET 9 SDK required):
+From the repository root on the Mac (Xcode Command Line Tools and a .NET 9 SDK required;
+`install.sh` checks both before it starts and lists anything missing):
 
 ```sh
 bash scripts/mac/install.sh --pull   # update master, build for this Mac, install or upgrade, relaunch
 bash scripts/mac/package.sh --pull   # update master and build an installable DMG for this Mac
 bash scripts/mac/package.sh --all    # DMGs for both Apple Silicon and Intel
 ```
+
+Whiteboards need a Node build (Vite needs Node 20.19+ or 22.12+). A system Node that new is
+used as is. Otherwise the build downloads Node 22.12.0 from nodejs.org into a temporary folder,
+checks it against the SHA-256 pinned in `scripts/mac/lib.sh` and nodejs.org's `SHASUMS256.txt`,
+uses it for the whiteboard only (no PATH, profile or Homebrew changes) and deletes it. If the
+whiteboard still can't be built, the rest of WorkOps is built and a warning says so.
 
 `install.sh` detects Apple Silicon or Intel and quits a running WorkOps (gracefully, then
 SIGTERM after 15 s). It swaps the bundle in `/Applications` and restores the old one if the
@@ -55,6 +62,9 @@ The app bundles the .NET runtime; end users do not need the SDK.
 ## Included
 
 Feature-by-feature comparison with Windows: [docs/mac-parity.md](../../docs/mac-parity.md).
+Menu bar sync status, start at login, global search (Cmd+Shift+Space), Keychain server passwords,
+Save to WorkOps from Safari and Finder, and sticky note tools:
+[docs/mac-menu-bar-and-sharing.md](../../docs/mac-menu-bar-and-sharing.md).
 
 - Every shared item type except Event Automation: the editor has the Windows per-type sections
   (terminal command and shell, SSH/RDP server, terminal workspace sessions, web service request,

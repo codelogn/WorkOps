@@ -13,6 +13,7 @@ namespace WorkOps.Mac.Views;
 
 public sealed class WeatherWindow : GlassWindow
 {
+    protected override bool IsWidget => true;
     private readonly MacWorkspace _workspace;
     private readonly StackPanel _days = new() { Spacing = 0 };
     private readonly TextBlock _place = Ui.Text("Choose a city in Settings.", 14, Ui.Muted);

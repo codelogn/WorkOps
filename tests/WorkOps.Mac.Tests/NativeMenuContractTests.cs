@@ -138,7 +138,7 @@ public class NativeMenuContractTests
         tray.RefreshMenu([], [folder, child, quick, main]);
 
         var headers = tray.Menu.Items.Select(i => i is NativeMenuItemSeparator ? "—" : ((NativeMenuItem)i).Header).ToArray();
-        Assert.Equal(["Hotnavs", "—", "WorkOps", "—", "Hotclicks", "—", "Search WorkOps", "—", "Tools", "—",
+        Assert.Equal(["⚪ LAN sync off", "Sync now", "—", "Hotnavs", "—", "WorkOps", "—", "Hotclicks", "—", "Search WorkOps", "—", "Tools", "—",
             "Hotnavs Manager", "Quick Notes", "Open Main Window", "Quick Launch", "—", "Calendar", "—",
             "Settings…", "—", "Quit WorkOps"], headers);
         NativeMenu Sub(NativeMenu m, string h) => m.Items.OfType<NativeMenuItem>().Single(i => i.Header == h).Menu!;
@@ -149,6 +149,21 @@ public class NativeMenuContractTests
             Sub(tray.Menu, "Tools").Items.OfType<NativeMenuItem>().Select(i => i.Header!).ToArray());
         Assert.True(MacOSProperties.GetIsTemplateIcon(IconOf(tray)));
         Assert.Same(tray.Menu, IconOf(tray).Menu);
+        // The sync line is informational; Sync now shows only while paired, and updates happen in place.
+        Assert.False(tray.SyncItem!.IsEnabled);
+        var syncNow = tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Sync now");
+        Assert.False(syncNow.IsVisible);
+        var before = tray.SyncItem;
+        tray.SetSyncStatus(Sync.SyncStatusDisplay.For(true, false, "Up to date", DateTime.UtcNow, DateTime.UtcNow), paired: true);
+        Assert.Same(before, tray.SyncItem);
+        Assert.Equal("🟢 Up to date · Last synced just now", tray.SyncItem!.Header);
+        Assert.True(syncNow.IsVisible);
+        Assert.Equal("WorkOps · in step with the other device", IconOf(tray).ToolTipText);
+        var synced = 0;
+        tray.SyncNowRequested = () => synced++;
+        ((INativeMenuItemExporterEventsImplBridge)syncNow).RaiseClicked();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, synced);
 
         var opened = new List<string>();
         tray.SearchRequested = () => opened.Add("search");

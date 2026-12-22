@@ -111,7 +111,7 @@ public sealed class LinkEditorWindow : GlassWindow
         var passwordPart = Ui.Stack(Ui.Field("Password (kept in your Mac Keychain)", PasswordBox), _forgetPassword);
         _sections["server"] = Ui.Stack(Ui.Field("Operating system", ServerOsBox), Ui.Field("Host", HostBox), Ui.Field("Port", PortBox),
             Ui.Field("User name", UserBox), sshOnly, passwordPart,
-            Ui.Text("SSH opens in the terminal app; ssh asks for the password. RDP opens in Microsoft's Windows App. Passwords saved on Windows stay on Windows.", 12, Ui.Muted));
+            Ui.Text("SSH opens in the terminal app and signs in with the saved password. RDP opens in Microsoft's Windows App, with the password on the clipboard. To bring passwords saved on Windows, use Copy server passwords in Settings → LAN sync.", 12, Ui.Muted));
         void ServerFields()
         {
             var linux = ServerOsBox.SelectedIndex == 0;

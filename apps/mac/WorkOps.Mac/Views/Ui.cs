@@ -118,17 +118,21 @@ public class GlassWindow : Window
         FontFamily = new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter");
         Foreground = Brushes.White;
         Background = Brush.Parse("#F22B2D30");
-        TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur,
-            WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent];
+        // Plain transparency, like Windows' AllowsTransparency windows: what is behind shows through unblurred.
+        // (Acrylic made low opacity look frosted instead of see-through.) Solid fallback if unsupported.
+        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         TransparencyBackgroundFallback = Brush.Parse("#2B2D30");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         MinWidth = 340;
         MinHeight = 220;
     }
+    /// <summary>Desktop widgets fade only their background (text stays solid), as on Windows.</summary>
+    protected virtual bool IsWidget => false;
     public virtual void ApplyAppearance(MacPreferences preferences)
     {
-        // Do not fade controls/text with Window.Opacity; only the material background.
-        Background = new SolidColorBrush(MacAppearance.BackgroundFor(preferences.Opacity, preferences.BackgroundColor));
+        var (background, opacity) = MacAppearance.StyleFor(preferences.Opacity, preferences.BackgroundColor, IsWidget);
+        Background = new SolidColorBrush(background);
+        Opacity = opacity;
         var solid = MacAppearance.ParseColor(preferences.BackgroundColor);
         TransparencyBackgroundFallback = new SolidColorBrush(Color.FromRgb(solid.R, solid.G, solid.B));
     }

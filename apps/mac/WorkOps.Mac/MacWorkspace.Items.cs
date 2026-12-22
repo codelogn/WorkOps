@@ -264,6 +264,26 @@ public sealed partial class MacWorkspace
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Saves what a sticky note's own toolbar changes (name, colours, font, size, keep on top), the same
+    /// shared columns the Windows note writes. Returns the stored row.
+    /// </summary>
+    public async Task<Link> SaveStickyAsync(int id, StickyNoteState state)
+    {
+        state = StickyNotes.Validate(state);
+        var saved = await WithScope(async provider =>
+        {
+            var links = provider.GetRequiredService<ILinkService>();
+            var link = await links.GetLinkAsync(id) ?? throw new KeyNotFoundException("This sticky note no longer exists.");
+            if (link.Type != LinkType.StickyNote) throw new ArgumentException("This item is not a sticky note.");
+            link.Name = state.Name; link.StickyNoteColor = state.Color; link.StickyNoteFontColor = state.FontColor;
+            link.StickyNoteFontFamily = state.FontFamily; link.StickyNoteFontSize = state.FontSize; link.StickyNotePinned = state.Pinned;
+            return await links.UpdateLinkAsync(link);
+        });
+        Changed?.Invoke(this, EventArgs.Empty);
+        return saved;
+    }
+
     /// <summary>Shows a file or folder in Finder (<c>open -R</c>).</summary>
     public async Task RevealAsync(string path)
     {
