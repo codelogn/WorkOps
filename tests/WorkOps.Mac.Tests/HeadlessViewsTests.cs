@@ -128,23 +128,27 @@ public class HeadlessViewsTests
             var settings = new SettingsWindow(workspace, preferences with { City = "Dhaka" }, _ => Task.CompletedTask);
             windows.Add(settings);
             await Capture(settings, "settings", output, preferences);
-            var settingsTabs = settings.GetVisualDescendants().OfType<TabControl>().Single();
-            settingsTabs.SelectedIndex = 3;
+            settings.SelectSection("LAN sync");
             await Capture(settings, "settings-lan", output, preferences);
             Assert.Contains(settings.GetVisualDescendants().OfType<CheckBox>(), c => Equals(c.Content, "Share on local network"));
             var keyInput = settings.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "PairKey");
             keyInput.Text = "transient-test-secret";
-            settingsTabs.SelectedIndex = 0;
+            settings.SelectSection("General");
             Dispatcher.UIThread.RunJobs();
             Assert.True(string.IsNullOrEmpty(keyInput.Text));
-            settingsTabs.SelectedIndex = 3;
+            settings.SelectSection("LAN sync");
             await Capture(settings, "settings-lan", output, preferences);
 
-            var tabs = settings.GetVisualDescendants().OfType<TabControl>().Single();
-            tabs.SelectedIndex = 1;
+            settings.SelectSection("Widgets & privacy");
             await Capture(settings, "settings-widgets", output, preferences);
-            tabs.SelectedIndex = 2;
+            settings.SelectSection("Data");
             await Capture(settings, "settings-data", output, preferences);
+            foreach (var section in settings.Sections)
+            {
+                settings.SelectSection(section.Title);
+                Assert.Equal(section.Title, settings.SelectedSection?.Title);
+                await Capture(settings, "settings-" + section.Title.Split(' ')[0].ToLowerInvariant(), output, preferences);
+            }
             var confirm = new ConfirmWindow("Delete “Project brief”?", "This removes the link, not the file on disk.");
             windows.Add(confirm);
             await Capture(confirm, "delete-confirmation", output, preferences);

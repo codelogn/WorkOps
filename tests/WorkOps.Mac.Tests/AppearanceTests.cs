@@ -42,6 +42,17 @@ public class AppearanceLogicTests
         Assert.Equal(expected, MacAppearance.ClampOpacity(input));
 
     [Fact]
+    public void StyleFor_MatchesWindows_WholeWindowFadeOrWidgetBackground()
+    {
+        // Ordinary windows: the colour as saved (its own alpha) and WPF-style Window.Opacity.
+        Assert.Equal((Color.Parse("#802B2D30"), 0.6), MacAppearance.StyleFor(60, "#802B2D30", widget: false));
+        Assert.Equal(0.1, MacAppearance.StyleFor(1, "#2B2D30", widget: false).WindowOpacity); // clamped to 10%
+        // Widgets: only the background alpha follows the opacity (replacing the colour's alpha), text stays solid.
+        Assert.Equal((Color.FromArgb(153, 0x2B, 0x2D, 0x30), 1.0), MacAppearance.StyleFor(60, "#802B2D30", widget: true));
+        Assert.Equal(255, MacAppearance.StyleFor(100, "#102030", widget: true).Background.A);
+    }
+
+    [Fact]
     public void BackgroundFor_FadesOnlyAlpha_AndMultipliesColorAlpha()
     {
         var solid = MacAppearance.BackgroundFor(95, "#2B2D30");
@@ -236,9 +247,12 @@ public class AppearanceViewsTests
 
             settings.Appearance.OpacitySlider.Value = 70;
             settings.Appearance.SetColor("#332238", fromText: false);
-            var expected = MacAppearance.BackgroundFor(70, "#FF332238");
-            Assert.Equal(expected, ((ISolidColorBrush)other.Background!).Color);
-            Assert.Equal(expected, ((ISolidColorBrush)settings.Background!).Color);
+            // Like Windows: Quick Notes (a widget) fades only its background; Settings fades as a whole.
+            Assert.Equal(Color.FromArgb(178, 0x33, 0x22, 0x38), ((ISolidColorBrush)other.Background!).Color);
+            Assert.Equal(1.0, other.Opacity);
+            Assert.Equal(Color.Parse("#FF332238"), ((ISolidColorBrush)settings.Background!).Color);
+            Assert.Equal(0.7, settings.Opacity, 3);
+            Assert.Equal([WindowTransparencyLevel.Transparent], settings.TransparencyLevelHint);
             Assert.NotEqual("70", await workspace.ReadSettingAsync("BackgroundOpacity")); // debounced, not yet written
 
             await Task.Delay(500);
@@ -274,7 +288,9 @@ public class AppearanceViewsTests
             var preferences = await workspace.ReadPreferencesAsync();
             var settings = new SettingsWindow(workspace, preferences, _ => Task.CompletedTask) { Height = 1080 };
             settings.Show();
+            settings.SelectSection("Appearance");
             settings.ApplyAppearance(preferences);
+            settings.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.NotNull(settings.GetVisualDescendants().OfType<Slider>().Single(s => s.Name == "TransparencySlider"));
             Assert.Equal(MacAppearance.Presets.Count, settings.GetVisualDescendants().OfType<Button>().Count(b => b.Classes.Contains("swatch")));
             if (output != null) Render(settings, Path.Combine(output, "settings-appearance-headless.png"));

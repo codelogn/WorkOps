@@ -9,6 +9,7 @@ namespace WorkOps.Mac.Views;
 
 public sealed class RecentItemsWindow : GlassWindow
 {
+    protected override bool IsWidget => true;
     private readonly MacWorkspace _workspace;
     private readonly RecentItemsService _recent;
     private readonly IMacProcess _process;

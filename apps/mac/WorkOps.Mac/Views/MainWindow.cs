@@ -608,8 +608,8 @@ public sealed class MainWindow : GlassWindow
         else if (link.Type is LinkType.Notes or LinkType.StickyNote) await EditAsync(link);
         else
         {
-            await _workspace.OpenAsync(link);
-            Status.Text = link.Type switch
+            var notice = await _workspace.OpenAsync(link);
+            Status.Text = notice ?? link.Type switch
             {
                 LinkType.WebView => "Opened in your default browser (Web view items have no embedded browser on Mac).",
                 LinkType.Slideshow => "Opened the slideshow pages in your default browser.",

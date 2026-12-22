@@ -10,8 +10,11 @@ public enum MacShell { Default, Zsh, Bash, Fish, Pwsh }
 public sealed record MacTerminalSession(string Title, MacShell Shell = MacShell.Default, string? Directory = null,
     string? Command = null, MacSshTarget? Ssh = null);
 
-/// <summary>An SSH destination (key auth uses <see cref="KeyPath"/>; password auth lets ssh prompt).</summary>
-public sealed record MacSshTarget(string Host, int Port, string User, string? KeyPath);
+/// <summary>
+/// An SSH destination. Key auth uses <see cref="KeyPath"/>. When <see cref="CredentialKey"/> names a password or
+/// key passphrase saved in the Keychain, ssh reads it through the WorkOps askpass helper; otherwise ssh prompts.
+/// </summary>
+public sealed record MacSshTarget(string Host, int Port, string User, string? KeyPath, string? CredentialKey = null);
 
 /// <summary>
 /// Opens terminal sessions in Terminal.app (or another terminal app chosen in Settings) by writing a
@@ -63,8 +66,40 @@ public sealed class MacTerminalLauncher(IMacProcess process, string? scriptDirec
         return "\"${SHELL:-/bin/zsh}\"";
     }
 
+    public const string AskpassName = "workops-askpass";
+    public string AskpassPath => Path.Combine(ScriptDirectory, AskpassName);
+
+    /// <summary>
+    /// SSH_ASKPASS helper. It answers ssh's first password or passphrase prompt from the Keychain item that
+    /// WORKOPS_CREDENTIAL_KEY names (the secret never appears in a command line, script or the terminal), and
+    /// asks in the terminal for anything else, such as a new host key or a retry after a wrong password.
+    /// </summary>
+    public const string AskpassScript = """
+        #!/bin/sh
+        # WorkOps: answers ssh's password prompt from your Keychain once, then asks in the terminal.
+        case "$1" in
+          *assword*|*assphrase*)
+            if [ -n "$WORKOPS_CREDENTIAL_KEY" ] && [ -n "$WORKOPS_ASKPASS_FLAG" ] && [ ! -e "$WORKOPS_ASKPASS_FLAG" ]; then
+              : > "$WORKOPS_ASKPASS_FLAG"
+              if /usr/bin/security find-generic-password -s WorkOps -a "$WORKOPS_CREDENTIAL_KEY" -w 2>/dev/null; then exit 0; fi
+            fi
+            printf '%s' "$1" > /dev/tty
+            stty -echo < /dev/tty
+            IFS= read -r answer < /dev/tty
+            stty echo < /dev/tty
+            printf '\n' > /dev/tty
+            ;;
+          *)
+            printf '%s' "$1" > /dev/tty
+            IFS= read -r answer < /dev/tty
+            ;;
+        esac
+        printf '%s\n' "$answer"
+
+        """;
+
     /// <summary>The script body Terminal runs. Pure, so it can be tested without a Mac.</summary>
-    public static string BuildScript(MacTerminalSession session, Func<string, bool>? exists = null)
+    public static string BuildScript(MacTerminalSession session, Func<string, bool>? exists = null, string? askpassPath = null)
     {
         var script = new StringBuilder("#!/bin/zsh\n");
         script.Append("rm -f -- \"$0\"\n"); // One-shot: the script deletes itself as soon as it starts.
@@ -83,6 +118,17 @@ public sealed class MacTerminalLauncher(IMacProcess process, string? scriptDirec
             args.Add(Quote(string.IsNullOrWhiteSpace(ssh.User) ? ssh.Host : ssh.User + "@" + ssh.Host));
             if (!string.IsNullOrWhiteSpace(session.Command))
                 args.Add(Quote(session.Command + "; exec \"${SHELL:-/bin/sh}\" -l"));
+            if (!string.IsNullOrWhiteSpace(ssh.CredentialKey) && askpassPath != null)
+            {
+                // Saved password: ssh asks the helper instead of the user. The flag file makes the helper answer
+                // from the Keychain only once, so a wrong saved password falls back to typing it.
+                script.Append("export SSH_ASKPASS=").Append(Quote(askpassPath)).Append(" SSH_ASKPASS_REQUIRE=force")
+                    .Append(" WORKOPS_CREDENTIAL_KEY=").Append(Quote(ssh.CredentialKey)).Append('\n');
+                script.Append("export WORKOPS_ASKPASS_FLAG=\"${TMPDIR:-/tmp}/workops-askpass-$$\"\n");
+                script.Append(string.Join(' ', args)).Append('\n');
+                script.Append("status=$?; rm -f -- \"$WORKOPS_ASKPASS_FLAG\"; exit $status\n");
+                return script.ToString();
+            }
             script.Append("exec ").Append(string.Join(' ', args)).Append('\n');
             return script.ToString();
         }
@@ -106,8 +152,15 @@ public sealed class MacTerminalLauncher(IMacProcess process, string? scriptDirec
     {
         var list = sessions.ToList();
         if (list.Count == 0) throw new ArgumentException("This item has no terminal sessions to open.");
-        var scripts = list.Select(s => BuildScript(s)).ToList(); // Validate everything before opening anything.
+        var needsAskpass = list.Any(s => !string.IsNullOrWhiteSpace(s.Ssh?.CredentialKey));
+        var scripts = list.Select(s => BuildScript(s, askpassPath: needsAskpass ? AskpassPath : null)).ToList(); // Validate everything before opening anything.
         Directory.CreateDirectory(ScriptDirectory);
+        if (needsAskpass)
+        {
+            await File.WriteAllTextAsync(AskpassPath, AskpassScript);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(AskpassPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
         var app = string.IsNullOrWhiteSpace(terminalApp) ? DefaultTerminalApp : terminalApp.Trim();
         foreach (var script in scripts)
         {
@@ -142,7 +195,8 @@ public sealed class MacTerminalLauncher(IMacProcess process, string? scriptDirec
                     break;
                 case TerminalProfileMode.SSH when profile.Ssh is { } ssh:
                     result.Add(new(profile.Name, Command: profile.StartupCommand,
-                        Ssh: new(ssh.Host, ssh.Port, ssh.Username, ssh.AuthType == SshAuthType.OpenSSHKey ? MacPathOrNull(ssh.KeyPath) : null)));
+                        Ssh: new(ssh.Host, ssh.Port, ssh.Username, ssh.AuthType == SshAuthType.OpenSSHKey ? MacPathOrNull(ssh.KeyPath) : null,
+                            ssh.CredentialKey ?? profile.CredentialKey)));
                     break;
                 case TerminalProfileMode.ServerRef when profile.ServerLinkId is { } id && servers(id) is { OS: ServerOS.Linux } server:
                     result.Add(new(profile.Name, Command: profile.StartupCommand, Ssh: ForServer(server)));
@@ -153,7 +207,7 @@ public sealed class MacTerminalLauncher(IMacProcess process, string? scriptDirec
     }
 
     public static MacSshTarget ForServer(ServerConfig server) => new(server.Host, server.Port, server.Username,
-        server.AuthType == SshAuthType.OpenSSHKey ? MacPathOrNull(server.KeyPath) : null);
+        server.AuthType == SshAuthType.OpenSSHKey ? MacPathOrNull(server.KeyPath) : null, server.CredentialKey);
 
     /// <summary>Windows paths (C:\…) are dropped on the Mac; ~ and absolute POSIX paths are kept.</summary>
     public static string? MacPathOrNull(string? path) =>

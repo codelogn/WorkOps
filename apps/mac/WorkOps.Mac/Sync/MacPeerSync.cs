@@ -15,8 +15,12 @@ public sealed class MacPeerSync(IServiceScopeFactory scopes, MacPeerConfiguratio
     private readonly CancellationTokenSource _stop = new();
     private Task? _loop;
     private int _disposed;
-    public string Status { get; private set; } = "Not paired";
-    public DateTime? LastSync { get; private set; }
+    private string _status = "Not paired";
+    private DateTime? _lastSync;
+    /// <summary>Raised (on a background thread) whenever <see cref="Status"/> or <see cref="LastSync"/> changes.</summary>
+    public event Action? StatusChanged;
+    public string Status { get => _status; private set { _status = value; StatusChanged?.Invoke(); } }
+    public DateTime? LastSync { get => _lastSync; private set { _lastSync = value; StatusChanged?.Invoke(); } }
     public bool IsPaired => config.UsePeerSync;
     public string? PairedUrl => config.ApiBaseUrl;
     public event Action? DataChanged;
@@ -65,6 +69,23 @@ public sealed class MacPeerSync(IServiceScopeFactory scopes, MacPeerConfiguratio
             Status = "Paired; sync now or wait for automatic sync";
         }
         finally { _gate.Release(); }
+    }
+    /// <summary>Host side: let paired devices copy this device's saved server passwords (off by default).</summary>
+    public Task<bool> GetSharePasswordsAsync() => Task.Run(manager.GetShareServerPasswordsAsync);
+    public Task SetSharePasswordsAsync(bool enabled) => Task.Run(() => manager.SetShareServerPasswordsAsync(enabled));
+    /// <summary>
+    /// Copies the host's saved server passwords into the Mac Keychain. Syncs first, so items that arrived
+    /// with this pairing are known and their passwords can be matched.
+    /// </summary>
+    public async Task<PeerCredentialImportResult> CopyPasswordsAsync(CancellationToken ct = default)
+    {
+        await SyncNowAsync();
+        return await Task.Run(async () =>
+        {
+            await _gate.WaitAsync(ct);
+            try { return await manager.ImportCredentialsAsync(ct); }
+            finally { _gate.Release(); }
+        }, ct);
     }
     public Task UnpairAsync() => Task.Run(() => UnpairCoreAsync());
     private async Task UnpairCoreAsync()

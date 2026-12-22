@@ -6,6 +6,7 @@ namespace WorkOps.Mac.Views;
 
 public sealed class QuickNoteWindow : GlassWindow
 {
+    protected override bool IsWidget => true;
     private readonly TextBox _note = Ui.Input("An idea, a reminder, the next step…");
     private readonly Border _editor;
     private bool _expanded = true;

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
@@ -56,10 +57,37 @@ public sealed class App : Application
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var process = new MacProcess();
             var workspace = new MacWorkspace(MacPaths.DatabasePath, process);
-            var session = _session = new MacSession(desktop, workspace, process);
-            desktop.MainWindow = session.Main;
-            session.Main.Opened += async (_, _) => await session.Main.Run(session.InitializeAsync);
+            var session = _session = new MacSession(desktop, workspace, process)
+                { StartHidden = MacLoginItem.IsBackgroundLaunch(desktop.Args) };
+            if (session.StartHidden)
+                // Started at login: initialise without showing the window; the menu bar icon brings it back.
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = session.Main.Run(session.InitializeAsync));
+            else
+            {
+                desktop.MainWindow = session.Main;
+                session.Main.Opened += async (_, _) => await session.Main.Run(session.InitializeAsync);
+            }
             desktop.Exit += (_, _) => session.Dispose();
+            // Safari's Share menu shortcut and the bookmarklet open workops://add links; Finder files arrive when
+            // dropped on the Dock icon or chosen with Open With. Clicking the Dock icon brings the window back.
+            if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
+                activatable.Activated += (_, e) =>
+                {
+                    switch (e)
+                    {
+                        case ProtocolActivatedEventArgs { Kind: ActivationKind.OpenUri } uri:
+                            if (ShareRequest.FromUri(uri.Uri) is { } shared) session.EnqueueShare(shared);
+                            break;
+                        case FileActivatedEventArgs files:
+                            foreach (var item in files.Files.Take(10))
+                                if (item.TryGetLocalPath() is { } path && ShareRequest.FromPath(path, null) is { } file)
+                                    session.EnqueueShare(file);
+                            break;
+                        case { Kind: ActivationKind.Reopen }:
+                            session.ShowMain();
+                            break;
+                    }
+                };
         }
         base.OnFrameworkInitializationCompleted();
     }

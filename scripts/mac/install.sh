@@ -40,6 +40,7 @@ staged="$dest/.WorkOps.app.installing"
 backup="$dest/WorkOps.app.previous"
 
 if $build; then
+  check_build_prerequisites # Say what's missing before a several-minute build starts.
   log "Building WorkOps ($rid) from $(source_version)"
   bash "$root/scripts/mac/build-app.sh" "$rid"
 fi

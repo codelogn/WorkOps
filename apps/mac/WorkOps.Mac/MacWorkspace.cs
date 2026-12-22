@@ -17,7 +17,12 @@ public sealed record LinkDraft(int Id, int? ParentId, string Name, LinkType Type
     string Url, string Notes, string Tags);
 public sealed record MacPreferences(int Opacity, string BackgroundColor, string Shortcut,
     string City, string Unit, bool IncludeWebsites, bool TrayEnabled,
-    bool WeatherEnabled, bool RecentEnabled, string TerminalApp = MacTerminalLauncher.DefaultTerminalApp);
+    bool WeatherEnabled, bool RecentEnabled, string TerminalApp = MacTerminalLauncher.DefaultTerminalApp,
+    string SearchShortcut = MacPreferences.DefaultSearchShortcut)
+{
+    /// <summary>Global search box; Windows uses Ctrl+Shift+W, but Cmd+Shift+W closes windows in most Mac apps.</summary>
+    public const string DefaultSearchShortcut = "Cmd+Shift+Space";
+}
 
 /// <summary>Short-lived EF scopes, serialized writes and the same Core services/schema as Windows.</summary>
 public sealed partial class MacWorkspace : IDisposable
@@ -45,7 +50,7 @@ public sealed partial class MacWorkspace : IDisposable
         services.AddSingleton<ReminderService>();
         services.AddSingleton<MacTerminalLauncher>();
         services.AddScoped<ILinkOpenerService>(p => new MacLinkOpener(process, p.GetRequiredService<MacTerminalLauncher>(),
-            p.GetRequiredService<ILinkRepository>(), p.GetRequiredService<ISettingsService>()));
+            p.GetRequiredService<ILinkRepository>(), p.GetRequiredService<ISettingsService>(), p.GetRequiredService<ISecretStorage>()));
         services.AddScoped<ILinkService, LinkService>();
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<ISettingsService, SettingsService>();
@@ -235,12 +240,13 @@ public sealed partial class MacWorkspace : IDisposable
         return result;
     }
 
-    public Task OpenAsync(Link link) => WithScope(async provider =>
+    /// <summary>Opens an item; returns a status line when opening did more than open (for example, copied a password).</summary>
+    public Task<string?> OpenAsync(Link link) => WithScope(async provider =>
     {
         var opener = provider.GetRequiredService<ILinkOpenerService>();
         if (!await opener.OpenAsync(link)) throw new InvalidOperationException("Unable to open this item.");
         await provider.GetRequiredService<ILinkService>().UpdateAccessInfoAsync(link.Id);
-        return true;
+        return (opener as MacLinkOpener)?.Notice;
     });
 
     public Task<MacPreferences> ReadPreferencesAsync() => WithScope(async provider =>
@@ -255,11 +261,16 @@ public sealed partial class MacWorkspace : IDisposable
             await settings.GetSettingAsync<bool>("Mac.Tray.Enabled") ?? true,
             await settings.GetSettingAsync<bool>("Mac.Weather.Enabled") ?? false,
             await settings.GetSettingAsync<bool>("Mac.RecentItems.Enabled") ?? false,
-            await settings.GetSettingAsync(MacLinkOpener.TerminalAppSetting) is { Length: > 0 } app ? app : MacTerminalLauncher.DefaultTerminalApp);
+            await settings.GetSettingAsync(MacLinkOpener.TerminalAppSetting) is { Length: > 0 } app ? app : MacTerminalLauncher.DefaultTerminalApp,
+            await settings.GetSettingAsync("Mac.Hotkey.Search") is { Length: > 0 } search ? search : MacPreferences.DefaultSearchShortcut);
     });
 
     public async Task SavePreferencesAsync(MacPreferences value)
     {
+        if (!MacShortcut.TryParse(value.SearchShortcut, out var search))
+            throw new ArgumentException("Use a valid search shortcut such as Cmd+Shift+Space.");
+        if (MacShortcut.TryParse(value.Shortcut, out var notes) && notes == search)
+            throw new ArgumentException("Quick Notes and Search need different shortcuts.");
         if (value.Opacity is < MacAppearance.MinOpacity or > MacAppearance.MaxOpacity || !MacShortcut.TryParse(value.Shortcut, out _) ||
             value.Unit is not ("C" or "F") ||
             !MacAppearance.TryNormalizeColor(value.BackgroundColor, out var backgroundColor))
@@ -275,6 +286,7 @@ public sealed partial class MacWorkspace : IDisposable
             if (!await settings.SetBackgroundOpacityAsync(value.Opacity) ||
                 !await settings.SetBackgroundColorAsync(value.BackgroundColor) ||
                 !await settings.SetSettingAsync("Mac.Hotkey.QuickNotes", value.Shortcut) ||
+                !await settings.SetSettingAsync("Mac.Hotkey.Search", value.SearchShortcut) ||
                 !await settings.SetSettingAsync("Weather.City", value.City.Trim()) ||
                 !await settings.SetSettingAsync("Weather.Unit", value.Unit) ||
                 !await settings.SetSettingAsync("RecentItems.IncludeWebsites", value.IncludeWebsites) ||

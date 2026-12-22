@@ -73,6 +73,21 @@ public static partial class MacAppearance
         return Color.FromArgb((byte)Math.Round(alpha * 255), parsed.R, parsed.G, parsed.B);
     }
 
+    /// <summary>
+    /// The Windows app's rule for a window, so both look the same. Ordinary windows show the background colour
+    /// as saved (its own alpha) and fade as a whole, text included, like WPF <c>Window.Opacity</c>. Desktop
+    /// widgets (Quick Notes, Weather, Recent items) keep text solid and set only the background's alpha to the
+    /// opacity. Either way the desktop shows through clearly, without the blur macOS adds by default.
+    /// </summary>
+    public static (Color Background, double WindowOpacity) StyleFor(int opacity, string? color, bool widget)
+    {
+        var parsed = ParseColor(color);
+        var percent = ClampOpacity(opacity);
+        return widget
+            ? (Color.FromArgb((byte)(255 * percent / 100), parsed.R, parsed.G, parsed.B), 1.0) // Windows' integer maths.
+            : (parsed, percent / 100.0);
+    }
+
     /// <summary>Mirrors SettingsService's edition-specific BackgroundOpacity default.</summary>
     public static int DefaultOpacityFor(FeatureEdition edition) =>
         edition == FeatureEdition.Free ? FreeDefaultOpacity : DefaultOpacity;

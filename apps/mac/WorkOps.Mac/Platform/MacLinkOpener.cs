@@ -11,8 +11,12 @@ namespace WorkOps.Mac.Platform;
 /// spreadsheets and web services raise events or run in the Mac windows.
 /// </summary>
 public sealed class MacLinkOpener(IMacProcess process, MacTerminalLauncher? terminals = null,
-    ILinkRepository? repository = null, ISettingsService? settings = null) : ILinkOpenerService
+    ILinkRepository? repository = null, ISettingsService? settings = null, WinWork.Core.Interfaces.ISecretStorage? secrets = null) : ILinkOpenerService
 {
+    /// <summary>How long an RDP password stays on the clipboard before WorkOps clears it.</summary>
+    public static readonly TimeSpan ClipboardLifetime = TimeSpan.FromSeconds(60);
+    /// <summary>A line for the status bar about what the last open did beyond opening (for example, a copied password).</summary>
+    public string? Notice { get; private set; }
     public const string TerminalAppSetting = "Mac.Terminal.App";
     private readonly MacTerminalLauncher _terminals = terminals ?? new MacTerminalLauncher(process);
 
@@ -61,8 +65,19 @@ public sealed class MacLinkOpener(IMacProcess process, MacTerminalLauncher? term
             case LinkType.Server:
                 var server = ServerConfig.FromJson(link.ServerConfigJson)
                     ?? throw new InvalidOperationException("This server has no connection details yet. Edit it first.");
-                if (server.OS == ServerOS.Windows) return await OpenUrlAsync(MacTerminalLauncher.RdpUrl(server),
-                    "Install Microsoft's Windows App from the App Store to open RDP servers.");
+                if (server.OS == ServerOS.Windows)
+                {
+                    // rdp:// links cannot carry a password, so a saved one goes on the clipboard for Windows App's prompt.
+                    var password = server.CredentialKey != null && secrets != null ? await secrets.RetrieveAsync(server.CredentialKey) : null;
+                    var opened = await OpenUrlAsync(MacTerminalLauncher.RdpUrl(server),
+                        "Install Microsoft's Windows App from the App Store to open RDP servers.");
+                    if (opened && !string.IsNullOrEmpty(password))
+                    {
+                        await CopyForAWhileAsync(password, ClipboardLifetime);
+                        Notice = $"Your saved password is on the clipboard for {ClipboardLifetime.TotalSeconds:0} seconds. Paste it when Windows App asks.";
+                    }
+                    return opened;
+                }
                 await _terminals.OpenAsync([new(link.Name, Ssh: MacTerminalLauncher.ForServer(server))], await TerminalAppAsync());
                 return true;
             case LinkType.Slideshow:
@@ -75,6 +90,22 @@ public sealed class MacLinkOpener(IMacProcess process, MacTerminalLauncher? term
             default:
                 return await OpenAsync(link.Url ?? "", link.Type);
         }
+    }
+
+    /// <summary>Puts text on the clipboard, then clears it after <paramref name="lifetime"/> if it is still there.</summary>
+    private async Task CopyForAWhileAsync(string text, TimeSpan lifetime)
+    {
+        if ((await process.RunAsync("/usr/bin/pbcopy", [], text)).ExitCode != 0) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(lifetime);
+            try
+            {
+                var current = await process.RunAsync("/usr/bin/pbpaste", []);
+                if (current.ExitCode == 0 && current.Output == text) await process.RunAsync("/usr/bin/pbcopy", [], "");
+            }
+            catch (Exception) { /* Best effort: the app may be quitting. */ }
+        });
     }
 
     /// <summary>Distinct http(s) URLs from every slideshow panel, in panel order.</summary>
