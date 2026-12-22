@@ -11,13 +11,33 @@ internal static class PeerLanNetwork
     internal static readonly IPAddress Group = IPAddress.Parse("224.0.0.251");
     internal static readonly IPEndPoint Multicast = new(Group, 5353);
 
+    /// <summary>
+    /// Up, non-loopback IPv4 addresses, real LAN first: interfaces with a default gateway (Wi-Fi, Ethernet)
+    /// come before virtual ones (VM, container and VPN bridges) and link-local 169.254 addresses, so they are
+    /// never pushed out of the 8-address and four-/24 limits.
+    /// </summary>
     internal static IReadOnlyList<IPAddress> Addresses() =>
         NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up &&
                 n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
-            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(n => (Props: n.GetIPProperties(), Interface: n))
+            .SelectMany(n => n.Props.UnicastAddresses.Select(a => (a.Address, Gateway: HasGateway(n.Props))))
             .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
+            .OrderBy(a => Rank(a.Address, a.Gateway))
             .Select(a => a.Address).Distinct().Take(8).ToArray();
+
+    internal static int Rank(IPAddress address, bool hasGateway) =>
+        address.ToString().StartsWith("169.254.", StringComparison.Ordinal) ? 2 : hasGateway ? 0 : 1;
+
+    private static bool HasGateway(IPInterfaceProperties props)
+    {
+        try
+        {
+            return props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork &&
+                !g.Address.Equals(IPAddress.Any));
+        }
+        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException) { return false; }
+    }
 
     internal static IReadOnlyList<Uri> SubnetCandidates(IEnumerable<IPAddress> addresses, int port)
     {
@@ -36,6 +56,11 @@ internal static class PeerLanNetwork
         {
             client.ExclusiveAddressUse = false;
             client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            // macOS: mDNSResponder already holds UDP 5353 with SO_REUSEPORT, and BSD only shares the port with
+            // sockets that set it too. Without it the Mac can't listen for answers and finds no devices by mDNS.
+            if (OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD())
+                try { client.Client.SetRawSocketOption(0xffff /* SOL_SOCKET */, 0x0200 /* SO_REUSEPORT */, BitConverter.GetBytes(1)); }
+                catch (SocketException) { }
             client.Client.Bind(new IPEndPoint(IPAddress.Any, 5353));
             client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
             var joined = 0;

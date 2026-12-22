@@ -16,6 +16,7 @@ public sealed class PeerSyncPanel : StackPanel
     private readonly TextBox _hostKey = new() { IsReadOnly = true, IsVisible = false, Name = "OneTimeHostKey" };
     private readonly TextBox _pairKey = new() { Watermark = "API key from the other device", PasswordChar = '●', Name = "PairKey" };
     private readonly ListBox _peers = new() { MinHeight = 80, MaxHeight = 150, Name = "DiscoveredDevices" };
+    private readonly TextBox _address = new() { Watermark = "Or type its address, such as 192.168.1.20", Name = "PeerAddress", MinWidth = 260 };
     private readonly TextBlock _identity = Ui.Text("Select a device to see its certificate fingerprint.", 12, Ui.Muted);
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _keyExpiry = new() { Interval = TimeSpan.FromSeconds(60) };
@@ -80,7 +81,20 @@ public sealed class PeerSyncPanel : StackPanel
             var peers = await sync.FindAsync(_closed.Token);
             _peers.ItemsSource = peers.Select(p => new ListBoxItem
             { Content = $"{p.Hello.InstanceName} — {p.BaseUrl}", Tag = p }).ToArray();
-            _status.Text = peers.Count == 0 ? "No devices found. Enable sharing on the other device; check firewall/LAN access." : "Select a device and verify its fingerprint.";
+            _status.Text = peers.Count == 0 ? NotFoundHelp : "Select a device and verify its fingerprint.";
+        }));
+        var check = Ui.Button("Check address", () => _ = Run(async () =>
+        {
+            _status.Text = "Checking " + (_address.Text ?? "").Trim() + "…";
+            var result = await sync.CheckAddressAsync(_address.Text ?? "", _closed.Token);
+            _status.Text = result.Message;
+            if (result.Peer is not { } found) return;
+            var items = (_peers.ItemsSource as IEnumerable<ListBoxItem> ?? [])
+                .Where(i => (i.Tag as DiscoveredPeer)?.BaseUrl != found.BaseUrl).ToList();
+            var item = new ListBoxItem { Content = $"{found.Hello.InstanceName} — {found.BaseUrl}", Tag = found };
+            items.Insert(0, item);
+            _peers.ItemsSource = items.ToArray();
+            _peers.SelectedItem = item;
         }));
         var pair = Ui.Button("Pair with key", () => _ = Run(async () =>
         {
@@ -104,10 +118,10 @@ public sealed class PeerSyncPanel : StackPanel
         var content = Ui.Stack(Ui.Text("Local network sync", 17),
             Ui.Text("LAN changes apply immediately; no Save settings needed.", 12, Ui.Muted), _status,
             Ui.Text("Choose one Mac or Windows device to share. Pair other devices to it for bidirectional sync. No cloud account needed.", 12, Ui.Muted),
-            _share, _sharePasswords,
+            _share, _sharePasswords, _addresses,
             Ui.Text("Off by default. When on, a paired device can copy the passwords of Server and Terminal items; they travel over the pinned connection, sealed with the pairing key.", 12, Ui.Muted),
             Ui.Text("New keys appear once, for 60 seconds. Save it securely; regeneration disconnects existing clients until re-paired.", 12, Ui.Muted),
-            _hostKey, Actions(regenerate, dismiss), Ui.Rule(), find, _peers,
+            _hostKey, Actions(regenerate, dismiss), Ui.Rule(), find, _peers, Actions(_address, check),
             Ui.Text("Verify this fingerprint in the sharing device’s Settings before entering its API key. Discovery alone is not trusted.", 12, Ui.Muted),
             _identity, _pairKey, _copyPasswords, Actions(pair, unpair, now, conflicts, copy),
             Ui.Text("Copied passwords are stored in your Mac Keychain. SSH items then sign in without asking; RDP items put the password on the clipboard for Windows App.", 12, Ui.Muted),
@@ -121,6 +135,15 @@ public sealed class PeerSyncPanel : StackPanel
             _refresh.Stop(); _keyExpiry.Stop(); _hostKey.Clear(); _pairKey.Clear();
         };
     }
+    private readonly TextBlock _addresses = Ui.Text("", 12, Ui.Muted);
+
+    /// <summary>Shown when Find devices comes back empty: what usually stops a Mac from seeing a Windows PC.</summary>
+    public const string NotFoundHelp =
+        "No devices found. Check that the other device has Share on local network turned on. On a Windows PC, press " +
+        "\"Allow WorkOps through Windows Firewall\" in its LAN sync settings and set its network to Private. On this Mac, " +
+        "allow WorkOps in System Settings → Privacy & Security → Local Network. Or type the PC's address below; " +
+        "its LAN sync settings show it.";
+
     public void Close() { _closed.Cancel(); _refresh.Stop(); _keyExpiry.Stop(); _hostKey.Clear(); _pairKey.Clear(); }
     private static Control Actions(params Control[] controls)
     {
@@ -134,6 +157,8 @@ public sealed class PeerSyncPanel : StackPanel
         var sharePasswords = await _sync.GetSharePasswordsAsync();
         _updating = true; _share.IsChecked = info.Enabled; _sharePasswords.IsChecked = sharePasswords; _updating = false;
         _sharePasswords.IsEnabled = !_sync.IsPaired;
+        var mine = PeerDiscoveryService.LocalAddresses();
+        _addresses.Text = mine.Count == 0 ? "" : "This Mac's address: " + string.Join(", ", mine.Select(a => $"{a}:{info.Port}"));
         _share.IsEnabled = !_sync.IsPaired;
         _status.Text = $"Sharing: {(info.Running ? "on" : "off")} · {_sync.Status}" +
             (info.Error == null ? "" : " · " + info.Error) +

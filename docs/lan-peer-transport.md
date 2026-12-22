@@ -155,3 +155,31 @@ The existing host-ID/history protections still prohibit silently switching sourc
 of truth. Windows-only conflict resolution remains necessary for pending conflicts.
 Windows database file import is not included. See `apps/mac/README.md` for setup
 and native validation limits (Keychain prompts, firewall, local-network permission).
+
+## When a device can't find the other one
+
+Discovery tries mDNS and a scan of this device's local /24 networks at the same time. A device that
+doesn't show up is almost always blocked, not missing:
+
+- **The sharing device** must have *Share on local network* turned on. Its LAN sync settings show
+  its address (for example `192.168.1.20:47820`).
+- **Windows PC sharing:** Windows Firewall must let WorkOps in. Its first prompt allows only the
+  network type ticked at the time, so a PC that was on a Public network then (or whose prompt was
+  dismissed) silently blocks other devices. Press **Allow WorkOps through Windows Firewall (Private
+  networks)** in its LAN sync settings (one administrator prompt; it adds inbound TCP on the LAN port
+  and UDP 5353 for WorkOps only, Private profile only) and set the network to Private in Windows
+  Settings → Network & internet → your network → Network profile type.
+- **Mac finding others:** macOS asks once whether WorkOps may use the local network. If it was
+  declined, allow WorkOps in System Settings → Privacy & Security → Local Network.
+- **Different subnets, guest Wi-Fi or "client isolation"** on the router block both mDNS and the scan.
+
+If discovery still lists nothing, type the other device's address in the box under the device list
+and press **Check address** (Mac). It says exactly what failed: nothing listening (sharing off or a
+wrong port), no answer (firewall, Public network or wrong address), unreachable (different network
+or Local Network permission), or not WorkOps. A device found this way is still an untrusted hint:
+verify its fingerprint before entering the API key.
+
+Probes first open a TCP connection (at most 700 ms, so empty addresses are skipped quickly) and then
+allow up to 4 seconds for the HTTPS hello, so a host whose LAN server just started (first TLS
+handshake) isn't missed. On macOS the mDNS socket also sets `SO_REUSEPORT`, which it needs to share
+UDP 5353 with the system's mDNSResponder.
