@@ -93,7 +93,11 @@ public sealed class PeerAddressCheckTests
             listener.Stop();
             var refused = await Assert.ThrowsAnyAsync<SocketException>(() =>
                 PeerDiscoveryService.ProbeOnceAsync(new Uri($"https://127.0.0.1:{closedPort}/"), CancellationToken.None));
-            Assert.Contains("Nothing is listening", PeerDiscoveryService.Explain(refused, "x"));
+            // Windows retries a refused connection for about two seconds before reporting it, so within the
+            // 700 ms connect limit it reads as no answer there; macOS and Linux report the refusal at once.
+            var expected = OperatingSystem.IsWindows() && refused.SocketErrorCode == SocketError.TimedOut
+                ? "No answer" : "Nothing is listening";
+            Assert.Contains(expected, PeerDiscoveryService.Explain(refused, "x"));
         }
         finally
         {
