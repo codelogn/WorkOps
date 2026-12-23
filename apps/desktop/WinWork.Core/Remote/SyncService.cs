@@ -68,12 +68,19 @@ public class SyncService : ISyncService
         {
             IsSyncing = true;
             var result = push ? await Peer.PushAsync() : await Peer.PullAsync();
+            PeerSync.PeerSyncLog.Write("sync", $"{(push ? "Push" : "Pull")} to {_config.ApiBaseUrl}: " +
+                (result.Success ? "ok" : "failed") + $", {result.PushedCount} sent, {result.PulledCount} received, {result.ConflictCount} conflict(s)" +
+                (result.Error == null ? "." : $". {result.Error}"));
             if (result.Success) LastSyncTime = DateTime.UtcNow;
             foreach (var conflict in result.Conflicts) OnConflictDetected(conflict);
             OnSyncCompleted(result);
             return result;
         }
-        catch (Exception ex) { var result = new SyncResult { Success = false, Error = ex.Message }; OnSyncCompleted(result); return result; }
+        catch (Exception ex)
+        {
+            PeerSync.PeerSyncLog.Error("sync", $"{(push ? "Push" : "Pull")} to {_config.ApiBaseUrl}", ex);
+            var result = new SyncResult { Success = false, Error = ex.Message }; OnSyncCompleted(result); return result;
+        }
         finally { IsSyncing = false; _syncLock.Release(); }
     }
 

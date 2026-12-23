@@ -17,6 +17,7 @@ public sealed class PeerSyncPanel : StackPanel
     private readonly TextBox _pairKey = new() { Watermark = "API key from the other device", PasswordChar = '●', Name = "PairKey" };
     private readonly ListBox _peers = new() { MinHeight = 80, MaxHeight = 150, Name = "DiscoveredDevices" };
     private readonly TextBox _address = new() { Watermark = "Or type its address, such as 192.168.1.20", Name = "PeerAddress", MinWidth = 260 };
+    private readonly CheckBox _troubleshoot = new() { Content = "Troubleshooting mode (record LAN sync steps)", Name = "Troubleshooting" };
     private readonly TextBlock _identity = Ui.Text("Select a device to see its certificate fingerprint.", 12, Ui.Muted);
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _keyExpiry = new() { Interval = TimeSpan.FromSeconds(60) };
@@ -101,10 +102,42 @@ public sealed class PeerSyncPanel : StackPanel
             if ((_peers.SelectedItem as ListBoxItem)?.Tag is not DiscoveredPeer peer)
                 throw new InvalidOperationException("Select a discovered device first.");
             var key = _pairKey.Text ?? ""; _pairKey.Clear();
-            await sync.PairAsync(peer, key, _closed.Token);
+            _status.Text = "Testing the key and pairing with " + peer.Hello.InstanceName + "…";
+            try { await sync.PairAsync(peer, key, _closed.Token); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _status.Text = PeerPairingClient.Explain(ex, new Uri(peer.BaseUrl).Authority) +
+                    (PeerSyncLog.Enabled ? " Details are in the troubleshooting log." : "");
+                return;
+            }
             await RefreshAsync();
             if (_copyPasswords.IsChecked == true) await CopyPasswordsAsync();
         }));
+        _troubleshoot.IsCheckedChanged += (_, _) =>
+        {
+            if (_updating) return;
+            _ = Run(async () =>
+            {
+                await sync.SetTroubleshootingAsync(_troubleshoot.IsChecked == true);
+                _status.Text = _troubleshoot.IsChecked == true
+                    ? "Troubleshooting mode is on. Try Find devices, Check address or Pair again, then press Copy log."
+                    : "Troubleshooting mode is off. The log stays until you clear it.";
+            });
+        };
+        var copyLog = Ui.Button("Copy log", () => _ = Run(async () =>
+        {
+            if (TopLevel.GetTopLevel(this)?.Clipboard is not { } board) return;
+            await board.SetTextAsync(PeerSyncLog.Text());
+            _status.Text = $"Copied {PeerSyncLog.Lines().Count} log line(s). API keys and passwords are left out.";
+        }));
+        var showLog = Ui.Button("Show log file", () => _ = Run(async () =>
+        {
+            var path = PeerSyncLog.FilePath ?? PeerSyncLog.DefaultFilePath();
+            if (!File.Exists(path)) { _status.Text = "No log file yet. Turn on troubleshooting mode first."; return; }
+            using var open = System.Diagnostics.Process.Start("/usr/bin/open", ["-R", path]);
+            if (open != null) await open.WaitForExitAsync();
+        }));
+        var clearLog = Ui.Button("Clear log", () => { PeerSyncLog.Clear(); _status.Text = "The troubleshooting log is cleared."; });
         var copy = Ui.Button("Copy server passwords", () => _ = Run(CopyPasswordsAsync));
         var unpair = Ui.Button("Unpair", () => _ = Run(async () => { await sync.UnpairAsync(); await RefreshAsync(); }));
         var now = Ui.Button("Sync now", () => _ = Run(async () => { await sync.SyncNowAsync(); await RefreshAsync(); }));
@@ -125,7 +158,10 @@ public sealed class PeerSyncPanel : StackPanel
             Ui.Text("Verify this fingerprint in the sharing device’s Settings before entering its API key. Discovery alone is not trusted.", 12, Ui.Muted),
             _identity, _pairKey, _copyPasswords, Actions(pair, unpair, now, conflicts, copy),
             Ui.Text("Copied passwords are stored in your Mac Keychain. SSH items then sign in without asking; RDP items put the password on the clipboard for Windows App.", 12, Ui.Muted),
-            Ui.Text("Automatic sync runs every 30 seconds while paired. Unpair keeps local data and host history; a different host needs a separate database.", 12, Ui.Muted));
+            Ui.Text("Automatic sync runs every 30 seconds while paired. Unpair keeps local data and host history; a different host needs a separate database.", 12, Ui.Muted),
+            Ui.Rule(), _troubleshoot,
+            Ui.Text("Records each step of finding, checking and pairing devices, the LAN host's requests and sync results. API keys and passwords are never written.", 12, Ui.Muted),
+            Actions(copyLog, showLog, clearLog));
         content.Spacing = 8;
         Children.Add(content);
         _refresh.Tick += async (_, _) => { if (!_busy) await Run(RefreshAsync); };
@@ -155,7 +191,8 @@ public sealed class PeerSyncPanel : StackPanel
     {
         var info = await _sync.GetInfoAsync();
         var sharePasswords = await _sync.GetSharePasswordsAsync();
-        _updating = true; _share.IsChecked = info.Enabled; _sharePasswords.IsChecked = sharePasswords; _updating = false;
+        _updating = true; _share.IsChecked = info.Enabled; _sharePasswords.IsChecked = sharePasswords;
+        _troubleshoot.IsChecked = PeerSyncLog.Enabled; _updating = false;
         _sharePasswords.IsEnabled = !_sync.IsPaired;
         var mine = PeerDiscoveryService.LocalAddresses();
         _addresses.Text = mine.Count == 0 ? "" : "This Mac's address: " + string.Join(", ", mine.Select(a => $"{a}:{info.Port}"));

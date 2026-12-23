@@ -174,7 +174,7 @@ doesn't show up is almost always blocked, not missing:
 - **Different subnets, guest Wi-Fi or "client isolation"** on the router block both mDNS and the scan.
 
 If discovery still lists nothing, type the other device's address in the box under the device list
-and press **Check address** (Mac). It says exactly what failed: nothing listening (sharing off or a
+and press **Check address** (Mac and Windows). It says exactly what failed: nothing listening (sharing off or a
 wrong port), no answer (firewall, Public network or wrong address), unreachable (different network
 or Local Network permission), or not WorkOps. A device found this way is still an untrusted hint:
 verify its fingerprint before entering the API key.
@@ -183,3 +183,37 @@ Probes first open a TCP connection (at most 700 ms, so empty addresses are skipp
 allow up to 4 seconds for the HTTPS hello, so a host whose LAN server just started (first TLS
 handshake) isn't missed. On macOS the mDNS socket also sets `SO_REUSEPORT`, which it needs to share
 UDP 5353 with the system's mDNSResponder.
+
+### Test & pair on Windows
+
+**Test & pair selected host** works only on a PC that is not sharing itself: one device shares, the
+others pair with it. The line under the button now says what is missing (sharing still on, no device
+selected, no API key). A failed pairing says why: the other device didn't accept the key (HTTP 401),
+paused key checks after several wrong keys (429), refused a non-local address (403), changed its
+certificate (the key is not sent), or couldn't be reached (the same reasons as Check address).
+
+## Troubleshooting mode
+
+Both apps have **Troubleshooting mode (record LAN sync steps)** at the bottom of their LAN sync
+settings, off by default. When on, WorkOps records:
+
+- each search: this device's addresses and interfaces, the mDNS socket (bind, group joins, sends),
+  devices that answered mDNS, how many addresses the /24 scan tried, the first few addresses that
+  answered with an error, and a tally of probe results (no answer, refused, unreachable, TLS failed,
+  not WorkOps, found);
+- each **Check address**, with the exact socket or TLS error;
+- each pairing step (public hello, certificate fingerprint, API key test) and why it failed;
+- the sharing device's LAN host: start, port, mDNS advertising and every request it receives
+  (address, route and status code only, never headers or bodies), and answers to mDNS queries;
+- Windows Firewall button results, and sync pushes and pulls with their errors.
+
+API keys and passwords are never written: the code logs no headers or bodies, every key WorkOps
+generates or is given is masked, and anything shaped like `password=…`, `api_key: …` or
+`Authorization: …` is replaced with `[redacted]`. The last 3,000 lines stay in memory for **Copy
+log**; the file `lan-sync.log` (beside the LAN sync certificate, in the local app data `WorkOps/PeerSync`
+folder) is kept to about 1 MB plus one older file. **Open log file** (Windows) and **Show log file**
+(Mac) open it; **Clear log** deletes it. The setting is `PeerSync.Troubleshooting`.
+
+To troubleshoot a Mac that can't find a Windows PC, turn the mode on on both devices, press Find
+devices (and Check address with the PC's address) on the Mac, then copy both logs. The PC's log shows
+whether the Mac's requests reached it at all; the Mac's log shows what each attempt got back.

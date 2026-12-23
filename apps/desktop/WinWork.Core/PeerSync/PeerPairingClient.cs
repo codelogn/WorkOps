@@ -16,6 +16,9 @@ public sealed class PeerPairingClient
     {
         var origin = PeerCertificatePin.ValidateBaseUrl(baseUrl);
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        PeerSyncLog.AddSecret(apiKey);
+        PeerSyncLog.Write("pair", $"Step 1 of 2: reading the public hello from {origin.Authority}" +
+            (knownFingerprint == null ? "." : $", expecting fingerprint {knownFingerprint}."));
         if (apiKey.Length > 1024 || apiKey.Any(char.IsControl))
             throw new ArgumentException("Invalid peer API key.", nameof(apiKey));
         var expected = knownFingerprint == null ? null : PeerCertificatePin.Normalize(knownFingerprint);
@@ -40,7 +43,13 @@ public sealed class PeerPairingClient
             hello = await ReadHelloAsync(helloClient, new HttpRequestMessage(HttpMethod.Get,
                 new Uri(origin, "api/peer/hello")), cancellationToken).ConfigureAwait(false);
         }
-        catch (HttpRequestException) when (changed) { throw new PeerCertificateChangedException(); }
+        catch (HttpRequestException) when (changed)
+        {
+            PeerSyncLog.Write("pair", $"The device presented fingerprint {observed}, not the expected one. Stopped before sending the key.");
+            throw new PeerCertificateChangedException();
+        }
+        catch (Exception ex) { PeerSyncLog.Error("pair", "Step 1 (hello)", ex); throw; }
+        PeerSyncLog.Write("pair", $"Hello: {hello.InstanceName} ({hello.Platform} {hello.AppVersion}), certificate {observed}.");
         if (observed == null || !string.Equals(hello.CertFingerprint, observed, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The peer hello fingerprint does not match its TLS certificate.");
 
@@ -56,12 +65,35 @@ public sealed class PeerPairingClient
         var request = new HttpRequestMessage(HttpMethod.Get, new Uri(origin, "api/peer/status"));
         request.Headers.Add("X-WorkOps-Api-Key", apiKey);
         PeerHello status;
+        PeerSyncLog.Write("pair", "Step 2 of 2: testing the API key on the pinned connection.");
         try { status = await ReadHelloAsync(statusClient, request, cancellationToken).ConfigureAwait(false); }
-        catch (HttpRequestException) when (statusChanged) { throw new PeerCertificateChangedException(); }
+        catch (HttpRequestException) when (statusChanged) { PeerSyncLog.Write("pair", "The certificate changed between steps 1 and 2."); throw new PeerCertificateChangedException(); }
+        catch (Exception ex) { PeerSyncLog.Error("pair", "Step 2 (API key test)", ex); throw; }
         if (status.InstanceId != hello.InstanceId ||
             !string.Equals(status.CertFingerprint, observed, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Authenticated peer status does not match the discovered peer identity.");
+        PeerSyncLog.Write("pair", "The device accepted the API key.");
         return status with { CertFingerprint = observed };
+    }
+
+    /// <summary>Turns a failed pairing into what to do next, for both apps' settings.</summary>
+    public static string Explain(Exception ex, string where)
+    {
+        var http = ex as HttpRequestException ?? ex.InnerException as HttpRequestException;
+        return ex switch
+        {
+            PeerCertificateChangedException => "The device's certificate changed, so the key was not sent. Verify the fingerprint on that device, then find it again.",
+            InvalidOperationException => ex.Message,
+            ArgumentException => "Enter the API key shown in the other device's LAN sync settings.",
+            InvalidDataException => "The device at " + where + " answered, but its identity didn't match what was found. Find it again, then pair.",
+            _ when http?.StatusCode == System.Net.HttpStatusCode.Unauthorized =>
+                "The other device didn't accept this API key. Copy it again from that device's LAN sync settings; a regenerated key replaces the old one.",
+            _ when http?.StatusCode == System.Net.HttpStatusCode.TooManyRequests =>
+                "The other device paused key checks after several wrong keys. Wait a minute, then try the right key.",
+            _ when http?.StatusCode == System.Net.HttpStatusCode.Forbidden =>
+                "The other device refused this connection. It only accepts devices on the same local network.",
+            _ => PeerDiscoveryService.Explain(ex, where)
+        };
     }
 
     internal static async Task<PeerHello> ReadHelloAsync(HttpClient client, HttpRequestMessage request,

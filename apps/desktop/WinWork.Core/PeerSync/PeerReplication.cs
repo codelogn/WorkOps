@@ -224,6 +224,10 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
     }
     internal static SyncConflict Conflict(SyncTrackingEntry e) => new() { EntityType = e.EntityType, LocalId = e.LocalId, ServerId = e.ServerId ?? 0,
         ServerSyncVersion = checked((int)e.ServerSyncVersion), ServerData = e.ConflictServerData, ClientData = e.ConflictLocalData, ConflictAction = e.ConflictAction };
-    private static void AddError(SyncResult r, string error) { r.Success = false; r.ErrorCount++; r.Errors.Add(error); }
-    private static SyncResult LockFailure(ApiResponse<JsonElement> response) => new() { Success = false, Error = response.Error ?? "Sync lock unavailable.", LockedByOtherClient = response.StatusCode == 409 };
+    private static void AddError(SyncResult r, string error) { r.Success = false; r.ErrorCount++; r.Errors.Add(error); PeerSyncLog.Write("sync", error); }
+    private static SyncResult LockFailure(ApiResponse<JsonElement> response)
+    {
+        PeerSyncLog.Write("sync", $"Sync lock: HTTP {response.StatusCode} {response.Error}");
+        return new() { Success = false, Error = response.Error ?? "Sync lock unavailable.", LockedByOtherClient = response.StatusCode == 409 };
+    }
 }

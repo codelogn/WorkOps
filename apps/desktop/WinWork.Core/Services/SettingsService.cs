@@ -32,6 +32,7 @@ public class SettingsService : ISettingsService
         { "PeerSync.InstanceId", "" },
         { "PeerSync.ApiKeyHash", "" },
         { "PeerSync.ShareServerPasswords", "false" },
+        { "PeerSync.Troubleshooting", "false" },
         { "Theme", "Dark" },
         { "GlobalHotkey", "Ctrl+Alt+L" },
         { "Hotkey.GlobalSearch", "Ctrl+Shift+W" },

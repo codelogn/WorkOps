@@ -30,6 +30,8 @@ public sealed class MacPeerSync(IServiceScopeFactory scopes, MacPeerConfiguratio
     public Task<PeerAddressCheck> CheckAddressAsync(string address, CancellationToken ct) =>
         Task.Run(() => discovery.CheckAddressAsync(address, cancellationToken: ct), ct);
     public Task RestoreAsync() => Task.Run(() => RestoreCoreAsync());
+    /// <summary>LAN sync troubleshooting mode: records discovery, pairing and sync steps (never keys) to a small log.</summary>
+    public Task SetTroubleshootingAsync(bool enabled) => Task.Run(() => manager.SetTroubleshootingAsync(enabled));
     private async Task RestoreCoreAsync()
     {
         await config.LoadAsync();
