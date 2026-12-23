@@ -12,7 +12,10 @@ public sealed class PeerSyncPanel : StackPanel
     private readonly CheckBox _share = new() { Content = "Share on local network", Name = "ShareOnLan" };
     private readonly CheckBox _sharePasswords = new() { Content = "Let paired devices copy saved server passwords", Name = "SharePasswords" };
     private readonly CheckBox _copyPasswords = new() { Content = "Also copy saved server passwords into my Keychain (encrypted)", Name = "CopyPasswordsOnPair" };
-    private readonly TextBlock _status = Ui.Text("Loading LAN status…", 12, Ui.Muted);
+    // _state is the live sharing/pairing line, refreshed every 2 seconds; _status keeps the result of the last action
+    // (a search, a check, a pairing error) so the refresh doesn't wipe it out before it can be read.
+    private readonly TextBlock _state = Ui.Text("Loading LAN status…", 12, Ui.Muted);
+    private readonly TextBlock _status = Ui.Text("", 12, Ui.Muted);
     private readonly TextBox _hostKey = new() { IsReadOnly = true, IsVisible = false, Name = "OneTimeHostKey" };
     private readonly TextBox _pairKey = new() { Watermark = "API key from the other device", PasswordChar = '●', Name = "PairKey" };
     private readonly ListBox _peers = new() { MinHeight = 80, MaxHeight = 150, Name = "DiscoveredDevices" };
@@ -110,6 +113,7 @@ public sealed class PeerSyncPanel : StackPanel
                     (PeerSyncLog.Enabled ? " Details are in the troubleshooting log." : "");
                 return;
             }
+            _status.Text = $"Paired with {peer.Hello.InstanceName}. Sync runs every 30 seconds, or press Sync now.";
             await RefreshAsync();
             if (_copyPasswords.IsChecked == true) await CopyPasswordsAsync();
         }));
@@ -149,7 +153,7 @@ public sealed class PeerSyncPanel : StackPanel
             await window.Run(window.RefreshAsync);
         }));
         var content = Ui.Stack(Ui.Text("Local network sync", 17),
-            Ui.Text("LAN changes apply immediately; no Save settings needed.", 12, Ui.Muted), _status,
+            Ui.Text("LAN changes apply immediately; no Save settings needed.", 12, Ui.Muted), _state, _status,
             Ui.Text("Choose one Mac or Windows device to share. Pair other devices to it for bidirectional sync. No cloud account needed.", 12, Ui.Muted),
             _share, _sharePasswords, _addresses,
             Ui.Text("Off by default. When on, a paired device can copy the passwords of Server and Terminal items; they travel over the pinned connection, sealed with the pairing key.", 12, Ui.Muted),
@@ -164,7 +168,9 @@ public sealed class PeerSyncPanel : StackPanel
             Actions(copyLog, showLog, clearLog));
         content.Spacing = 8;
         Children.Add(content);
-        _refresh.Tick += async (_, _) => { if (!_busy) await Run(RefreshAsync); };
+        // The 2-second refresh must not go through Run: Run turns the whole panel off while it works, which takes
+        // the keyboard focus away from the box being typed in (the API key, the address).
+        _refresh.Tick += async (_, _) => await RefreshQuietlyAsync();
         AttachedToVisualTree += (_, _) => { _ = Run(RefreshAsync); _refresh.Start(); };
         DetachedFromVisualTree += (_, _) =>
         {
@@ -187,6 +193,22 @@ public sealed class PeerSyncPanel : StackPanel
         foreach (var control in controls) { control.Margin = new Avalonia.Thickness(0, 0, 8, 8); panel.Children.Add(control); }
         return panel;
     }
+    private bool _refreshing;
+
+    /// <summary>
+    /// The periodic refresh: updates the status lines and switches without disabling the panel, so typing in its
+    /// boxes isn't interrupted. Skipped while an action runs or another refresh is still going.
+    /// </summary>
+    public async Task RefreshQuietlyAsync()
+    {
+        if (_busy || _refreshing || _closed.IsCancellationRequested) return;
+        _refreshing = true;
+        try { await RefreshAsync(); }
+        catch (OperationCanceledException) when (_closed.IsCancellationRequested) { }
+        catch (Exception ex) { _state.Text = ex.Message; }
+        finally { _refreshing = false; }
+    }
+
     private async Task RefreshAsync()
     {
         var info = await _sync.GetInfoAsync();
@@ -197,7 +219,7 @@ public sealed class PeerSyncPanel : StackPanel
         var mine = PeerDiscoveryService.LocalAddresses();
         _addresses.Text = mine.Count == 0 ? "" : "This Mac's address: " + string.Join(", ", mine.Select(a => $"{a}:{info.Port}"));
         _share.IsEnabled = !_sync.IsPaired;
-        _status.Text = $"Sharing: {(info.Running ? "on" : "off")} · {_sync.Status}" +
+        _state.Text = $"Sharing: {(info.Running ? "on" : "off")} · {_sync.Status}" +
             (info.Error == null ? "" : " · " + info.Error) +
             (_sync.LastSync is { } last ? $"\nLast sync: {last.ToLocalTime():g}" : "\nLast sync: never") +
             (_sync.PairedUrl == null ? "" : "\nPaired to: " + _sync.PairedUrl) +
