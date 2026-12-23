@@ -107,8 +107,6 @@ A remote server keeps WorkOps the same on Windows PCs that aren't on the same ne
 - **WorkOps Pro** on Windows.
 - **A backup** of each PC's library.
 
-Use a plain `http` address only on a network that you trust, because the password isn't encrypted on the way. Over the internet, put the server behind HTTPS with a trusted certificate, or reach it through a VPN.
-
 Use a plain `http` address only on a network that you trust, because the password isn't encrypted on the way. Over the internet, put the server behind HTTPS with a trusted certificate, or reach it through a VPN. Server setup is described in [apps/web/README.md](../../apps/web/README.md).
 
 ### On each Windows PC
