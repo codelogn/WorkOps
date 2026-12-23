@@ -3034,12 +3034,14 @@ public partial class SettingsWindow : Window
                     { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden };
                 using var process = System.Diagnostics.Process.Start(start);
                 process?.WaitForExit(15000);
-                hostStatus.Text = process?.ExitCode == 0
+                PeerSyncLog.Write("firewall", process == null ? "The firewall command did not start." :
+                    process.HasExited ? $"The firewall command finished with exit code {process.ExitCode} (port {port})." : "The firewall command is still running after 15 seconds.");
+                hostStatus.Text = process is { HasExited: true, ExitCode: 0 }
                     ? $"Windows Firewall now allows WorkOps on Private networks (TCP {port} and mDNS). Make sure this network is set to Private in Windows Settings → Network & internet."
                     : "Windows Firewall rules were not changed.";
             }
-            catch (System.ComponentModel.Win32Exception) { hostStatus.Text = "Windows Firewall rules were not changed (the administrator prompt was cancelled)."; }
-            catch (Exception ex) { hostStatus.Text = "Windows Firewall rules were not changed: " + ex.Message; }
+            catch (System.ComponentModel.Win32Exception) { PeerSyncLog.Write("firewall", "The administrator prompt was cancelled."); hostStatus.Text = "Windows Firewall rules were not changed (the administrator prompt was cancelled)."; }
+            catch (Exception ex) { PeerSyncLog.Error("firewall", "Changing firewall rules", ex); hostStatus.Text = "Windows Firewall rules were not changed: " + ex.Message; }
         };
         SettingsContentPanel.Children.Add(firewallButton);
         AddDescription("First enable may trigger Windows Firewall: allow WorkOps only on trusted private networks. " +
@@ -3228,6 +3230,27 @@ public partial class SettingsWindow : Window
         };
         System.Windows.Automation.AutomationProperties.SetName(peers, "Discovered WorkOps hosts");
         SettingsContentPanel.Children.Add(peers);
+        // When discovery lists nothing (multicast blocked, another subnet), the other device's address can be typed.
+        var addressBox = Field("Or type the other device's address (its LAN sync settings show it):", "");
+        var checkAddress = ActionButton("Check address");
+        SettingsContentPanel.Children.Add(checkAddress);
+        void AddPeer(DiscoveredPeer peer, bool select)
+        {
+            foreach (var existing in peers.Items.OfType<ListBoxItem>().Where(i => (i.Tag as DiscoveredPeer)?.BaseUrl == peer.BaseUrl).ToList())
+                peers.Items.Remove(existing);
+            var item = new ListBoxItem
+            {
+                Tag = peer, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = new TextBlock
+                {
+                    Text = $"{peer.Hello.InstanceName} — {peer.Hello.Platform} {peer.Hello.AppVersion}\n" +
+                        $"{peer.BaseUrl}\nInstance ID: {peer.Hello.InstanceId}",
+                    TextWrapping = TextWrapping.Wrap, Foreground = GetForegroundBrush()
+                }
+            };
+            if (select) peers.Items.Insert(0, item); else peers.Items.Add(item);
+            if (select) peers.SelectedItem = item;
+        }
         var peerFingerprint = Field("Selected host's advertised fingerprint (verify on host):", "", readOnly: true);
         var peerKey = new PasswordBox
         {
@@ -3244,6 +3267,13 @@ public partial class SettingsWindow : Window
         SettingsContentPanel.Children.Add(peerKey);
         var pair = ActionButton("Test & pair selected host");
         SettingsContentPanel.Children.Add(pair);
+        // Says why the button can't be pressed yet, instead of leaving it greyed out with no reason.
+        var pairHint = new TextBlock
+        {
+            Foreground = GetForegroundBrush(), TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = 0.8,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        SettingsContentPanel.Children.Add(pairHint);
         bool paired = false;
         DiscoveredPeer? SelectedPeer() => (peers.SelectedItem as ListBoxItem)?.Tag as DiscoveredPeer;
         updateControls = () =>
@@ -3254,6 +3284,13 @@ public partial class SettingsWindow : Window
             cancel.IsEnabled = !idle;
             pair.IsEnabled = idle && !paired && !hostBusy && hostInfo != null && !hostInfo.Enabled
                 && SelectedPeer() != null && !string.IsNullOrWhiteSpace(peerKey.Password);
+            checkAddress.IsEnabled = addressBox.IsEnabled = idle && !paired;
+            pairHint.Text = paired ? "" :
+                hostInfo == null ? "Waiting for this PC's sharing status. Press Refresh status if this stays." :
+                hostInfo.Enabled ? "Turn off Share on local network on this PC (and Apply) to pair it with another device. " +
+                    "Only one device shares; the others pair with it." :
+                SelectedPeer() == null ? "Select a device above, or type its address and press Check address." :
+                string.IsNullOrWhiteSpace(peerKey.Password) ? "Enter the API key shown on the other device." : "";
             bool hostIdle = !hostBusy && idle && !paired;
             share.IsEnabled = hostIdle && hostInfo != null && (canHost || hostInfo.Enabled);
             portBox.IsEnabled = nameBox.IsEnabled = hostIdle && canHost;
@@ -3282,29 +3319,45 @@ public partial class SettingsWindow : Window
             {
                 var results = await discovery.FindAsync(port, cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
-                foreach (var peer in results)
-                    peers.Items.Add(new ListBoxItem
-                    {
-                        Tag = peer, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                        Content = new TextBlock
-                        {
-                            Text = $"{peer.Hello.InstanceName} — {peer.Hello.Platform} {peer.Hello.AppVersion}\n" +
-                                $"{peer.BaseUrl}\nInstance ID: {peer.Hello.InstanceId}",
-                            TextWrapping = TextWrapping.Wrap, Foreground = GetForegroundBrush()
-                        }
-                    });
+                foreach (var peer in results) AddPeer(peer, select: false);
                 peerStatus.Text = results.Count == 0
-                    ? "No hosts found. Check sharing, port, firewall, Local Network permission and Wi-Fi isolation."
+                    ? "No hosts found. Check that the other device shares on the local network and its port, or type its address below. " +
+                      "A Mac needs WorkOps allowed in Privacy & Security → Local Network."
                     : $"Found {results.Count} host(s). Select one, enter its API key, then test and pair.";
             }
             catch (OperationCanceledException)
             {
                 if (!viewToken.IsCancellationRequested) peerStatus.Text = "Search cancelled.";
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                PeerSyncLog.Error("find", "Search", ex);
                 if (!viewToken.IsCancellationRequested)
                     peerStatus.Text = "Search failed. Check the network and port, then try again.";
+            }
+            finally
+            {
+                operationCts = null;
+                if (!viewToken.IsCancellationRequested) updateControls();
+            }
+        };
+        checkAddress.Click += async (_, _) =>
+        {
+            if (discovery == null || !ReadPort(searchPort, peerStatus, out var port)) return;
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(viewToken);
+            operationCts = cts;
+            updateControls();
+            peerStatus.Text = "Checking " + addressBox.Text.Trim() + "…";
+            try
+            {
+                var result = await discovery.CheckAddressAsync(addressBox.Text, port, cts.Token);
+                if (viewToken.IsCancellationRequested) return;
+                peerStatus.Text = result.Message;
+                if (result.Peer is { } found) AddPeer(found, select: true);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!viewToken.IsCancellationRequested) peerStatus.Text = "Check cancelled.";
             }
             finally
             {
@@ -3353,15 +3406,11 @@ public partial class SettingsWindow : Window
                 if (!viewToken.IsCancellationRequested)
                     peerStatus.Text = "The paired host certificate changed. Connection refused before sending your key. Verify the host fingerprint; do not bypass this warning.";
             }
-            catch (InvalidOperationException ex)
-            {
-                if (!viewToken.IsCancellationRequested) peerStatus.Text = ex.Message;
-            }
-            catch (Exception)
+            catch (Exception ex)
             {
                 if (!viewToken.IsCancellationRequested)
-                    peerStatus.Text = "Pairing failed. Recheck the API key and host fingerprint. " +
-                        "A regenerated host key requires pairing again.";
+                    peerStatus.Text = PeerPairingClient.Explain(ex, new Uri(peer.BaseUrl).Authority) +
+                        (PeerSyncLog.Enabled ? " Details are in the troubleshooting log below." : "");
             }
             finally
             {
@@ -3369,6 +3418,54 @@ public partial class SettingsWindow : Window
                 if (!viewToken.IsCancellationRequested) updateControls();
             }
         };
+        AddSectionSubHeader("Troubleshooting");
+        var troubleshoot = new CheckBox
+        {
+            Content = "Troubleshooting mode (record LAN sync steps)", Foreground = GetForegroundBrush(),
+            FontSize = 14, Margin = new Thickness(0, 0, 0, 4), IsChecked = PeerSyncLog.Enabled
+        };
+        SettingsContentPanel.Children.Add(troubleshoot);
+        AddDescription("Records each step of finding, checking and pairing devices, the requests this PC's LAN host " +
+            "receives, firewall changes and sync results. API keys and passwords are never written. " +
+            "Turn it on, try again, then copy the log to share it.");
+        var logStatus = StatusLine("Log file: " + (PeerSyncLog.FilePath ?? PeerSyncLog.DefaultFilePath()));
+        var logActions = new WrapPanel();
+        var copyLog = ActionButton("Copy log");
+        var openLog = ActionButton("Open log file");
+        var clearLog = ActionButton("Clear log");
+        logActions.Children.Add(copyLog);
+        logActions.Children.Add(openLog);
+        logActions.Children.Add(clearLog);
+        SettingsContentPanel.Children.Add(logActions);
+        troubleshoot.Click += async (_, _) =>
+        {
+            var on = troubleshoot.IsChecked == true;
+            try
+            {
+                await manager.SetTroubleshootingAsync(on);
+                logStatus.Text = on
+                    ? "Troubleshooting mode is on. Try Find, Check address or Test & pair again, then press Copy log."
+                    : "Troubleshooting mode is off. The log stays until you clear it.";
+            }
+            catch (Exception) { troubleshoot.IsChecked = !on; logStatus.Text = "The troubleshooting setting could not be saved."; }
+        };
+        copyLog.Click += (_, _) =>
+        {
+            try
+            {
+                Clipboard.SetText(PeerSyncLog.Text());
+                logStatus.Text = $"Copied {PeerSyncLog.Lines().Count} log line(s). API keys and passwords are left out.";
+            }
+            catch (Exception) { logStatus.Text = "Clipboard is unavailable. Use Open log file instead."; }
+        };
+        openLog.Click += (_, _) =>
+        {
+            var path = PeerSyncLog.FilePath ?? PeerSyncLog.DefaultFilePath();
+            if (!System.IO.File.Exists(path)) { logStatus.Text = "No log file yet. Turn on troubleshooting mode first."; return; }
+            OpenFileWithDefaultApp(path);
+        };
+        clearLog.Click += (_, _) => { PeerSyncLog.Clear(); logStatus.Text = "The troubleshooting log is cleared."; };
+
         _clearPeerSecrets = () => { keyBox.Clear(); peerKey.Clear(); };
         updateControls();
         _ = RefreshHostAsync();

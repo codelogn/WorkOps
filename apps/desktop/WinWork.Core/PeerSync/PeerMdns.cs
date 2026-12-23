@@ -63,11 +63,12 @@ internal static class PeerLanNetwork
                 catch (SocketException) { }
             client.Client.Bind(new IPEndPoint(IPAddress.Any, 5353));
             client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
-            var joined = 0;
+            var joined = new List<string>();
             foreach (var address in addresses)
-                try { client.JoinMulticastGroup(Group, address); joined++; }
-                catch (SocketException) { }
-            if (joined == 0) throw new SocketException((int)SocketError.NetworkUnreachable);
+                try { client.JoinMulticastGroup(Group, address); joined.Add(address.ToString()); }
+                catch (SocketException ex) { PeerSyncLog.Error("mdns", $"Joining the mDNS group on {address}", ex); }
+            if (joined.Count == 0) throw new SocketException((int)SocketError.NetworkUnreachable);
+            PeerSyncLog.Write("mdns", "Listening on UDP 5353, joined the mDNS group on " + string.Join(", ", joined) + ".");
             return client;
         }
         catch { client.Dispose(); throw; }
@@ -84,7 +85,7 @@ internal static class PeerLanNetwork
                 client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, address.GetAddressBytes());
                 await client.SendAsync(packet, Multicast, cancellationToken).ConfigureAwait(false);
             }
-            catch (SocketException) { }
+            catch (SocketException ex) { PeerSyncLog.Error("mdns", $"Sending mDNS on {address}", ex); }
         }
     }
 }
@@ -113,6 +114,8 @@ public sealed class PeerMdnsAdvertiser : IDisposable
         _label = "workops-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hello.InstanceId)))[..24].ToLowerInvariant();
         _addresses = PeerLanNetwork.Addresses();
         _client = PeerLanNetwork.Open(_addresses);
+        PeerSyncLog.Write("mdns", $"Advertising {_label}.{PeerMdnsProtocol.Service} on port {port} for " +
+            string.Join(", ", _addresses) + ".");
         _loop = RunAsync();
     }
 
@@ -145,6 +148,8 @@ public sealed class PeerMdnsAdvertiser : IDisposable
                     Environment.TickCount64 - lastResponse < 1000)
                     continue;
                 lastResponse = Environment.TickCount64;
+                PeerSyncLog.Write("mdns", $"Answering a WorkOps query from {result.RemoteEndPoint}" +
+                    (packet.WantsUnicast || result.RemoteEndPoint.Port != 5353 ? " directly." : " by multicast."));
                 if (packet.WantsUnicast || result.RemoteEndPoint.Port != 5353)
                 {
                     var response = PeerMdnsProtocol.Announcement(_label, _label, _port, _addresses, id: packet.Id);
@@ -153,7 +158,8 @@ public sealed class PeerMdnsAdvertiser : IDisposable
                 else await PeerLanNetwork.MulticastAsync(_client, announcement, _addresses, _stop.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException) { }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+        catch (SocketException ex) { PeerSyncLog.Error("mdns", "Advertising", ex); }
     }
 
     public void Dispose()
@@ -191,8 +197,11 @@ internal sealed class PeerMdnsBrowser
             await PeerLanNetwork.MulticastAsync(socket, PeerMdnsProtocol.Query(), addresses, deadline.Token).ConfigureAwait(false);
             while (true)
             {
-                var packet = PeerMdnsProtocol.Parse((await socket.ReceiveAsync(deadline.Token).ConfigureAwait(false)).Buffer);
+                var received = await socket.ReceiveAsync(deadline.Token).ConfigureAwait(false);
+                var packet = PeerMdnsProtocol.Parse(received.Buffer);
                 if (packet is not { IsResponse: true }) continue;
+                if (packet.Records.Any(r => r.Name.EndsWith(PeerMdnsProtocol.Service, StringComparison.OrdinalIgnoreCase)))
+                    PeerSyncLog.Write("mdns", $"WorkOps answer from {received.RemoteEndPoint} with {packet.Records.Count} record(s).");
                 foreach (var record in packet.Records)
                 {
                     var key = $"{record.Name}/{record.Type}/{record.Target}/{record.Address}";

@@ -49,7 +49,8 @@ See [Mac README](../apps/mac/README.md) for install, build and platform limits.
 | Import Chrome / Edge / Firefox bookmarks | ✅ plus Safari bookmark HTML |
 | Export bookmarks HTML / CSV | ✅ |
 | Database backup | ✅ manual backup (online SQLite backup), and one before every import |
-| LAN peer sync and conflict review | ✅ (earlier PRs) |
+| Sample data on first run | ✅ asks once ("Add sample items?"), with Mac items: apple.com/macos, your Documents folder (opens in Finder) and Calculator.app. Default Hot Nav folders point to `~/Documents` and `/Applications`, unless the library is already paired with a LAN sync device |
+| LAN peer sync and conflict review | ✅ (earlier PRs), plus a troubleshooting log (see `lan-peer-transport.md`) |
 | Credentials | ↪ Mac Keychain. Passwords saved on Windows stay in Windows Credential Manager and are not synced |
 
 ## Not on Mac yet

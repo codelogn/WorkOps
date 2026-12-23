@@ -108,6 +108,7 @@ public sealed class MacSession : IDisposable
             // Without a menu bar icon there would be no way back to a hidden window.
             if (StartHidden && !preferences.TrayEnabled) ShowMain();
             _ = ShowNextShareAsync(); // Anything shared while WorkOps was starting.
+            if (!StartHidden) await OfferSampleDataAsync();
             await OpenAtLaunchAsync();
         }
         finally
@@ -117,6 +118,17 @@ public sealed class MacSession : IDisposable
         }
     }
     public void ShowMain() => Show(Main);
+
+    /// <summary>Once per library, like Windows: offer Mac sample items (they open Mac apps and folders).</summary>
+    private async Task OfferSampleDataAsync()
+    {
+        if (!await _workspace.TakeSampleDataOfferAsync()) return;
+        var ask = new ConfirmWindow("Add sample items?",
+            "A few example links and to-dos show what WorkOps can do on your Mac: a Finder folder, Calculator, a web page, a note. You can delete the Sample Data folder any time.",
+            confirm: "Add samples", cancel: "No thanks", windowTitle: "Welcome to WorkOps");
+        ask.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        if (await ask.ShowDialog<bool>(Main)) await _workspace.AddMacSampleDataAsync();
+    }
 
     /// <summary>A page or file shared from another app; asked about one at a time once WorkOps is ready.</summary>
     public void EnqueueShare(ShareRequest request) => Dispatcher.UIThread.Post(() =>

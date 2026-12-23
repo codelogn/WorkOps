@@ -47,9 +47,13 @@ public sealed class PeerDiscoveryService
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
         var found = new ConcurrentDictionary<string, DiscoveredPeer>(StringComparer.Ordinal);
+        var outcomes = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        if (PeerSyncLog.Enabled)
+            PeerSyncLog.Write("find", $"Search started on port {port}. This device: {DescribeAddresses()}.");
         var seen = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         using var slots = new SemaphoreSlim(32);
-        async Task ProbeCandidatesAsync(IReadOnlyList<Uri> candidates)
+        async Task ProbeCandidatesAsync(IReadOnlyList<Uri> candidates, string source)
         {
             await Parallel.ForEachAsync(candidates.Take(1024),
                 new ParallelOptions { MaxDegreeOfParallelism = 32, CancellationToken = deadline.Token },
@@ -64,33 +68,97 @@ public sealed class PeerDiscoveryService
                         var peer = await _probe(uri, timeout.Token).ConfigureAwait(false);
                         // Do not collapse two different certs sharing a spoofed instance ID.
                         if (peer != null && peer.Hello.IsValid())
+                        {
                             found.TryAdd($"{peer.Hello.InstanceId}/{peer.Hello.CertFingerprint.ToUpperInvariant()}", peer);
+                            outcomes.AddOrUpdate("found", 1, (_, n) => n + 1);
+                            PeerSyncLog.Write("find", $"{source} {uri.Authority}: found {peer.Hello.InstanceName} ({peer.Hello.Platform} {peer.Hello.AppVersion}).");
+                        }
+                        else
+                        {
+                            outcomes.AddOrUpdate("not WorkOps", 1, (_, n) => n + 1);
+                            PeerSyncLog.Write("find", $"{source} {uri.Authority}: answered, but its certificate and hello don't match.");
+                        }
                     }
                     catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or JsonException or
-                        OperationCanceledException or SocketException) { }
+                        OperationCanceledException or SocketException or System.Security.Authentication.AuthenticationException)
+                    {
+                        var outcome = Outcome(ex);
+                        var count = outcomes.AddOrUpdate(outcome, 1, (_, n) => n + 1);
+                        // The /24 sweep mostly hits empty addresses: log only the first few that answered in some way.
+                        if (source == "mdns" || (outcome is not ("no answer" or "refused" or "stopped") && count <= 5))
+                            PeerSyncLog.Write("find", $"{source} {uri.Authority}: {outcome}. {PeerSyncLog.Describe(ex)}");
+                    }
                     finally { slots.Release(); }
                 }).ConfigureAwait(false);
         }
         async Task BrowseAsync()
         {
-            try { await ProbeCandidatesAsync(await _browse(deadline.Token).ConfigureAwait(false)).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is SocketException or NetworkInformationException or IOException) { }
+            try
+            {
+                var announced = await _browse(deadline.Token).ConfigureAwait(false);
+                PeerSyncLog.Write("find", announced.Count == 0
+                    ? "mDNS: no devices answered the query in 2 seconds."
+                    : "mDNS: devices announced at " + string.Join(", ", announced.Select(u => u.Authority)) + ".");
+                await ProbeCandidatesAsync(announced, "mdns").ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is SocketException or NetworkInformationException or IOException)
+            { PeerSyncLog.Error("find", "mDNS search (UDP 5353)", ex); }
         }
         try
         {
             // Start independent network work before waiting for either path.
             var browse = BrowseAsync();
-            var fallback = ProbeCandidatesAsync(_subnets(port));
+            var subnets = _subnets(port);
+            PeerSyncLog.Write("find", $"Scanning {subnets.Count} addresses in " +
+                string.Join(", ", subnets.Select(u => u.Host[..u.Host.LastIndexOf('.')] + ".x").Distinct()) + $" on port {port}.");
+            var fallback = ProbeCandidatesAsync(subnets, "scan");
             await Task.WhenAll(browse, fallback).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        { PeerSyncLog.Write("find", "Search reached its 12-second limit."); }
+        PeerSyncLog.Write("find", $"Search finished in {started.Elapsed.TotalSeconds:0.0} s: {found.Count} device(s). Probe results: " +
+            (outcomes.IsEmpty ? "none" : string.Join(", ", outcomes.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key} {o.Value}"))) + ".");
         cancellationToken.ThrowIfCancellationRequested();
         return found.Values.OrderBy(p => p.Hello.InstanceName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.BaseUrl, StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>A short name for why one probe didn't find WorkOps, for the troubleshooting log's tally.</summary>
+    internal static string Outcome(Exception ex)
+    {
+        var socket = ex as SocketException ?? ex.InnerException as SocketException ?? ex.InnerException?.InnerException as SocketException;
+        return socket?.SocketErrorCode switch
+        {
+            SocketError.TimedOut => "no answer",
+            SocketError.ConnectionRefused => "refused",
+            SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.HostDown => "unreachable",
+            SocketError.AccessDenied => "blocked by this device",
+            _ when ex is OperationCanceledException => "stopped",
+            _ when ex is System.Security.Authentication.AuthenticationException || ex.InnerException is System.Security.Authentication.AuthenticationException => "TLS failed",
+            _ when ex is HttpRequestException { StatusCode: not null } => "HTTP error",
+            _ when ex is InvalidDataException or JsonException => "not WorkOps",
+            _ => "connection error"
+        };
+    }
+
     internal static readonly TimeSpan ConnectTimeout = TimeSpan.FromMilliseconds(700);
     internal static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(4);
+
+    /// <summary>This device's addresses with interface names, best first, for the troubleshooting log.</summary>
+    public static string DescribeAddresses()
+    {
+        try
+        {
+            var list = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses
+                    .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+                    .Select(a => $"{a.Address}/{a.PrefixLength} on {n.Name} ({n.NetworkInterfaceType})"))
+                .Take(12).ToArray();
+            return list.Length == 0 ? "no IPv4 network" : string.Join("; ", list);
+        }
+        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException) { return "addresses unavailable"; }
+    }
 
     /// <summary>This device's LAN IPv4 addresses, for showing in Settings so the other device can type one in.</summary>
     public static IReadOnlyList<string> LocalAddresses() =>
@@ -127,13 +195,17 @@ public sealed class PeerDiscoveryService
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            PeerSyncLog.Write("check", $"Checking {where}…");
             var peer = await _probe(origin, timeout.Token).ConfigureAwait(false);
+            PeerSyncLog.Write("check", peer != null && peer.Hello.IsValid()
+                ? $"{where}: found {peer.Hello.InstanceName} ({peer.Hello.Platform} {peer.Hello.AppVersion}), fingerprint {peer.Hello.CertFingerprint}."
+                : $"{where}: answered, but its certificate and hello don't match.");
             return peer != null && peer.Hello.IsValid()
                 ? new(peer, $"Found {peer.Hello.InstanceName} at {where}. Verify its fingerprint, then pair.")
                 : new(null, $"Something answered at {where}, but it isn't WorkOps LAN sharing.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception ex) { return new(null, Explain(ex, where)); }
+        catch (Exception ex) { PeerSyncLog.Error("check", where, ex); return new(null, Explain(ex, where)); }
     }
 
     /// <summary>Turns a failed check into what to look at, without technical detail.</summary>

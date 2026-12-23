@@ -81,8 +81,42 @@ public sealed partial class MacWorkspace : IDisposable
         await db.Database.EnsureCreatedAsync();
         var result = await DatabaseConfiguration.EnsureSchemaUpdatesAsync(db);
         if (result.HasFailures) throw new IOException("The WorkOps database schema could not be initialized.");
+        // Seeded Windows Hot Nav folders become Mac folders, unless this library already syncs with another
+        // device (paired, or has ever shared on the LAN), where those rows are shared with Windows.
+        var peer = provider.GetRequiredService<MacPeerConfiguration>();
+        var unreadable = false;
+        try { await peer.LoadAsync(); }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { unreadable = true; } // LAN sync reports it later.
+        var settings = provider.GetRequiredService<ISettingsService>();
+        var synced = unreadable || peer.UsePeerSync || await db.SyncTrackingEntries.AnyAsync() ||
+            !string.IsNullOrEmpty(await settings.GetSettingAsync("PeerSync.InstanceId"));
+        await MacFirstRun.ApplyAsync(db, synced);
         return true;
     });
+
+    /// <summary>
+    /// Whether to offer Mac sample items: once per library, shared with Windows (so a library that already
+    /// got the Windows samples, or declined them, is not asked again). Marks the offer as made.
+    /// </summary>
+    public Task<bool> TakeSampleDataOfferAsync() => WithScope(async provider =>
+    {
+        var settings = provider.GetRequiredService<ISettingsService>();
+        if (await settings.GetSettingAsync<bool>(MacFirstRun.SamplePromptSetting) == true) return false;
+        await settings.SetSettingAsync(MacFirstRun.SamplePromptSetting, true);
+        return true;
+    });
+
+    /// <summary>Adds the "Sample Data" folder with Mac examples (Finder folder, Calculator.app, a web link, a note, to-dos).</summary>
+    public async Task AddMacSampleDataAsync()
+    {
+        await WithScope(async provider =>
+        {
+            await new SampleDataSeedService(provider.GetRequiredService<ILinkService>(), provider.GetRequiredService<ITagService>(),
+                SamplePlatform.Mac).SeedAsync();
+            return true;
+        });
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     private async Task<T> WithScope<T>(Func<IServiceProvider, Task<T>> operation)
     {

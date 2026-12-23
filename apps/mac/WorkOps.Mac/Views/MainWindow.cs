@@ -651,15 +651,15 @@ public sealed class MainWindow : GlassWindow
 
 public sealed class ConfirmWindow : GlassWindow
 {
-    public ConfirmWindow(string title, string message)
+    public ConfirmWindow(string title, string message, string confirm = "Delete", string cancel = "Cancel", string windowTitle = "Confirm deletion")
     {
-        Title = "Confirm deletion"; Width = 460; Height = 260; CanResize = false;
-        var delete = Ui.Button("Delete", () => Close(true), true);
+        Title = windowTitle; Width = 460; Height = 260; CanResize = false;
+        var delete = Ui.Button(confirm, () => Close(true), true);
         Content = Frame(title, message, new Border(), new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 12, Children =
             {
-                Ui.Button("Cancel", () => Close(false)),
+                Ui.Button(cancel, () => Close(false)),
                 delete
             }
         });

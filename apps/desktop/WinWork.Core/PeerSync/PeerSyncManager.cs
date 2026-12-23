@@ -75,7 +75,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
         try
         {
             using var scope = scopes.CreateScope(); var settings = Settings(scope);
-            var key = PeerApiKey.Generate(); var hash = PeerApiKey.Hash(key);
+            var key = PeerApiKey.Generate(); var hash = PeerApiKey.Hash(key); PeerSyncLog.AddSecret(key);
             await Save(settings.SetSettingAsync("PeerSync.ApiKeyHash", hash)); host.UpdateKeyHash(hash);
             return key; // Only returned once; neither host plaintext key nor client keys enter SQLite.
         }
@@ -83,6 +83,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
     }
     public async Task RestoreAsync()
     {
+        await LoadTroubleshootingAsync();
         var info = await GetInfoAsync();
         if (info.Enabled && config.CurrentMode == StorageMode.LocalOnly) await SetEnabledAsync(true, info.Port, info.InstanceName);
         else await host.StopAsync();
@@ -90,6 +91,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
     public async Task PairAsync(string baseUrl, string apiKey, CancellationToken ct = default, string? expectedFingerprint = null)
     {
         await _gate.WaitAsync(ct);
+        PeerSyncLog.Write("pair", $"Pairing with {baseUrl} started.");
         try
         {
             if ((await GetInfoAsync()).Enabled || host.IsRunning) throw new InvalidOperationException("Disable Share on local network before pairing this instance with another host.");
@@ -117,10 +119,44 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
             await secrets.StoreAsync(CredentialKey(hello.InstanceId), apiKey);
             await PeerSql.Execute(db, "INSERT OR IGNORE INTO PeerSyncPairing VALUES(1,$p0)", hello.InstanceId);
             await config.SetPeerConfigAsync(baseUrl, hello.CertFingerprint, hello.InstanceId);
+            PeerSyncLog.Write("pair", $"Paired with {hello.InstanceName} at {baseUrl}. Settings saved.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            PeerSyncLog.Error("pair", "Pairing", ex);
+            throw;
         }
         finally { _gate.Release(); }
     }
     public Task StopAsync() => host.StopAsync();
+
+    /// <summary>Whether LAN sync troubleshooting mode is on (off by default). Applies it to this run.</summary>
+    public async Task<bool> LoadTroubleshootingAsync()
+    {
+        using var scope = scopes.CreateScope();
+        var on = await Settings(scope).GetSettingAsync<bool>(PeerSyncLog.SettingKey) ?? false;
+        if (on == PeerSyncLog.Enabled) return on;
+        PeerSyncLog.Configure(on, PeerSyncLog.DefaultFilePath());
+        if (on) PeerSyncLog.Write("log", $"Storage mode {config.CurrentMode}" + (config.UsePeerSync ? $", paired to {config.ApiBaseUrl}." : ", not paired."));
+        return on;
+    }
+
+    public async Task SetTroubleshootingAsync(bool enabled)
+    {
+        using var scope = scopes.CreateScope();
+        if (!await Settings(scope).SetSettingAsync(PeerSyncLog.SettingKey, enabled))
+            throw new IOException("The troubleshooting setting could not be saved.");
+        if (!enabled) PeerSyncLog.Write("log", "Troubleshooting mode off.");
+        PeerSyncLog.Configure(enabled, PeerSyncLog.DefaultFilePath());
+        if (enabled)
+        {
+            var info = await GetInfoAsync();
+            PeerSyncLog.Write("log", $"Sharing {(info.Enabled ? "on" : "off")}, host {(info.Running ? "running" : "stopped")} on port {info.Port}" +
+                (info.Error == null ? "" : $", last error: {info.Error}") + $". Storage mode {config.CurrentMode}" +
+                (config.UsePeerSync ? $", paired to {config.ApiBaseUrl}." : ", not paired."));
+            PeerSyncLog.Write("log", "This device: " + PeerDiscoveryService.DescribeAddresses() + ".");
+        }
+    }
 
     private static bool Wire(PeerSyncHost host, IServiceScopeFactory scopes, ISecretStorage secrets)
     {

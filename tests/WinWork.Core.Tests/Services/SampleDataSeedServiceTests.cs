@@ -166,4 +166,41 @@ public class SampleDataSeedServiceTests
 
         _tagService.Verify(s => s.AddTagToLinkAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
     }
+
+    [Fact]
+    public async Task SeedAsync_Windows_IsTheDefaultAndKeepsWindowsTargets()
+    {
+        SetupTag("Development", null); SetupTag("Personal", null); SetupTag("Work", null);
+        await _sut.SeedAsync();
+        Assert.Equal("calc.exe", _created.Single(l => l.Type == LinkType.Application).Url);
+        Assert.Contains("File Explorer", _created.Single(l => l.Type == LinkType.FolderPath).Description);
+    }
+
+    [Fact]
+    public async Task SeedAsync_Mac_UsesMacAppsAndFolders()
+    {
+        SetupTag("Development", 10); SetupTag("Personal", 11); SetupTag("Work", 12);
+        var mac = new SampleDataSeedService(_linkService.Object, _tagService.Object, SamplePlatform.Mac);
+        await mac.SeedAsync();
+        var app = _created.Single(l => l.Type == LinkType.Application);
+        Assert.Equal("/System/Applications/Calculator.app", app.Url);
+        var folder = _created.Single(l => l.Type == LinkType.FolderPath);
+        Assert.EndsWith(Path.Combine("", "Documents"), folder.Url);
+        Assert.Contains("Finder", folder.Description);
+        Assert.DoesNotContain(_created, l => (l.Url ?? "").EndsWith(".exe") || (l.Description ?? "").Contains("Windows"));
+        Assert.Equal([1, 2, 3], _created.Where(l => l.Type is LinkType.WebUrl or LinkType.FolderPath or LinkType.Application)
+            .Select(l => l.SortOrder));
+        _tagService.Verify(s => s.AddTagToLinkAsync(app.Id, 10), Times.Once);
+        _tagService.Verify(s => s.AddTagToLinkAsync(folder.Id, 11), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(SamplePlatform.Windows, "https://www.bing.com", "calc.exe")]
+    [InlineData(SamplePlatform.Mac, "https://www.apple.com/macos/", "/System/Applications/Calculator.app")]
+    public void PlatformItems_ListWebFolderAndAppInOrder(SamplePlatform platform, string web, string app)
+    {
+        var items = SampleDataSeedService.PlatformItems(platform, "/docs");
+        Assert.Equal([LinkType.WebUrl, LinkType.FolderPath, LinkType.Application], items.Select(i => i.Type));
+        Assert.Equal((web, "/docs", app), (items[0].Url, items[1].Url, items[2].Url));
+    }
 }

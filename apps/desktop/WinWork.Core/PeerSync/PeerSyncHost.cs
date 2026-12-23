@@ -52,6 +52,14 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
                 options.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(30);
             });
             var app = builder.Build();
+            // Troubleshooting: who reached which route and what they got. Never headers, query or body.
+            app.Use(async (ctx, next) =>
+            {
+                await next(ctx);
+                if (PeerSyncLog.Enabled)
+                    PeerSyncLog.Write("host", $"{ctx.Connection.RemoteIpAddress?.MapToIPv4()} {ctx.Request.Method} {ctx.Request.Path} -> {ctx.Response.StatusCode}" +
+                        ctx.Response.StatusCode switch { 401 => " (wrong or missing API key)", 403 => " (not a local network address)", 429 => " (too many wrong keys)", _ => "" });
+            });
             app.Use(async (ctx, next) =>
             {
                 var ip = ctx.Connection.RemoteIpAddress;
@@ -119,13 +127,15 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
             {
                 await app.StartAsync(ct);
                 _app = app; BaseUrl = app.Urls.Single();
+                PeerSyncLog.Write("host", $"Sharing {hello.InstanceName} on {(loopbackOnly ? "loopback" : "all network interfaces")} port {port} ({BaseUrl}), fingerprint {hello.CertFingerprint}.");
                 if (!loopbackOnly)
                 {
                     // mDNS is best effort; a blocked UDP 5353 port must not take HTTPS down.
-                    try { _advertiser = new PeerMdnsAdvertiser(hello, port); } catch (Exception ex) { LastError = "HTTPS is running; mDNS unavailable: " + ex.Message; }
+                    try { _advertiser = new PeerMdnsAdvertiser(hello, port); }
+                    catch (Exception ex) { LastError = "HTTPS is running; mDNS unavailable: " + ex.Message; PeerSyncLog.Error("host", "Starting mDNS (UDP 5353)", ex); }
                 }
             }
-            catch (Exception ex) { await app.DisposeAsync(); LastError = ex.Message; throw; }
+            catch (Exception ex) { await app.DisposeAsync(); LastError = ex.Message; PeerSyncLog.Error("host", $"Starting the LAN host on port {port}", ex); throw; }
         }
         finally { _gate.Release(); }
     }
@@ -158,7 +168,7 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
     private async Task StopCoreAsync()
     {
         _advertiser?.Dispose(); _advertiser = null;
-        if (_app != null) { await _app.StopAsync(); await _app.DisposeAsync(); _app = null; }
+        if (_app != null) { await _app.StopAsync(); await _app.DisposeAsync(); _app = null; PeerSyncLog.Write("host", "Sharing stopped."); }
         _lockClient = null; BaseUrl = null;
     }
     public async ValueTask DisposeAsync() => await StopAsync();
