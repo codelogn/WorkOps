@@ -390,6 +390,34 @@ public class MacFeaturesTests
 
     // ---- LAN discovery help -------------------------------------------------------------------------
 
+    [AvaloniaFact]
+    public async Task LanSync_PeriodicRefresh_KeepsThePanelEnabledAndTheLastMessage()
+    {
+        var directory = TempDir();
+        try
+        {
+            using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            var settings = new SettingsWindow(workspace, await workspace.ReadPreferencesAsync(), _ => Task.CompletedTask);
+            settings.Show();
+            settings.SelectSection("LAN sync");
+            settings.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            var panel = settings.GetLogicalDescendantsOfType<PeerSyncPanel>().Single();
+            var address = settings.GetLogicalDescendantsOfType<TextBox>().Single(t => t.Name == "PeerAddress");
+            var disabled = 0;
+            panel.PropertyChanged += (_, e) => { if (e.Property == InputElement.IsEnabledProperty && !panel.IsEnabled) disabled++; };
+            address.Text = "192.168.1.2";
+            for (var i = 0; i < 3; i++) await panel.RefreshQuietlyAsync();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, disabled); // Turning the panel off would take the focus from the box being typed in.
+            Assert.True(address.IsEffectivelyEnabled);
+            Assert.Equal("192.168.1.2", address.Text);
+            Assert.Contains(settings.GetLogicalDescendantsOfType<TextBlock>(), t => (t.Text ?? "").StartsWith("Sharing: ", StringComparison.Ordinal));
+            settings.Close();
+        }
+        finally { Cleanup(directory); }
+    }
+
     [Fact]
     public void LanSync_NotFoundHelp_NamesTheUsualBlockers()
     {
