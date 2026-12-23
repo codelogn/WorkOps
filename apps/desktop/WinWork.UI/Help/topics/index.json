@@ -37,6 +37,18 @@
       "file": "settings.md"
     },
     {
+      "id": "sync-lan",
+      "title": "Set up LAN sync",
+      "tags": ["sync", "lan", "network", "key", "pair", "share", "mac", "fingerprint", "firewall"],
+      "file": "sync-lan.md"
+    },
+    {
+      "id": "sync-remote",
+      "title": "Set up a remote server",
+      "tags": ["sync", "remote", "server", "api", "url", "username", "password", "storage mode"],
+      "file": "sync-remote.md"
+    },
+    {
       "id": "whiteboard",
       "title": "Whiteboard",
       "tags": ["whiteboard", "drawing", "board"],

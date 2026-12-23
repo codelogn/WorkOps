@@ -12,6 +12,7 @@ Configure appearance, widgets, backups, and more.
 - **Interface** — theme, transparency, desktop widgets, Control Bar, Edge Dock
   - **Dropdown/popup background** also styles in-app context menus (including Spreadsheet)
   - **Default transparency** starts at 80% in Free builds and 95% in Pro builds
+- **Sync Setup** (under Data & Storage) — [LAN sync](winwork:topic/sync-lan) between Windows and Mac, or a [remote server](winwork:topic/sync-remote)
 - **Help / System Info & Logs** — diagnostics and log paths
 - **Backup** — automatic and manual database backups
 

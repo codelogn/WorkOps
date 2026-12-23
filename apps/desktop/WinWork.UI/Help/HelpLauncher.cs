@@ -54,7 +54,11 @@ public static class HelpLauncher
                     break;
 
                 case "open-settings-interface":
-                    OpenSettingsInterface();
+                    OpenSettings("Interface");
+                    break;
+
+                case "open-settings-sync":
+                    OpenSettings("RemoteApi");
                     break;
 
                 case "open-startup-log":
@@ -88,20 +92,20 @@ public static class HelpLauncher
         win.Activate();
     }
 
-    private static void OpenSettingsInterface()
+    private static void OpenSettings(string category)
     {
         var win = new SettingsWindow();
         win.Show();
         win.Activate();
         win.Loaded += (_, _) =>
         {
-            try { win.NavigateToCategory("Interface"); }
+            try { win.NavigateToCategory(category); }
             catch { }
         };
         // If already loaded, navigate immediately
         if (win.IsLoaded)
         {
-            try { win.NavigateToCategory("Interface"); }
+            try { win.NavigateToCategory(category); }
             catch { }
         }
     }

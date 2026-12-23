@@ -19,8 +19,8 @@ See [Mac setup, unsigned first launch, builds and limitations](../../apps/mac/RE
 
 Data lives under `~/Library/Application Support/WorkOps` (resolved through the
 platform's ApplicationData folder, not a hard-coded home path). Make backups before
-copying a database between machines. LAN sync is separate work; there is no sync
-UI in this version.
+copying a database between machines. To keep a Mac and a Windows PC in step, use
+**Settings → LAN sync**: the [sync manual](SYNC_USER_GUIDE.md) has the steps.
 
 Windows-only features are hidden. Rich Windows notes are previewed read-only to
 preserve formatting; new Mac notes are compatible plain text/Markdown.

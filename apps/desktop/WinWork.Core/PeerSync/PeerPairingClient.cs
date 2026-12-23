@@ -84,10 +84,10 @@ public sealed class PeerPairingClient
         {
             PeerCertificateChangedException => "The device's certificate changed, so the key was not sent. Verify the fingerprint on that device, then find it again.",
             InvalidOperationException => ex.Message,
-            ArgumentException => "Enter the API key shown in the other device's LAN sync settings.",
+            ArgumentException => "Enter the API key that the sharing device created.",
             InvalidDataException => "The device at " + where + " answered, but its identity didn't match what was found. Find it again, then pair.",
             _ when http?.StatusCode == System.Net.HttpStatusCode.Unauthorized =>
-                "The other device didn't accept this API key. Copy it again from that device's LAN sync settings; a regenerated key replaces the old one.",
+                "The other device didn't accept this API key. Check the key that you saved. If it's lost or was replaced, create a new one on the sharing device and pair every other device again.",
             _ when http?.StatusCode == System.Net.HttpStatusCode.TooManyRequests =>
                 "The other device paused key checks after several wrong keys. Wait a minute, then try the right key.",
             _ when http?.StatusCode == System.Net.HttpStatusCode.Forbidden =>

@@ -251,14 +251,13 @@ The desktop client syncs by:
 
 ## Desktop Client Configuration
 
-In WinWork desktop, go to **Settings → Data & Storage → Remote API**:
+In WorkOps on Windows, go to **Settings → Data & Storage → Sync Setup → Remote server sync**:
 
-1. Set **Storage Mode** to "Remote"
-2. Enter the **Server URL** (e.g., `http://localhost:5000`)
-3. Enter **Username** and **Password**
-4. Click **Test Connection** to verify
-5. Click **Save Connection**
-6. Restart WinWork
+1. Enter the **API Server URL** (e.g., `http://localhost:5000`), **Username** and **Password**
+2. Click **Test Connection**, then **Save Connection**
+3. Set **Active storage mode** to **Local + Sync (Hybrid)** and restart WorkOps
+
+The full steps, including the first upload, are in the [sync manual](../../docs/user/SYNC_USER_GUIDE.md).
 
 ## Development
 

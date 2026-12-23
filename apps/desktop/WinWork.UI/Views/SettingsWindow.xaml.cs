@@ -424,7 +424,8 @@ public partial class SettingsWindow : Window
 
     private void HelpButton_Click(object sender, RoutedEventArgs e)
     {
-        WinWork.UI.Help.HelpLauncher.Show("settings");
+        var page = (SettingsTreeView.SelectedItem as TreeViewItem)?.Tag as string;
+        WinWork.UI.Help.HelpLauncher.Show(page is "RemoteApi" or "SyncConflicts" ? "sync-lan" : "settings");
     }
 
 
@@ -491,10 +492,11 @@ public partial class SettingsWindow : Window
         new("Default database path", "database path file location", "Startup", "Startup", "Default database path:"),
         // Data & storage
         new("Database settings", "database sqlite file optimize", "Database", "Database", "Database file path:"),
-        new("Remote API", "remote server sync api cloud connect", "RemoteApi", "Remote API", ""),
-        new("Share on local network", "lan peer host sharing firewall port instance name", "RemoteApi", "Remote API", "Share on local network"),
-        new("LAN API key & fingerprint", "lan peer key generate regenerate copy certificate security", "RemoteApi", "Remote API", "This device's certificate fingerprint:"),
-        new("Find WorkOps on my network", "lan peer discovery pair local network", "RemoteApi", "Remote API", "Find WorkOps on my network"),
+        new("Sync setup", "remote api server sync cloud connect lan key help setup steps", "RemoteApi", "Sync Setup", ""),
+        new("Storage mode", "storage local only remote hybrid sync offline", "RemoteApi", "Sync Setup", "Active storage mode:"),
+        new("Share on local network", "lan peer host sharing firewall port instance name", "RemoteApi", "Sync Setup", "Share on local network"),
+        new("LAN API key & fingerprint", "lan peer key generate regenerate copy certificate security", "RemoteApi", "Sync Setup", "This device's certificate fingerprint:"),
+        new("Find WorkOps on my network", "lan peer discovery pair local network", "RemoteApi", "Sync Setup", "Find WorkOps on my network"),
         new("Sync & conflicts", "sync conflict merge remote", "SyncConflicts", "Sync & Conflicts", ""),
         new("Backup folder", "backup folder location retention", "Backup", "Backup", "Backup folder:"),
         new("Backup interval", "backup frequency hours", "Backup", "Backup", "Backup interval (hours):"),
@@ -2142,9 +2144,24 @@ public partial class SettingsWindow : Window
 
     private async Task LoadRemoteApiSettingsAsync()
     {
-        AddSectionHeader("Remote API Settings");
-        AddDescription("Choose local storage, pair with a WorkOps device on your local network, " +
-            "or connect to an existing Flask API server. Storage-mode changes and pairing require a restart.");
+        AddSectionHeader("Sync Setup");
+        AddDescription("There are two ways to keep your devices in step. Pick one.\n\n" +
+            "• LAN sync: for Windows PCs and Macs on the same network. No server needed. One device shares, and the others " +
+            "pair with the API key that it creates.\n" +
+            "• Remote server: for Windows PCs in different places. You need a WorkOps server, and you sign in with a " +
+            "username and password. There is no key.");
+        var helpButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        foreach (var (label, topic) in new[] { ("❔ LAN sync, step by step", "sync-lan"), ("❔ Remote server, step by step", "sync-remote") })
+        {
+            var help = new Button
+            {
+                Content = label, Style = (Style)FindResource("ModernButtonStyle"), FontSize = 14,
+                Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 8, 8)
+            };
+            help.Click += (_, _) => WinWork.UI.Help.HelpLauncher.Show(topic);
+            helpButtons.Children.Add(help);
+        }
+        SettingsContentPanel.Children.Add(helpButtons);
 
         // Get current config
         var storageConfig = TryGetService<IStorageConfiguration>();
@@ -2155,42 +2172,17 @@ public partial class SettingsWindow : Window
         var currentUsername = storageConfig?.ApiUsername ?? "";
         var currentPassword = storageConfig?.ApiPassword ?? "";
 
-        // ─── Storage Mode ─────────────────────────────────────────
-        AddSeparator();
-        AddSectionSubHeader("Storage Mode");
-        AddDescription("Choose where your data is stored. Switching modes requires an app restart.");
-
-        var modeOptions = new[] { "Local Only (Offline)", "Remote Only (API Server)", "Local + Sync (Hybrid)" };
-        var selectedMode = currentMode switch
-        {
-            StorageMode.RemoteOnly => modeOptions[1],
-            StorageMode.LocalWithSync => modeOptions[2],
-            _ => modeOptions[0],
-        };
-
-        AddComboBoxSetting("Active storage mode:", modeOptions, selectedMode, async (newValue) =>
-        {
-            if (storageConfig == null) return;
-            var newMode = newValue switch
-            {
-                var v when v == modeOptions[1] => StorageMode.RemoteOnly,
-                var v when v == modeOptions[2] => StorageMode.LocalWithSync,
-                _ => StorageMode.LocalOnly,
-            };
-            await storageConfig.SetModeAsync(newMode);
-            AddStatusMessage("⚠️ Storage mode changed. Restart the application for changes to take effect.", isWarning: true);
-        });
-
         AddPeerSyncSettings();
         if (storageConfig?.UsePeerSync == true)
-            AddDescription("A LAN peer connection is configured. Flask bulk upload/download are disabled; " +
-                "use Sync Now after restarting WorkOps.");
+            AddDescription("This PC is paired over LAN, so skip the remote server section. Use Sync Now or automatic sync at the bottom of this page.");
 
         // ─── Server Connection ────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Flask Server Connection (JWT)");
-        AddDescription("Existing Flask server connection: use a username/password, not a LAN API key. " +
-            "Saving this connection replaces the configured server; do not save it over an active LAN pairing.");
+        AddSectionSubHeader("Remote server sync");
+        AddDescription("Skip this section if you use LAN sync. Saving a server here replaces a LAN pairing.");
+        AddSectionSubHeader("Step 1. Connect to your server");
+        AddDescription("Enter the server's address, such as http://192.168.1.50:5000, and the username and password of your account on it. " +
+            "The LAN API key doesn't work here. Test the connection, then save it.");
 
         // API URL
         var urlPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
@@ -2366,10 +2358,38 @@ public partial class SettingsWindow : Window
         buttonPanel.Children.Add(saveButton);
         SettingsContentPanel.Children.Add(buttonPanel);
 
+        // ─── Storage Mode ─────────────────────────────────────────
+        AddSectionSubHeader("Step 2. Storage mode");
+        AddDescription("For a remote server, choose Local + Sync (Hybrid) and restart WorkOps. It also works offline. " +
+            "LAN pairing sets this for you. A PC that shares over LAN must stay on Local Only (Offline).");
+
+        var modeOptions = new[] { "Local Only (Offline)", "Remote Only (API Server)", "Local + Sync (Hybrid)" };
+        var selectedMode = currentMode switch
+        {
+            StorageMode.RemoteOnly => modeOptions[1],
+            StorageMode.LocalWithSync => modeOptions[2],
+            _ => modeOptions[0],
+        };
+
+        AddComboBoxSetting("Active storage mode:", modeOptions, selectedMode, async (newValue) =>
+        {
+            if (storageConfig == null) return;
+            var newMode = newValue switch
+            {
+                var v when v == modeOptions[1] => StorageMode.RemoteOnly,
+                var v when v == modeOptions[2] => StorageMode.LocalWithSync,
+                _ => StorageMode.LocalOnly,
+            };
+            await storageConfig.SetModeAsync(newMode);
+            AddStatusMessage("⚠️ Storage mode changed. Restart the application for changes to take effect.", isWarning: true);
+        });
+
         // ─── Sync Settings ────────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Data Synchronization");
-        AddDescription("Configure automatic sync between local and remote data stores.");
+        AddSectionSubHeader("Sync now and automatic sync");
+        AddDescription("These work for LAN sync and for a remote server, after WorkOps restarts. Without automatic sync, this PC " +
+            "syncs only when WorkOps starts and when you press Sync Now. Turning automatic sync on or off also needs a restart. " +
+            "A PC that only shares over LAN needs none of this.");
 
         var autoSyncEnabled = storageConfig?.AutoSyncEnabled ?? false;
         var syncInterval = storageConfig?.AutoSyncIntervalSeconds ?? 300;
@@ -2411,7 +2431,7 @@ public partial class SettingsWindow : Window
             }
             if (syncService == null)
             {
-                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available. Enable Remote mode and restart.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Pair over LAN, or set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
                 return;
             }
 
@@ -2457,17 +2477,17 @@ public partial class SettingsWindow : Window
         {
             if (_peerPairedRestartRequired || (storageConfig?.UsePeerSync ?? false))
             {
-                AddStatusToPanel(syncStatusPanel, "Flask bulk upload is not used for LAN peers. Restart after pairing, then use Sync Now.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "Upload is for a remote server only. With LAN sync, restart after pairing, then use Sync Now.", isError: true);
                 return;
             }
             if (syncService == null)
             {
-                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
                 return;
             }
 
             var confirm = MessageBox.Show(
-                "This will upload all your local data to the remote server, overwriting any conflicts. Continue?",
+                "This replaces everything in your account on the server with this PC's data. Items that are only on the server are deleted.\n\nUse it once, on the PC that has your data. Continue?",
                 "Confirm Full Upload", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
             if (confirm != MessageBoxResult.Yes) return;
@@ -2508,12 +2528,12 @@ public partial class SettingsWindow : Window
         {
             if (_peerPairedRestartRequired || (storageConfig?.UsePeerSync ?? false))
             {
-                AddStatusToPanel(syncStatusPanel, "Flask bulk download is not used for LAN peers. Restart after pairing, then use Sync Now.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "Download is for a remote server only. With LAN sync, restart after pairing, then use Sync Now.", isError: true);
                 return;
             }
             if (syncService == null)
             {
-                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
                 return;
             }
 
@@ -2571,8 +2591,8 @@ public partial class SettingsWindow : Window
             AddInfoSection("Authenticated:", apiClient.IsAuthenticated ? "Yes" : "No");
         }
 
-        AddDescription("💡 Tip: After changing the storage mode, restart the application for changes to take effect. " +
-            "Use 'Upload All Local Data' to migrate your existing SQLite data to the remote server.");
+        AddDescription("💡 First time with a remote server: after the restart, press Upload All Local Data once on the PC that has your data. " +
+            "It replaces what is in your account on the server. On every other PC, press Sync Now instead.");
     }
 
     // ─── Sync & Conflicts Settings ──────────────────────────────
@@ -2592,13 +2612,13 @@ public partial class SettingsWindow : Window
         if (currentMode != StorageMode.LocalWithSync)
         {
             AddDescription("⚠️ Sync & Conflicts is only available in 'Local + Sync' storage mode. " +
-                "Change the storage mode in Remote API settings to enable sync.");
+                "Set up LAN sync or a remote server under Data & Storage → Sync Setup first, then restart WorkOps.");
             return;
         }
 
         if (syncService == null)
         {
-            AddDescription("❌ Sync service is not available. Restart the application after configuring Remote API settings.");
+            AddDescription("❌ Sync service is not available. Restart WorkOps after setting up sync under Data & Storage → Sync Setup.");
             return;
         }
 
@@ -2915,16 +2935,14 @@ public partial class SettingsWindow : Window
     private void AddPeerSyncSettings()
     {
         AddSeparator();
-        AddSectionSubHeader("Local Network Sync");
-        AddDescription("Share this device's local data or pair with another WorkOps device on a trusted LAN. " +
-            "This is separate from the Flask server username/password connection below.");
+        AddSectionSubHeader("LAN sync (same network, no server)");
+        AddDescription("One device shares, and every other device pairs with it. If this PC shares, use the first part below. " +
+            "If another PC or a Mac shares, go to \"Pair this PC with a device that shares\".");
 
         var manager = TryGetService<PeerSyncManager>();
         var discovery = TryGetService<PeerDiscoveryService>();
         var storage = TryGetService<IStorageConfiguration>();
         bool canHost = storage?.CurrentMode == StorageMode.LocalOnly;
-        AddDescription("Hosting uses this device's local database in Local Only mode. " +
-            "A client pairs in Local + Sync mode; a device already using an upstream server cannot also host.");
         if (manager == null)
         {
             AddDescription("Local network sync is unavailable in this session. Restart WorkOps after updating.");
@@ -2978,12 +2996,70 @@ public partial class SettingsWindow : Window
             return line;
         }
 
+        AddSectionSubHeader("Share from this PC");
+        AddDescription("Step 1. Tick the box and wait until the status says Running. It then shows this PC's address.");
+        if (!canHost)
+            AddDescription(storage?.UsePeerSync == true
+                ? "This PC is paired with another device, so it can't share too. Only one device shares."
+                : "This PC can't share while its storage mode uses a remote server. Set Active storage mode to Local Only (Offline) below, then restart WorkOps.");
         var share = new CheckBox
         {
             Content = "Share on local network", Foreground = GetForegroundBrush(),
             FontSize = 14, Margin = new Thickness(0, 0, 0, 12), IsEnabled = false
         };
         SettingsContentPanel.Children.Add(share);
+        var portBox = Field("LAN port:", "47820");
+        var nameBox = Field("Instance name:", Environment.MachineName);
+        var hostStatus = StatusLine("Reading local sharing status…");
+        var hostActions = new WrapPanel();
+        var apply = ActionButton("Apply sharing settings");
+        var refresh = ActionButton("Refresh status");
+        hostActions.Children.Add(apply);
+        hostActions.Children.Add(refresh);
+        SettingsContentPanel.Children.Add(hostActions);
+        AddDescription("Step 2. Let other devices reach this PC. Press the button once and approve the Windows prompt. " +
+            "Your network must be set to Private in Windows Settings → Network & internet. Never open this port to the internet.");
+        // Other devices (a Mac especially) can't find or reach this PC unless Windows Firewall lets WorkOps in on
+        // Private networks. Windows' first prompt may have allowed only Public, or been dismissed.
+        var firewallButton = ActionButton("Allow WorkOps through Windows Firewall (Private networks)");
+        firewallButton.Click += (_, _) =>
+        {
+            try
+            {
+                var exe = Environment.ProcessPath ?? throw new InvalidOperationException("WorkOps's path is unknown.");
+                var port = int.TryParse(portBox.Text.Trim(), out var p) ? p : 47820;
+                var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", WindowsFirewallRules.CommandLine(exe, port))
+                    { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden };
+                using var process = System.Diagnostics.Process.Start(start);
+                process?.WaitForExit(15000);
+                PeerSyncLog.Write("firewall", process == null ? "The firewall command did not start." :
+                    process.HasExited ? $"The firewall command finished with exit code {process.ExitCode} (port {port})." : "The firewall command is still running after 15 seconds.");
+                hostStatus.Text = process is { HasExited: true, ExitCode: 0 }
+                    ? $"Windows Firewall now allows WorkOps on Private networks (TCP {port} and mDNS). Make sure this network is set to Private in Windows Settings → Network & internet."
+                    : "Windows Firewall rules were not changed.";
+            }
+            catch (System.ComponentModel.Win32Exception) { PeerSyncLog.Write("firewall", "The administrator prompt was cancelled."); hostStatus.Text = "Windows Firewall rules were not changed (the administrator prompt was cancelled)."; }
+            catch (Exception ex) { PeerSyncLog.Error("firewall", "Changing firewall rules", ex); hostStatus.Text = "Windows Firewall rules were not changed: " + ex.Message; }
+        };
+        SettingsContentPanel.Children.Add(firewallButton);
+        AddDescription("Step 3. Create the API key. You need it once on each other device. It shows only here, until you leave this page " +
+            "or close Settings, so save it in a password manager. If you lose it, create a new one and pair the other devices again. " +
+            "The fingerprint isn't secret. You compare it on the other device to be sure that it found this PC.");
+
+        var fingerprint = Field("This device's certificate fingerprint:", "", readOnly: true);
+        var copyFingerprint = ActionButton("Copy fingerprint");
+        SettingsContentPanel.Children.Add(copyFingerprint);
+        var keyBox = Field("New API key (save it now):", "", readOnly: true);
+        var keyPanel = (StackPanel)keyBox.Parent;
+        keyPanel.Visibility = Visibility.Collapsed;
+        var keyActions = new WrapPanel();
+        var generate = ActionButton("Generate / regenerate API key");
+        var copyKey = ActionButton("Copy new API key");
+        copyKey.Visibility = Visibility.Collapsed;
+        keyActions.Children.Add(generate);
+        keyActions.Children.Add(copyKey);
+        SettingsContentPanel.Children.Add(keyActions);
+        AddDescription("Optional: only a paired Mac can use this for now.");
         // Off by default: lets a paired device (such as the Mac app) copy saved Server/Terminal passwords,
         // sealed with the pairing key over the pinned connection. Takes effect immediately.
         var sharePasswords = new CheckBox
@@ -3012,58 +3088,6 @@ public partial class SettingsWindow : Window
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
-        var portBox = Field("LAN port:", "47820");
-        var nameBox = Field("Instance name:", Environment.MachineName);
-        var hostStatus = StatusLine("Reading local sharing status…");
-        var hostActions = new WrapPanel();
-        var apply = ActionButton("Apply sharing settings");
-        var refresh = ActionButton("Refresh status");
-        hostActions.Children.Add(apply);
-        hostActions.Children.Add(refresh);
-        SettingsContentPanel.Children.Add(hostActions);
-        // Other devices (a Mac especially) can't find or reach this PC unless Windows Firewall lets WorkOps in on
-        // Private networks. Windows' first prompt may have allowed only Public, or been dismissed.
-        var firewallButton = ActionButton("Allow WorkOps through Windows Firewall (Private networks)");
-        firewallButton.Click += (_, _) =>
-        {
-            try
-            {
-                var exe = Environment.ProcessPath ?? throw new InvalidOperationException("WorkOps's path is unknown.");
-                var port = int.TryParse(portBox.Text.Trim(), out var p) ? p : 47820;
-                var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", WindowsFirewallRules.CommandLine(exe, port))
-                    { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden };
-                using var process = System.Diagnostics.Process.Start(start);
-                process?.WaitForExit(15000);
-                PeerSyncLog.Write("firewall", process == null ? "The firewall command did not start." :
-                    process.HasExited ? $"The firewall command finished with exit code {process.ExitCode} (port {port})." : "The firewall command is still running after 15 seconds.");
-                hostStatus.Text = process is { HasExited: true, ExitCode: 0 }
-                    ? $"Windows Firewall now allows WorkOps on Private networks (TCP {port} and mDNS). Make sure this network is set to Private in Windows Settings → Network & internet."
-                    : "Windows Firewall rules were not changed.";
-            }
-            catch (System.ComponentModel.Win32Exception) { PeerSyncLog.Write("firewall", "The administrator prompt was cancelled."); hostStatus.Text = "Windows Firewall rules were not changed (the administrator prompt was cancelled)."; }
-            catch (Exception ex) { PeerSyncLog.Error("firewall", "Changing firewall rules", ex); hostStatus.Text = "Windows Firewall rules were not changed: " + ex.Message; }
-        };
-        SettingsContentPanel.Children.Add(firewallButton);
-        AddDescription("First enable may trigger Windows Firewall: allow WorkOps only on trusted private networks. " +
-            "On a Mac, allow WorkOps in System Settings → Privacy & Security → Local Network. " +
-            "Do not expose this port to the internet.");
-
-        var fingerprint = Field("This device's certificate fingerprint:", "", readOnly: true);
-        var copyFingerprint = ActionButton("Copy fingerprint");
-        SettingsContentPanel.Children.Add(copyFingerprint);
-        AddDescription("The host stores only an API-key hash. A saved key cannot be revealed again. " +
-            "If you lose it, regenerate it and pair clients again. A new key is displayed only here, " +
-            "until you leave this page or close Settings. Treat it as a password.");
-        var keyBox = Field("New API key (save it now):", "", readOnly: true);
-        var keyPanel = (StackPanel)keyBox.Parent;
-        keyPanel.Visibility = Visibility.Collapsed;
-        var keyActions = new WrapPanel();
-        var generate = ActionButton("Generate / regenerate API key");
-        var copyKey = ActionButton("Copy new API key");
-        copyKey.Visibility = Visibility.Collapsed;
-        keyActions.Children.Add(generate);
-        keyActions.Children.Add(copyKey);
-        SettingsContentPanel.Children.Add(keyActions);
 
         void ShowHostInfo(PeerHostInfo info)
         {
@@ -3208,10 +3232,9 @@ public partial class SettingsWindow : Window
         copyFingerprint.Click += (_, _) => CopyValue(fingerprint.Text, hostStatus);
         copyKey.Click += (_, _) => CopyValue(keyBox.Text, hostStatus);
 
-        AddSectionSubHeader("Find WorkOps on my network");
-        AddDescription("Use the host's LAN port below. Disable sharing on this device before pairing it as a client. " +
-            "Discovery is advisory: device names and hello fingerprints are not authenticated. " +
-            "Compare the certificate fingerprint directly with the host before pairing.");
+        AddSectionSubHeader("Pair this PC with a device that shares");
+        AddDescription("Step 1. Leave Share on local network off on this PC, then find the device that shares. " +
+            "Change the port only if you changed it on that device.");
         var searchPort = Field("Discovery port:", "47820");
         var searchActions = new WrapPanel();
         var find = ActionButton("Find WorkOps on my network");
@@ -3231,7 +3254,7 @@ public partial class SettingsWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(peers, "Discovered WorkOps hosts");
         SettingsContentPanel.Children.Add(peers);
         // When discovery lists nothing (multicast blocked, another subnet), the other device's address can be typed.
-        var addressBox = Field("Or type the other device's address (its LAN sync settings show it):", "");
+        var addressBox = Field("Or type the other device's address (its sync settings show it):", "");
         var checkAddress = ActionButton("Check address");
         SettingsContentPanel.Children.Add(checkAddress);
         void AddPeer(DiscoveredPeer peer, bool select)
@@ -3251,7 +3274,10 @@ public partial class SettingsWindow : Window
             if (select) peers.Items.Insert(0, item); else peers.Items.Add(item);
             if (select) peers.SelectedItem = item;
         }
+        AddDescription("Step 2. Select the device and compare the fingerprint below with the one in that device's sync settings. " +
+            "Every character must match. If it doesn't, don't pair.");
         var peerFingerprint = Field("Selected host's advertised fingerprint (verify on host):", "", readOnly: true);
+        AddDescription("Step 3. Paste the API key that the sharing device created, then test and pair.");
         var peerKey = new PasswordBox
         {
             FontSize = 14, Padding = new Thickness(8), Background = GetControlBackgroundBrush(),
@@ -3274,6 +3300,7 @@ public partial class SettingsWindow : Window
             Margin = new Thickness(0, 0, 0, 12)
         };
         SettingsContentPanel.Children.Add(pairHint);
+        AddDescription("Step 4. Tick Enable automatic sync further down, then exit WorkOps from its tray icon and open it again. The first sync starts by itself.");
         bool paired = false;
         DiscoveredPeer? SelectedPeer() => (peers.SelectedItem as ListBoxItem)?.Tag as DiscoveredPeer;
         updateControls = () =>
@@ -3393,8 +3420,8 @@ public partial class SettingsWindow : Window
                 _peerPairedRestartRequired = true;
                 peerKey.Clear();
                 if (!viewToken.IsCancellationRequested)
-                    peerStatus.Text = "Paired. Local + Sync and credentials are saved. Restart WorkOps, then use " +
-                        "Sync Now / Sync & Conflicts below. Do not save the Flask connection over this pairing.";
+                    peerStatus.Text = "Paired. Now tick Enable automatic sync further down, then exit WorkOps from its tray icon and open it again. " +
+                        "Don't save a remote server on this PC, because that replaces the pairing.";
             }
             catch (OperationCanceledException)
             {

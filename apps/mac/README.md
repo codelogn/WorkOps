@@ -163,6 +163,9 @@ does not request extra permissions to get around restrictions.
 
 ## Local network sync (Mac ↔ Windows)
 
+Step-by-step setup for people using the app: [sync manual](../../docs/user/SYNC_USER_GUIDE.md), also in
+**Settings → LAN sync → How to set up LAN sync**. The help topics are the Windows app's files, embedded at build.
+
 1. On **one** Mac or Windows instance, enable **Share on local network** in Settings.
    Save the API key shown once (on Mac it clears after 60 seconds or leaving the tab).
    Sharing is opt-in and restores on next launch. Allow WorkOps local-network/firewall

@@ -25,6 +25,8 @@ public sealed class PeerSyncPanel : StackPanel
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _keyExpiry = new() { Interval = TimeSpan.FromSeconds(60) };
     private readonly MacPeerSync _sync;
+    private readonly Button _copyKey = new() { Content = "Copy key", IsVisible = false, Name = "CopyHostKey" };
+    private HelpWindow? _help;
     private bool _updating;
     private bool _busy;
     public PeerSyncPanel(MacPeerSync sync)
@@ -41,10 +43,25 @@ public sealed class PeerSyncPanel : StackPanel
         }
         void ShowKey(string? key)
         {
-            _hostKey.Text = key; _hostKey.IsVisible = key != null;
+            _hostKey.Text = key; _hostKey.IsVisible = _copyKey.IsVisible = key != null;
             _keyExpiry.Stop(); if (key != null) _keyExpiry.Start();
         }
         _keyExpiry.Tick += (_, _) => ShowKey(null);
+        _copyKey.Click += (_, _) => _ = Run(async () =>
+        {
+            if (string.IsNullOrEmpty(_hostKey.Text) || TopLevel.GetTopLevel(this)?.Clipboard is not { } board) return;
+            await board.SetTextAsync(_hostKey.Text);
+            _status.Text = "API key copied. Save it in a password manager; WorkOps can't show it again.";
+        });
+        var help = Ui.Button("How to set up LAN sync", () =>
+        {
+            if (_help is { } open) { open.Show(HelpTopics.LanSync); open.Activate(); return; }
+            _help = new HelpWindow(HelpTopics.LanSync);
+            if (TopLevel.GetTopLevel(this) is Window owner) _help.Background = owner.Background;
+            _help.Closed += (_, _) => _help = null;
+            _help.Show(); // No owner: it stays usable beside Settings.
+        });
+        help.Name = "SyncHelp";
         _share.IsCheckedChanged += (_, _) =>
         {
             if (_updating) return;
@@ -85,7 +102,7 @@ public sealed class PeerSyncPanel : StackPanel
             var peers = await sync.FindAsync(_closed.Token);
             _peers.ItemsSource = peers.Select(p => new ListBoxItem
             { Content = $"{p.Hello.InstanceName} — {p.BaseUrl}", Tag = p }).ToArray();
-            _status.Text = peers.Count == 0 ? NotFoundHelp : "Select a device and verify its fingerprint.";
+            _status.Text = peers.Count == 0 ? NotFoundHelp : "Select a device below and compare its fingerprint.";
         }));
         var check = Ui.Button("Check address", () => _ = Run(async () =>
         {
@@ -152,17 +169,28 @@ public sealed class PeerSyncPanel : StackPanel
             window.Show(owner);
             await window.Run(window.RefreshAsync);
         }));
-        var content = Ui.Stack(Ui.Text("Local network sync", 17),
-            Ui.Text("LAN changes apply immediately; no Save settings needed.", 12, Ui.Muted), _state, _status,
-            Ui.Text("Choose one Mac or Windows device to share. Pair other devices to it for bidirectional sync. No cloud account needed.", 12, Ui.Muted),
-            _share, _sharePasswords, _addresses,
-            Ui.Text("Off by default. When on, a paired device can copy the passwords of Server and Terminal items; they travel over the pinned connection, sealed with the pairing key.", 12, Ui.Muted),
-            Ui.Text("New keys appear once, for 60 seconds. Save it securely; regeneration disconnects existing clients until re-paired.", 12, Ui.Muted),
-            _hostKey, Actions(regenerate, dismiss), Ui.Rule(), find, _peers, Actions(_address, check),
-            Ui.Text("Verify this fingerprint in the sharing device’s Settings before entering its API key. Discovery alone is not trusted.", 12, Ui.Muted),
-            _identity, _pairKey, _copyPasswords, Actions(pair, unpair, now, conflicts, copy),
+        var content = Ui.Stack(Ui.Text("LAN sync", 20),
+            Ui.Text("Keeps this Mac in step with other Macs and Windows PCs on the same network. One device shares and creates an API key. " +
+                "You paste that key once on each other device. No server or account is needed, and changes here apply at once.", 13, Ui.Muted),
+            help, _state, _status,
+            Ui.Rule(), Ui.Text("Share from this Mac", 17),
+            Ui.Text("Step 1. Do this only on the one device that shares. If macOS asks about the local network or incoming connections, choose Allow.", 13, Ui.Muted),
+            _share, _addresses,
+            Ui.Text("Step 2. Copy the API key and save it in a password manager. It shows for 60 seconds. If you miss it, regenerate it. " +
+                "A new key stops the old one, so paired devices must pair again. Turning sharing off and on also creates a new key.", 13, Ui.Muted),
+            _hostKey, Actions(_copyKey, regenerate, dismiss),
+            Ui.Text("Step 3. On each other device, open its sync settings, find this Mac, compare the fingerprint above and paste the key.", 13, Ui.Muted),
+            _sharePasswords,
+            Ui.Text("Optional, off by default. A paired Mac can then copy the passwords of Server and Terminal items, encrypted with the pairing key.", 12, Ui.Muted),
+            Ui.Rule(), Ui.Text("Pair this Mac with a device that shares", 17),
+            Ui.Text("Step 1. Leave sharing off on this Mac. Find the device that shares and select it. If macOS asks about the local network, choose Allow.", 13, Ui.Muted),
+            find, _peers, Actions(_address, check),
+            Ui.Text("Step 2. Compare this fingerprint with the one in the sharing device's sync settings. Every character must match. If it doesn't, don't pair.", 13, Ui.Muted),
+            _identity,
+            Ui.Text("Step 3. Paste the API key that the sharing device created, then pair. No restart is needed.", 13, Ui.Muted),
+            _pairKey, _copyPasswords, Actions(pair, unpair, now, conflicts, copy),
+            Ui.Text("While paired, this Mac syncs every 30 seconds. Unpair stops that and keeps your items. A library that was paired once can't be paired with a different device later.", 12, Ui.Muted),
             Ui.Text("Copied passwords are stored in your Mac Keychain. SSH items then sign in without asking; RDP items put the password on the clipboard for Windows App.", 12, Ui.Muted),
-            Ui.Text("Automatic sync runs every 30 seconds while paired. Unpair keeps local data and host history; a different host needs a separate database.", 12, Ui.Muted),
             Ui.Rule(), _troubleshoot,
             Ui.Text("Records each step of finding, checking and pairing devices, the LAN host's requests and sync results. API keys and passwords are never written.", 12, Ui.Muted),
             Actions(copyLog, showLog, clearLog));
@@ -174,7 +202,7 @@ public sealed class PeerSyncPanel : StackPanel
         AttachedToVisualTree += (_, _) => { _ = Run(RefreshAsync); _refresh.Start(); };
         DetachedFromVisualTree += (_, _) =>
         {
-            _refresh.Stop(); _keyExpiry.Stop(); _hostKey.Clear(); _pairKey.Clear();
+            _refresh.Stop(); _keyExpiry.Stop(); ShowKey(null); _pairKey.Clear();
         };
     }
     private readonly TextBlock _addresses = Ui.Text("", 12, Ui.Muted);
@@ -182,9 +210,9 @@ public sealed class PeerSyncPanel : StackPanel
     /// <summary>Shown when Find devices comes back empty: what usually stops a Mac from seeing a Windows PC.</summary>
     public const string NotFoundHelp =
         "No devices found. Check that the other device has Share on local network turned on. On a Windows PC, press " +
-        "\"Allow WorkOps through Windows Firewall\" in its LAN sync settings and set its network to Private. On this Mac, " +
+        "\"Allow WorkOps through Windows Firewall\" on its Sync Setup page and set its network to Private. On this Mac, " +
         "allow WorkOps in System Settings → Privacy & Security → Local Network. Or type the PC's address below; " +
-        "its LAN sync settings show it.";
+        "its Sync Setup page shows it.";
 
     public void Close() { _closed.Cancel(); _refresh.Stop(); _keyExpiry.Stop(); _hostKey.Clear(); _pairKey.Clear(); }
     private static Control Actions(params Control[] controls)

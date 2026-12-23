@@ -582,11 +582,14 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 | **Remote Only** | All data on the remote Flask/MySQL server |
 | **Local with Sync** | Local SQLite with bidirectional sync to remote |
 
-### Sync Configuration (Local with Sync mode)
+### Sync Setup
+
+**Settings → Data & Storage → Sync Setup** has LAN sync (Windows and Mac, with an API key) and remote server sync
+(with a username and password). Follow the [sync manual](SYNC_USER_GUIDE.md). For a remote server you need:
 - **API URL** — remote server address
 - **Credentials** — username/password for JWT authentication
-- **Auto-sync interval** — how often to sync automatically
-- **Conflict resolution**: Keep Server, Keep Client, Merge, or Save as Copy
+- **Enable automatic sync** — syncs every 5 minutes after a restart
+- **Conflicts**: Accept Server, Accept Local, or Save Server as Copy
 
 ### Interface — Animated Lighting Effect
 - **Settings > Interface > Animated lighting effect** — an optional animated glow around window borders. Off by default. Choose a style:

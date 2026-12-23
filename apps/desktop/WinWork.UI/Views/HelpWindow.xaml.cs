@@ -240,8 +240,8 @@ public partial class HelpWindow : Window
             else if (child is EmphasisInline emphasis)
             {
                 var run = new Run();
-                if (emphasis.FirstChild is LiteralInline emphLiteral)
-                    run.Text = emphLiteral.Content.ToString();
+                // Every literal, not only the first: a label such as "Test & pair" can be parsed as several.
+                run.Text = string.Concat(emphasis.Descendants<LiteralInline>().Select(l => l.Content.ToString()));
                 run.FontWeight = emphasis.DelimiterCount >= 2 ? FontWeights.Bold : FontWeights.Normal;
                 run.FontStyle = emphasis.DelimiterCount == 1 ? FontStyles.Italic : FontStyles.Normal;
                 if (emphasis.DelimiterCount >= 2)

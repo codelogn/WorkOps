@@ -1,274 +1,219 @@
-# WinWork Sync — User Guide
+# WorkOps sync manual
 
-## Local network sync (desktop peers)
+How to keep WorkOps the same on several computers. The same steps are in the apps: on Windows under **Settings → Data & Storage → Sync Setup**, on a Mac under **Settings → LAN sync → How to set up LAN sync**.
 
-LAN sync connects a WorkOps client to another WorkOps desktop host on a trusted
-local network. It uses a host API key and a verified certificate fingerprint,
-**not** the Flask server username/password. Pairing selects **Local + Sync
-(Hybrid)**; restart the client before using sync. No Flask deployment is needed
-for this path. The host must use **Local Only**; a device already paired to an
-upstream peer/server cannot also host.
+## Which sync should I use?
 
-### 1. Share the host
+| | LAN sync | Remote server sync |
+|---|---|---|
+| Works on | Windows and Mac | Windows only |
+| Use it when | Your devices share a home or office network | Your PCs are in different places, or you want the web app |
+| Server needed | No | Yes, you host it |
+| You sign in with | An **API key** that the sharing device creates | A **username and password** on the server |
+| Internet needed | No | Only if the server is outside your network |
+| Data is copied | Between your devices, encrypted | Through the server, encrypted only if you set up HTTPS |
 
-1. On the device holding the local data, use **Local Only (Offline)** mode
-   (restart after a mode change), then open **Settings → Data & Storage →
-   Remote API** and find **Local Network Sync**. This page is available in
-   editions that include Remote API & Sync.
-2. Choose an **Instance name** and **LAN port** (default **47820**).
-3. Check **Share on local network**. Read and accept the private-network warning.
-   The checkbox applies immediately; use **Apply sharing settings** after editing
-   the port/name. **Refresh status** shows whether sharing is enabled, actually
-   running, or has an error. Enabled does not by itself mean running.
-4. If Windows Firewall asks, allow WorkOps on a **trusted private network only**.
-   On macOS, allow WorkOps under **System Settings → Privacy & Security → Local
-   Network**. Both devices need to be reachable on the same LAN; guest Wi-Fi or
-   access-point isolation can prevent discovery.
-5. Select **Generate / regenerate API key**, confirm replacement, and securely
-   save the displayed key. Use **Copy new API key** to transfer it privately.
-   Also use **Copy fingerprint** for the host certificate fingerprint.
+Both need WorkOps Pro on Windows. Use one of them, not both, for the same library.
 
-**The host stores only the API-key hash.** The plaintext is shown only immediately
-after generation/regeneration and disappears when you leave the page or close
-Settings. You cannot reveal an old key. If it is lost, regenerate it and pair
-clients again. Regeneration invalidates the old key. Do not put keys in chat,
-screenshots, logs or bug reports; clear the clipboard after transferring one.
-
-Keep the host running while clients sync. Unchecking **Share on local network**
-stops sharing; it does not delete your local data. Do not forward the port on
-your router or expose it to the internet.
-
-### 2. Find, verify and pair a client
-
-1. On the other device, open the same settings page and find **Find WorkOps on my
-   network**.
-2. Set **Discovery port** to the host's LAN port and click **Find WorkOps on my
-   network**. **Cancel** stops an active search; navigating away also cancels it.
-3. Select the intended result. Results show the instance name, platform/version,
-   address and instance ID. Paste its API key into **Selected host's API key**.
-4. Click **Test & pair selected host**. Compare the **entire fingerprint** in the
-   confirmation with the fingerprint shown directly in the host's Settings
-   (or obtained from the host over another trusted channel). Choose **No** if it
-   differs or cannot be verified.
-5. On success, credentials are saved through the operating-system secret store
-   and the client is set to **Local + Sync**. **Restart WorkOps**. Use the existing
-   **Sync Now** and **Sync & Conflicts** controls for subsequent sync operations.
-
-Discovery's hello information is unauthenticated: matching names, addresses or
-advertised fingerprints alone do not establish identity. The confirmation is a
-trust-on-first-use step, and pairing checks the actual TLS certificate against
-the confirmed fingerprint before saving the connection. Do not bypass a mismatch.
-A changed saved certificate is refused even if the host IP changes. Verify it
-on the host; do not bypass the pin warning. This version requires an explicitly
-separate/backed-up database configuration for a different host/certificate
-rather than silently resetting an existing database's sync identity.
-
-Pairing tests the connection; it is not a report that every item has synced.
-The legacy Flask **Upload All Local Data** / **Download All Remote Data** actions
-are not the LAN initial-sync flow. Do not save a Flask connection over a peer
-pairing unless you intend to switch back to the Flask server.
-
-### LAN data and conflicts
-
-LAN connections use **encrypted HTTPS only**, with no HTTP fallback. The peer
-sync scope is the existing 16 entity types: links, tags, apps, app steps, app
-triggers, app versions, app execution logs, app setting/app settings records,
-notifications, hot navs, hot nav roots, component types, component instances,
-instance versions and step connections. Machine-local `PeerSync.*` settings are
-excluded.
-
-Use **Sync & Conflicts** after restarting into Local + Sync. LAN conflicts
-support **Keep Server**, **Keep Client**, and **Merge**; **Save As Copy** is not
-supported. If the host deleted an item, **Keep Client** cannot resurrect it:
-make a local copy first if you need its contents, then accept the deletion.
-A database already synced to another source of truth cannot simply reuse those
-integer ID mappings for a LAN host; use a separate/backed-up local database.
-Keep a backup before the first sync and review the sync result; pairing success
-alone does not establish data convergence.
-
-### LAN troubleshooting
-
-| Problem | Check |
-|---|---|
-| No hosts found | Host sharing is running; discovery port matches the host; both devices are reachable; private-network firewall access / macOS Local Network permission is allowed; guest-network isolation is off. |
-| Enabled but not running | Read the lifecycle status/error, check for a port already in use, then apply sharing settings or refresh status. |
-| Pairing fails | Verify the full host fingerprint and API key. A regenerated key requires pairing again. Never include the key in a support report. |
-| Mode change has not taken effect | Restart WorkOps after pairing. |
-| Host is offline or sharing is disabled | Work locally, then retry sync when the host is reachable. |
-
-Disable sharing on a device before pairing it as a client.
-
-The sections below describe the **existing Flask/JWT server workflow**. They
-must not be read as a claim that every legacy migration/conflict action has been
-verified against a LAN peer.
+- [LAN sync](#lan-sync)
+- [Remote server sync](#remote-server-sync)
+- [Every field and button](#every-field-and-button)
+- [Conflicts](#conflicts)
+- [What syncs](#what-syncs)
+- [Known limits](#known-limits)
 
 ---
 
+## LAN sync
 
-## Overview
+One device shares and holds the main copy. Every other device pairs with it, using the API key that the sharing device created. Devices don't sync with each other directly.
 
-WinWork supports three storage modes that let you choose how and where your data lives. Whether you want a fully offline experience, a cloud-only setup, or a hybrid that works offline and syncs when connected — WinWork has you covered.
+**Do I need a key?** Yes, one. WorkOps creates it on the device that shares, and you paste it once on each other device. There is no username or password.
 
----
+### Before you start
 
-## Storage Modes
+- **Pick one device to share.** It holds the main copy, and every other device pairs with it. Choose one that is on most of the day. Windows or Mac both work.
+- **Use one network.** Both devices must be on the same home or office network. Guest Wi-Fi often keeps devices apart, and Tailscale addresses (100.x) aren't accepted.
+- **Back up both libraries.** The first sync combines them, so an item that you added on both devices shows up twice.
+- **Windows needs WorkOps Pro.** The Free edition has no Sync Setup page.
 
-### Local Only (Offline)
-- All data is stored in a local SQLite database on your machine.
-- No internet connection required — ever.
-- Best for single-device, privacy-first use.
-- This is the **default mode** when you first install WinWork.
+### On the device that shares: Windows
 
-### Remote Only (API Server)
-- All data reads and writes go directly to the remote WinWork API server.
-- Nothing is stored locally — your device acts as a thin client.
-- Requires a constant internet connection to work.
-- Best when you have reliable connectivity and want centralized data management.
+1. Open **Settings → Data & Storage → Sync Setup**. If **Share on local network** is greyed out, set **Active storage mode** to **Local Only (Offline)** and restart WorkOps.
+2. Tick **Share on local network** and confirm. The status changes to **Running** and shows this PC's address, such as `192.168.1.20:47820`.
+3. Press **Allow WorkOps through Windows Firewall (Private networks)** and approve the Windows prompt. In Windows Settings → Network & internet, your network must be set to **Private**.
+4. Press **Generate / regenerate API key**, then **Copy new API key**. Save it in a password manager. WorkOps can't show it again after you leave the page.
+5. Leave this page open, because you'll compare the fingerprint on it in a moment.
 
-### Local + Sync (Hybrid)
-- Data is saved to your local SQLite database **first**, then synced bidirectionally with the remote server.
-- You can work **offline** — changes are queued and pushed when you reconnect.
-- Remote changes from other devices are pulled down and merged.
-- Conflicts are detected automatically and you're prompted to resolve them.
-- Best for multi-device usage with offline capability.
+### On the device that shares: Mac
 
----
+1. Open **Settings → LAN sync** and tick **Share on local network**. If macOS asks about the local network or incoming connections, choose **Allow**.
+2. The API key appears for 60 seconds. Press **Copy key** and save it in a password manager. If you miss it, press **Regenerate API key** for a new one.
+3. Leave this page open. It shows this Mac's address and fingerprint, which you need on the other device.
 
-## Setting Up Sync
+### On each other device: Windows
 
-### Step 1: Configure the Remote Server
+1. Open **Settings → Data & Storage → Sync Setup** and leave **Share on local network** off.
+2. Press **Find WorkOps on my network** and select the sharing device. If it isn't listed, type its address and press **Check address**.
+3. Compare the fingerprint with the one shown on the sharing device. They must match exactly.
+4. Paste the key into **Selected host's API key** and press **Test & pair selected host**.
+5. Tick **Enable automatic sync** further down the page. Without it, this PC syncs only when WorkOps starts and when you press **Sync Now**.
+6. Choose **Exit WorkOps** on its tray icon, then open it again. The first sync starts by itself a few seconds later.
 
-1. Open **Settings** (gear icon or menu).
-2. Scroll to **Remote API Settings**.
-3. Enter your **Server URL** (e.g., `http://your-server:5000`).
-4. Enter your **Username** and **Password** (provided by your admin).
-5. Click **Test Connection** to verify.
+### On each other device: Mac
 
-### Step 2: Choose Your Storage Mode
+1. Open **Settings → LAN sync** and leave **Share on local network** off.
+2. Press **Find devices** and select the sharing device. If it isn't listed, type its address and press **Check address**. If macOS asks about the local network, choose **Allow**.
+3. Compare the fingerprint with the one shown on the sharing device. They must match exactly.
+4. Paste the key and press **Pair with key**. No restart is needed, and the Mac then syncs every 30 seconds while WorkOps is open.
 
-1. In the same settings section, find **Storage Mode**.
-2. Select one of:
-   - **Local Only (Offline)** — no sync, everything local.
-   - **Remote Only (API Server)** — everything on the server.
-   - **Local + Sync (Hybrid)** — local-first with bidirectional sync.
-3. **Restart the application** for the mode change to take effect.
+### How to tell that it works
 
-### Step 3: Initial Data Migration
+- **Windows:** **Sync Now** says **Sync complete** with how many items went each way.
+- **Mac:** the page says **Up to date** and shows the last sync time. The menu bar light is green.
+- **Quick test:** add a link on one device, sync, and look for it on the other. On Windows, press the 🔄 Refresh button above the list, because the list doesn't refresh by itself. A Mac that shares can take 30 seconds to show it.
 
-If you're switching from Local Only to a synced mode and want to keep your existing data:
+### If it doesn't work
 
-- Use **Upload All Local Data** to push your current SQLite data to the remote server.
-- Or use **Download All Server Data** to overwrite your local database with what's on the server.
+- **The other device isn't found:** check that sharing says **Running** (Windows) or **on** (Mac). On a Windows PC, do the firewall step again and make sure that the network is Private. On a Mac, allow WorkOps in System Settings → Privacy & Security → Local Network. Then try **Check address**, which says what is blocking it.
+- **Test & pair is greyed out:** the line under the button says what is missing. The usual cause is that this PC is sharing too. Only one device shares.
+- **The key isn't accepted:** copy it again without spaces. If it's lost, create a new one on the sharing device and pair every other device again.
+- **It worked, then stopped:** the sharing device may be asleep or have a new address. Find it again and pair with the same key. Reserving its address in your router prevents this.
+- **A Mac that shares was switched off and on again:** turning **Share on local network** off and on creates a new key on a Mac. Quitting WorkOps doesn't.
+- **Conflicts:** the same item changed on both devices. Choose which version to keep under **Sync & Conflicts** on Windows or **Review conflicts** on a Mac.
+- **Still stuck:** turn on **Troubleshooting mode** on both devices, try again and press **Copy log**. Keys and passwords are left out.
 
----
+### Good to know about LAN sync
 
-## How Sync Works (Hybrid Mode)
-
-When you're in **Local + Sync** mode, here's what happens:
-
-### Saving Data
-1. You create or edit an item (link, tag, app, etc.).
-2. The change is saved to **local SQLite immediately** — it's safe even if you're offline.
-3. The item is marked as **Pending Push** in the sync tracker.
-
-### Pushing Changes
-1. WinWork acquires a **server lock** to prevent conflicts with other clients.
-2. All pending local changes are bundled and sent to the server.
-3. The server processes each change and reports back: applied, conflict, or error.
-4. Successfully pushed items are marked **Synced**.
-5. The server lock is released.
-
-### Pulling Changes
-1. WinWork asks the server for any changes since the last sync.
-2. New or updated items from other devices are downloaded.
-3. If a pulled item conflicts with a local unsaved change, it's flagged as a **Conflict**.
-4. Non-conflicting changes are applied and marked **Synced**.
-
-### Auto-Sync
-- When enabled, WinWork automatically syncs at a configurable interval (default: every 5 minutes).
-- You can set the interval in Settings (minimum 30 seconds).
-- Auto-sync runs in the background — it won't interrupt your work.
+- Items, tags, notes, to-dos, Hot Navs and most settings sync both ways, and so do deletions. Files behind your links aren't copied.
+- Saved server passwords don't sync. A paired Mac can copy them once if you tick **Let paired devices copy saved server passwords** on the sharing device. Windows can't copy them yet.
+- You can keep working away from home. Changes wait until both devices are on the same network again.
+- To stop, press **Unpair** on a Mac, or set the storage mode to **Local Only (Offline)** on Windows and restart. Your items stay.
+- A library stays tied to the first device it paired with, or to its remote server. It can't be paired with a different one later.
 
 ---
 
-## Conflict Resolution
+## Remote server sync
 
-Conflicts happen when both you and another user (or device) modify the same item between syncs.
+A remote server keeps WorkOps the same on Windows PCs that aren't on the same network. The Mac app doesn't have it.
 
-### When a Conflict Is Detected
-- The item is flagged as **Conflicted** in the sync tracker.
-- You'll be notified that conflicts need your attention.
+**Do I need a key?** No. You sign in with a username and password for the server. The API key is only for LAN sync.
 
-### Resolving Conflicts
-You have three options for each conflict:
+### What you need first
 
-| Resolution | What Happens |
-|---|---|
-| **Keep Server** | Discard your local change and accept the server's version. |
-| **Keep Client** | Keep your local version and push it to the server, overwriting the server's version. |
-| **Merge** | Combine both changes into a merged version (when applicable). |
+- **A running server.** The setup is in `apps/web/README.md` in the WorkOps repository. It runs with Docker and listens on port 5000.
+- **Its address**, such as `http://192.168.1.50:5000`. Leave out `/api`. To check it, open the address with `/api/health` at the end in a browser. It should say **healthy**.
+- **A username and password.** The server creates one admin account from `ADMIN_USERNAME` and `ADMIN_PASSWORD` in its `.env` file, and an admin can add more users. Use the same account on all your PCs.
+- **WorkOps Pro** on Windows.
+- **A backup** of each PC's library.
 
-After resolving, the item returns to **Synced** status and the next sync will finalize the change.
+Use a plain `http` address only on a network that you trust, because the password isn't encrypted on the way. Over the internet, put the server behind HTTPS with a trusted certificate, or reach it through a VPN.
 
----
+Use a plain `http` address only on a network that you trust, because the password isn't encrypted on the way. Over the internet, put the server behind HTTPS with a trusted certificate, or reach it through a VPN. Server setup is described in [apps/web/README.md](../../apps/web/README.md).
 
-## Sync Status
+### On each Windows PC
 
-Each tracked entity has one of these statuses:
+1. Open **Settings → Data & Storage → Sync Setup** and go to **Remote server sync**.
+2. Enter **API Server URL**, **Username** and **Password**.
+3. Press **Test Connection**. It should say **Authentication successful**.
+4. Press **Save Connection**.
+5. Set **Active storage mode** to **Local + Sync (Hybrid)**.
+6. Tick **Enable automatic sync**. Without it, the PC syncs only when WorkOps starts and when you press **Sync Now**.
+7. Choose **Exit WorkOps** on its tray icon, then open it again. The first sync starts by itself a few seconds later.
 
-| Status | Meaning |
-|---|---|
-| **Synced** | Local and server are in agreement. |
-| **Pending Push** | Local changes exist that haven't been sent to the server yet. |
-| **New Local** | A newly created item that has never been pushed. |
-| **Pulled from Server** | Recently downloaded from server, not yet locally modified. |
-| **Conflicted** | Server and local versions differ — needs resolution. |
+### The first sync
 
----
+- **On the PC that has your data:** after the restart, press **Upload All Local Data** once. It replaces everything in your account on the server, so never press it on a second PC.
+- **On every other PC:** press **Sync Now**. Start with a PC that has no items of its own yet, because items on both sides can show up as conflicts.
 
-## Server Locking
+### Storage modes
 
-To prevent two devices from overwriting each other's changes simultaneously:
+- **Local Only (Offline):** everything stays on this PC. This is the default, and the mode that a PC needs to share over LAN.
+- **Local + Sync (Hybrid):** saves on this PC first, then syncs. It works offline. Use this one for sync.
+- **Remote Only (API Server):** keeps everything on the server and needs a connection all the time. If the server can't be reached when WorkOps starts, WorkOps goes back to Local Only and tells you.
 
-- When a client pushes changes, it acquires an **exclusive lock** on the server.
-- Other clients that try to push while the lock is held will be told to **retry later**.
-- Locks automatically **expire after 60 seconds** — so a crashed client won't block everyone forever.
-- The client sends periodic **heartbeats** to keep the lock alive during long syncs.
+A mode change takes effect after a restart.
 
-This means you don't have to think about it — WinWork handles locking transparently, and if you see a "locked by another client" message, just wait a moment and try again.
+### If it doesn't work
 
----
+- **Connection failed:** the address is wrong, the server is stopped or a firewall blocks port 5000. Try the `/api/health` address in a browser on the same PC.
+- **Auth failed:** the server was found, but the username or password is wrong.
+- **Sync service not available:** the storage mode is still Local Only, or WorkOps wasn't restarted after the change.
+- **Sync locked by another device:** another PC is syncing. Wait a minute and try again.
+- **Certificate errors with HTTPS:** the server needs a certificate that Windows trusts. A self-signed one is refused.
+- **Conflicts:** choose which version to keep under **Sync & Conflicts**.
 
-## What Gets Synced
+### Good to know about the remote server
 
-All core data entities participate in sync:
-
-- Links, Tags
-- Apps, App Steps, App Triggers, App Versions
-- App Execution Logs, App Settings
-- Notifications
-- Hot Navs, Hot Nav Roots
-- Component Types, Component Instances, Instance Versions
-- Step Connections
+- **Sync interval (seconds)** isn't saved in this version. Automatic sync runs every 5 minutes.
+- **Download All Remote Data** doesn't add anything to this PC in this version. Use **Sync Now**.
+- The password is kept unencrypted in a settings file in your Windows profile, so use one that you don't use anywhere else.
+- Don't press **Save Connection** on a PC that is paired over LAN, because it replaces the pairing.
 
 ---
 
-## Tips & Best Practices
+## Every field and button
 
-1. **First-time multi-device setup**: Set up on your primary device first, upload all data, then configure other devices in Hybrid mode and download.
-2. **Before switching modes**: Make sure any pending pushes are complete. Check the sync status to ensure everything is synced.
-3. **Offline work**: In Hybrid mode, you can work freely without internet. Changes queue up and sync automatically when connectivity returns.
-4. **Regular syncing**: Enable auto-sync or manually sync frequently to minimize the chance of conflicts.
-5. **Conflict prevention**: If multiple people edit the same items often, coordinate or sync more frequently to reduce overlap.
+### LAN sync
+
+| Name on Windows | Name on a Mac | What it is | Where it comes from |
+|---|---|---|---|
+| Share on local network | Share on local network | Makes this device the one that the others pair with | You tick it on one device only |
+| Instance name | Not shown, the Mac's own name is used | The name that other devices see | Filled in with the computer's name |
+| LAN port / Discovery port | Not shown, 47820 | The network port. Both sides must use the same one | 47820 unless you change it |
+| This PC's address | This Mac's address | Where to find the sharing device | Shown while sharing. Type it on the other device if it isn't found |
+| Generate / regenerate API key | Regenerate API key | Creates a new key and stops the old one | The sharing device creates it. A Mac also creates one when you turn sharing on |
+| Selected host's API key | API key from the other device | The key that proves this device may sync | Paste the key that you saved |
+| This device's certificate fingerprint | This device fingerprint | Identifies the sharing device | Created by WorkOps |
+| Selected host's advertised fingerprint | The code under the device list | What the found device says it is | Compare it with the one on the sharing device |
+| Test & pair selected host | Pair with key | Tests the key and saves the connection | |
+| Allow WorkOps through Windows Firewall | Not needed | Lets other devices reach this PC on Private networks | One Windows administrator prompt |
+
+There is no certificate to buy, install or copy. WorkOps creates one for LAN sync, and pairing remembers its fingerprint. If a paired device later shows a different fingerprint, WorkOps refuses to connect.
+
+### Remote server sync (Windows)
+
+| Name | What it is | Where it comes from |
+|---|---|---|
+| API Server URL | The server's address and port, without `/api` | Whoever runs the server, such as `http://192.168.1.50:5000` |
+| Username and Password | Your account on the server | `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the server's `.env` file, or a user that an admin added |
+| Test Connection | Checks the address and the sign-in | |
+| Save Connection | Stores the address and sign-in on this PC | Needed before the restart |
+| Active storage mode | Where your data is kept | Choose **Local + Sync (Hybrid)**, then restart |
 
 ---
 
-## Troubleshooting
+## Conflicts
 
-| Problem | Solution |
-|---|---|
-| "Sync is locked by another client" | Another device is currently syncing. Wait 30-60 seconds and retry. Locks auto-expire. |
-| Changes not appearing on other devices | Check that both devices are in Hybrid or Remote mode. Try a manual sync. |
-| Persistent conflicts | Review conflict details, choose a resolution. If unsure, **Keep Server** is the safe default. |
-| Connection failed | Verify the server URL in Settings. Check that the server is running and reachable. Test the connection. |
-| Mode change didn't take effect | You must **restart** WinWork after changing the storage mode. |
+A conflict means that the same item changed on two devices before they synced. WorkOps keeps both versions until you choose.
+
+| Choice | Windows | Mac | What happens |
+|---|---|---|---|
+| The sharing device's or server's version | Accept Server, or **Accept All Server** for all of them | Accept host | Your local change is replaced |
+| This device's version | Accept Local | Keep local | Your version is sent with the next sync |
+| Both as separate items | Save Server as Copy, remote server only | Not available | You end up with both versions |
+
+If the sharing device deleted an item that you changed, you can't bring it back with your version. Copy what you need first, then accept the deletion.
+
+---
+
+## What syncs
+
+Links, folders, tags, notes, sticky notes, to-dos, servers, terminals, whiteboards, spreadsheets, Hot Navs, notifications, workflow apps and most settings. Deletions sync too.
+
+What doesn't: files behind your links, saved server passwords, and each device's own LAN sync settings and keys. A paired Mac can copy server passwords once. See [Mac menu bar, search, passwords and sharing](../mac-menu-bar-and-sharing.md).
+
+---
+
+## Known limits
+
+These are how the current version behaves:
+
+- **Sync interval (seconds)** on Windows isn't saved. Automatic sync runs every 5 minutes, and a paired Mac syncs every 30 seconds.
+- **Download All Remote Data** on Windows doesn't add anything to the PC. Use **Sync Now**.
+- The main list on Windows doesn't refresh by itself after a sync. Press the 🔄 Refresh button above it.
+- Turning **Share on local network** off and on creates a new key on a Mac, so paired devices must pair again. On Windows, the key stays.
+- Windows has no **Unpair** button. Set the storage mode to **Local Only (Offline)** and restart to stop syncing.
+- The remote server password is stored unencrypted in `%LOCALAPPDATA%\WinWork\storage-config.json`. LAN keys are kept in Windows Credential Manager or the Mac Keychain.
+
+Developers: see [LAN transport and security](../lan-peer-transport.md) and [Sync technical notes](../dev/SYNC_TECHNICAL.md).

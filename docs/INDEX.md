@@ -45,9 +45,9 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Search web links and open them in a new, current or background tab
   - Local Browser Bridge API, developer reference: [dev/BROWSER_BRIDGE.md](dev/BROWSER_BRIDGE.md)
 
-- **[Sync User Guide](user/SYNC_USER_GUIDE.md)** — Storage modes and sync
-  - Local Only, Remote Only, Local + Sync (hybrid)
-  - Setup, conflict resolution, auto-sync
+- **[Sync manual](user/SYNC_USER_GUIDE.md)** — Set up sync step by step on Windows and Mac
+  - LAN sync with an API key (Windows and Mac) or a remote server with a username and password (Windows)
+  - Every field explained, conflicts, what syncs, troubleshooting and known limits
 
 - **[Terminals](user/TERMINALS.md)** — Terminal workspaces (link type 16)
   - Group multiple local shells + SSH sessions (or saved Server items) into one named workspace
