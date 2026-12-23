@@ -3,17 +3,41 @@ using WinWork.Models;
 
 namespace WinWork.Core.Services;
 
+/// <summary>Which desktop the sample items are written for: they open real apps and folders on it.</summary>
+public enum SamplePlatform { Windows, Mac }
+
 /// <inheritdoc cref="ISampleDataSeedService"/>
 public class SampleDataSeedService : ISampleDataSeedService
 {
     private readonly ILinkService _linkService;
     private readonly ITagService _tagService;
+    private readonly SamplePlatform _platform;
 
     public SampleDataSeedService(ILinkService linkService, ITagService tagService)
+        : this(linkService, tagService, SamplePlatform.Windows) { }
+
+    public SampleDataSeedService(ILinkService linkService, ITagService tagService, SamplePlatform platform)
     {
         _linkService = linkService;
         _tagService = tagService;
+        _platform = platform;
     }
+
+    /// <summary>The example web, folder and app items for a platform (name, type, target, description).</summary>
+    public static (string Name, LinkType Type, string Url, string Description)[] PlatformItems(SamplePlatform platform, string documents) =>
+        platform == SamplePlatform.Mac
+            ?
+            [
+                ("🔎 Example Web Link", LinkType.WebUrl, "https://www.apple.com/macos/", "A Web URL link — double-click to open it in your browser."),
+                ("📁 My Documents", LinkType.FolderPath, documents, "A Folder link — opens this folder in Finder."),
+                ("🧮 Calculator", LinkType.Application, "/System/Applications/Calculator.app", "An Application link — opens the Mac Calculator.")
+            ]
+            :
+            [
+                ("🔎 Example Web Link", LinkType.WebUrl, "https://www.bing.com", "A Web URL link — double-click to open it in your browser."),
+                ("📁 My Documents", LinkType.FolderPath, documents, "A Folder link — opens this folder in File Explorer."),
+                ("🧮 Calculator", LinkType.Application, "calc.exe", "An Application link — launches Windows Calculator.")
+            ];
 
     public async Task SeedAsync()
     {
@@ -29,41 +53,26 @@ public class SampleDataSeedService : ISampleDataSeedService
             UpdatedAt = now
         });
 
-        await _linkService.CreateLinkAsync(new Link
-        {
-            Name = "🔎 Example Web Link",
-            Type = LinkType.WebUrl,
-            Url = "https://www.bing.com",
-            Description = "A Web URL link — double-click to open it in your browser.",
-            ParentId = root.Id,
-            SortOrder = 1,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
-
-        var folderLink = await _linkService.CreateLinkAsync(new Link
-        {
-            Name = "📁 My Documents",
-            Type = LinkType.FolderPath,
-            Url = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            Description = "A Folder link — opens this folder in File Explorer.",
-            ParentId = root.Id,
-            SortOrder = 2,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
-
-        var appLink = await _linkService.CreateLinkAsync(new Link
-        {
-            Name = "🧮 Calculator",
-            Type = LinkType.Application,
-            Url = "calc.exe",
-            Description = "An Application link — launches Windows Calculator.",
-            ParentId = root.Id,
-            SortOrder = 3,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
+        // ~/Documents on a Mac: older .NET versions map MyDocuments to the home folder on Unix.
+        var documents = _platform == SamplePlatform.Mac
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents")
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var items = PlatformItems(_platform, documents);
+        var created = new List<Link>();
+        for (var i = 0; i < items.Length; i++)
+            created.Add(await _linkService.CreateLinkAsync(new Link
+            {
+                Name = items[i].Name,
+                Type = items[i].Type,
+                Url = items[i].Url,
+                Description = items[i].Description,
+                ParentId = root.Id,
+                SortOrder = i + 1,
+                CreatedAt = now,
+                UpdatedAt = now
+            }));
+        var folderLink = created[1];
+        var appLink = created[2];
 
         await _linkService.CreateLinkAsync(new Link
         {

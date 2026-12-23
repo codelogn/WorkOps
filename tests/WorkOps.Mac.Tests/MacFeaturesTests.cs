@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using WinWork.Core.Interfaces;
 using WinWork.Models;
 using WorkOps.Mac.Platform;
@@ -453,4 +454,78 @@ internal static class LogicalExtensions
 {
     public static IEnumerable<T> GetLogicalDescendantsOfType<T>(this Avalonia.LogicalTree.ILogical root) where T : class =>
         Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(root).OfType<T>();
+}
+
+public class MacFirstRunTests
+{
+    [Theory]
+    [InlineData(@"C:\Users\Public\Documents", "/Users/me/Documents")]
+    [InlineData(@"C:\ProgramData", "/Applications")]
+    [InlineData(@"C:\Users\Public\Documents\Work", null)]
+    [InlineData("/Users/me/Projects", null)]
+    [InlineData(null, null)]
+    public void MacPathFor_OnlyRewritesTheExactSeeds(string? path, string? expected) =>
+        Assert.Equal(expected, MacFirstRun.MacPathFor(path, "/Users/me"));
+
+    [Fact]
+    public async Task NewMacLibrary_HotNavsPointAtMacFolders_AndTheSampleOfferIsMadeOnce()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "WorkOps-FirstRun-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess()))
+            {
+                await workspace.InitializeAsync();
+                var roots = (await workspace.ReadHotNavsAsync()).SelectMany(n => n.Roots).Select(r => r.Path).ToArray();
+                Assert.DoesNotContain(roots, p => p.StartsWith("C:", StringComparison.Ordinal));
+                Assert.Contains("/Applications", roots);
+                Assert.Contains(roots, p => p.EndsWith("/Documents", StringComparison.Ordinal));
+
+                Assert.True(await workspace.TakeSampleDataOfferAsync());
+                Assert.False(await workspace.TakeSampleDataOfferAsync()); // Asked once per library.
+                await workspace.AddMacSampleDataAsync();
+                var library = await workspace.ReadLibraryAsync();
+                var sample = library.Single(l => l.Name.Contains("Sample Data"));
+                var calculator = library.Single(l => l.ParentId == sample.Id && l.Type == LinkType.Application);
+                Assert.Equal("/System/Applications/Calculator.app", calculator.Url);
+            }
+            // A Hot Nav the user changed, or a library that syncs, is left alone on the next start.
+            using (var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess()))
+            {
+                await workspace.InitializeAsync();
+                Assert.Equal(2, (await workspace.ReadHotNavsAsync()).SelectMany(n => n.Roots).Count());
+            }
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(directory, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task SyncedLibrary_KeepsSharedHotNavs()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "WorkOps-FirstRun-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "workops.db");
+        try
+        {
+            var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<WinWork.Data.WinWorkDbContext>()
+                .UseSqlite("Data Source=" + path).Options;
+            await using (var db = new WinWork.Data.WinWorkDbContext(options))
+            {
+                await db.Database.EnsureCreatedAsync();
+                Assert.Equal(0, await MacFirstRun.ApplyAsync(db, paired: true, home: "/Users/me"));
+                Assert.Contains(db.HotNavRoots, r => r.Path == MacFirstRun.WindowsDocuments);
+                Assert.Equal(2, await MacFirstRun.ApplyAsync(db, paired: false, home: "/Users/me"));
+                Assert.Equal(0, await MacFirstRun.ApplyAsync(db, paired: false, home: "/Users/me")); // Idempotent.
+            }
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(directory, true); } catch (IOException) { }
+        }
+    }
 }
