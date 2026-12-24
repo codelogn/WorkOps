@@ -118,6 +118,8 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        Title = "Settings - " + WinWork.Core.Utils.FeatureGateResolver.GetProductTitle(
+            WinWork.Core.Utils.FeatureGateResolver.DetermineCurrentEdition());
         SetWindowIcon();
 
         _hiddenSettingsCategoryTags = BuildHiddenSettingsCategoryTags();
@@ -4598,6 +4600,8 @@ public partial class SettingsWindow : Window
         string buildDate = GitVersionHelper.GetBuildDate();
         var version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.2.0";
 
+        AddInfoSection("Edition:", WinWork.Core.Utils.FeatureGateResolver.GetDisplayName(
+            WinWork.Core.Utils.FeatureGateResolver.DetermineCurrentEdition()));
         AddInfoSection("Version:", version);
         AddInfoSection("Build Number:", commitHash);
         AddInfoSection("Build Date:", buildDate);

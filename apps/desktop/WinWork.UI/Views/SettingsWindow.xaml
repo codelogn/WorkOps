@@ -159,7 +159,7 @@
                     
                     <!-- Title -->
                     <TextBlock Grid.Column="0"
-                               Text="Settings - WorkOps"
+                               Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
                                Foreground="White"
                                FontSize="14"
                                FontWeight="Medium"

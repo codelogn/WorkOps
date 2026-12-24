@@ -588,11 +588,13 @@ public partial class MainWindow : Window
 
             // Make sure we don't duplicate the version if it's already present
             var baseTitle = this.Title ?? string.Empty;
+            var product = WinWork.Core.Utils.FeatureGateResolver.GetProductTitle(
+                WinWork.Core.Utils.FeatureGateResolver.DetermineCurrentEdition());
             if (!baseTitle.Contains(version, StringComparison.OrdinalIgnoreCase))
             {
                 // Prepend a 'v' if the version looks like a numeric version
                 var displayVersion = version.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? version : $"v{version}";
-                this.Title = string.IsNullOrWhiteSpace(baseTitle) ? $"WorkOps - {displayVersion}" : $"{baseTitle} - {displayVersion}";
+                this.Title = string.IsNullOrWhiteSpace(baseTitle) ? $"{product} - {displayVersion}" : $"{baseTitle} - {displayVersion}";
             }
         }
         catch

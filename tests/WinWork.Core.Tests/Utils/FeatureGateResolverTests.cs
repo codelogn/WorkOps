@@ -8,6 +8,15 @@ public class FeatureGateResolverTests
     private static FeatureFlagDefinition Flag(FeatureMaturity maturity, FeatureEdition minEdition) =>
         new("test.flag", "Test Flag", maturity, minEdition);
 
+    [Theory]
+    [InlineData(FeatureEdition.Free, "Basic", "WorkOps Basic")]
+    [InlineData(FeatureEdition.Pro, "Pro", "WorkOps Pro")]
+    public void DisplayNameAndProductTitle_NameTheEdition(FeatureEdition edition, string name, string title)
+    {
+        Assert.Equal(name, FeatureGateResolver.GetDisplayName(edition));
+        Assert.Equal(title, FeatureGateResolver.GetProductTitle(edition));
+    }
+
     [Fact]
     public void Resolve_UnknownFlag_FailsOpenToEnabled()
     {

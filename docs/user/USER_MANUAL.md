@@ -640,7 +640,7 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **Settings → Help & Troubleshooting → System Info & Logs** — version, database, migrations, integrity check, log file shortcuts, diagnostics export
   - **Data & Log Locations** subsection lists every folder/file WinWork reads or writes (database, backups, startup/debug logs, WebView2 data, sync config) with a live found/missing status and an **Open in Explorer** button per row — useful for confirming where your data actually lives, especially since not everything is under the same AppData root
   - Missing folders are recreated automatically the next time WinWork starts, so a fresh or moved profile self-heals instead of failing silently
-- **Settings → Help & Troubleshooting → About** — app info with links to System Info
+- **Settings → Help & Troubleshooting → About** — app info, including the edition (**Basic** or **Pro**), with links to System Info. The edition also shows in the title bar of the main and Settings windows
 - **Settings → Advanced → Developer Tools** — credentials viewer, background services (moved from old Development page)
 - Startup / install failures show a **WW-####** error code with **Open debug logs** and **Learn more** (see [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md#ww-error-codes))
 
