@@ -7,9 +7,6 @@ public enum SyncLight { Off, Green, Amber, Red }
 /// <summary>What the menu bar shows about LAN sync: a coloured light, one line of text and a tooltip.</summary>
 public sealed record SyncStatusDisplay(SyncLight Light, string Text, string ToolTip)
 {
-    /// <summary>A paired device that has not synced for this long shows amber even without an error.</summary>
-    public static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(5);
-
     public string Dot => Light switch { SyncLight.Green => "🟢", SyncLight.Amber => "🟡", SyncLight.Red => "🔴", _ => "⚪" };
     public string MenuText => Dot + " " + Text;
 
@@ -30,10 +27,9 @@ public sealed record SyncStatusDisplay(SyncLight Light, string Text, string Tool
             return new(SyncLight.Amber, "Conflicts to review · " + last, "WorkOps · " + s);
         if (lastSyncUtc == null)
             return new(SyncLight.Amber, "Waiting for the first sync", "WorkOps · " + s);
-        if (s.StartsWith("Up to date", StringComparison.OrdinalIgnoreCase) && nowUtc - lastSyncUtc.Value < StaleAfter)
-            return new(SyncLight.Green, "Up to date · " + last, "WorkOps · in step with the other device");
-        if (nowUtc - lastSyncUtc.Value >= StaleAfter)
-            return new(SyncLight.Amber, last, "WorkOps · " + s);
+        // Syncing happens on demand, so an old sync is not a problem: green, with its age.
+        if (s.StartsWith("Up to date", StringComparison.OrdinalIgnoreCase))
+            return new(SyncLight.Green, last, "WorkOps · last sync went well");
         return new(SyncLight.Amber, s.Length == 0 ? last : s + " · " + last, "WorkOps · " + s);
     }
 

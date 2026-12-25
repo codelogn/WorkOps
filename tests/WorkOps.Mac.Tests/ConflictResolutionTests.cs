@@ -1,6 +1,5 @@
 using Microsoft.Data.Sqlite;
 using WinWork.Core.Interfaces;
-using WinWork.Core.PeerSync;
 
 namespace WorkOps.Mac.Tests;
 
@@ -24,11 +23,8 @@ public class ConflictResolutionTests
             using var client = new MacWorkspace(Path.Combine(directory, "client.db"), process);
             await host.InitializeAsync(); await client.InitializeAsync();
             await host.PeerSync.RestoreAsync(); await client.PeerSync.RestoreAsync();
-            var key = await host.PeerSync.ShareAsync(true);
-            process.Result = new(0, key + "\n", "");
-            var info = await host.PeerSync.GetInfoAsync();
-            await client.PeerSync.PairAsync(new DiscoveredPeer($"https://127.0.0.1:{info.Port}",
-                new PeerHello(info.InstanceName, info.InstanceId, "test", "test", info.Fingerprint)), key!, default);
+            await MacPairing.ShareAsync(host);
+            await MacPairing.PairAsync(host, client, process);
             var original = await host.SaveTodoAsync(0, "Original", null, null, null, "", false, 30, 0);
             await client.PeerSync.SyncNowAsync();
             var copy = (await client.ReadLibraryAsync()).Single(l => l.Name == "Original");
@@ -40,7 +36,7 @@ public class ConflictResolutionTests
             await client.PeerSync.ResolveConflictAsync(conflict, resolution);
             Assert.Empty(await client.PeerSync.ReadConflictsAsync());
             await client.PeerSync.SyncNowAsync();
-            Assert.Equal("Up to date", client.PeerSync.Status);
+            Assert.StartsWith("Up to date", client.PeerSync.Status);
             var chosen = resolution == ConflictResolution.KeepServer ? "Host changed" : "Client changed";
             Assert.Contains(await host.ReadLibraryAsync(), l => l.Id == original.Id && l.Name == chosen);
             Assert.Contains(await client.ReadLibraryAsync(), l => l.Id == copy.Id && l.Name == chosen);

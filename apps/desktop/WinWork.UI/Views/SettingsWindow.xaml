@@ -277,6 +277,7 @@
                                         <TreeViewItem Header="Database" Tag="Database"/>
                                         <TreeViewItem Header="Backup" Tag="Backup"/>
                                         <TreeViewItem Header="Import/Export" Tag="ImportExport"/>
+                                        <TreeViewItem Header="LAN sync" Tag="LanSync"/>
                                         <TreeViewItem Header="Remote API" Tag="RemoteApi"/>
                                         <TreeViewItem Header="Sync &amp; Conflicts" Tag="SyncConflicts"/>
                                     </TreeViewItem>

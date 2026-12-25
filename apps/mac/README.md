@@ -163,32 +163,14 @@ does not request extra permissions to get around restrictions.
 
 ## Local network sync (Mac ↔ Windows)
 
-1. On **one** Mac or Windows instance, enable **Share on local network** in Settings.
-   Save the API key shown once (on Mac it clears after 60 seconds or leaving the tab).
-   Sharing is opt-in and restores on next launch. Allow WorkOps local-network/firewall
-   access on your trusted private LAN; never forward port 47820 to the internet.
-2. On the other instance, leave sharing off and choose **Find devices**. Select
-   the host and compare its certificate fingerprint with the sharing device's Settings
-   through a trusted channel before entering its API key. Discovery is unauthenticated.
-3. Choose **Pair with key**, then **Sync now**. Local edits on either device travel
-   both ways. Paired Mac clients automatically sync every 30 seconds while running;
-   sharing Mac libraries refresh every 30 seconds to display incoming edits.
-4. **Regenerate API key** revokes old client keys: re-pair each client with the new key.
-   **Unpair** stops client sync and removes its Keychain credential, retaining local
-   data and database identity history. Use a separate/backed-up database for a different
-   host; changing hosts on an existing mapped database is intentionally blocked.
+Settings → **LAN sync** has the same three steps as the Windows app: test the connection, pair by comparing a
+6-digit code, and **Sync now**. The user guide is [LAN sync](../../docs/user/LAN_SYNC.md).
 
-Host keys remain **hash-only** in SQLite. Client keys use the Mac Keychain adapter;
-TLS certificates are pinned after pairing. LAN-only, non-secret pairing metadata is
-stored beside the database in `workops.db.peer.json`. Existing Windows/cloud storage
-configuration is not imported or rewritten. Sync errors/conflict counts appear in the
-LAN tab; conflicts retain both versions rather than silently overwriting. Choose
-**Review conflicts** to compare full host/local payloads, then **Accept host** or
-**Keep local**, with confirmation. Keep local queues your version for the next
-sync. Host deletions and stale-version errors are handled by the shared conflict
-service; sync/refresh and review again after an error. LAN does not support Save
-as Copy, and the Mac UI does not expose manual JSON merge or resolve-all. Last-sync time is for this running client's
-successful sync, not a persistent audit log of other clients' requests to a host.
+Both apps draw the page from the shared `LanSyncModel`; `PeerSyncClient` does the testing, pairing and syncing.
+Nothing syncs on a timer. Sharing is opt-in and restores on next launch. Device keys are **hash-only** in the
+sharing library and kept in the Mac Keychain on the paired side. LAN-only, non-secret pairing metadata is stored
+beside the database in `workops.db.peer.json`. **Review conflicts** compares both versions, then **Accept host** or
+**Keep local**; a kept local version is sent with the next sync. LAN sync has no Save as Copy.
 See [LAN transport/security limits](../../docs/lan-peer-transport.md).
 
 ## Tests and visual proof

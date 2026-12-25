@@ -65,6 +65,7 @@ public sealed partial class MacWorkspace : IDisposable
         services.AddSingleton<PeerSyncHost>();
         services.AddSingleton<PeerSyncManager>();
         services.AddSingleton<PeerDiscoveryService>();
+        services.AddSingleton<PeerSyncClient>();
         services.AddSingleton<MacPeerSync>();
         _services = services.BuildServiceProvider();
         PeerSync = _services.GetRequiredService<MacPeerSync>();

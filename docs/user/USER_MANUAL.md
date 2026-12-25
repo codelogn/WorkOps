@@ -582,7 +582,10 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 | **Remote Only** | All data on the remote Flask/MySQL server |
 | **Local with Sync** | Local SQLite with bidirectional sync to remote |
 
-### Sync Configuration (Local with Sync mode)
+### LAN sync
+**Settings > Data & Storage > LAN sync** (Pro) keeps your own Windows and Mac computers the same over the local network: test the connection, pair by comparing a 6-digit code, press **Sync now**. It is separate from Remote API. See [LAN sync](LAN_SYNC.md).
+
+### Sync Configuration (Remote API, Local with Sync mode)
 - **API URL** — remote server address
 - **Credentials** — username/password for JWT authentication
 - **Auto-sync interval** — how often to sync automatically

@@ -201,7 +201,7 @@ public sealed class PeerDiscoveryService
                 ? $"{where}: found {peer.Hello.InstanceName} ({peer.Hello.Platform} {peer.Hello.AppVersion}), fingerprint {peer.Hello.CertFingerprint}."
                 : $"{where}: answered, but its certificate and hello don't match.");
             return peer != null && peer.Hello.IsValid()
-                ? new(peer, $"Found {peer.Hello.InstanceName} at {where}. Verify its fingerprint, then pair.")
+                ? new(peer, $"Found {peer.Hello.InstanceName} at {where}. Next: pair with it.")
                 : new(null, $"Something answered at {where}, but it isn't WorkOps LAN sharing.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

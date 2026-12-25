@@ -153,16 +153,16 @@ public class MacFeaturesTests
         Assert.Equal(SyncLight.Off, SyncStatusDisplay.For(false, false, "Not paired", null, now, Local).Light);
         Assert.Equal((SyncLight.Green, "Sharing on the local network"),
             Pick(SyncStatusDisplay.For(false, true, "Not paired", null, now, Local)));
-        Assert.Equal((SyncLight.Green, "Up to date · Last synced just now"),
+        Assert.Equal((SyncLight.Green, "Last synced just now"),
             Pick(SyncStatusDisplay.For(true, false, "Up to date", now.AddSeconds(-20), now, Local)));
-        Assert.Equal((SyncLight.Amber, "Last synced 7 min ago"),
-            Pick(SyncStatusDisplay.For(true, false, "Up to date", now.AddMinutes(-7), now, Local)));
+        Assert.Equal((SyncLight.Green, "Last synced 7 min ago"),
+            Pick(SyncStatusDisplay.For(true, false, "Up to date: sent 1, received 2", now.AddMinutes(-7), now, Local)));
         Assert.Equal((SyncLight.Amber, "Conflicts to review · Last synced 2 min ago"),
-            Pick(SyncStatusDisplay.For(true, false, "2 conflict(s) pending; local and remote versions retained", now.AddMinutes(-2), now, Local)));
+            Pick(SyncStatusDisplay.For(true, false, "2 conflict(s) to review; nothing new to copy", now.AddMinutes(-2), now, Local)));
         Assert.Equal((SyncLight.Red, "Sync failed · Not synced yet"),
             Pick(SyncStatusDisplay.For(true, false, "Sync failed: host unreachable", null, now, Local)));
         Assert.Equal((SyncLight.Amber, "Waiting for the first sync"),
-            Pick(SyncStatusDisplay.For(true, false, "Paired; waiting for sync", null, now, Local)));
+            Pick(SyncStatusDisplay.For(true, false, "Paired; press Sync now", null, now, Local)));
         Assert.StartsWith("🟢 ", SyncStatusDisplay.For(true, false, "Up to date", now, now, Local).MenuText);
         Assert.StartsWith("at ", SyncStatusDisplay.Ago(now.AddHours(-3), now, Local));
         Assert.StartsWith("on ", SyncStatusDisplay.Ago(now.AddDays(-2), now, Local));
@@ -412,8 +412,29 @@ public class MacFeaturesTests
             Assert.Equal(0, disabled); // Turning the panel off would take the focus from the box being typed in.
             Assert.True(address.IsEffectivelyEnabled);
             Assert.Equal("192.168.1.2", address.Text);
-            Assert.Contains(settings.GetLogicalDescendantsOfType<TextBlock>(), t => (t.Text ?? "").StartsWith("Sharing: ", StringComparison.Ordinal));
+            Assert.Contains("Not set up yet", settings.GetLogicalDescendantsOfType<TextBlock>().Single(t => t.Name == "LanHeadline").Text);
             settings.Close();
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task LanSync_PairingQuestion_ShowsTheCode_AndClosingItMeansNo()
+    {
+        var directory = TempDir();
+        try
+        {
+            using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            var request = new WinWork.Core.PeerSync.PeerPairingRequest("id", "device", "Office PC", "win-x64", "192.168.1.9", "048213");
+            var window = new LanPairingWindow(workspace.PeerSync.Manager, request);
+            window.Show(); Dispatcher.UIThread.RunJobs();
+            var words = window.GetLogicalDescendantsOfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            Assert.Contains("048 213", words);
+            Assert.Contains("Office PC wants to pair", words);
+            Assert.Contains("Windows PC at 192.168.1.9", words);
+            window.Close(); Dispatcher.UIThread.RunJobs();
+            Assert.Empty(await workspace.PeerSync.Manager.GetDevicesAsync());
         }
         finally { Cleanup(directory); }
     }
@@ -421,14 +442,14 @@ public class MacFeaturesTests
     [Fact]
     public void LanSync_NotFoundHelp_NamesTheUsualBlockers()
     {
-        Assert.Contains("Share on local network", PeerSyncPanel.NotFoundHelp);
-        Assert.Contains("Windows Firewall", PeerSyncPanel.NotFoundHelp);
-        Assert.Contains("Private", PeerSyncPanel.NotFoundHelp);
-        Assert.Contains("Local Network", PeerSyncPanel.NotFoundHelp);
+        Assert.Contains("Share on local network", WinWork.Core.PeerSync.LanSyncText.NothingFound);
+        Assert.Contains("Windows Firewall", PeerSyncPanel.MacPermissionHelp);
+        Assert.Contains("Private", PeerSyncPanel.MacPermissionHelp);
+        Assert.Contains("Local Network", PeerSyncPanel.MacPermissionHelp);
     }
 
     [AvaloniaFact]
-    public async Task LanSync_PanelOffersAnAddressBoxAndShowsThisMacsAddress()
+    public async Task LanSync_PageHasTheThreeSteps_AndNoKeysOrFingerprints()
     {
         var directory = TempDir();
         try
@@ -440,7 +461,11 @@ public class MacFeaturesTests
             settings.SelectSection("LAN sync");
             settings.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Contains(settings.GetLogicalDescendantsOfType<TextBox>(), t => t.Name == "PeerAddress");
-            Assert.Contains(settings.GetLogicalDescendantsOfType<Button>(), b => Equals(b.Content, "Check address"));
+            var buttons = settings.GetLogicalDescendantsOfType<Button>().Select(b => b.Content as string).ToArray();
+            foreach (var label in new[] { "Find devices", "Test connection", "Pair", "Sync now" }) Assert.Contains(label, buttons);
+            var words = settings.GetLogicalDescendantsOfType<PeerSyncPanel>().Single().GetLogicalDescendantsOfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            foreach (var step in new[] { "1. Test the connection", "2. Pair", "3. Sync" }) Assert.Contains(step, words);
+            Assert.DoesNotContain(words, w => w.Contains("fingerprint", StringComparison.OrdinalIgnoreCase) || w.Contains("API key", StringComparison.OrdinalIgnoreCase));
             settings.Close();
         }
         finally { Cleanup(directory); }

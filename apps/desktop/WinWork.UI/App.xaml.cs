@@ -1296,7 +1296,8 @@ public partial class App : Application
                     FileLogger.Log("Sync conflict event handlers registered successfully");
 
                     // Auto-trigger an initial sync on startup if in LocalWithSync mode
-                    if (currentStorageMode == StorageMode.LocalWithSync)
+                    // LAN sync runs only when someone presses Sync now.
+                    if (currentStorageMode == StorageMode.LocalWithSync && _host.Services.GetService<IStorageConfiguration>()?.UsePeerSync != true)
                     {
                         _ = Task.Run(async () =>
                         {
@@ -1825,7 +1826,18 @@ public partial class App : Application
             try
             {
                 var peer = _host.Services.GetService<WinWork.Core.PeerSync.PeerSyncManager>();
-                if (peer != null) await peer.RestoreAsync();
+                var lanClient = _host.Services.GetService<WinWork.Core.PeerSync.PeerSyncClient>();
+                if (peer != null && lanClient != null)
+                {
+                    // Items that arrive over the network show up in the open lists, and a device asking to pair gets a question.
+                    var changes = _host.Services.GetService<WinWork.Core.Services.IDataChangeNotifier>();
+                    void Reload() => changes?.NotifyLinkChanged(0, WinWork.Core.Services.DataChangeKind.Updated);
+                    peer.ChangesReceived += Reload;
+                    lanClient.DataChanged += Reload;
+                    WinWork.UI.Views.LanPairingWindow.Listen(peer);
+                    await lanClient.LoadAsync();
+                    await peer.RestoreAsync();
+                }
             }
             catch (Exception ex) { FileLogger.Log($"LAN peer host start failed: {ex.Message}", Microsoft.Extensions.Logging.LogLevel.Error); }
 
@@ -2097,6 +2109,7 @@ public partial class App : Application
                 services.AddSingleton<WinWork.Core.PeerSync.PeerSyncHost>();
                 services.AddSingleton<WinWork.Core.PeerSync.PeerSyncManager>();
                 services.AddSingleton<WinWork.Core.PeerSync.PeerDiscoveryService>();
+                services.AddSingleton<WinWork.Core.PeerSync.PeerSyncClient>();
 
                 // Configure UI services
                 services.AddWinWorkUI();

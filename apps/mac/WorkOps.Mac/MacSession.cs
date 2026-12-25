@@ -86,6 +86,7 @@ public sealed class MacSession : IDisposable
         _hotkeys.HotKeyPressed += (_, name) => Dispatcher.UIThread.Post(() =>
             _ = Main.Run(name == SearchHotkey ? ShowSearchAsync : ShowNotesAsync));
         _workspace.PeerSync.StatusChanged += () => Dispatcher.UIThread.Post(() => _ = UpdateSyncStatusAsync());
+        _workspace.PeerSync.Manager.Pairing.Changed += () => Dispatcher.UIThread.Post(ShowPairingQuestion);
         _syncClock.Tick += (_, _) => _ = UpdateSyncStatusAsync(); // Keeps "3 min ago" current.
         _workspace.Changed += OnWorkspaceChanged;
     }
@@ -156,6 +157,24 @@ public sealed class MacSession : IDisposable
             Show(window);
         }
         catch (Exception ex) { _sharing = false; Main.Status.Text = "Could not show Save to WorkOps: " + ex.Message; }
+    }
+
+    private LanPairingWindow? _pairing;
+
+    /// <summary>Another device asks to pair: show its code here, whatever WorkOps window is open.</summary>
+    private void ShowPairingQuestion()
+    {
+        var manager = _workspace.PeerSync.Manager;
+        var current = _exiting ? null : manager.Pairing.Current;
+        if (_pairing != null && _pairing.Request.Id != current?.Id) _pairing.Withdraw();
+        if (current == null || _pairing?.Request.Id == current.Id) return;
+        var window = _pairing = new LanPairingWindow(manager, current);
+        // Requests expire without an event when nobody answers.
+        var expiry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        expiry.Tick += (_, _) => { if (manager.Pairing.Current?.Id != current.Id) window.Withdraw(); };
+        window.Closed += (_, _) => { expiry.Stop(); if (_pairing == window) _pairing = null; };
+        expiry.Start();
+        Show(window);
     }
 
     /// <summary>The menu bar's sync light and "last synced" line, from the LAN sync state.</summary>

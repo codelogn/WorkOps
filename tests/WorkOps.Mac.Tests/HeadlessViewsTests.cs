@@ -131,13 +131,9 @@ public class HeadlessViewsTests
             settings.SelectSection("LAN sync");
             await Capture(settings, "settings-lan", output, preferences);
             Assert.Contains(settings.GetVisualDescendants().OfType<CheckBox>(), c => Equals(c.Content, "Share on local network"));
-            var keyInput = settings.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "PairKey");
-            keyInput.Text = "transient-test-secret";
-            settings.SelectSection("General");
-            Dispatcher.UIThread.RunJobs();
-            Assert.True(string.IsNullOrEmpty(keyInput.Text));
-            settings.SelectSection("LAN sync");
-            await Capture(settings, "settings-lan", output, preferences);
+            var question = new LanPairingWindow(workspace.PeerSync.Manager, new("id", "device", "Office PC", "win-x64", "192.168.1.9", "048213"));
+            windows.Add(question);
+            await Capture(question, "lan-pairing", output, preferences);
 
             settings.SelectSection("Widgets & privacy");
             await Capture(settings, "settings-widgets", output, preferences);

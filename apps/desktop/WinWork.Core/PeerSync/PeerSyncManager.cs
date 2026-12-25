@@ -9,6 +9,9 @@ using WinWork.Core.Services;
 
 namespace WinWork.Core.PeerSync;
 
+/// <summary>A device this one allowed to sync. Only a hash of its key is kept.</summary>
+public sealed record PeerDevice(string Id, string Name, string Platform, string KeyHash, DateTime PairedAtUtc);
+
 public sealed record PeerHostInfo(bool Enabled, bool Running, int Port, string InstanceName, string InstanceId, string Fingerprint, string? Error);
 
 /// <summary>UI-agnostic settings/pairing lifecycle shared with future Mac UI.</summary>
@@ -46,7 +49,9 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
             if (!enabled)
             {
                 // Close the listener even if settings persistence subsequently fails.
-                await host.StopAsync(); await Save(settings.SetSettingAsync("PeerSync.Enabled", false)); return await GetInfoAsync();
+                await host.StopAsync(); await Save(settings.SetSettingAsync("PeerSync.Enabled", false));
+                await Save(settings.SetSettingAsync("PeerSync.Port", port)); await Save(settings.SetSettingAsync("PeerSync.InstanceName", instanceName.Trim()));
+                return await GetInfoAsync();
             }
             if (config.CurrentMode != StorageMode.LocalOnly) throw new InvalidOperationException("A LAN host must use Local Only storage. Do not share a database that is already syncing to another source of truth.");
             var id = await settings.GetSettingAsync("PeerSync.InstanceId");
@@ -57,6 +62,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
             // Darwin's OSDescription includes the full kernel build and exceeds the
             // public hello's 64-character platform bound. Advertise a compact OS/arch ID.
             var hello = new PeerHello(instanceName.Trim(), id!, Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown", RuntimeInformation.RuntimeIdentifier, PeerCertificatePin.GetFingerprint(_certificate));
+            host.UpdateDeviceKeys((await ReadDevicesAsync(settings)).Select(d => d.KeyHash));
             await host.StartAsync(port, hash!, hello, _certificate);
             await Save(settings.SetSettingAsync("PeerSync.Port", port));
             await Save(settings.SetSettingAsync("PeerSync.InstanceName", instanceName.Trim()));
@@ -112,10 +118,13 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
             var db = dbScope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
             await PeerSyncSchema.EnsureAsync(db, ct);
             var pairing = await PeerSql.Query(db, "SELECT InstanceId FROM PeerSyncPairing WHERE Id=1");
-            if (pairing.Count > 0 && (string)pairing[0][0] != hello.InstanceId)
-                throw new InvalidOperationException("This database has sync history for another host. Choose a separate/backed-up database before pairing a different source of truth.");
-            if (pairing.Count == 0 && (!config.UsePeerSync || config.PeerInstanceId != hello.InstanceId) && await db.SyncTrackingEntries.AnyAsync(e => e.ServerId > 0, ct))
-                throw new InvalidOperationException("This database already has remote sync identity mappings. Use a separate/backed-up database for the LAN host to avoid overwriting unrelated IDs.");
+            if (!config.UsePeerSync && config.CurrentMode != StorageMode.LocalOnly)
+                throw new InvalidOperationException("This device uses a server for its data. Switch to Local Only first.");
+            // Ids from an earlier sync partner (an old server, another device) mean nothing here. After a backup they
+            // are dropped and every item counts as new, so the two libraries merge. Items are never deleted.
+            await PeerFirstSync.BackupAsync(db);
+            var known = pairing.Count > 0 && (string)pairing[0][0] == hello.InstanceId;
+            await PeerFirstSync.MarkItemsToSendAsync(db, startOver: !known);
             await secrets.StoreAsync(CredentialKey(hello.InstanceId), apiKey);
             await PeerSql.Execute(db, "INSERT OR IGNORE INTO PeerSyncPairing VALUES(1,$p0)", hello.InstanceId);
             await config.SetPeerConfigAsync(baseUrl, hello.CertFingerprint, hello.InstanceId);
@@ -129,6 +138,113 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
         finally { _gate.Release(); }
     }
     public Task StopAsync() => host.StopAsync();
+
+    // ---- Pairing by code ------------------------------------------------------------------------------
+
+    private const string DevicesKey = "PeerSync.Devices";
+    /// <summary>Requests from other devices, for the question on this device's screen.</summary>
+    public PeerPairingDesk Pairing => host.Pairing;
+    /// <summary>Raised (on a server thread) after a paired device sent changes to this one.</summary>
+    public event Action? ChangesReceived { add => host.ChangesReceived += value; remove => host.ChangesReceived -= value; }
+
+    private static async Task<List<PeerDevice>> ReadDevicesAsync(ISettingsService settings)
+    {
+        var json = await settings.GetSettingAsync(DevicesKey);
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return System.Text.Json.JsonSerializer.Deserialize<List<PeerDevice>>(json) ?? []; }
+        catch (System.Text.Json.JsonException) { return []; } // Unreadable: nobody is trusted until paired again.
+    }
+
+    /// <summary>Devices that may sync with this one.</summary>
+    public async Task<IReadOnlyList<PeerDevice>> GetDevicesAsync()
+    {
+        using var scope = scopes.CreateScope();
+        return await ReadDevicesAsync(Settings(scope));
+    }
+
+    private async Task SaveDevicesAsync(ISettingsService settings, List<PeerDevice> devices)
+    {
+        await Save(settings.SetSettingAsync(DevicesKey, System.Text.Json.JsonSerializer.Serialize(devices)));
+        host.UpdateDeviceKeys(devices.Select(d => d.KeyHash));
+    }
+
+    /// <summary>The person pressed Allow: back up this library, then give the device its own key.</summary>
+    public async Task<bool> AllowAsync(PeerPairingRequest request)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            using var scope = scopes.CreateScope(); var settings = Settings(scope);
+            await PeerFirstSync.BackupAsync(scope.ServiceProvider.GetRequiredService<WinWorkDbContext>());
+            var key = PeerApiKey.Generate(); PeerSyncLog.AddSecret(key);
+            var devices = await ReadDevicesAsync(settings);
+            var next = devices.Where(d => d.Id != request.DeviceId)
+                .Append(new(request.DeviceId, request.DeviceName, request.Platform, PeerApiKey.Hash(key), DateTime.UtcNow)).ToList();
+            await SaveDevicesAsync(settings, next); // Known before the device can use the key.
+            if (host.Pairing.Approve(request.Id, key)) { PeerSyncLog.Write("pair", $"Allowed {request.DeviceName} ({request.Address})."); return true; }
+            await SaveDevicesAsync(settings, devices); // It gave up in the meantime.
+            return false;
+        }
+        finally { _gate.Release(); }
+    }
+
+    public bool Refuse(PeerPairingRequest request)
+    {
+        PeerSyncLog.Write("pair", $"Refused {request.DeviceName} ({request.Address}).");
+        return host.Pairing.Deny(request.Id);
+    }
+
+    /// <summary>The device's key stops working at once. Items stay on both devices.</summary>
+    public async Task RemoveDeviceAsync(string deviceId)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            using var scope = scopes.CreateScope(); var settings = Settings(scope);
+            await SaveDevicesAsync(settings, (await ReadDevicesAsync(settings)).Where(d => d.Id != deviceId).ToList());
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>Asks another device to pair. Both screens then show <see cref="PeerJoinAttempt.Code"/>.</summary>
+    public async Task<PeerJoinAttempt> AskToPairAsync(DiscoveredPeer peer, CancellationToken ct = default)
+    {
+        if (config.UsePeerSync) throw new PeerPairingStoppedException("This device is already paired. Unpair it first.");
+        if (config.CurrentMode != StorageMode.LocalOnly) throw new PeerPairingStoppedException("This device uses a server for its data. Switch to Local Only under Remote API, restart WorkOps, then pair.");
+        using var scope = scopes.CreateScope(); var settings = Settings(scope);
+        var id = await settings.GetSettingAsync("PeerSync.InstanceId");
+        if (string.IsNullOrWhiteSpace(id)) { id = Guid.NewGuid().ToString("N"); await Save(settings.SetSettingAsync("PeerSync.InstanceId", id)); }
+        var name = (await GetInfoAsync()).InstanceName;
+        return await PeerJoinAttempt.StartAsync(peer, id!, name.Length > 80 ? name[..80] : name, RuntimeInformation.RuntimeIdentifier, ct);
+    }
+
+    /// <summary>
+    /// Saves the pairing on the joining device. One device shares and the others join it, so this one stops
+    /// sharing by itself. If anything fails, sharing is turned back on and nothing is paired.
+    /// </summary>
+    internal async Task JoinAsync(DiscoveredPeer peer, string apiKey, CancellationToken ct)
+    {
+        var before = await GetInfoAsync();
+        if (before.Enabled || before.Running) await SetEnabledAsync(false, before.Port, before.InstanceName);
+        try { await PairAsync(peer.BaseUrl, apiKey, ct, peer.Hello.CertFingerprint); }
+        catch
+        {
+            if (before.Enabled) try { await SetEnabledAsync(true, before.Port, before.InstanceName); } catch (Exception ex) { PeerSyncLog.Error("pair", "Turning sharing back on", ex); }
+            throw;
+        }
+    }
+
+    public async Task UnpairAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var id = config.PeerInstanceId;
+            await config.ClearPeerConfigAsync();
+            if (id != null) await secrets.DeleteAsync(CredentialKey(id));
+        }
+        finally { _gate.Release(); }
+    }
 
     /// <summary>Whether LAN sync troubleshooting mode is on (off by default). Applies it to this run.</summary>
     public async Task<bool> LoadTroubleshootingAsync()

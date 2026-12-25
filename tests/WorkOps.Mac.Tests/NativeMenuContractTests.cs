@@ -156,9 +156,9 @@ public class NativeMenuContractTests
         var before = tray.SyncItem;
         tray.SetSyncStatus(Sync.SyncStatusDisplay.For(true, false, "Up to date", DateTime.UtcNow, DateTime.UtcNow), paired: true);
         Assert.Same(before, tray.SyncItem);
-        Assert.Equal("🟢 Up to date · Last synced just now", tray.SyncItem!.Header);
+        Assert.Equal("🟢 Last synced just now", tray.SyncItem!.Header);
         Assert.True(syncNow.IsVisible);
-        Assert.Equal("WorkOps · in step with the other device", IconOf(tray).ToolTipText);
+        Assert.Equal("WorkOps · last sync went well", IconOf(tray).ToolTipText);
         var synced = 0;
         tray.SyncNowRequested = () => synced++;
         ((INativeMenuItemExporterEventsImplBridge)syncNow).RaiseClicked();
