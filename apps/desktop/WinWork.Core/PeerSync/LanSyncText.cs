@@ -22,7 +22,7 @@ public static class LanSyncText
     public const string HostSync = "This device shares its library. Press Sync now on the paired device; its changes appear here by themselves.";
     public const string PairFirst = "Pair with a device first.";
     public const string NothingFound = "No devices found. On the other device, open WorkOps → Settings → LAN sync and turn on Share on local network. " +
-        "If it is already on, type its address below; that page shows it.";
+        "If it is already on, type its address and press Test connection; that page shows it.";
 
     public static string PairButton(string? name) => name == null ? "Pair" : "Pair with " + name;
 

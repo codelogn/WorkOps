@@ -39,6 +39,7 @@ public partial class SettingsWindow
                 Content = label, Style = (Style)FindResource(primary ? "SuccessButtonStyle" : "ModernButtonStyle"), FontSize = 14,
                 Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 0, 8, 8)
             };
+            button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.45; // The button styles look the same when disabled.
             button.Click += async (_, _) =>
             {
                 try { await action(); }
