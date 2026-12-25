@@ -9,6 +9,7 @@ if [[ "${2:-}" == --dry-run ]]; then
   echo "PLAN ONLY (requires macOS): publish net9.0 self-contained for $rid to $app/Contents/MacOS"
   echo "PLAN ONLY: npm ci + npm run build the shared whiteboard app (system Node $whiteboard_node_needed, or a pinned, checksummed Node $whiteboard_node_version in a temp folder, deleted afterwards); copy dist to $app/Contents/MacOS/whiteboard-app"
   echo "PLAN ONLY: sips + iconutil convert assets/winwork-logo.png; write Info.plist"
+  echo "PLAN ONLY: give WorkOps.Mac its own Mach-O UUID (scripts/mac/set-macho-uuid.pl) for Local Network privacy"
   echo "PLAN ONLY: codesign --force --deep --sign - $app; codesign --verify --deep --strict $app"
   exit 0
 fi
@@ -86,6 +87,9 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 chmod +x "$app/Contents/MacOS/WorkOps.Mac"
+# Every .NET apphost shares one Mach-O UUID, and macOS Local Network privacy tells apps apart by it: give
+# WorkOps its own, fixed per architecture so the user's Local Network choice survives rebuilds and upgrades.
+perl "$root/scripts/mac/set-macho-uuid.pl" "$app/Contents/MacOS/WorkOps.Mac" "com.codelogn.workops/$rid"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 echo "Built $app (ad-hoc signed, not notarized)"

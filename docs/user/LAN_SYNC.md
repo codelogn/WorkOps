@@ -54,7 +54,7 @@ Items stay on both devices either way.
 |---|---|
 | Nothing is listening | Turn on **Share on local network** on the other device. |
 | No answer | On a Windows PC, open **More options** on its LAN sync page and press **Allow WorkOps through Windows Firewall**. Set the network to **Private** in Windows Settings → Network & internet. |
-| A Mac can't reach anything | Allow WorkOps in System Settings → Privacy & Security → **Local Network**. |
+| A Mac can't reach anything ("No route to host" in the log) | Allow WorkOps in System Settings → Privacy & Security → **Local Network**, then quit and reopen WorkOps. If WorkOps isn't in that list, macOS has mixed it up with another app: install a build made with `scripts/mac/build-app.sh` from December 2026 or later, open it, and choose **Allow** when asked. |
 | Nothing found, but the address works | Your router blocks device search. Typing the address is enough. |
 | Unreachable | Both devices must be on the same network; guest Wi-Fi often keeps devices apart. |
 | It no longer knows this device | It was removed there. Press **Unpair**, then pair again. |

@@ -39,9 +39,56 @@ public static class PeerSyncLog
     public static void Configure(bool enabled, string? filePath = null)
     {
         lock (Sync) { FilePath = filePath; _enabled = enabled; }
+        Interlocked.Exchange(ref _localNetworkHintShown, 0);
         if (enabled)
             Write("log", $"Troubleshooting mode on. {Environment.OSVersion} · {System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}" +
-                $" · {System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version}");
+                $" · {System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version} · {Environment.ProcessPath}" +
+                (OperatingSystem.IsMacOS() ? $" · executable UUID {ExecutableUuid(Environment.ProcessPath) ?? "unknown"}" : ""));
+    }
+
+    /// <summary>The Mach-O UUID of a macOS executable, which Local Network privacy identifies apps by.</summary>
+    internal static string? ExecutableUuid(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            var head = new byte[(int)Math.Min(stream.Length, 64 * 1024)];
+            stream.ReadExactly(head);
+            return ReadMachOUuid(head);
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// Reads LC_UUID from a 64-bit little-endian Mach-O image, or from the first slice of a universal one.
+    /// Returns null for anything else or when the load commands are cut short.
+    /// </summary>
+    internal static string? ReadMachOUuid(ReadOnlySpan<byte> image)
+    {
+        const uint Fat = 0xcafebabe, Thin64 = 0xfeedfacf, LcUuid = 0x1b;
+        if (image.Length < 32) return null;
+        if (System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(image) == Fat)
+        {
+            if (image.Length < 8 + 20) return null;
+            var offset = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(image[16..]);
+            return offset >= (uint)image.Length ? null : ReadMachOUuid(image[(int)offset..]);
+        }
+        if (System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(image) != Thin64) return null;
+        var commands = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(image[16..]);
+        var at = 32;
+        for (var i = 0; i < commands; i++)
+        {
+            if (at + 8 > image.Length) return null;
+            var cmd = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(image[at..]);
+            var size = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(image[(at + 4)..]);
+            if (size < 8) return null;
+            if (cmd == LcUuid)
+                return at + 24 > image.Length ? null : Convert.ToHexString(image.Slice(at + 8, 16));
+            at += size;
+        }
+        return null;
     }
 
     /// <summary>Marks a value (an API key) that must never appear in the log, even inside an error message.</summary>
@@ -66,7 +113,35 @@ public static class PeerSyncLog
     }
 
     /// <summary>Logs an exception's type chain and socket error codes, which say most about network failures.</summary>
-    public static void Error(string area, string what, Exception ex) => Write(area, $"{what} failed: {Describe(ex)}");
+    public static void Error(string area, string what, Exception ex) => Error(area, what, ex, OperatingSystem.IsMacOS());
+
+    internal static void Error(string area, string what, Exception ex, bool isMacOS)
+    {
+        Write(area, $"{what} failed: {Describe(ex)}");
+        if (_enabled && IsLocalNetworkBlock(ex, isMacOS) && Interlocked.Exchange(ref _localNetworkHintShown, 1) == 0)
+            Write("hint", LocalNetworkHint);
+    }
+
+    /// <summary>
+    /// Written once per run, after the first failure that looks like macOS Local Network privacy: the system
+    /// answers "No route to host" for every LAN address (even this Mac's own) while Terminal reaches them fine.
+    /// </summary>
+    internal const string LocalNetworkHint =
+        "macOS answered \"No route to host\". If the other device answers from Terminal (nc -vz <address> 47820), " +
+        "macOS is blocking WorkOps from the local network: open System Settings > Privacy & Security > Local Network, " +
+        "turn WorkOps on (or off and on), then quit and reopen WorkOps. If WorkOps is not listed, macOS is matching it " +
+        "to another app by its executable's UUID (dwarfdump --uuid); rebuild with scripts/mac/build-app.sh, which gives it its own.";
+
+    private static int _localNetworkHintShown;
+
+    /// <summary>True when an error is the "No route to host" that macOS Local Network privacy returns.</summary>
+    internal static bool IsLocalNetworkBlock(Exception ex, bool isMacOS)
+    {
+        if (!isMacOS) return false;
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is SocketException { SocketErrorCode: SocketError.HostUnreachable }) return true;
+        return false;
+    }
 
     public static IReadOnlyList<string> Lines() { lock (Sync) return Buffer.ToArray(); }
 
@@ -84,6 +159,7 @@ public static class PeerSyncLog
         lock (Sync)
         {
             Buffer.Clear();
+            Interlocked.Exchange(ref _localNetworkHintShown, 0);
             try { if (FilePath != null && File.Exists(FilePath)) File.Delete(FilePath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
