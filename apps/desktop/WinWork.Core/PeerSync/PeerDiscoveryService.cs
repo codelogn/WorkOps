@@ -162,8 +162,7 @@ public sealed class PeerDiscoveryService
 
     /// <summary>This device's LAN IPv4 addresses, for showing in Settings so the other device can type one in.</summary>
     public static IReadOnlyList<string> LocalAddresses() =>
-        PeerLanNetwork.Addresses().Where(a => !a.ToString().StartsWith("169.254.", StringComparison.Ordinal))
-            .Select(a => a.ToString()).ToArray();
+        PeerLanNetwork.Reachable(PeerLanNetwork.Ranked()).Select(a => a.ToString()).ToArray();
 
     /// <summary>
     /// Parses what someone typed to reach a device directly: an IPv4 address, address:port or an https URL.

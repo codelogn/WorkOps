@@ -284,7 +284,7 @@ public sealed class PeerCodePairingIntegrationTests
         Assert.Equal("Not set up yet", here.Headline); Assert.False(here.CanPair); Assert.False(here.CanSync); Assert.Equal(LanSyncText.PairFirst, here.SyncText);
         await there.SetSharingAsync(true, "99", "Host"); Assert.StartsWith("Not changed: Choose a port", there.ShareStatus); Assert.False(there.Info.Enabled);
         await there.SetSharingAsync(true, "x", "Host"); Assert.StartsWith("Not changed", there.ShareStatus);
-        await host.Share(); await there.RefreshAsync();
+        await host.Share(); await there.RefreshAsync(); Assert.StartsWith("This device is ready", there.PairHint);
         Assert.True(there.Healthy); Assert.Equal(LanSyncText.HostSync, there.SyncText); Assert.False(there.CanSync);
 
         await here.TestAsync("not an address"); Assert.False(here.TestOk); Assert.False(here.CanPair);

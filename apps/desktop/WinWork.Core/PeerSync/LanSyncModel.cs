@@ -67,6 +67,7 @@ public sealed class LanSyncModel : IDisposable
         IsPaired ? ""
         : UsesServer ? "To use LAN sync instead, switch to Local Only under Remote API and restart WorkOps."
         : Devices.Count > 0 ? "Nothing to do here: the other devices pair with this one from their own LAN sync page."
+        : Info.Running && Tested == null ? "This device is ready. On the other device, open Settings → LAN sync, test the connection to this one and press Pair. A question then appears here."
         : LanSyncText.PairHint(false, Tested != null, Tested?.Hello.InstanceName) +
           (Tested != null && Info.Enabled ? $" This device then stops sharing, because {Tested.Hello.InstanceName} shares for both." : "");
     public string SyncText => IsPaired ? _client.Status : Info.Running ? LanSyncText.HostSync : LanSyncText.PairFirst;
