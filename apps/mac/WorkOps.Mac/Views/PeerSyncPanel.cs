@@ -211,7 +211,7 @@ public sealed class PeerSyncPanel : StackPanel
             {
                 _drawnDevices = m.Devices; _devices.Children.Clear();
                 foreach (var device in m.Devices)
-                    _devices.Children.Add(Row(Ui.Text($"{device.Name} ({PeerSyncClient.Platform(device.Platform)}), paired {device.PairedAtUtc.ToLocalTime():g}"),
+                    _devices.Children.Add(Row(Ui.Text(LanSyncModel.Describe(device)),
                         Ui.Button("Remove", () => _ = Run(async () =>
                         {
                             if (await AskAsync("Remove this device?", $"Stop {device.Name} from syncing with this Mac? Items stay on both.", "Remove")) await m.RemoveDeviceAsync(device);

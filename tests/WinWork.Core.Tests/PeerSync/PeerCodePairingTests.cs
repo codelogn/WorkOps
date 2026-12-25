@@ -300,10 +300,19 @@ public sealed class PeerCodePairingIntegrationTests
         await here.PairAsync().WaitAsync(TimeSpan.FromSeconds(20));
         Assert.True(here.IsPaired, here.PairStatus); Assert.Null(here.Code); Assert.True(here.Idle); Assert.False(here.CanShare); Assert.Equal("", here.PairHint);
         Assert.Equal("Paired with Host", here.Headline); Assert.Equal("Not synced yet", here.LastSyncText); Assert.False(here.CanPair);
-        await there.RefreshAsync(); Assert.Equal("Mac", Assert.Single(there.Devices).Name); Assert.Contains("Nothing to do here", there.PairHint);
+        await there.RefreshAsync(); Assert.Equal("Mac", Assert.Single(there.Devices).Name); Assert.Contains("Nothing to do here", there.PairHint); Assert.EndsWith("not synced yet", LanSyncModel.Describe(there.Devices[0]));
 
         await here.SyncAsync();
         Assert.StartsWith("Up to date", here.SyncText); Assert.StartsWith("Last sync", here.LastSyncText); Assert.Equal(2, here.Counts!.Items); Assert.False(here.CanReview);
+        for (var i = 0; i < 100 && there.Devices[0].LastSyncUtc == null; i++) await Task.Delay(50); // The host notes it by itself.
+        Assert.Equal("Mac (Windows PC) · last sync just now", LanSyncModel.Describe(there.Devices[0] with { Platform = "win-x64" }));
+        Assert.Contains("just now", here.LastSyncText);
+        var now = DateTime.UtcNow;
+        Assert.Null(await mac.Client.TakeReminderAsync(now));
+        Assert.Contains("Last sync with Host was 4 days ago", await mac.Client.TakeReminderAsync(now.AddDays(4).AddMinutes(1)));
+        Assert.Null(await mac.Client.TakeReminderAsync(now.AddDays(4).AddHours(1))); // Once a day.
+        Assert.NotNull(await mac.Client.TakeReminderAsync(now.AddDays(5).AddHours(1)));
+        Assert.Null(await host.Client.TakeReminderAsync(now.AddDays(9)));
         await there.RemoveDeviceAsync(there.Devices[0]); Assert.Empty(there.Devices); Assert.Contains("no longer sync", there.PairStatus);
         await here.SyncAsync(); Assert.StartsWith("Sync failed", here.SyncText);
         await here.TestAsync(url); Assert.False(here.TestOk); Assert.Contains("no longer knows this device", here.TestStatus);
@@ -341,6 +350,12 @@ public sealed class PeerCodePairingIntegrationTests
         Assert.Contains("Nothing was changed", PeerPairingFlow.Explain(error, peer));
         Assert.Equal("disk full", PeerPairingFlow.Explain(new IOException("disk full"), peer));
     }
+
+    [Theory]
+    [InlineData(0.5, "just now")] [InlineData(1, "1 minute ago")] [InlineData(59, "59 minutes ago")] [InlineData(60, "1 hour ago")]
+    [InlineData(1439, "23 hours ago")] [InlineData(1440, "1 day ago")] [InlineData(4400, "3 days ago")] [InlineData(-5, "just now")]
+    public void Text_Ago(double minutes, string expected) =>
+        Assert.Equal(expected, LanSyncText.Ago(DateTime.UnixEpoch, DateTime.UnixEpoch.AddMinutes(minutes)));
 
     [Fact]
     public void Text_HeadlineAndHints()

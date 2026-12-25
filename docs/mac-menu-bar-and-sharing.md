@@ -20,7 +20,7 @@ The top of the menu bar menu shows LAN sync at a glance:
 | 🔴 | The last sync failed |
 | ⚪ | LAN sync is off |
 
-The line also says when this Mac last synced ("just now", "3 min ago", "at 2:14 PM").
+The line also says when this Mac last synced ("just now", "3 hours ago", "2 days ago").
 **Sync now** appears under it while paired. The icon's tooltip repeats the status.
 
 ## Global search

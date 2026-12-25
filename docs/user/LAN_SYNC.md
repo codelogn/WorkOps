@@ -31,6 +31,8 @@ are linked instead of doubled.
 
 - **Nothing syncs by itself.** Press **Sync now** on a paired device (on a Mac also in the menu bar).
   It sends and receives in one go. The sharing device has no Sync now; changes appear there by themselves.
+- Both pages show when the last sync was, for example "2 days ago"; the sharing device shows it for each paired device.
+  After 3 days without a sync, the paired device reminds you, at most once a day.
 - The sharing device must be on, with WorkOps running.
 - To sync two paired devices with each other, press Sync now on one, then on the other.
 - If the same item changed on both devices, **Review conflicts** appears. Nothing is overwritten until you

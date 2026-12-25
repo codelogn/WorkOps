@@ -23,6 +23,7 @@ public sealed class LanSyncModel : IDisposable
         _manager = manager; _client = client; Tester = client.TestAsync;
         client.StatusChanged += Raise;
         manager.Pairing.Changed += OnOutsideChange; // A device was allowed or removed.
+        manager.DevicesChanged += OnOutsideChange;
         manager.ChangesReceived += OnOutsideChange; // A paired device sent items: the counts changed.
     }
 
@@ -71,7 +72,10 @@ public sealed class LanSyncModel : IDisposable
         : LanSyncText.PairHint(false, Tested != null, Tested?.Hello.InstanceName) +
           (Tested != null && Info.Enabled ? $" This device then stops sharing, because {Tested.Hello.InstanceName} shares for both." : "");
     public string SyncText => IsPaired ? _client.Status : Info.Running ? LanSyncText.HostSync : LanSyncText.PairFirst;
-    public string LastSyncText => !IsPaired ? "" : _client.LastSync is { } last ? $"Last sync: {last.ToLocalTime():g}" : "Not synced yet";
+    public string LastSyncText => !IsPaired ? "" : _client.LastSync is { } last ? $"Last sync: {LanSyncText.Ago(last, DateTime.UtcNow)} ({last.ToLocalTime():g})" : "Not synced yet";
+    /// <summary>One paired device on the sharing side.</summary>
+    public static string Describe(PeerDevice device) => $"{device.Name} ({PeerSyncClient.Platform(device.Platform)}) · " +
+        (device.LastSyncUtc is { } last ? "last sync " + LanSyncText.Ago(last, DateTime.UtcNow) : "not synced yet");
     /// <summary>Addresses another device can type to reach this one.</summary>
     public string AddressText => PeerDiscoveryService.LocalAddresses() is { Count: > 0 } mine
         ? "This device: " + string.Join(" or ", mine.Select(a => $"{a}:{Info.Port}")) : "This device has no local network address.";
@@ -205,7 +209,7 @@ public sealed class LanSyncModel : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _client.StatusChanged -= Raise; _manager.Pairing.Changed -= OnOutsideChange; _manager.ChangesReceived -= OnOutsideChange;
+        _client.StatusChanged -= Raise; _manager.Pairing.Changed -= OnOutsideChange; _manager.ChangesReceived -= OnOutsideChange; _manager.DevicesChanged -= OnOutsideChange;
         _closed.Cancel(); // Leaving the page while pairing takes the question off the other screen too.
     }
 }

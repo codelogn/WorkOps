@@ -29,6 +29,23 @@ public static class LanSyncText
     public static string PairHint(bool paired, bool peerTested, string? name) =>
         paired ? "" : peerTested ? $"Both screens will show the same 6-digit code. Press Allow on {name}." : "First test the connection to the other device.";
 
+    /// <summary>"just now", "5 minutes ago", "3 hours ago", "2 days ago". Times are UTC.</summary>
+    public static string Ago(DateTime thenUtc, DateTime nowUtc)
+    {
+        static string Count(double value, string unit) => (int)value == 1 ? $"1 {unit} ago" : $"{(int)value} {unit}s ago";
+        var age = nowUtc - thenUtc;
+        return age.TotalMinutes < 1 ? "just now" : age.TotalHours < 1 ? Count(age.TotalMinutes, "minute")
+            : age.TotalDays < 1 ? Count(age.TotalHours, "hour") : Count(age.TotalDays, "day");
+    }
+
+    /// <summary>Syncing is on demand, so a paired device reminds after this long.</summary>
+    public static readonly TimeSpan RemindAfter = TimeSpan.FromDays(3);
+
+    /// <summary>The reminder to show now, or null. At most one a day, and none before the first sync.</summary>
+    public static string? Reminder(string? name, DateTime? lastSyncUtc, DateTime? lastReminderUtc, DateTime nowUtc) =>
+        lastSyncUtc is not { } last || nowUtc - last < RemindAfter || nowUtc - lastReminderUtc < TimeSpan.FromDays(1) ? null
+        : $"Last sync with {name ?? "the paired device"} was {Ago(last, nowUtc)}. Open Settings → LAN sync and press Sync now.";
+
     /// <summary>The line at the top of the page.</summary>
     public static string Headline(bool paired, string? pairedName, PeerHostInfo info, int devices) =>
         paired ? $"Paired with {pairedName ?? "another device"}"

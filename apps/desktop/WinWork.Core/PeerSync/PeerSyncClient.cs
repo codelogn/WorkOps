@@ -50,7 +50,21 @@ public sealed class PeerSyncClient(IServiceScopeFactory scopes, IStorageConfigur
         PairedName = IsPaired ? await settings.GetSettingAsync(PeerNameKey) : null;
         _lastSync = IsPaired && DateTime.TryParse(await settings.GetSettingAsync(LastSyncKey), null,
             System.Globalization.DateTimeStyles.RoundtripKind, out var last) ? last : null;
-        Status = !IsPaired ? "Not paired" : _lastSync == null ? "Paired; press Sync now" : "Up to date";
+        Status = !IsPaired ? "Not paired" : _lastSync == null ? "Paired; press Sync now" : "Last sync went well";
+    }
+
+    private const string ReminderKey = "PeerSync.LastReminderUtc";
+
+    /// <summary>"Last sync was 4 days ago…" when it is time to say so; remembers that it was said.</summary>
+    public async Task<string?> TakeReminderAsync(DateTime nowUtc)
+    {
+        if (!IsPaired || LastSync is not { } last || nowUtc - last < LanSyncText.RemindAfter) return null;
+        using var scope = scopes.CreateScope();
+        DateTime? said = DateTime.TryParse(await scope.ServiceProvider.GetRequiredService<ISettingsService>().GetSettingAsync(ReminderKey), null,
+            System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at : null;
+        var text = LanSyncText.Reminder(PairedName, last, said, nowUtc);
+        if (text != null) await SaveAsync(ReminderKey, nowUtc.ToString("O"));
+        return text;
     }
 
     public async Task<PeerLibraryCounts> CountAsync()

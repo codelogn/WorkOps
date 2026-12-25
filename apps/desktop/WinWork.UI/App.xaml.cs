@@ -25,6 +25,7 @@ namespace WinWork.UI;
 public partial class App : Application
 {
     private IHost? _host;
+    private System.Windows.Threading.DispatcherTimer? _lanReminder;
     private System.Threading.Mutex? _singleInstanceMutex;
     private static bool _toastRegistrationAttempted;
     private WinWork.UI.Views.EdgeDockWindow? _edgeDockWindow;
@@ -1836,6 +1837,16 @@ public partial class App : Application
                     lanClient.DataChanged += Reload;
                     WinWork.UI.Views.LanPairingWindow.Listen(peer);
                     await lanClient.LoadAsync();
+                    // Sync is on demand: after a few days without one, say so (at most once a day).
+                    async void Remind()
+                    {
+                        try { if (await lanClient.TakeReminderAsync(DateTime.UtcNow) is { } text) _host.Services.GetService<IToastService>()?.ShowReminder("LAN sync", text); }
+                        catch (Exception ex) { FileLogger.Log($"LAN sync reminder failed: {ex.Message}"); }
+                    }
+                    _lanReminder = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(1) };
+                    _lanReminder.Tick += (_, _) => Remind();
+                    _lanReminder.Start();
+                    Remind();
                     await peer.RestoreAsync();
                 }
             }

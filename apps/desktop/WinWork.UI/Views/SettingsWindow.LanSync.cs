@@ -259,7 +259,7 @@ public partial class SettingsWindow
                                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) await model.RemoveDeviceAsync(device);
                         });
                         AutomationProperties.SetName(remove, "Remove " + device.Name);
-                        var text = Line($"{device.Name} ({PeerSyncClient.Platform(device.Platform)}), paired {device.PairedAtUtc.ToLocalTime():g}");
+                        var text = Line(LanSyncModel.Describe(device));
                         text.VerticalAlignment = VerticalAlignment.Center; text.Margin = new Thickness(0, 0, 12, 8);
                         devices.Children.Add(Row(text, remove));
                     }

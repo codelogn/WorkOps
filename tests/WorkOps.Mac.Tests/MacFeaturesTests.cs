@@ -149,23 +149,21 @@ public class MacFeaturesTests
     public void SyncStatus_LightAndWording()
     {
         var now = new DateTime(2026, 12, 22, 15, 0, 0, DateTimeKind.Utc);
-        DateTime Local(DateTime t) => t; // Keep the test independent of the machine's time zone.
-        Assert.Equal(SyncLight.Off, SyncStatusDisplay.For(false, false, "Not paired", null, now, Local).Light);
+        Assert.Equal(SyncLight.Off, SyncStatusDisplay.For(false, false, "Not paired", null, now).Light);
         Assert.Equal((SyncLight.Green, "Sharing on the local network"),
-            Pick(SyncStatusDisplay.For(false, true, "Not paired", null, now, Local)));
+            Pick(SyncStatusDisplay.For(false, true, "Not paired", null, now)));
         Assert.Equal((SyncLight.Green, "Last synced just now"),
-            Pick(SyncStatusDisplay.For(true, false, "Up to date", now.AddSeconds(-20), now, Local)));
-        Assert.Equal((SyncLight.Green, "Last synced 7 min ago"),
-            Pick(SyncStatusDisplay.For(true, false, "Up to date: sent 1, received 2", now.AddMinutes(-7), now, Local)));
-        Assert.Equal((SyncLight.Amber, "Conflicts to review · Last synced 2 min ago"),
-            Pick(SyncStatusDisplay.For(true, false, "2 conflict(s) to review; nothing new to copy", now.AddMinutes(-2), now, Local)));
+            Pick(SyncStatusDisplay.For(true, false, "Up to date", now.AddSeconds(-20), now)));
+        Assert.Equal((SyncLight.Green, "Last synced 7 minutes ago"),
+            Pick(SyncStatusDisplay.For(true, false, "Up to date: sent 1, received 2", now.AddMinutes(-7), now)));
+        Assert.Equal((SyncLight.Amber, "Conflicts to review · Last synced 2 minutes ago"),
+            Pick(SyncStatusDisplay.For(true, false, "2 conflict(s) to review; nothing new to copy", now.AddMinutes(-2), now)));
         Assert.Equal((SyncLight.Red, "Sync failed · Not synced yet"),
-            Pick(SyncStatusDisplay.For(true, false, "Sync failed: host unreachable", null, now, Local)));
+            Pick(SyncStatusDisplay.For(true, false, "Sync failed: host unreachable", null, now)));
         Assert.Equal((SyncLight.Amber, "Waiting for the first sync"),
-            Pick(SyncStatusDisplay.For(true, false, "Paired; press Sync now", null, now, Local)));
-        Assert.StartsWith("🟢 ", SyncStatusDisplay.For(true, false, "Up to date", now, now, Local).MenuText);
-        Assert.StartsWith("at ", SyncStatusDisplay.Ago(now.AddHours(-3), now, Local));
-        Assert.StartsWith("on ", SyncStatusDisplay.Ago(now.AddDays(-2), now, Local));
+            Pick(SyncStatusDisplay.For(true, false, "Paired; press Sync now", null, now)));
+        Assert.StartsWith("🟢 ", SyncStatusDisplay.For(true, false, "Up to date", now, now).MenuText);
+        Assert.Equal((SyncLight.Green, "Last synced 4 days ago"), Pick(SyncStatusDisplay.For(true, false, "Last sync went well", now.AddDays(-4), now)));
         static (SyncLight, string) Pick(SyncStatusDisplay d) => (d.Light, d.Text);
     }
 

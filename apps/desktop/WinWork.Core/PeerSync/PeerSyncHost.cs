@@ -33,6 +33,8 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
     public PeerPairingDesk Pairing { get; } = new();
     /// <summary>Raised (on a server thread) after a paired device's changes were stored here.</summary>
     public event Action? ChangesReceived;
+    /// <summary>Raised (on a server thread) with the device's key hash after it fetched changes, the last step of its sync.</summary>
+    internal event Action<string>? DeviceSynced;
     private bool Knows(string key) => PeerApiKey.Verify(key, _keyHash) || _deviceKeyHashes.Any(hash => PeerApiKey.Verify(key, hash));
     /// <summary>
     /// Seals the host's saved server passwords with the caller's (already verified) API key, or returns null
@@ -105,7 +107,12 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
                 ctx.Response.Headers.CacheControl = "no-store";
                 await result.ExecuteAsync(ctx);
             });
-            app.MapPost("/api/sync/pull", (HttpContext ctx) => RespondAsync(ctx, async () => await store.PullAsync(await Read(ctx))));
+            app.MapPost("/api/sync/pull", (HttpContext ctx) => RespondAsync(ctx, async () =>
+            {
+                var changes = await store.PullAsync(await Read(ctx));
+                DeviceSynced?.Invoke(PeerApiKey.Hash(ctx.Request.Headers["X-WorkOps-Api-Key"].ToString()));
+                return changes;
+            }));
             app.MapPost("/api/sync/push", (HttpContext ctx) => RespondAsync(ctx, async () =>
             {
                 var body = await Read(ctx); RequireLock(PeerSyncStore.Client(body));

@@ -10,7 +10,7 @@ using WinWork.Core.Services;
 namespace WinWork.Core.PeerSync;
 
 /// <summary>A device this one allowed to sync. Only a hash of its key is kept.</summary>
-public sealed record PeerDevice(string Id, string Name, string Platform, string KeyHash, DateTime PairedAtUtc);
+public sealed record PeerDevice(string Id, string Name, string Platform, string KeyHash, DateTime PairedAtUtc, DateTime? LastSyncUtc = null);
 
 public sealed record PeerHostInfo(bool Enabled, bool Running, int Port, string InstanceName, string InstanceId, string Fingerprint, string? Error);
 
@@ -63,6 +63,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
             // public hello's 64-character platform bound. Advertise a compact OS/arch ID.
             var hello = new PeerHello(instanceName.Trim(), id!, Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown", RuntimeInformation.RuntimeIdentifier, PeerCertificatePin.GetFingerprint(_certificate));
             host.UpdateDeviceKeys((await ReadDevicesAsync(settings)).Select(d => d.KeyHash));
+            host.DeviceSynced -= NoteSync; host.DeviceSynced += NoteSync;
             await host.StartAsync(port, hash!, hello, _certificate);
             await Save(settings.SetSettingAsync("PeerSync.Port", port));
             await Save(settings.SetSettingAsync("PeerSync.InstanceName", instanceName.Trim()));
@@ -153,6 +154,31 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
         if (string.IsNullOrWhiteSpace(json)) return [];
         try { return System.Text.Json.JsonSerializer.Deserialize<List<PeerDevice>>(json) ?? []; }
         catch (System.Text.Json.JsonException) { return []; } // Unreadable: nobody is trusted until paired again.
+    }
+
+    /// <summary>Raised (on a server thread) after a device's last sync was noted.</summary>
+    public event Action? DevicesChanged;
+    private void NoteSync(string keyHash) => _ = Task.Run(() => NoteSyncAsync(keyHash));
+
+    private async Task NoteSyncAsync(string keyHash)
+    {
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                using var scope = scopes.CreateScope(); var settings = Settings(scope);
+                var devices = await ReadDevicesAsync(settings); var now = DateTime.UtcNow;
+                var at = devices.FindIndex(d => d.KeyHash == keyHash);
+                // One sync can fetch several times: note it once.
+                if (at < 0 || now - devices[at].LastSyncUtc < TimeSpan.FromSeconds(5)) return;
+                devices[at] = devices[at] with { LastSyncUtc = now };
+                await SaveDevicesAsync(settings, devices);
+            }
+            finally { _gate.Release(); }
+            DevicesChanged?.Invoke();
+        }
+        catch (Exception ex) { PeerSyncLog.Error("sync", "Noting a device's last sync", ex); } // Informational only.
     }
 
     /// <summary>Devices that may sync with this one.</summary>

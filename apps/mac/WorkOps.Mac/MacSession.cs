@@ -49,7 +49,7 @@ public sealed class MacSession : IDisposable
         _notifications = workspace.Toasts;
         _notifications.SetCustomNotificationHandler((title, message) =>
         {
-            _overlay?.Close(); _syncClock.Stop(); _overlay = new NotificationOverlay(title, message); _overlay.Show();
+            _overlay?.Close(); _overlay = new NotificationOverlay(title, message); _overlay.Show();
         }); _tray = new(process, _notifications);
         Main = new(workspace);
         Main.IsEnabled = false;
@@ -183,6 +183,8 @@ public sealed class MacSession : IDisposable
         try
         {
             var sync = _workspace.PeerSync;
+            // Sync is on demand: after a few days without one, say so (at most once a day).
+            if (_ready && await sync.Client.TakeReminderAsync(DateTime.UtcNow) is { } reminder) _notifications.ShowReminder("LAN sync", reminder);
             var sharing = !sync.IsPaired && (await sync.GetInfoAsync()).Running;
             _tray.SetSyncStatus(Sync.SyncStatusDisplay.For(sync.IsPaired, sharing, sync.Status, sync.LastSync, DateTime.UtcNow), sync.IsPaired);
         }
@@ -403,7 +405,7 @@ public sealed class MacSession : IDisposable
     private void Exit() { _exiting = true; _desktop.Shutdown(); }
     public void Dispose()
     {
-        _exiting = true; _workspace.Changed -= OnWorkspaceChanged;
+        _exiting = true; _syncClock.Stop(); _workspace.Changed -= OnWorkspaceChanged;
         _overlay?.Close();
         _hotkeys.Dispose(); _tray.Dispose(); _notifications.Dispose();
         // Stop the local whiteboard server off the UI thread so its shutdown can never wait on the dispatcher.
