@@ -1094,6 +1094,17 @@
                     <StackPanel x:Name="SidebarBottomPanel" Grid.Row="2" Margin="0,4,0,0">
                         <Rectangle Height="1" Fill="#22FFFFFF" Margin="8,0,8,4"/>
 
+                        <Button x:Name="SidebarShareFilesBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Share files with your paired computers" Click="ShareFiles_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📡" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarShareFilesLbl" Text="Share files" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
                         <Button x:Name="SidebarExportBtn" Style="{StaticResource ModernButtonStyle}"
                                 Height="36" Padding="0" Margin="2,1"
                                 HorizontalContentAlignment="Left"

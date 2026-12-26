@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using WinWork.Core.FileSharing;
 using WinWork.Core.Services;
 using WinWork.Models;
 using WorkOps.Mac.Platform;
@@ -28,6 +29,7 @@ public sealed class MacSession : IDisposable
     private HotNavsWindow? _hotNavs;
     private TransferWindow? _transfer;
     private TimesWindow? _times;
+    private FileShareWindow? _files;
     private readonly Dictionary<int, Window> _itemWindows = new();
     private MacBoardServer? _boards;
     private SearchWindow? _search;
@@ -65,6 +67,7 @@ public sealed class MacSession : IDisposable
         Main.HotNavsRequested += () => _ = Main.Run(ShowHotNavsAsync);
         Main.TransferRequested += () => _ = Main.Run(ShowTransferAsync);
         Main.TimesRequested += () => _ = Main.Run(ShowTimesAsync);
+        Main.FilesRequested += () => _ = Main.Run(ShowFilesAsync);
         Main.ItemWindowRequested += OpenItemWindowAsync;
         Main.Closing += (_, e) =>
         {
@@ -77,6 +80,7 @@ public sealed class MacSession : IDisposable
         _tray.QuickNotesRequested = () => _ = Main.Run(ShowNotesAsync);
         _tray.SearchRequested = () => _ = Main.Run(ShowSearchAsync);
         _tray.SyncNowRequested = () => _ = Main.Run(async () => { await _workspace.PeerSync.SyncNowAsync(); await UpdateSyncStatusAsync(); });
+        _tray.FilesRequested = () => _ = Main.Run(ShowFilesAsync);
         _tray.SettingsRequested = () => _ = Main.Run(ShowSettingsAsync);
         _tray.TodosRequested = () => _ = Main.Run(ShowTodosAsync);
         _tray.NotificationsRequested = () => _ = Main.Run(ShowNotificationsAsync);
@@ -89,6 +93,7 @@ public sealed class MacSession : IDisposable
             _ = Main.Run(name == SearchHotkey ? ShowSearchAsync : ShowNotesAsync));
         _workspace.PeerSync.StatusChanged += () => Dispatcher.UIThread.Post(() => _ = UpdateSyncStatusAsync());
         _workspace.PeerSync.Manager.Pairing.Changed += () => Dispatcher.UIThread.Post(ShowPairingQuestion);
+        _workspace.Files.Engine.Arrived += arrival => _notifications.ShowReminder(FileShareText.Title, FileShareText.Arrival(arrival, _workspace.Files.Engine.ReceiveFolder));
         _syncClock.Tick += (_, _) => _ = UpdateSyncStatusAsync(); // Keeps "3 min ago" current.
         _workspace.Changed += OnWorkspaceChanged;
     }
@@ -108,6 +113,8 @@ public sealed class MacSession : IDisposable
             await ApplyAsync(preferences, startup: true);
             try { await _workspace.PeerSync.RestoreAsync(); }
             catch (Exception ex) { Main.Status.Text = "LAN sync could not start: " + ex.Message; }
+            try { await _workspace.Files.StartAsync(); }
+            catch (Exception ex) { Main.Status.Text = "File sharing could not start: " + ex.Message; }
             _workspace.StartReminders();
             await UpdateSyncStatusAsync();
             _syncClock.Start();
@@ -285,6 +292,8 @@ public sealed class MacSession : IDisposable
     public Task ShowTagsAsync() => ShowToolAsync(_tags, () => new TagsWindow(_workspace), w => _tags = w, w => w.RefreshAsync());
     public Task ShowHotNavsAsync() => ShowToolAsync(_hotNavs, () => new HotNavsWindow(_workspace), w => _hotNavs = w, w => w.RefreshAsync());
     public Task ShowTimesAsync() => ShowToolAsync(_times, () => new TimesWindow(_workspace), w => _times = w, w => w.RefreshAsync());
+    /// <summary>Share files between paired computers.</summary>
+    public Task ShowFilesAsync() => ShowToolAsync(_files, () => new FileShareWindow(_workspace.Files, _workspace.RevealAsync), w => _files = w);
     public async Task ShowTransferAsync()
     {
         var folder = await _workspace.ReadSettingAsync("BackupFolder");
@@ -397,7 +406,7 @@ public sealed class MacSession : IDisposable
         _settings?.ApplyAppearance(preferences);
         _todos?.ApplyAppearance(preferences); _history?.ApplyAppearance(preferences);
         _tags?.ApplyAppearance(preferences); _hotNavs?.ApplyAppearance(preferences);
-        _transfer?.ApplyAppearance(preferences); _times?.ApplyAppearance(preferences);
+        _transfer?.ApplyAppearance(preferences); _times?.ApplyAppearance(preferences); _files?.ApplyAppearance(preferences);
         GlassWindow.ApplyAppearanceTo(_desktop.Windows, preferences);
     }
     private async Task ApplyAsync(MacPreferences preferences, bool startup = false)

@@ -46,6 +46,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Local Browser Bridge API, developer reference: [dev/BROWSER_BRIDGE.md](dev/BROWSER_BRIDGE.md)
 
 - **[LAN sync](user/LAN_SYNC.md)** — Sync your Windows and Mac computers on one network
+- **[Share files](user/SHARE_FILES.md)** — Send files, a shelf and a shared folder between paired computers
 - **[Remote API Sync Guide](user/SYNC_USER_GUIDE.md)** — Storage modes and sync
   - Local Only, Remote Only, Local + Sync (hybrid)
   - Setup, conflict resolution, auto-sync
@@ -105,6 +106,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Prerequisites, build/test commands, repo layout
   - Pull request guidelines
 
+- **[File sharing](dev/FILE_SHARING.md)** — How files move between paired devices
 - **[Sync Technical](dev/SYNC_TECHNICAL.md)** — Sync system internals
   - Storage modes and DI wiring
   - Sync tracking, server locking, conflict resolution

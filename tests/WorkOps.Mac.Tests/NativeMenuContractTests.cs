@@ -139,7 +139,7 @@ public class NativeMenuContractTests
 
         var headers = tray.Menu.Items.Select(i => i is NativeMenuItemSeparator ? "—" : ((NativeMenuItem)i).Header).ToArray();
         Assert.Equal(["⚪ LAN sync off", "Sync now", "—", "Hotnavs", "—", "WorkOps", "—", "Hotclicks", "—", "Search WorkOps", "—", "Tools", "—",
-            "Hotnavs Manager", "Quick Notes", "Open Main Window", "Quick Launch", "—", "Calendar", "—",
+            "Hotnavs Manager", "Quick Notes", "Share files", "Open Main Window", "Quick Launch", "—", "Calendar", "—",
             "Settings…", "—", "Quit WorkOps"], headers);
         NativeMenu Sub(NativeMenu m, string h) => m.Items.OfType<NativeMenuItem>().Single(i => i.Header == h).Menu!;
         Assert.Equal("GitHub", Sub(Sub(tray.Menu, "WorkOps"), "Bookmarks").Items.OfType<NativeMenuItem>().Single().Header);

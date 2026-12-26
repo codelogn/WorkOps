@@ -62,7 +62,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
             // Darwin's OSDescription includes the full kernel build and exceeds the
             // public hello's 64-character platform bound. Advertise a compact OS/arch ID.
             var hello = new PeerHello(instanceName.Trim(), id!, Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown", RuntimeInformation.RuntimeIdentifier, PeerCertificatePin.GetFingerprint(_certificate));
-            host.UpdateDeviceKeys((await ReadDevicesAsync(settings)).Select(d => d.KeyHash));
+            host.UpdateDevices(await ReadDevicesAsync(settings));
             host.DeviceSynced -= NoteSync; host.DeviceSynced += NoteSync;
             await host.StartAsync(port, hash!, hello, _certificate);
             await Save(settings.SetSettingAsync("PeerSync.Port", port));
@@ -191,7 +191,7 @@ public sealed class PeerSyncManager(IServiceScopeFactory scopes, IStorageConfigu
     private async Task SaveDevicesAsync(ISettingsService settings, List<PeerDevice> devices)
     {
         await Save(settings.SetSettingAsync(DevicesKey, System.Text.Json.JsonSerializer.Serialize(devices)));
-        host.UpdateDeviceKeys(devices.Select(d => d.KeyHash));
+        host.UpdateDevices(devices);
     }
 
     /// <summary>The person pressed Allow: back up this library, then give the device its own key.</summary>
