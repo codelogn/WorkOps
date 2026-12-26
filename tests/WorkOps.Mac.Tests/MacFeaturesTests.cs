@@ -134,6 +134,139 @@ public class MacFeaturesTests
         Assert.Equal(bundle, MacLoginItem.BundlePath(baseDirectory));
 
     [Fact]
+    public void LoginItem_FollowsAMovedAppButNeverTakesOverAWorkingOne()
+    {
+        var directory = TempDir();
+        try
+        {
+            string Bundle(string name) => Path.Combine(directory, name, "WorkOps.app");
+            MacLoginItem Running(string name) => new(directory, Path.Combine(Bundle(name), "Contents", "MacOS") + "/");
+            string? Recorded() => MacLoginItem.RecordedProgram(File.ReadAllText(Running("new & improved").PlistPath));
+            Directory.CreateDirectory(Bundle("old"));
+            Assert.False(Running("old").RepairIfMoved()); // Off stays off.
+            Assert.False(Running("old").IsEnabled);
+
+            Running("old").SetEnabled(true);
+            Assert.False(Running("new & improved").RepairIfMoved()); // The recorded copy still exists.
+            Assert.Equal(Bundle("old"), Recorded());
+
+            Directory.Delete(Bundle("old"));
+            Assert.False(new MacLoginItem(directory, "/dev/build").RepairIfMoved()); // A development run never takes it.
+            Assert.False(new MacLoginItem(directory, "/Volumes/WorkOps/WorkOps.app/Contents/MacOS/").RepairIfMoved());
+            Assert.Equal(Bundle("old"), Recorded());
+            Assert.True(Running("new & improved").RepairIfMoved());
+            Assert.Equal(Bundle("new & improved"), Recorded());
+            Assert.Contains("--background", File.ReadAllText(Running("old").PlistPath));
+
+            File.WriteAllText(Running("old").PlistPath, "not a plist");
+            Directory.CreateDirectory(Bundle("old"));
+            Assert.True(Running("old").RepairIfMoved());
+            Assert.Equal(Bundle("old"), Recorded());
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [Theory]
+    [InlineData("/Volumes/WorkOps/WorkOps.app/Contents/MacOS/", true)]
+    [InlineData("/Volumes/WorkOps 1/WorkOps.app/Contents/MacOS/", true)]
+    [InlineData("/private/var/folders/x/T/AppTranslocation/1-2/d/WorkOps.app/Contents/MacOS/", true)]
+    [InlineData("/Volumes/WorkOpsDisk/WorkOps.app/Contents/MacOS/", false)]
+    [InlineData("/Applications/WorkOps.app/Contents/MacOS/", false)]
+    [InlineData("/Users/me/src/bin/Debug/net9.0/", false)]
+    public void LoginItem_RefusesCopiesThatAreGoneAfterARestart(string baseDirectory, bool temporary)
+    {
+        Assert.Equal(temporary, MacLoginItem.IsTemporaryLocation(baseDirectory));
+        if (!temporary) return;
+        var directory = TempDir();
+        try
+        {
+            var item = new MacLoginItem(directory, baseDirectory);
+            Assert.Contains("Applications", Assert.Throws<InvalidOperationException>(() => item.SetEnabled(true)).Message);
+            Assert.False(item.IsEnabled);
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task Settings_LoginItemThatCannotBeSetUp_DoesNotStayTicked()
+    {
+        var directory = TempDir();
+        try
+        {
+            using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            var settings = new SettingsWindow(workspace, await workspace.ReadPreferencesAsync(), _ => Task.CompletedTask,
+                loginItem: new MacLoginItem(directory, "/Volumes/WorkOps/WorkOps.app/Contents/MacOS/"));
+            settings.Show();
+            Dispatcher.UIThread.RunJobs();
+            var login = settings.GetLogicalDescendantsOfType<CheckBox>().Single(c => c.Name == "StartAtLogin");
+            login.IsChecked = true;
+            Assert.False(login.IsChecked);
+            Assert.Contains("Drag WorkOps to Applications", settings.Status.Text);
+            settings.Close();
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartAtLogin_ShowsTheMenuBarIconAndNoWindow_OrTheWindowWhenTheIconIsOff(bool iconEnabled)
+    {
+        var directory = TempDir();
+        try
+        {
+            var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            await workspace.SetSettingAsync("Mac.Tray.Enabled", iconEnabled ? "true" : "false");
+            using var session = Session(workspace, directory);
+            await session.Main.Run(session.InitializeAsync);
+            Assert.Equal(iconEnabled, session.IsMenuBarIconVisible);
+            Assert.Equal(!iconEnabled, session.Main.IsVisible);
+            Assert.True(session.Main.IsEnabled);
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task StartAtLogin_StillShowsTheMenuBarIcon_WhenLanSyncCannotStart()
+    {
+        var directory = TempDir();
+        try
+        {
+            var path = Path.Combine(directory, "workops.db");
+            File.WriteAllText(path + ".peer.json", "{ damaged");
+            using var session = Session(new MacWorkspace(path, new FakeProcess()), directory);
+            await session.Main.Run(session.InitializeAsync);
+            Assert.True(session.IsMenuBarIconVisible);
+            Assert.False(session.Main.IsVisible);
+            Assert.StartsWith("LAN sync could not start", session.Main.Status.Text);
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task StartAtLogin_ShowsTheWindowWithTheReason_WhenTheLibraryCannotOpen()
+    {
+        var directory = TempDir();
+        try
+        {
+            var path = Path.Combine(directory, "workops.db");
+            File.WriteAllText(path, "This is not a SQLite database, so WorkOps cannot open it at login.");
+            using var session = Session(new MacWorkspace(path, new FakeProcess()), directory);
+            await session.Main.Run(session.InitializeAsync);
+            Assert.True(session.Main.IsVisible); // Before, nothing at all showed: no icon and no window.
+            Assert.True(session.Main.IsEnabled);
+            Assert.False(string.IsNullOrEmpty(session.Main.Status.Text));
+        }
+        finally { Cleanup(directory); }
+    }
+
+    private static MacSession Session(MacWorkspace workspace, string directory) =>
+        new(new Avalonia.Controls.ApplicationLifetimes.ClassicDesktopStyleApplicationLifetime(), workspace, new FakeProcess(),
+            new MacLoginItem(directory, "/Applications/WorkOps.app/Contents/MacOS/")) { StartHidden = true };
+
+    [Fact]
     public void LoginItem_DevelopmentBuildRunsItsExecutableAndEscapesXml()
     {
         Assert.Equal(["/dev/build/WorkOps.Mac", "--background"], MacLoginItem.ProgramArguments("/dev/build"));

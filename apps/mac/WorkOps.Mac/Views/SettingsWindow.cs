@@ -69,7 +69,7 @@ public sealed class SettingsWindow : GlassWindow
             IsChecked = loginItem?.IsEnabled == true, IsEnabled = loginItem != null, Name = "StartAtLogin" };
         login.IsCheckedChanged += (_, _) =>
         {
-            if (loginItem == null) return;
+            if (loginItem == null || login.IsChecked == loginItem.IsEnabled) return;
             try
             {
                 loginItem.SetEnabled(login.IsChecked == true);
@@ -78,7 +78,11 @@ public sealed class SettingsWindow : GlassWindow
                     ? "WorkOps will start in the menu bar when you log in. macOS lists it under Login Items."
                     : "WorkOps will no longer start when you log in.";
             }
-            catch (Exception ex) { Status.Text = "Login item not changed: " + ex.Message; Status.Classes.Add("error"); }
+            catch (Exception ex)
+            {
+                login.IsChecked = loginItem.IsEnabled; // Never leave it ticked when nothing was set up.
+                Status.Text = "Login item not changed: " + ex.Message; Status.Classes.Add("error");
+            }
         };
         var path = Ui.Input("Absolute folder path for a new Hot Nav");
         var addNav = Ui.Button("Add Hot Nav folder", () => _ = Run(async () =>
@@ -105,7 +109,7 @@ public sealed class SettingsWindow : GlassWindow
         [
             new("General", Icons.Settings, "start login launch startup menu bar tray hot nav folder background", Page("General",
                 Ui.Text("Startup", 17), login,
-                Ui.Text("WorkOps opens quietly in the menu bar, so its shortcuts, reminders and shared library are always there. macOS lists it under System Settings → General → Login Items.", 12, Ui.Muted),
+                Ui.Text("WorkOps opens quietly in the menu bar, so its shortcuts, reminders and shared library are always there. macOS lists it under System Settings → General → Login Items; if WorkOps doesn't start although this is on, check that it is allowed there.", 12, Ui.Muted),
                 Ui.Rule(), Ui.Text("Menu bar", 17), tray,
                 Ui.Text("The menu bar icon shows a sync light and when this Mac last synced.", 12, Ui.Muted),
                 Ui.Rule(), Ui.Text("Hot Navs", 17), path, addNav,

@@ -35,7 +35,7 @@ public sealed class MacSession : IDisposable
     private SearchWindow? _search;
     private readonly Queue<ShareRequest> _shares = new();
     private bool _sharing;
-    private readonly MacLoginItem _login = new();
+    private readonly MacLoginItem _login;
     private readonly DispatcherTimer _syncClock = new() { Interval = TimeSpan.FromSeconds(30) };
     public const string QuickNotesHotkey = "QuickNotes";
     public const string SearchHotkey = "Search";
@@ -44,10 +44,12 @@ public sealed class MacSession : IDisposable
     private bool _ready;
     private bool _exiting;
     public MainWindow Main { get; }
+    public bool IsMenuBarIconVisible => _tray.IsVisible;
 
-    public MacSession(IClassicDesktopStyleApplicationLifetime desktop, MacWorkspace workspace, IMacProcess process)
+    public MacSession(IClassicDesktopStyleApplicationLifetime desktop, MacWorkspace workspace, IMacProcess process,
+        MacLoginItem? login = null)
     {
-        _desktop = desktop; _workspace = workspace; _process = process;
+        _desktop = desktop; _workspace = workspace; _process = process; _login = login ?? new();
         _notifications = workspace.Toasts;
         _notifications.SetCustomNotificationHandler((title, message) =>
         {
@@ -101,14 +103,18 @@ public sealed class MacSession : IDisposable
         try
         {
             await _workspace.InitializeAsync();
+            var preferences = await _workspace.ReadPreferencesAsync();
+            // The icon comes first: after a start at login it is all there is to see, so nothing below may delay it.
+            _tray.Initialize("WorkOps");
+            if (preferences.TrayEnabled) _tray.Show();
+            try { _login.RepairIfMoved(); }
+            catch (Exception) { /* Only the next login depends on it; Settings reports problems when it is changed. */ }
+            await Main.RefreshAsync();
+            await ApplyAsync(preferences, startup: true);
             try { await _workspace.PeerSync.RestoreAsync(); }
             catch (Exception ex) { Main.Status.Text = "LAN sync could not start: " + ex.Message; }
             try { await _workspace.Files.StartAsync(); }
             catch (Exception ex) { Main.Status.Text = "File sharing could not start: " + ex.Message; }
-            _tray.Initialize("WorkOps");
-            var preferences = await _workspace.ReadPreferencesAsync();
-            await Main.RefreshAsync();
-            await ApplyAsync(preferences, startup: true);
             _workspace.StartReminders();
             await UpdateSyncStatusAsync();
             _syncClock.Start();
@@ -118,6 +124,12 @@ public sealed class MacSession : IDisposable
             _ = ShowNextShareAsync(); // Anything shared while WorkOps was starting.
             if (!StartHidden) await OfferSampleDataAsync();
             await OpenAtLaunchAsync();
+        }
+        catch (Exception)
+        {
+            // Started at login there is no window, and maybe no icon yet: show the window, which says what went wrong.
+            if (StartHidden) ShowMain();
+            throw;
         }
         finally
         {
