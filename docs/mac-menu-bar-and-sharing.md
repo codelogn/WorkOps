@@ -9,7 +9,12 @@ Settings → General → **Start WorkOps when you log in** writes a per-user Lau
 `--background`: no main window, just the menu bar icon, so shortcuts and a shared library stay available.
 macOS 13+ lists it under System Settings → General → Login Items, where you can also switch
 it off. The setting is that file, so it stays on this Mac and never syncs. If the menu bar
-icon is turned off, a background start still shows the main window.
+icon is turned off, a background start still shows the main window. It also does when WorkOps
+can't start properly, so the window can say why.
+
+It is off until you turn it on. Turn it on from the copy in Applications: a copy running from the
+disk image is gone after a restart, so WorkOps refuses there. If you move WorkOps later, open it
+once from its new place and the login item follows it.
 
 The top of the menu bar menu shows LAN sync at a glance:
 
