@@ -21,8 +21,8 @@ public sealed class FileEngine : IDisposable
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _preparing = new(1, 1);
     private readonly List<(string From, string Path)> _arrivals = [];
-    private readonly Timer _announce;
-    private readonly Timer _save;
+    private readonly System.Threading.Timer _announce;
+    private readonly System.Threading.Timer _save;
     private bool _dirty;
     private string _receiveFolder;
     private PartialFiles _partials;

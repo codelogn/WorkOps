@@ -68,7 +68,6 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         _syncNowItem = Item("Sync now", () => SyncNowRequested?.Invoke());
         _syncNowItem.IsVisible = _syncPaired;
         items.Add(_syncNowItem);
-        items.Add(Item("Share files…", () => FilesRequested?.Invoke()));
         items.Add(new NativeMenuItemSeparator());
         var navMenu = new NativeMenu();
         foreach (var nav in hotnavs.OrderBy(n => n.SortOrder))
@@ -110,6 +109,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         // Hot navs are managed in Settings on the Mac.
         items.Add(Item("Hotnavs Manager", () => SettingsRequested?.Invoke()));
         items.Add(Item("Quick Notes", () => QuickNotesRequested?.Invoke()));
+        items.Add(Item("Share files", () => FilesRequested?.Invoke()));
         items.Add(Item("Open Main Window", () => ShowMainWindow?.Invoke(this, EventArgs.Empty)));
 
         var quick = new NativeMenu();

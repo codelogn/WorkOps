@@ -9,7 +9,7 @@ Windows app needs the Pro edition.
 1. Pair your computers in **Settings → LAN sync**, if you haven't yet.
 2. On **each** computer, open **Share files** and tick **Share files with my paired devices**.
    - **Windows:** the 📡 button in the main window's sidebar, or **Share files** in the tray menu.
-   - **Mac:** **Share files** in the sidebar, or **Share files…** in the menu bar.
+   - **Mac:** **Share files** in the sidebar, or in the menu bar menu.
 
 The line at the top says whether the other computer is connected and, if not, what to do.
 

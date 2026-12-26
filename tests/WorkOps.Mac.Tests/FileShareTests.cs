@@ -129,7 +129,9 @@ public sealed class FileShareTests : IDisposable
             var words = window.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text ?? "").ToArray();
             foreach (var expected in new[] { "Connected to Host", "Holiday plan.pdf", "Budget.xlsx", "Contract.docx", "Photos", "Up to date: 0 files." }) Assert.Contains(expected, words);
             Button Find(string label) => window.GetLogicalDescendants().OfType<Button>().First(b => b.Content as string == label && b.IsVisible);
-            Find("Show in Finder").RaiseEvent(new(Button.ClickEvent));
+            // The button in the received file's own row.
+            window.GetLogicalDescendants().OfType<TextBlock>().First(t => t.Text == "Holiday plan.pdf").GetLogicalAncestors().OfType<DockPanel>().First()
+                .GetLogicalDescendants().OfType<Button>().Single(b => b.Content as string == "Show in Finder").RaiseEvent(new(Button.ClickEvent));
             Assert.Equal(Folder("mac-received/Holiday plan.pdf"), revealed);
             Find("Take off").RaiseEvent(new(Button.ClickEvent));
             Assert.Empty(pair.Mac.Files.Engine.Shelf());

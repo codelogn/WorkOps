@@ -35,7 +35,7 @@ public sealed class SharedFolder : IDisposable
     internal static TimeSpan SettleTime = TimeSpan.FromSeconds(2);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _cacheFile;
-    private readonly Timer _settle;
+    private readonly System.Threading.Timer _settle;
     private Dictionary<string, SharedFile> _known = new(StringComparer.Ordinal); // By key, from the last scan.
     private FolderListing? _last;
     private FileSystemWatcher? _watcher;
