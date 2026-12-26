@@ -26,16 +26,20 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
     public string? LastError { get; private set; }
     public string? BaseUrl { get; private set; }
     public void UpdateKeyHash(string hash) => _keyHash = hash;
-    private IReadOnlyList<string> _deviceKeyHashes = [];
+    private IReadOnlyList<PeerDevice> _devices = [];
     /// <summary>One key per paired device, so removing one device leaves the others working.</summary>
-    public void UpdateDeviceKeys(IEnumerable<string> hashes) => _deviceKeyHashes = hashes.ToArray();
+    public void UpdateDevices(IEnumerable<PeerDevice> devices) => _devices = devices.ToArray();
+    /// <summary>The paired device this key was given to; null for the older key that devices shared.</summary>
+    internal PeerDevice? DeviceFor(string key) => _devices.FirstOrDefault(d => PeerApiKey.Verify(key, d.KeyHash));
+    /// <summary>Adds the file sharing routes, behind this host's checks. Set before sharing starts.</summary>
+    internal Action<WebApplication>? MapFiles { get; set; }
     /// <summary>Pairing requests waiting for an answer on this device's screen.</summary>
     public PeerPairingDesk Pairing { get; } = new();
     /// <summary>Raised (on a server thread) after a paired device's changes were stored here.</summary>
     public event Action? ChangesReceived;
     /// <summary>Raised (on a server thread) with the device's key hash after it fetched changes, the last step of its sync.</summary>
     internal event Action<string>? DeviceSynced;
-    private bool Knows(string key) => PeerApiKey.Verify(key, _keyHash) || _deviceKeyHashes.Any(hash => PeerApiKey.Verify(key, hash));
+    private bool Knows(string key) => PeerApiKey.Verify(key, _keyHash) || DeviceFor(key) != null;
     /// <summary>
     /// Seals the host's saved server passwords with the caller's (already verified) API key, or returns null
     /// when the host has not turned on password sharing. Set by <see cref="PeerSyncManager"/>.
@@ -66,7 +70,8 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
             app.Use(async (ctx, next) =>
             {
                 await next(ctx);
-                if (PeerSyncLog.Enabled)
+                // One file is many requests: only the ones that went wrong say anything.
+                if (PeerSyncLog.Enabled && !(ctx.Request.Path.StartsWithSegments(FileSharing.FileRoutes.Root) && ctx.Response.StatusCode == 200))
                     PeerSyncLog.Write("host", $"{ctx.Connection.RemoteIpAddress?.MapToIPv4()} {ctx.Request.Method} {ctx.Request.Path} -> {ctx.Response.StatusCode}" +
                         ctx.Response.StatusCode switch { 401 => " (wrong or missing API key)", 403 => " (not a local network address)", 429 => " (too many wrong keys)", _ => "" });
             });
@@ -87,6 +92,7 @@ public sealed class PeerSyncHost(PeerSyncStore store) : IAsyncDisposable, IDispo
             });
             app.MapGet("/api/peer/hello", async (HttpContext ctx) => await Results.Json(hello).ExecuteAsync(ctx));
             MapPairing(app, hello.CertFingerprint);
+            MapFiles?.Invoke(app);
             app.MapGet("/api/peer/status", async (HttpContext ctx) => await Results.Json(hello).ExecuteAsync(ctx));
             app.MapGet("/api/sync/status", new RequestDelegate(StatusRoute));
             app.MapPost(PeerCredentialShare.Route, async (HttpContext ctx) =>
