@@ -76,6 +76,7 @@ public partial class MainWindow : Window
         RefreshFloatingBarButtonLabels();
         ApplyAppsFeatureGate();
         ApplyAiChatFeatureGate();
+        if (!WinWork.UI.Views.FileShareWindow.IsAvailable) SidebarShareFilesBtn.Visibility = Visibility.Collapsed;
         _ = OfferSampleDataIfFirstRunAsync();
     }
 
@@ -428,6 +429,8 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    private void ShareFiles_Click(object sender, RoutedEventArgs e) => WinWork.UI.Views.FileShareWindow.Open();
+
     private void Times_Click(object sender, RoutedEventArgs e)
     {
         // Reminders were merged into the unified "Tasks & Reminders" window.
@@ -753,6 +756,7 @@ public partial class MainWindow : Window
         SidebarFavsLbl.Visibility = visibility;
         SidebarRecentLbl.Visibility = visibility;
         SidebarExportLbl.Visibility = visibility;
+        SidebarShareFilesLbl.Visibility = visibility;
         SidebarImportLbl.Visibility = visibility;
         SidebarSettingsLbl.Visibility = visibility;
         SidebarExitLbl.Visibility = visibility;
@@ -2032,6 +2036,23 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>"Send to" for each paired computer, and the shelf. None while file sharing is off.</summary>
+    private List<MenuItem> SendMenuItems(string path, Func<string, RoutedEventHandler, bool, MenuItem> create)
+    {
+        if (WinWork.UI.Views.FileShareWindow.Service is not { Enabled: true } files) return [];
+        path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+        var there = System.IO.Path.IsPathFullyQualified(path) && (System.IO.File.Exists(path) || System.IO.Directory.Exists(path));
+        async void Do(Func<System.Threading.Tasks.Task> action)
+        {
+            try { await action(); WinWork.UI.Views.FileShareWindow.Open(); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, WinWork.Core.FileSharing.FileShareText.Title, MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+        var items = files.Peers().Select(peer => create($"📡 Send to {peer.Name}" + (peer.Online ? "" : " (when it connects)"),
+            (_, _) => Do(() => files.SendAsync([path], peer)), there)).ToList();
+        items.Add(create("📡 Put on the shelf", (_, _) => Do(() => files.Engine.ShelveAsync([path])), there));
+        return items;
+    }
+
     private void CreateContextMenuForTreeItem(TreeViewItem item, LinkTreeItemViewModel? dataContext)
     {
         if (dataContext == null) return;
@@ -2068,6 +2089,18 @@ public partial class MainWindow : Window
             contextMenu.Items.Add(CreateItem(
                 dataContext.Link.IsFavorite ? "⭐ Remove from Favorites" : "⭐ Add to Favorites",
                 ToggleFavorite_Click));
+        }
+
+        // The menu is built once per item, so who is paired and connected is read each time it opens.
+        if (dataContext.Link.Type is LinkType.FilePath or LinkType.FolderPath or LinkType.Application && !string.IsNullOrWhiteSpace(dataContext.Link.Url))
+        {
+            var at = contextMenu.Items.Count; var sendItems = new List<MenuItem>();
+            contextMenu.Opened += (_, _) =>
+            {
+                foreach (var old in sendItems) contextMenu.Items.Remove(old);
+                sendItems = SendMenuItems(dataContext.Link.Url!, (header, click, enabled) => CreateItem(header, click, enabled));
+                for (var i = 0; i < sendItems.Count; i++) contextMenu.Items.Insert(at + i, sendItems[i]);
+            };
         }
 
         contextMenu.Items.Add(new Separator());

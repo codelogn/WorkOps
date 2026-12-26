@@ -29,6 +29,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     public Action? WeatherRequested { get; set; }
     public Action? RecentRequested { get; set; }
     public Action? SyncNowRequested { get; set; }
+    public Action? FilesRequested { get; set; }
     private WorkOps.Mac.Sync.SyncStatusDisplay _sync = WorkOps.Mac.Sync.SyncStatusDisplay.For(false, false, "", null, DateTime.UtcNow);
     private bool _syncPaired;
     private NativeMenuItem? _syncItem;
@@ -67,6 +68,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         _syncNowItem = Item("Sync now", () => SyncNowRequested?.Invoke());
         _syncNowItem.IsVisible = _syncPaired;
         items.Add(_syncNowItem);
+        items.Add(Item("Share files…", () => FilesRequested?.Invoke()));
         items.Add(new NativeMenuItemSeparator());
         var navMenu = new NativeMenu();
         foreach (var nav in hotnavs.OrderBy(n => n.SortOrder))
@@ -251,7 +253,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         _icon?.Dispose(); _icon = null;
         QuickNotesRequested = SearchRequested = SettingsRequested = TodosRequested =
-            NotificationsRequested = WeatherRequested = RecentRequested = SyncNowRequested = null;
+            NotificationsRequested = WeatherRequested = RecentRequested = SyncNowRequested = FilesRequested = null;
         OpenItemRequested = null;
     }
 }

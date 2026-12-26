@@ -39,6 +39,7 @@ public sealed class MainWindow : GlassWindow
     public event Action? TodosRequested;
     public event Action? NotificationsRequested;
     public event Action? TimesRequested;
+    public event Action? FilesRequested;
     public event Action? TagsRequested;
     public event Action? HotNavsRequested;
     public event Action? TransferRequested;
@@ -93,6 +94,7 @@ public sealed class MainWindow : GlassWindow
             Ui.IconButton(Icons.Timer, "Times", () => TimesRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Tag, "Tags", () => TagsRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Folder, "Hot Navs", () => HotNavsRequested?.Invoke(), "nav"),
+            Ui.IconButton(Icons.Share, "Share files", () => FilesRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Transfer, "Import & export", () => TransferRequested?.Invoke(), "nav"),
         } };
         var settings = Ui.IconButton(Icons.Settings, "Settings", () => SettingsRequested?.Invoke(), "nav");
@@ -324,7 +326,10 @@ public sealed class MainWindow : GlassWindow
         if (!string.IsNullOrWhiteSpace(link.Url) && MacLinkOpener.UsesUrl(link.Type))
             items.Add(Item(link.Type is LinkType.WebUrl or LinkType.WebView ? "Copy URL" : "Copy path", () => _ = Run(() => CopyTextAsync(link.Url!))));
         if (link.Type is LinkType.FilePath or LinkType.FolderPath or LinkType.Application && !string.IsNullOrWhiteSpace(link.Url))
+        {
             items.Add(Item("Show in Finder", () => _ = Run(() => _workspace.RevealAsync(link.Url!))));
+            if (_workspace.Files.Enabled) items.Add(ShareMenu(link.Url!));
+        }
         if (link.Type == LinkType.Server)
             items.Add(Item("Copy password", () => _ = Run(() => CopyPasswordAsync(link))));
         items.AddRange([
@@ -338,6 +343,20 @@ public sealed class MainWindow : GlassWindow
             Item("Refresh", () => _ = Run(RefreshAsync))
         ]);
         return new ContextMenu { ItemsSource = items };
+    }
+
+    /// <summary>"Send to device": one entry per paired computer, and the shelf.</summary>
+    private MenuItem ShareMenu(string path)
+    {
+        var there = File.Exists(path) || Directory.Exists(path);
+        var choices = _workspace.Files.Peers().Select(peer => Item(peer.Online ? peer.Name : peer.Name + " (when it connects)", () => _ = Run(async () =>
+        {
+            var count = await _workspace.Files.SendAsync([path], peer);
+            Status.Text = $"Sending {WinWork.Core.FileSharing.FileShareText.Files(count)} to {peer.Name}. Share files shows how far it is.";
+        }))).Cast<Control>().ToList();
+        if (choices.Count > 0) choices.Add(new Separator());
+        choices.Add(Item("Put on the shelf", () => _ = Run(async () => { await _workspace.Files.Engine.ShelveAsync([path]); Status.Text = "It is on the shelf in Share files."; })));
+        return new MenuItem { Header = "Send to device", IsEnabled = there, ItemsSource = choices };
     }
 
     /// <summary>Menu for empty space in the list or tree: add, paste and refresh.</summary>

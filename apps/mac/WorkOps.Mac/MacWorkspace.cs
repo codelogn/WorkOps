@@ -9,6 +9,7 @@ using WinWork.Models;
 using WorkOps.Mac.Platform;
 using WorkOps.Mac.Sync;
 using WinWork.Core.PeerSync;
+using WinWork.Core.FileSharing;
 using WinWork.Core.Utils;
 
 namespace WorkOps.Mac;
@@ -32,6 +33,7 @@ public sealed partial class MacWorkspace : IDisposable
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     public string DatabasePath { get; }
     public MacPeerSync PeerSync { get; }
+    public FileShareService Files { get; }
     public MacNotifications Toasts { get; }
     private readonly ReminderService _reminders;
     public event EventHandler? Changed;
@@ -66,9 +68,12 @@ public sealed partial class MacWorkspace : IDisposable
         services.AddSingleton<PeerSyncManager>();
         services.AddSingleton<PeerDiscoveryService>();
         services.AddSingleton<PeerSyncClient>();
+        services.AddSingleton(FileSharePaths.Default(databasePath + ".files"));
+        services.AddSingleton<FileShareService>();
         services.AddSingleton<MacPeerSync>();
         _services = services.BuildServiceProvider();
         PeerSync = _services.GetRequiredService<MacPeerSync>();
+        Files = _services.GetRequiredService<FileShareService>(); // Before sharing starts, so its routes are there.
         Toasts = (MacNotifications)_services.GetRequiredService<IToastService>();
         _reminders = _services.GetRequiredService<ReminderService>();
         PeerSync.DataChanged += () => Changed?.Invoke(this, EventArgs.Empty);
@@ -403,5 +408,5 @@ public sealed partial class MacWorkspace : IDisposable
         return tags;
     }
     public static bool IsRichNote(string? content) => content?.TrimStart().StartsWith("UEsDB", StringComparison.Ordinal) == true;
-    public void Dispose() { _reminders.Stop(); PeerSync.Dispose(); _http.Dispose(); _services.Dispose(); _gate.Dispose(); }
+    public void Dispose() { _reminders.Stop(); Files.Dispose(); PeerSync.Dispose(); _http.Dispose(); _services.Dispose(); _gate.Dispose(); }
 }

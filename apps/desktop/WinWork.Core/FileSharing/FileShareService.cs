@@ -231,9 +231,6 @@ public sealed class FileShareService : IDisposable
 
     // ---- What a page does -----------------------------------------------------------------------------
 
-    /// <summary>Whether this device is paired at all, in either role.</summary>
-    public bool HasPairing => _host.IsRunning && Hub.Peers().Count > 0 || _client.IsPaired;
-
     /// <summary>The devices files can go to. A device that is off is listed too: files wait for it.</summary>
     public IReadOnlyList<FilePeer> Peers()
     {

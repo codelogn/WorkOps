@@ -585,6 +585,9 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 ### LAN sync
 **Settings > Data & Storage > LAN sync** (Pro) keeps your own Windows and Mac computers the same over the local network: test the connection, pair by comparing a 6-digit code, press **Sync now**. It is separate from Remote API. See [LAN sync](LAN_SYNC.md).
 
+### Share files
+**Share files** (Pro) in the sidebar or the tray menu sends files and folders to your paired computers, holds a shelf they can take files from, and can keep one shared folder the same everywhere. See [Share files](SHARE_FILES.md).
+
 ### Sync Configuration (Remote API, Local with Sync mode)
 - **API URL** — remote server address
 - **Credentials** — username/password for JWT authentication
