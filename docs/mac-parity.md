@@ -56,6 +56,6 @@ See [Mac README](../apps/mac/README.md) for install, build and platform limits.
 ## Not on Mac yet
 
 Apps workflow designer and its cron/hotkey/startup triggers, AI chat, per-item rules, Event Automation,
-MCP server, browser-extension bridge, remote cloud sync, scheduled automatic backups, start at login,
+MCP server, browser-extension bridge, remote cloud sync, scheduled automatic backups,
 the whiteboard's AI and screen-snip buttons, the spreadsheet-style bulk to-do editor and the
 Windows shell widgets (edge dock, tool dock, taskbar search bar, control bar).
