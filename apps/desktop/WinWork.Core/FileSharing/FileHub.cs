@@ -44,7 +44,7 @@ public sealed class FileHub : IDisposable
     }
 
     /// <summary>File sharing is switched on here.</summary>
-    public bool Enabled { get => _enabled; set { if (_enabled == value) return; _enabled = value; News(); } }
+    public bool Enabled { get => _enabled; set { if (_enabled == value) return; _enabled = value; if (value) _chat?.SetRole(null); News(); } }
     private volatile bool _enabled;
     /// <summary>This device, as the others see it.</summary>
     public FilePeer Me { get; set; } = new("", "", "", true);

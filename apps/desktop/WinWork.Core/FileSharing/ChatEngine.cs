@@ -27,8 +27,6 @@ public sealed class ChatEngine : IDisposable
         _files = files; _store = new(Path.Combine(files.Paths.Data, "chat.db"));
         _blocked = [.. _store.Blocked()]; files.IsBlocked = IsBlocked;
         files.Ended += OnEnded; files.Renewed += OnRenewed;
-        // What finished just before WorkOps closed.
-        foreach (var message in _store.UnfinishedFiles()) Refresh(message.Id);
     }
 
     /// <summary>Raised (on any thread) when something a page shows has changed.</summary>
@@ -37,7 +35,16 @@ public sealed class ChatEngine : IDisposable
     public event Action<ChatArrival>? Arrived;
     internal event Action? WorkAdded;
     /// <summary>The device everything goes through, or null when this is that device.</summary>
-    internal string? HostId { get; set; }
+    internal string? HostId { get; private set; }
+    private bool _caughtUp;
+    internal void SetRole(string? hostId)
+    {
+        HostId = hostId;
+        if (_caughtUp) return;
+        // What finished just before WorkOps closed. Only now, because what "finished" means depends on the role.
+        _caughtUp = true;
+        Quietly(() => { foreach (var message in _store.UnfinishedFiles()) Refresh(message.Id); });
+    }
 
     // ---- What a page shows ----------------------------------------------------------------------------
 
@@ -200,6 +207,19 @@ public sealed class ChatEngine : IDisposable
         Changed?.Invoke();
     }
 
+    // ---- Pictures from the clipboard --------------------------------------------------------------------
+
+    private string Pictures => Path.Combine(_files.Paths.Data, "pasted");
+
+    /// <summary>A free path for a pasted picture. It has to stay until it was sent; pictures older than 30 days go.</summary>
+    internal string NewPicture(DateTime now)
+    {
+        PrivateFolders.Create(Pictures);
+        foreach (var old in new DirectoryInfo(Pictures).EnumerateFiles().Where(f => f.LastWriteTime < now.AddDays(-30))) Remove(old.FullName);
+        return SharedNames.Free(Pictures, $"Picture {now:yyyy-MM-dd HH.mm.ss}.png");
+    }
+    private static void Remove(string file) { try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+
     // ---- Deleting: on this computer only --------------------------------------------------------------
 
     public void DeleteMessage(string id) { if (_store.Message(id) is { } message) Delete([message]); }
@@ -220,6 +240,7 @@ public sealed class ChatEngine : IDisposable
             }
         });
         _store.Forget();
+        foreach (var source in messages.SelectMany(m => m.Sources).Where(s => Path.GetDirectoryName(s) == Pictures)) Remove(source);
         Changed?.Invoke();
     }
 

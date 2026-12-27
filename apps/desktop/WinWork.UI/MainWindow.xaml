@@ -1105,6 +1105,17 @@
                             </StackPanel>
                         </Button>
 
+                        <Button x:Name="SidebarComputerChatBtn" Style="{StaticResource ModernButtonStyle}"
+                                Height="36" Padding="0" Margin="2,1"
+                                HorizontalContentAlignment="Left"
+                                ToolTip="Chat with your paired computers" Click="ComputerChat_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="SidebarComputerChatIcon" Text="💬" Width="36" TextAlignment="Center" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarComputerChatLbl" Text="Computer chat" Visibility="Collapsed"
+                                           Foreground="White" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </StackPanel>
+                        </Button>
+
                         <Button x:Name="SidebarExportBtn" Style="{StaticResource ModernButtonStyle}"
                                 Height="36" Padding="0" Margin="2,1"
                                 HorizontalContentAlignment="Left"

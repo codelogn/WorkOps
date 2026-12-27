@@ -1555,7 +1555,8 @@ public partial class App : Application
                     // Bar visibility/toggling is exposed to the tray via ITrayBarToggleService
                     // (registered in AddWinWorkUI), so no delegates are needed here.
                     await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory, ShowQuickNotes,
-                        WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(WinWork.UI.Views.FileShareWindow.Open) : null);
+                        WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(WinWork.UI.Views.FileShareWindow.Open) : null,
+                        WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(WinWork.UI.Views.ComputerChatWindow.Open) : null);
                     FileLogger.Log("SUCCESS: System tray service initialized successfully");
                 }
                 catch (Exception trayEx)
@@ -1846,6 +1847,12 @@ public partial class App : Application
                             var files = _host.Services.GetRequiredService<WinWork.Core.FileSharing.FileShareService>();
                             files.Engine.Arrived += arrival => Dispatcher.BeginInvoke(() => _host.Services.GetService<IToastService>()?.ShowReminder(
                                 WinWork.Core.FileSharing.FileShareText.Title, WinWork.Core.FileSharing.FileShareText.Arrival(arrival, files.Engine.ReceiveFolder)));
+                            // Not while the chat is in front: the message is already in sight there.
+                            if (files.Chat is { } chat) chat.Arrived += arrival => Dispatcher.BeginInvoke(() =>
+                            {
+                                if (!WinWork.UI.Views.ComputerChatWindow.IsInFront)
+                                    _host.Services.GetService<IToastService>()?.ShowReminder(arrival.FromName, WinWork.Core.FileSharing.ChatText.Notification(arrival));
+                            });
                             await files.StartAsync();
                         }
                         catch (Exception ex) { FileLogger.Log($"File sharing start failed: {ex.Message}", Microsoft.Extensions.Logging.LogLevel.Error); }

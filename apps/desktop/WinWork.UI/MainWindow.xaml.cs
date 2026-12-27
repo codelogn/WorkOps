@@ -76,7 +76,8 @@ public partial class MainWindow : Window
         RefreshFloatingBarButtonLabels();
         ApplyAppsFeatureGate();
         ApplyAiChatFeatureGate();
-        if (!WinWork.UI.Views.FileShareWindow.IsAvailable) SidebarShareFilesBtn.Visibility = Visibility.Collapsed;
+        if (!WinWork.UI.Views.FileShareWindow.IsAvailable) SidebarShareFilesBtn.Visibility = SidebarComputerChatBtn.Visibility = Visibility.Collapsed;
+        else if (WinWork.UI.Views.FileShareWindow.Service?.Chat is { } chat) { chat.Changed += () => Dispatcher.BeginInvoke(ShowUnreadChat); ShowUnreadChat(); }
         _ = OfferSampleDataIfFirstRunAsync();
     }
 
@@ -429,6 +430,21 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    private void ComputerChat_Click(object sender, RoutedEventArgs e) => WinWork.UI.Views.ComputerChatWindow.Open();
+
+    /// <summary>How many chat messages wait to be read: on the button, whether the sidebar is folded or not.</summary>
+    private void ShowUnreadChat()
+    {
+        try
+        {
+            var count = WinWork.UI.Views.FileShareWindow.Service?.Chat?.Unread() ?? 0; var shown = count > 99 ? "99+" : count.ToString();
+            SidebarComputerChatIcon.Text = count == 0 ? "💬" : $"💬{shown}";
+            SidebarComputerChatLbl.Text = WinWork.Core.FileSharing.ChatText.Title;
+            SidebarComputerChatBtn.ToolTip = count == 0 ? "Chat with your paired computers" : $"{shown} unread from your paired computers";
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or ObjectDisposedException) { } // Only a number.
+    }
+
     private void ShareFiles_Click(object sender, RoutedEventArgs e) => WinWork.UI.Views.FileShareWindow.Open();
 
     private void Times_Click(object sender, RoutedEventArgs e)
@@ -757,6 +773,7 @@ public partial class MainWindow : Window
         SidebarRecentLbl.Visibility = visibility;
         SidebarExportLbl.Visibility = visibility;
         SidebarShareFilesLbl.Visibility = visibility;
+        SidebarComputerChatLbl.Visibility = visibility;
         SidebarImportLbl.Visibility = visibility;
         SidebarSettingsLbl.Visibility = visibility;
         SidebarExitLbl.Visibility = visibility;

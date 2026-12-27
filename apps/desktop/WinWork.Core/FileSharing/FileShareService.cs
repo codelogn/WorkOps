@@ -107,7 +107,6 @@ public sealed class FileShareService : IDisposable
                 Hub.Me = new(info.InstanceId, info.InstanceName, RuntimeInformation.RuntimeIdentifier, true);
                 Hub.SetDevices(await _manager.GetDevicesAsync());
                 Hub.Folder = _folder; Hub.Enabled = true; Hub.Tick();
-                if (Chat != null) Chat.HostId = null;
                 Engine.ForgetPeers(Hub.Knows); Chat?.ForgetPeers(Hub.Knows);
             }
             else

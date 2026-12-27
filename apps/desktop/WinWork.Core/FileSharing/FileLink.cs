@@ -143,7 +143,7 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
     private async Task TakeInAsync(FileSnapshot snapshot)
     {
         var before = _snapshot; _snapshot = snapshot;
-        if (_chat != null) _chat.HostId = snapshot.Host.Id;
+        _chat?.SetRole(snapshot.Host.Id);
         var cameBack = State != FileLinkState.Online;
         Set(FileLinkState.Online);
         // Transfers that the sender no longer offers are over.
