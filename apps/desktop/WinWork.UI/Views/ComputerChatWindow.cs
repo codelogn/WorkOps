@@ -136,7 +136,7 @@ public sealed class ComputerChatWindow : Window
     private async Task SendAsync()
     {
         try { await _model.SendAsync(); }
-        finally { _drawing = true; _input.Text = _model.Text; _drawing = false; _scroll.ScrollToEnd(); }
+        finally { if (_input.Text != _model.Text) { _drawing = true; _input.Text = _model.Text; _drawing = false; } _scroll.ScrollToEnd(); }
     }
 
     private void PasteFiles()

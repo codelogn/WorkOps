@@ -118,6 +118,27 @@ public sealed class ComputerChatTests : IDisposable
     }
 
     [Fact]
+    public async Task AfterARestart_WhileTheSharingComputerIsOff_TheOthersAreStillThereToWriteTo()
+    {
+        await PairAsync();
+        var process = new FakeProcess(); using var laptop = new MacWorkspace(Folder("laptop.db"), process);
+        await laptop.InitializeAsync(); await laptop.PeerSync.RestoreAsync(); await laptop.Files.StartAsync();
+        await MacPairing.PairAsync(_office, laptop, process); await laptop.Files.SetEnabledAsync(true);
+        await Until(() => _mac.Files.Peers().Count == 2 && File.Exists(Folder("mac.db.files/devices.json")) && File.ReadAllText(Folder("mac.db.files/devices.json")).Contains("Others\":[{"), "the Mac to hear about the laptop");
+        var id = _mac.Files.Peers()[1].Id;
+        await _office.Files.SetEnabledAsync(false); _mac.Files.Dispose();
+
+        using var again = new MacWorkspace(Folder("mac.db"), _process);
+        await again.InitializeAsync(); await again.PeerSync.RestoreAsync(); await again.Files.StartAsync();
+        await Until(() => again.Files.Peers().Count == 2, "the restarted Mac to know both");
+        var model = new ChatModel(again.Files); model.Select(id); model.Text = "read this later";
+        Assert.True(model.Read(true).CanWrite); await model.SendAsync();
+        Assert.Contains("go through Host", model.Read(true).Status); Assert.Contains("Waiting for Host", model.Read(true).Lines[0].Detail);
+        await _office.Files.SetEnabledAsync(true);
+        await Until(() => laptop.Files.Chat!.Unread() == 1, "the laptop to get it once the office PC is back");
+    }
+
+    [Fact]
     public async Task Model_KeepsWhatIsWrittenPerComputer_AndSendsItOnce()
     {
         await PairAsync(); var model = new ChatModel(_mac.Files); var office = _mac.Files.Peers()[0];

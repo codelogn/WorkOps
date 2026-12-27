@@ -125,7 +125,7 @@ public sealed class FileShareService : IDisposable
         if (_link == null || _linkedTo != to)
         {
             await UnlinkAsync();
-            if (_lastHost?.Id != to.Item3) { _lastHost = null; _lastOthers = []; }
+            if (_lastHost?.Id != to.Item3) (_lastHost, _lastOthers) = ReadLastSeen(to.Item3);
             if (await _secrets.RetrieveAsync(PeerSyncManager.CredentialKey(to.Item3)) is not { Length: > 0 } key) return;
             var link = new FileLink(Engine, new(to.Item1, to.Item2, key, _client.PairedName ?? "the paired device"), (await _manager.GetInfoAsync()).InstanceName, Chat);
             link.Changed += Raise; link.Lost += LookForMoved;
@@ -134,10 +134,32 @@ public sealed class FileShareService : IDisposable
         _link.SetFolder(_folder);
         if (_link.Snapshot is { } snapshot)
         {
+            var news = _lastHost?.Id != snapshot.Host.Id || _lastHost.Name != snapshot.Host.Name || !_lastOthers.Select(o => (o.Id, o.Name)).SequenceEqual(snapshot.Others.Select(o => (o.Id, o.Name)));
             _lastHost = snapshot.Host; _lastOthers = snapshot.Others;
+            if (news) WriteLastSeen(new(snapshot.Host, snapshot.Others));
             bool Known(string id) => id == snapshot.Host.Id || snapshot.Others.Any(o => o.Id == id);
             Engine.ForgetPeers(Known); Chat?.ForgetPeers(Known);
         }
+    }
+
+    // Who else is paired is only known from the sharing device. Kept, so people can write to them after a restart while it is off.
+    private sealed record LastSeen(FilePeer Host, IReadOnlyList<FilePeer> Others);
+    private string LastSeenFile => Path.Combine(_paths.Data, "devices.json");
+
+    private (FilePeer? Host, IReadOnlyList<FilePeer> Others) ReadLastSeen(string hostId)
+    {
+        try
+        {
+            if (File.Exists(LastSeenFile) && System.Text.Json.JsonSerializer.Deserialize<LastSeen>(File.ReadAllText(LastSeenFile)) is { Host: { } host, Others: { } others } && host.Id == hostId) return (host, others);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { PeerSyncLog.Error("files", "Reading the last seen devices", ex); }
+        return (null, []);
+    }
+
+    private void WriteLastSeen(LastSeen seen)
+    {
+        try { PrivateFolders.WriteAll(LastSeenFile, System.Text.Json.JsonSerializer.Serialize(seen)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PeerSyncLog.Error("files", "Saving the last seen devices", ex); }
     }
 
     private async Task UnlinkAsync()

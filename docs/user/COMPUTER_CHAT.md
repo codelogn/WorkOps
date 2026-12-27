@@ -1,0 +1,59 @@
+# Computer chat
+
+A chat where every paired computer is a person: send a text, a command, a link or a file from one to the other. It uses
+the pairing from [LAN sync](LAN_SYNC.md) and moves files the way [Share files](SHARE_FILES.md) does, over your own
+network, encrypted, without a cloud or an account. The Windows app needs the Pro edition.
+
+## Open it
+
+1. Pair your computers in **Settings → LAN sync**, if you haven't yet.
+2. Open **Computer chat**.
+   - **Windows:** the 💬 button in the main window's sidebar, or **Computer chat** in the tray menu.
+   - **Mac:** **Computer chat** in the sidebar, or in the menu bar menu.
+3. If it says so, tick **Chat and share files with my paired computers**, on each computer. It is the same switch as in
+   Share files.
+
+Update WorkOps on all your computers. One with an older WorkOps still gets files, and texts wait until it is updated.
+
+## Write
+
+- Pick a computer on the left. The dot is green while it is connected. **All computers** goes to every one of them.
+- **Enter** sends, **Shift+Enter** starts a new line. A message can have 100,000 characters.
+- **Files:** drop them on the conversation, paste them, or press **Files…** or **Folder…**. They wait beside your text
+  until you press **Send**, and **✕** takes one off. A screenshot on the clipboard can be pasted too.
+- **Copy** puts a whole text on the clipboard in one press.
+- Under each message you see whether it is delivered, waiting, or failed and why. **Send again** tries once more, and
+  **Stop** calls back what hasn't left yet.
+- Files you send from an item's menu or from Share files show here as well. The shelf and the shared folder don't.
+
+If a computer is off, what you wrote waits and goes when it is back, once and in order, also after a restart.
+
+## Received files
+
+They are saved in **Downloads/WorkOps** and never opened by themselves. **Show in Explorer** or **Show in Finder** shows
+where a file is. **Open** is only there for documents, pictures, sound and video, not for programs or scripts. Links in a
+text are plain text: copy one if you want to open it.
+
+## Block a computer
+
+Press **Block** in its conversation. From then on this computer refuses its texts and files, and sends it nothing.
+Anything still on its way between the two stops.
+
+- The other computer sees "not delivered" with the reason. What it wrote meanwhile doesn't arrive after **Unblock** by
+  itself; press **Send again** there.
+- It is a choice of this computer only, and other computers can still write to the blocked one. Messages to
+  **All computers** leave it out.
+- LAN sync and the shared folder carry on. To cut a computer off completely, **Remove** it in LAN sync.
+
+## Names and history
+
+- **Rename…** gives a computer a name on this computer only.
+- History stays on the computers in a conversation until you delete it. It isn't part of LAN sync, cloud sync or backups,
+  and it is kept unencrypted in your user folder, like your other WorkOps data. Delete passwords you sent this way.
+- **Delete…** removes a conversation on this computer only. To delete one message, right-click it.
+
+## Good to know
+
+- One computer shares in LAN sync, and the others connect to it. Messages between two of the others go through it, so
+  **they wait while it is off**. It keeps them only until they are fetched (files up to 7 days).
+- Computers can only reach each other on the same network, with WorkOps running.
