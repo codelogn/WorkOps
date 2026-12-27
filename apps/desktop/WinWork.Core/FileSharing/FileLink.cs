@@ -20,7 +20,8 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
     private readonly string _deviceName;
     private readonly HttpClient _http;
     private readonly CancellationTokenSource _closed = new();
-    private readonly SemaphoreSlim _toSend = new(0), _toFetch = new(0), _toSync = new(0);
+    private readonly SemaphoreSlim _toSend = new(0), _toFetch = new(0), _toSync = new(0), _toChat = new(0);
+    private readonly ChatEngine? _chat;
     private readonly HashSet<string> _answered = new(StringComparer.Ordinal);
     private readonly List<Task> _loops = [];
     private readonly object _gate = new();
@@ -37,12 +38,14 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
     internal Func<int, TimeSpan> Backoff = failures => TimeSpan.FromSeconds(Math.Min(30, 1 << Math.Min(failures, 5)));
     internal TimeSpan FolderEvery = TimeSpan.FromMinutes(1);
 
-    public FileLink(FileEngine engine, FileLinkTarget target, string deviceName)
+    /// <param name="chat">The chat, or null to behave like a WorkOps without one.</param>
+    public FileLink(FileEngine engine, FileLinkTarget target, string deviceName, ChatEngine? chat = null)
     {
-        _engine = engine; _target = target; _deviceName = deviceName;
+        _engine = engine; _target = target; _deviceName = deviceName; _chat = chat;
         _http = new(PeerCertificatePin.CreateHandler(target.Fingerprint)) { BaseAddress = PeerCertificatePin.ValidateBaseUrl(target.BaseUrl), Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.Add("X-WorkOps-Api-Key", target.ApiKey);
         engine.WorkAdded += OnWork; engine.ShelfChanged += OnShelf; engine.Stopped += OnStopped;
+        if (chat != null) chat.WorkAdded += OnChat;
     }
 
     public FileLinkState State { get; private set; } = FileLinkState.Connecting;
@@ -62,6 +65,7 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
     {
         _loops.Add(Task.Run(PollLoopAsync)); _loops.Add(Task.Run(SendLoopAsync));
         _loops.Add(Task.Run(FetchLoopAsync)); _loops.Add(Task.Run(FolderLoopAsync));
+        if (_chat != null) _loops.Add(Task.Run(() => ChatLoopAsync(_chat)));
     }
 
     /// <summary>Which folder to keep the same as the other device's, or null for none.</summary>
@@ -82,6 +86,7 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
     public void AnswerHeldDeletes(bool delete) { if (delete) _sync?.AllowDeletes(); else _sync?.UndoDeletes(); LastFolder = null; WakeFolder(); Changed?.Invoke(); }
 
     private void OnWork() => _toSend.Release();
+    private void OnChat() => _toChat.Release();
 
     /// <summary>Tells the other device about the shelf now rather than when this poll ends.</summary>
     private void OnShelf()
@@ -116,7 +121,7 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
                 var wait = State == FileLinkState.Online && !now ? 25 : 0;
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(poll.Token);
                 limit.CancelAfter(TimeSpan.FromSeconds(wait + 15));
-                var snapshot = await PostAsync<FileSnapshot>("poll", new FilePoll(since, wait, _engine.ShelfEntries()), limit.Token);
+                var snapshot = await PostAsync<FileSnapshot>("poll", new FilePoll(since, wait, _engine.ShelfEntries(), _chat == null ? null : ChatEngine.Version), limit.Token);
                 failures = 0; since = snapshot.Revision;
                 await TakeInAsync(snapshot);
             }
@@ -138,13 +143,15 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
     private async Task TakeInAsync(FileSnapshot snapshot)
     {
         var before = _snapshot; _snapshot = snapshot;
+        if (_chat != null) _chat.HostId = snapshot.Host.Id;
         var cameBack = State != FileLinkState.Online;
         Set(FileLinkState.Online);
         // Transfers that the sender no longer offers are over.
         foreach (var job in _engine.Jobs().Where(j => j is { Incoming: true, IsOver: false } && snapshot.Offers.All(o => o.Id != j.Id)))
             if (_fetching?.Id != job.Id) _engine.Withdraw(job.Id);
         if (snapshot.Offers.Count > 0) _toFetch.Release();
-        if (cameBack) _toSend.Release();
+        if (cameBack) { _toSend.Release(); _toChat.Release(); }
+        if (_chat != null && snapshot.Chat is { } news) await TakeChatAsync(_chat, news);
         if (cameBack || before?.Folder != snapshot.Folder) WakeFolder();
         foreach (var want in snapshot.Wanted)
         {
@@ -168,6 +175,45 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
         FileRefusedException { Message: FileRoutes.PairAgain } => FileLinkState.PairAgain,
         _ => FileLinkState.Unreachable
     };
+
+    // ---- Chat -----------------------------------------------------------------------------------------
+
+    /// <summary>Stores new messages, and only then says so. What isn't confirmed comes again.</summary>
+    private async Task TakeChatAsync(ChatEngine chat, ChatNews news)
+    {
+        var stored = new List<string>(); var refused = new List<string>(); IReadOnlyList<ChatReceipt> read = [];
+        try
+        {
+            foreach (var post in news.Posts)
+                try { chat.Receive(post); stored.Add(post.Id); }
+                catch (PeerBlockedException) { refused.Add(post.Id); }
+                catch (ArgumentException) { stored.Add(post.Id); } // It will never make sense, so it needn't come again.
+            read = chat.TakeReceipts(news.Receipts);
+        }
+        catch (IOException ex) { PeerSyncLog.Error("chat", "Saving messages", ex); } // The disk may be full. Files and later messages still get their chance.
+        if (stored.Count + refused.Count + read.Count > 0) await PostAsync<FileOutcome>("chat/taken", new ChatTaken(stored, read, refused), _closed.Token);
+    }
+
+    private async Task ChatLoopAsync(ChatEngine chat)
+    {
+        while (!_closed.IsCancellationRequested)
+        {
+            try { await _toChat.WaitAsync(TimeSpan.FromSeconds(30), _closed.Token); } catch (OperationCanceledException) { return; }
+            try
+            {
+                // One at a time, so they arrive in the order they were written.
+                while (Snapshot is { Chat: not null } snapshot && chat.Next(id => id == snapshot.Host.Id || snapshot.Others.Any(o => o.Id == id)) is { } post)
+                    try { chat.Sent(post.Id, (await PostAsync<ChatAnswer>("chat/send", post, _closed.Token)).Delivered); }
+                    catch (FileRefusedException ex) when (StateFor(ex) == FileLinkState.Unreachable) { chat.Fail(post.Id, ex.Message); }
+            }
+            catch (OperationCanceledException) when (_closed.IsCancellationRequested) { return; }
+            catch (Exception ex) when (IsTrouble(ex))
+            {
+                PeerSyncLog.Error("chat", "Sending", ex);
+                _ = Task.Delay(TimeSpan.FromSeconds(1), _closed.Token).ContinueWith(_ => _toChat.Release(), TaskContinuationOptions.OnlyOnRanToCompletion);
+            }
+        }
+    }
 
     // ---- Sending --------------------------------------------------------------------------------------
 
@@ -243,6 +289,7 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
                 {
                     try { await FetchAsync(offer, stop.Token); refused.Add(offer.Id); }
                     catch (FileRefusedException ex) when (ex.Gone) { refused.Add(offer.Id); _engine.Withdraw(offer.Id); }
+                    catch (PeerBlockedException ex) { refused.Add(offer.Id); await PostAsync<FileOutcome>("received?id=" + offer.Id, new FileOutcome(false, ex.Message), stop.Token); }
                     // This device can't store it (disk full, folder not writable, damaged): say so on the other one.
                     catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException or ArgumentException || ex is IOException and not HttpIOException and not FileRefusedException && ex.InnerException is null)
                     {
@@ -371,6 +418,7 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _engine.WorkAdded -= OnWork; _engine.ShelfChanged -= OnShelf; _engine.Stopped -= OnStopped;
+        if (_chat != null) _chat.WorkAdded -= OnChat;
         SetFolder(null);
         _closed.Cancel();
         try { await Task.WhenAll(_loops); } catch (Exception ex) when (IsTrouble(ex)) { }

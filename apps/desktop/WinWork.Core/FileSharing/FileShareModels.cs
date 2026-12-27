@@ -4,8 +4,8 @@ namespace WinWork.Core.FileSharing;
 public sealed record FileOffer(string Id, string Name, long Size, string Sha256, DateTime ModifiedUtc, string? Batch, string ToId,
     string FromId = "", string FromName = "");
 
-/// <summary>A device that files can go to.</summary>
-public sealed record FilePeer(string Id, string Name, string Platform, bool Online);
+/// <summary>A device that files can go to. <see cref="Chat"/> says whether its WorkOps has the chat; null when that isn't known yet.</summary>
+public sealed record FilePeer(string Id, string Name, string Platform, bool Online, bool? Chat = null);
 
 /// <summary>Something on a shelf. The file itself stays on its owner's disk until another device takes it.</summary>
 public sealed record ShelfEntry(string Id, string Name, long Size, bool IsFolder, DateTime AddedUtc, string OwnerId = "", string OwnerName = "");
@@ -18,9 +18,10 @@ public sealed record FolderHint(string FolderId, long Revision);
 
 /// <summary>Everything the sharing device has for one paired device right now.</summary>
 public sealed record FileSnapshot(long Revision, string You, FilePeer Host, IReadOnlyList<FilePeer> Others, IReadOnlyList<FileOffer> Offers,
-    IReadOnlyList<ShelfEntry> Shelf, IReadOnlyList<ShelfWant> Wanted, FolderHint? Folder);
+    IReadOnlyList<ShelfEntry> Shelf, IReadOnlyList<ShelfWant> Wanted, FolderHint? Folder, ChatNews? Chat = null);
 
-public sealed record FilePoll(long Since, int WaitSeconds, IReadOnlyList<ShelfEntry> Shelf);
+/// <param name="Chat">Set by a WorkOps that has the chat. Older ones leave it out, and get no messages.</param>
+public sealed record FilePoll(long Since, int WaitSeconds, IReadOnlyList<ShelfEntry> Shelf, int? Chat = null);
 /// <summary>Where to continue an upload. <see cref="Done"/> means the other device already has the whole file.</summary>
 public sealed record FileProgress(long Offset, bool Done = false);
 public sealed record FileOutcome(bool Ok, string? Error = null);
@@ -58,11 +59,14 @@ public sealed record ShelfItem(string Id, string Path, string Name, long Size, b
 public sealed record FileArrival(string FromName, IReadOnlyList<string> Paths);
 
 /// <summary>The other device answered, but refused or could not do it. The message is shown as is.</summary>
-public sealed class FileRefusedException(string message, bool gone = false) : IOException(message)
+public class FileRefusedException(string message, bool gone = false) : IOException(message)
 {
     /// <summary>The transfer itself is over (stopped or changed), so trying again won't help.</summary>
     public bool Gone { get; } = gone;
 }
+
+/// <summary>The person on the other device blocked this one.</summary>
+public sealed class PeerBlockedException(string message) : FileRefusedException(message);
 
 /// <summary>Where file sharing keeps its lists and, unless the person chooses otherwise, puts files.</summary>
 public sealed record FileSharePaths(string Data, string Receive, string Folder)
