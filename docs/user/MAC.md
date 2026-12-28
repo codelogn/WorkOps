@@ -14,13 +14,18 @@ See [Mac setup, unsigned first launch, builds and limitations](../../apps/mac/RE
 4. Press Cmd+Option+N, write a thought and choose **Save new note**. Every save
    creates a separate item under **Quick Notes**. Change the shortcut in Settings.
 5. Set a [weather](WEATHER.md) city/unit and add a local Hot Nav folder in Settings.
-6. Recent websites are off by default. Opt in under **Widgets & privacy** to include
+6. Recent files and apps are in the menu bar menu under **Recent items**. Recent
+   websites are off by default. Opt in under **Widgets & privacy** to include
    local Chrome/Edge history; Safari is not accessed.
 
 Data lives under `~/Library/Application Support/WorkOps` (resolved through the
 platform's ApplicationData folder, not a hard-coded home path). Make backups before
 copying a database between machines. To keep it in step with a Windows PC or
 another Mac, use [LAN sync](LAN_SYNC.md).
+
+If WorkOps quits unexpectedly or something fails, the details (with a stack trace)
+are in `~/Library/Logs/WorkOps/errors.log`; Console.app also shows it under Log
+Reports. Attach that file when you report a bug. It holds error details only.
 
 Windows-only features are hidden. Rich Windows notes are previewed read-only to
 preserve formatting; new Mac notes are compatible plain text/Markdown.
