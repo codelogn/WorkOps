@@ -36,11 +36,11 @@ public sealed class App : Application
     public NativeMenu BuildAppMenu()
     {
         var about = new NativeMenuItem("About " + ProductName);
-        about.Click += (_, _) => _ = ShowAboutAsync();
+        about.Click += (_, _) => MacErrorLog.Guard("About", () => _ = ShowAboutAsync());
         var settings = new NativeMenuItem("Settings…") { Gesture = new KeyGesture(Key.OemComma, KeyModifiers.Meta) };
-        settings.Click += (_, _) => { if (_session is { } s) _ = s.Main.Run(s.ShowSettingsAsync); };
+        settings.Click += (_, _) => MacErrorLog.Guard("Settings menu", () => { if (_session is { } s) _ = s.Main.Run(s.ShowSettingsAsync); });
         var main = new NativeMenuItem("Open Main Window") { Gesture = new KeyGesture(Key.D0, KeyModifiers.Meta) };
-        main.Click += (_, _) => _session?.ShowMain();
+        main.Click += (_, _) => MacErrorLog.Guard("Open Main Window", () => _session?.ShowMain());
         return new NativeMenu { about, new NativeMenuItemSeparator(), settings, main };
     }
 
@@ -52,6 +52,7 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        MacErrorLog.InstallUiHandler();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -71,7 +72,7 @@ public sealed class App : Application
             // Safari's Share menu shortcut and the bookmarklet open workops://add links; Finder files arrive when
             // dropped on the Dock icon or chosen with Open With. Clicking the Dock icon brings the window back.
             if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
-                activatable.Activated += (_, e) =>
+                activatable.Activated += (_, e) => MacErrorLog.Guard("Activation (" + e.Kind + ")", () =>
                 {
                     switch (e)
                     {
@@ -87,7 +88,7 @@ public sealed class App : Application
                             session.ShowMain();
                             break;
                     }
-                };
+                });
         }
         base.OnFrameworkInitializationCompleted();
     }

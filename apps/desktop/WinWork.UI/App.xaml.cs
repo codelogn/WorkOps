@@ -1554,7 +1554,9 @@ public partial class App : Application
                     hotNavsTray = _host.Services.GetRequiredService<WinWork.Core.Services.HotNavsTrayService>();
                     // Bar visibility/toggling is exposed to the tray via ITrayBarToggleService
                     // (registered in AddWinWorkUI), so no delegates are needed here.
-                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory, ShowQuickNotes);
+                    await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory, ShowQuickNotes,
+                        WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(WinWork.UI.Views.FileShareWindow.Open) : null,
+                        WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(WinWork.UI.Views.ComputerChatWindow.Open) : null);
                     FileLogger.Log("SUCCESS: System tray service initialized successfully");
                 }
                 catch (Exception trayEx)
@@ -1837,6 +1839,24 @@ public partial class App : Application
                     lanClient.DataChanged += Reload;
                     WinWork.UI.Views.LanPairingWindow.Listen(peer);
                     await lanClient.LoadAsync();
+                    // Created before sharing starts, so the LAN host answers file requests too. Pro only, like LAN sync itself.
+                    if (_host.Services.GetService<WinWork.Core.Interfaces.IFeatureGateService>()?.IsEnabled(WinWork.Core.Services.FeatureFlags.RemoteApiSync) ?? true)
+                    {
+                        try
+                        {
+                            var files = _host.Services.GetRequiredService<WinWork.Core.FileSharing.FileShareService>();
+                            files.Engine.Arrived += arrival => Dispatcher.BeginInvoke(() => _host.Services.GetService<IToastService>()?.ShowReminder(
+                                WinWork.Core.FileSharing.FileShareText.Title, WinWork.Core.FileSharing.FileShareText.Arrival(arrival, files.Engine.ReceiveFolder)));
+                            // Not while the chat is in front: the message is already in sight there.
+                            if (files.Chat is { } chat) chat.Arrived += arrival => Dispatcher.BeginInvoke(() =>
+                            {
+                                if (!WinWork.UI.Views.ComputerChatWindow.IsInFront)
+                                    _host.Services.GetService<IToastService>()?.ShowReminder(arrival.FromName, WinWork.Core.FileSharing.ChatText.Notification(arrival));
+                            });
+                            await files.StartAsync();
+                        }
+                        catch (Exception ex) { FileLogger.Log($"File sharing start failed: {ex.Message}", Microsoft.Extensions.Logging.LogLevel.Error); }
+                    }
                     // Sync is on demand: after a few days without one, say so (at most once a day).
                     async void Remind()
                     {
@@ -2058,6 +2078,8 @@ public partial class App : Application
 
         try
         {
+            // First, so transfers are put aside cleanly. Only if it ever ran.
+            if (WinWork.UI.Views.FileShareWindow.IsAvailable) _host?.Services.GetService<WinWork.Core.FileSharing.FileShareService>()?.Dispose();
             var peer = _host?.Services.GetService<WinWork.Core.PeerSync.PeerSyncManager>();
             if (peer != null) await peer.StopAsync();
         }
@@ -2121,6 +2143,8 @@ public partial class App : Application
                 services.AddSingleton<WinWork.Core.PeerSync.PeerSyncManager>();
                 services.AddSingleton<WinWork.Core.PeerSync.PeerDiscoveryService>();
                 services.AddSingleton<WinWork.Core.PeerSync.PeerSyncClient>();
+                services.AddSingleton(WinWork.Core.FileSharing.FileSharePaths.Default());
+                services.AddSingleton<WinWork.Core.FileSharing.FileShareService>();
 
                 // Configure UI services
                 services.AddWinWorkUI();

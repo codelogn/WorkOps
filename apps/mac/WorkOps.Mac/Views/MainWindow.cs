@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using WinWork.Core.FileSharing;
 using WinWork.Models;
 using WorkOps.Mac.Platform;
 
@@ -38,6 +39,9 @@ public sealed class MainWindow : GlassWindow
     public event Action? TodosRequested;
     public event Action? NotificationsRequested;
     public event Action? TimesRequested;
+    public event Action? FilesRequested;
+    public event Action? ChatRequested;
+    private readonly Button _chat;
     public event Action? TagsRequested;
     public event Action? HotNavsRequested;
     public event Action? TransferRequested;
@@ -80,6 +84,7 @@ public sealed class MainWindow : GlassWindow
         };
         var library = Ui.Styled("LIBRARY", "section"); library.Margin = new Thickness(10, 14, 0, 2);
         var tools = Ui.Styled("TOOLS", "section"); tools.Margin = new Thickness(10, 14, 0, 2);
+        _chat = Ui.IconButton(Icons.Chat, ChatText.Title, () => ChatRequested?.Invoke(), "nav");
         var sidebar = new StackPanel { Spacing = 2, Children =
         {
             brand, library, all, favorites, recent,
@@ -91,6 +96,8 @@ public sealed class MainWindow : GlassWindow
             Ui.IconButton(Icons.Timer, "Times", () => TimesRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Tag, "Tags", () => TagsRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Folder, "Hot Navs", () => HotNavsRequested?.Invoke(), "nav"),
+            _chat,
+            Ui.IconButton(Icons.Share, "Share files", () => FilesRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Transfer, "Import & export", () => TransferRequested?.Invoke(), "nav"),
         } };
         var settings = Ui.IconButton(Icons.Settings, "Settings", () => SettingsRequested?.Invoke(), "nav");
@@ -322,7 +329,10 @@ public sealed class MainWindow : GlassWindow
         if (!string.IsNullOrWhiteSpace(link.Url) && MacLinkOpener.UsesUrl(link.Type))
             items.Add(Item(link.Type is LinkType.WebUrl or LinkType.WebView ? "Copy URL" : "Copy path", () => _ = Run(() => CopyTextAsync(link.Url!))));
         if (link.Type is LinkType.FilePath or LinkType.FolderPath or LinkType.Application && !string.IsNullOrWhiteSpace(link.Url))
+        {
             items.Add(Item("Show in Finder", () => _ = Run(() => _workspace.RevealAsync(link.Url!))));
+            if (_workspace.Files.Enabled) items.Add(ShareMenu(link.Url!));
+        }
         if (link.Type == LinkType.Server)
             items.Add(Item("Copy password", () => _ = Run(() => CopyPasswordAsync(link))));
         items.AddRange([
@@ -336,6 +346,27 @@ public sealed class MainWindow : GlassWindow
             Item("Refresh", () => _ = Run(RefreshAsync))
         ]);
         return new ContextMenu { ItemsSource = items };
+    }
+
+    /// <summary>How many chat messages wait to be read, behind the button's name.</summary>
+    public void ShowUnread(int count)
+    {
+        var label = count == 0 ? ChatText.Title : $"{ChatText.Title} ({(count > 99 ? "99+" : count)})";
+        ((TextBlock)((StackPanel)_chat.Content!).Children[1]).Text = label; ToolTip.SetTip(_chat, label);
+    }
+
+    /// <summary>"Send to device": one entry per paired computer, and the shelf.</summary>
+    private MenuItem ShareMenu(string path)
+    {
+        var there = File.Exists(path) || Directory.Exists(path);
+        var choices = _workspace.Files.Peers().Select(peer => Item(peer.Online ? peer.Name : peer.Name + " (when it connects)", () => _ = Run(async () =>
+        {
+            var count = await _workspace.Files.SendAsync([path], peer);
+            Status.Text = $"Sending {WinWork.Core.FileSharing.FileShareText.Files(count)} to {peer.Name}. Share files shows how far it is.";
+        }))).Cast<Control>().ToList();
+        if (choices.Count > 0) choices.Add(new Separator());
+        choices.Add(Item("Put on the shelf", () => _ = Run(async () => { await _workspace.Files.Engine.ShelveAsync([path]); Status.Text = "It is on the shelf in Share files."; })));
+        return new MenuItem { Header = "Send to device", IsEnabled = there, ItemsSource = choices };
     }
 
     /// <summary>Menu for empty space in the list or tree: add, paste and refresh.</summary>

@@ -39,7 +39,8 @@ are linked instead of doubled.
   choose a version.
 
 **Copied:** links, folders, notes, to-dos, tag names, Hot Navs and apps, including deletions made after pairing.
-**Not copied:** settings, saved passwords (see below), and which tags are on which item.
+**Not copied:** settings, saved passwords (see below), which tags are on which item, and the files behind your links.
+To move files, use [Share files](SHARE_FILES.md), and to write from one computer to another, [Computer chat](COMPUTER_CHAT.md).
 
 ## Unpair or remove a device
 

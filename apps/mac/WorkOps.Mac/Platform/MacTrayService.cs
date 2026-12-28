@@ -28,6 +28,8 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     public Action? NotificationsRequested { get; set; }
     public Action? WeatherRequested { get; set; }
     public Action? SyncNowRequested { get; set; }
+    public Action? FilesRequested { get; set; }
+    public Action? ChatRequested { get; set; }
     private WorkOps.Mac.Sync.SyncStatusDisplay _sync = WorkOps.Mac.Sync.SyncStatusDisplay.For(false, false, "", null, DateTime.UtcNow);
     private bool _syncPaired;
     private NativeMenuItem? _syncItem;
@@ -93,7 +95,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         // refreshes it in the background when it is over a minute old and fills the same submenu in place.
         _recentMenu = new NativeMenu();
         FillRecentMenu(_recentMenu);
-        _recentMenu.NeedsUpdate += (_, _) => _ = RefreshRecentAsync();
+        _recentMenu.NeedsUpdate += (_, _) => MacErrorLog.Guard("Recent items menu", () => _ = RefreshRecentAsync());
         items.Add(new NativeMenuItem("Recent items") { Menu = _recentMenu });
         items.Add(new NativeMenuItemSeparator());
 
@@ -112,6 +114,8 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         // Hot navs are managed in Settings on the Mac.
         items.Add(Item("Hotnavs Manager", () => SettingsRequested?.Invoke()));
         items.Add(Item("Quick Notes", () => QuickNotesRequested?.Invoke()));
+        items.Add(Item("Share files", () => FilesRequested?.Invoke()));
+        items.Add(Item("Computer chat", () => ChatRequested?.Invoke()));
         items.Add(Item("Open Main Window", () => ShowMainWindow?.Invoke(this, EventArgs.Empty)));
 
         var quick = new NativeMenu();
@@ -283,7 +287,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         }
         // Seed only a placeholder. NativeMenu.NeedsUpdate lazily scans a single opened folder.
         children.Items.Add(new NativeMenuItem("Open to browse…"));
-        children.NeedsUpdate += (_, _) => Populate();
+        children.NeedsUpdate += (_, _) => MacErrorLog.Guard("Hot Nav folder menu", Populate);
         item.Menu = children;
         return item;
     }
@@ -330,7 +334,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         _icon?.Dispose(); _icon = null;
         QuickNotesRequested = SearchRequested = SettingsRequested = TodosRequested =
-            NotificationsRequested = WeatherRequested = SyncNowRequested = null;
+            NotificationsRequested = WeatherRequested = SyncNowRequested = FilesRequested = ChatRequested = null;
         OpenItemRequested = null; RecentItemsProvider = null;
     }
 }

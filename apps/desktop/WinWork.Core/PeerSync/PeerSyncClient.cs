@@ -197,9 +197,17 @@ public sealed class PeerSyncClient(IServiceScopeFactory scopes, IStorageConfigur
         return await Service(http, scope).SyncAsync();
     }
 
-    private async Task<bool> FindMovedPeerAsync()
+    /// <summary>File sharing lost the paired device: looks for it at a new address, without touching the sync status.</summary>
+    internal async Task<bool> FollowMovedPeerAsync()
     {
-        Status = "Looking for " + (PairedName ?? "the paired device") + "…";
+        await _gate.WaitAsync();
+        try { return IsPaired && await FindMovedPeerAsync(quiet: true); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<bool> FindMovedPeerAsync(bool quiet = false)
+    {
+        if (!quiet) Status = "Looking for " + (PairedName ?? "the paired device") + "…";
         var moved = (await FindAsync()).FirstOrDefault(p => p.Hello.InstanceId == config.PeerInstanceId &&
             PeerCertificatePin.Normalize(p.Hello.CertFingerprint) == PeerCertificatePin.Normalize(config.PeerFingerprint!) &&
             p.BaseUrl.TrimEnd('/') != config.ApiBaseUrl?.TrimEnd('/'));
