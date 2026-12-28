@@ -48,12 +48,36 @@ public interface IFolderHost
 }
 
 public sealed record FolderReport(int Sent = 0, int Received = 0, int Deleted = 0, int KeptBoth = 0, int Files = 0, int HeldDeletes = 0, bool HeldAreHere = false,
-    bool Again = false, IReadOnlyList<FolderSkip>? Skipped = null, string? Problem = null);
-
-/// <summary>Keeps this device's shared folder the same as the sharing device's. One run at a time.</summary>
-public sealed class FolderSync(SharedFolder folder, IFolderHost host, string dataFolder, string deviceName)
+    bool Again = false, IReadOnlyList<FolderSkip>? Skipped = null, string? Problem = null)
 {
-    private sealed class Memory { public string HostFolderId { get; set; } = ""; public Dictionary<string, string> Files { get; set; } = []; }
+    /// <summary>Set when files are gone but it is too early to pass that on: how long until the next look.</summary>
+    public TimeSpan? LookAgainIn { get; init; }
+}
+
+/// <summary>
+/// Keeps this device's shared folder the same as the sharing device's. One run at a time.
+/// Somebody deleting many files takes a while, and a run can start in the middle of it. So deletions wait until no more
+/// files disappear for <see cref="QuietTime"/>, and those of the last <see cref="OneDeletion"/> count together.
+/// </summary>
+public sealed class FolderSync(SharedFolder folder, IFolderHost host, string dataFolder, string deviceName, TimeProvider? clock = null)
+{
+    internal static readonly TimeSpan QuietTime = TimeSpan.FromSeconds(3);
+    /// <summary>Also the longest that a deletion waits in a folder where files keep disappearing.</summary>
+    internal static readonly TimeSpan OneDeletion = TimeSpan.FromMinutes(5);
+
+    private sealed record PassedOn(FolderAction Kind, DateTimeOffset At, int Files);
+    private sealed class Memory
+    {
+        public string HostFolderId { get; set; } = "";
+        public Dictionary<string, string> Files { get; set; } = [];
+        /// <summary>Deletions already carried out on the other side, as long as more of the same may follow.</summary>
+        public List<PassedOn> Deleted { get; set; } = [];
+        /// <summary>What was asked about and not answered yet. Waiting long enough is not an answer.</summary>
+        public HashSet<FolderAction> Asked { get; set; } = [];
+    }
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private HashSet<(FolderAction, string)> _missing = [];
+    private DateTimeOffset _firstMissing, _lastMissing;
     private readonly string _memoryFile = Path.Combine(dataFolder, $"folder-{folder.Id}-synced.json");
     private bool _allowDeletes, _undoDeletes;
     /// <summary>How far a run is: done, of how many.</summary>
@@ -75,18 +99,34 @@ public sealed class FolderSync(SharedFolder folder, IFolderHost host, string dat
         var report = new FolderReport(Files: here.Files.Count, Skipped: [.. here.Skipped, .. there.Skipped.Select(s => s with { Reason = s.Reason + " (On the other device.)" })], Again: here.Blind.Count + there.Blind.Count > 0);
 
         var held = new HashSet<FolderStep>();
+        var now = _clock.GetUtcNow();
+        memory.Deleted.RemoveAll(d => !memory.Asked.Contains(d.Kind) && (now - d.At > OneDeletion || d.At > now));
+        var settled = Settled(steps, now, out var wait);
         foreach (var kind in new[] { FolderAction.DeleteHere, FolderAction.DeleteThere })
         {
             var deletes = steps.Where(s => s.Action == kind).ToArray();
             if (_undoDeletes) { foreach (var step in deletes) { memory.Files.Remove(SharedNames.Key(step.Path)); held.Add(step); } if (deletes.Length > 0) report = report with { Again = true }; }
-            else if (!_allowDeletes && FolderPlanner.IsSuspicious(deletes.Length, memory.Files.Count))
-            { held.UnionWith(deletes); report = report with { HeldDeletes = report.HeldDeletes + deletes.Length, HeldAreHere = kind == FolderAction.DeleteHere }; }
+            else if (!_allowDeletes && deletes.Length > 0)
+            {
+                var before = memory.Deleted.Where(d => d.Kind == kind).Sum(d => d.Files);
+                if (FolderPlanner.IsSuspicious(deletes.Length + before, memory.Files.Count + before) && (settled || memory.Asked.Contains(kind)))
+                {
+                    held.UnionWith(deletes); memory.Asked.Add(kind);
+                    report = report with { HeldDeletes = report.HeldDeletes + deletes.Length, HeldAreHere = kind == FolderAction.DeleteHere };
+                    continue;
+                }
+                if (!settled) { held.UnionWith(deletes); report = report with { LookAgainIn = wait }; continue; }
+            }
+            memory.Asked.Remove(kind); // Answered, or the files are back.
         }
+        // What the person agreed to is no reason to ask again about the next file.
+        var agreed = _allowDeletes; if (_allowDeletes || _undoDeletes) memory.Deleted.Clear();
         _allowDeletes = _undoDeletes = false;
 
         var work = steps.Where(s => !held.Contains(s)).ToArray();
         // Remembering costs nothing; copies come before deletes, so a moved file is never missing from both.
         var ordered = work.OrderBy(s => s.Action switch { FolderAction.Remember or FolderAction.Forget => 0, FolderAction.DeleteHere or FolderAction.DeleteThere => 2, _ => 1 }).ToArray();
+        var deleted = new Dictionary<FolderAction, int>();
         var total = ordered.Count(s => s.Action is not (FolderAction.Remember or FolderAction.Forget)); var done = 0;
         try
         {
@@ -105,7 +145,11 @@ public sealed class FolderSync(SharedFolder folder, IFolderHost host, string dat
                 { PeerSyncLog.Error("folder", step.Action.ToString(), ex); report = report with { Problem = $"“{step.Path}”: {ex.Message}" }; }
             }
         }
-        finally { Save(memory); }
+        finally
+        {
+            if (!agreed) memory.Deleted.AddRange(deleted.Select(d => new PassedOn(d.Key, now, d.Value)));
+            Save(memory);
+        }
         return report;
 
         async Task<bool> DoAsync(FolderStep step, Memory known)
@@ -123,10 +167,10 @@ public sealed class FolderSync(SharedFolder folder, IFolderHost host, string dat
                     known.Files[key] = step.There!.Hash; report = report with { Received = report.Received + 1 }; return true;
                 case FolderAction.DeleteHere:
                     if (!await folder.RemoveAsync(step.Path, step.Here!.Hash, ct)) return false;
-                    known.Files.Remove(key); report = report with { Deleted = report.Deleted + 1 }; return true;
+                    known.Files.Remove(key); deleted[step.Action] = deleted.GetValueOrDefault(step.Action) + 1; report = report with { Deleted = report.Deleted + 1 }; return true;
                 case FolderAction.DeleteThere:
                     if (!await host.DeleteAsync(step.There!.Path, step.There.Hash, ct)) return false;
-                    known.Files.Remove(key); report = report with { Deleted = report.Deleted + 1 }; return true;
+                    known.Files.Remove(key); deleted[step.Action] = deleted.GetValueOrDefault(step.Action) + 1; report = report with { Deleted = report.Deleted + 1 }; return true;
                 default:
                     if (await folder.SetAsideAsync(step.Here!, deviceName, DateTime.Now, ct) is not { } aside) return false;
                     known.Files.Remove(key);
@@ -157,6 +201,18 @@ public sealed class FolderSync(SharedFolder folder, IFolderHost host, string dat
             try { return await folder.PutAsync(file, half, replaces, ct); }
             finally { if (File.Exists(half)) File.Delete(half); }
         }
+    }
+
+    /// <summary>Whether the files that are gone stopped becoming more, so all of them can be counted.</summary>
+    private bool Settled(IReadOnlyList<FolderStep> steps, DateTimeOffset now, out TimeSpan wait)
+    {
+        var missing = steps.Where(s => s.Action is FolderAction.DeleteHere or FolderAction.DeleteThere).Select(s => (s.Action, SharedNames.Key(s.Path))).ToHashSet();
+        if (!_missing.Overlaps(missing)) _firstMissing = now;
+        if (!missing.IsSubsetOf(_missing)) _lastMissing = now;
+        _missing = missing;
+        var quiet = now - _lastMissing;
+        wait = quiet < TimeSpan.Zero ? QuietTime : QuietTime - quiet; // The clock was set back.
+        return wait <= TimeSpan.Zero || now - _firstMissing >= OneDeletion;
     }
 
     private Memory Load()
