@@ -29,6 +29,7 @@ public static class WindowGlowTargets
         new Target("GlobalSearch", "Global Search", new[] { "GlobalSearchWindow" }),
         new Target("AiChat", "AI Chat", new[] { "ChatWindow" }),
         new Target("ComputerChat", "Computer Chat", new[] { "ComputerChatWindow" }),
+        new Target("ShareFiles", "Share Files", new[] { "FileShareWindow" }),
         new Target("Terminal", "Terminal Workspace", new[] { "TerminalWorkspaceWidgetWindow" }),
     };
 

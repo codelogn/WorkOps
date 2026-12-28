@@ -8,8 +8,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using WinWork.Core.FileSharing;
-using WinWork.Core.Services;
-using WinWork.UI.Controls;
 using WinWork.UI.Utils;
 using Path = System.IO.Path;
 
@@ -24,7 +22,7 @@ public sealed class ComputerChatWindow : Window
     // See-through like in the other windows, so the background colour chosen in Settings shows through everything.
     private static readonly Brush Soft = Frozen("#CCFFFFFF"), Good = Frozen("#64DC78"), Bad = Frozen("#FF8278"), Off = Frozen("#66FFFFFF"), Edge = Frozen("#33FFFFFF"), Side = Frozen("#1A000000"),
         Accent = Frozen("#0A84FF"), Mine = Frozen("#80007ACC"), Theirs = Frozen("#33FFFFFF"), Chosen = Frozen("#4D007ACC"), Hover = Frozen("#33FFFFFF");
-    private static Brush Frozen(string hex) { var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); brush.Freeze(); return brush; }
+    private static Brush Frozen(string hex) => ThemedFrame.Brush(hex);
 
     private static ComputerChatWindow? _open;
     private readonly FileShareService _files;
@@ -69,9 +67,6 @@ public sealed class ComputerChatWindow : Window
         _files = files; _model = new(files);
         Title = "WorkOps - " + ChatText.Title; Width = 920; Height = 700; MinWidth = 640; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen; FontSize = 14;
-        // The same frame as the other windows. See-through has to be set before the window is first shown.
-        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.CanResize;
-        if (TryFindResource("SlimScrollBarStyle") is Style slim) Resources[typeof(ScrollBar)] = slim;
         _input.SetResourceReference(BackgroundProperty, "FormFieldBackgroundBrush");
         AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Polite); AutomationProperties.SetName(_input, "Message");
 
@@ -110,15 +105,7 @@ public sealed class ComputerChatWindow : Window
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
         right.Children.Add(head); right.Children.Add(bottom); right.Children.Add(_scroll);
         var all = new DockPanel(); DockPanel.SetDock(left, Dock.Left); all.Children.Add(left); all.Children.Add(right);
-        var bar = new CommonWindowChrome { Title = "💬 " + ChatText.Title, ShowMaximizeButton = true };
-        bar.MinimizeClick += (_, _) => WindowState = WindowState.Minimized; bar.MaximizeClick += (_, _) => ToggleMaximize(); bar.CloseClick += (_, _) => Close();
-        bar.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) ToggleMaximize(); else if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
-        var page = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); page.Children.Add(bar); page.Children.Add(all);
-        // The styling helper finds the frame by this name, and gives it the colour, opacity and lighting from Settings.
-        Content = new Border { Name = "MainBorder", Background = Frozen("#E6000000"), CornerRadius = new CornerRadius(8), BorderBrush = Edge, BorderThickness = new Thickness(1), ClipToBounds = true, Child = page };
-        WindowTracking.Track(this, "ComputerChat");
-        WindowStylingHelper.ApplyModernChrome(this);
-        WindowStylingHelper.ApplyConsistentStyling(this, (Application.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService);
+        ThemedFrame.Apply(this, "💬 " + ChatText.Title, all, "ComputerChat");
 
         // Enter sends, Shift+Enter is a new line.
         _input.PreviewKeyDown += async (_, e) =>
@@ -149,7 +136,6 @@ public sealed class ComputerChatWindow : Window
         Draw();
     }
     private void OnChanged() => _changed = true;
-    private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private async Task SendAsync()
     {

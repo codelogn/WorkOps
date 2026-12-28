@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using WinWork.Core.FileSharing;
+using WinWork.UI.Utils;
 using Path = System.IO.Path;
 
 namespace WinWork.UI.Views;
@@ -15,9 +16,8 @@ namespace WinWork.UI.Views;
 /// </summary>
 public sealed class FileShareWindow : Window
 {
-    private static readonly Brush Soft = Frozen(0xA9, 0xAF, 0xBC), Good = Frozen(0x64, 0xDC, 0x78), Bad = Frozen(0xFF, 0x82, 0x78),
-        CardLine = Frozen(0x4A, 0x4E, 0x55), CardFill = Frozen(0x35, 0x38, 0x3D), Accent = Frozen(0x0A, 0x84, 0xFF);
-    private static Brush Frozen(byte r, byte g, byte b) { var brush = new SolidColorBrush(Color.FromRgb(r, g, b)); brush.Freeze(); return brush; }
+    private static readonly Brush Soft = ThemedFrame.Brush("#CCFFFFFF"), Good = ThemedFrame.Brush("#64DC78"), Bad = ThemedFrame.Brush("#FF8278"),
+        CardLine = ThemedFrame.Brush("#33FFFFFF"), CardFill = ThemedFrame.Brush("#19FFFFFF"), Accent = ThemedFrame.Brush("#0A84FF");
 
     private static FileShareWindow? _open;
     private readonly FileShareService _files;
@@ -55,7 +55,7 @@ public sealed class FileShareWindow : Window
     {
         _files = files;
         Title = "WorkOps - " + FileShareText.Title; Width = 720; Height = 800; MinWidth = 520; MinHeight = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Frozen(43, 45, 48);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(_to, "Send to");
         ToolTipService.SetToolTip(_to, "Which device to send to");
@@ -103,7 +103,7 @@ public sealed class FileShareWindow : Window
         var all = new StackPanel { Margin = new Thickness(24, 20, 16, 20) };
         foreach (var part in new UIElement[] { Text(FileShareText.Title, 24, bold: true), Text(FileShareText.Intro, 13, Soft), _status, _on, Text(FileShareText.TurnOnHint, 13, Soft), _message, _send, _shelf, _folder })
             all.Children.Add(part);
-        Content = new ScrollViewer { Content = all, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        ThemedFrame.Apply(this, "📁 " + FileShareText.Title, new ScrollViewer { Content = all, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 0, 4, 6) }, "ShareFiles");
 
         // Off the UI thread: closing the connection can take a moment. A failure puts the tick back.
         _on.Click += async (_, _) => { var on = _on.IsChecked == true; await Run(() => Task.Run(() => _files.SetEnabledAsync(on))); _changed = true; };
@@ -268,13 +268,13 @@ public sealed class FileShareWindow : Window
     {
         private readonly FileShareWindow _window;
         private readonly TextBlock _title = new() { FontSize = 14, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis }, _detail = Text("", 12, Soft);
-        private readonly ProgressBar _bar = new() { Maximum = 1, Height = 4, Margin = new Thickness(0, 0, 0, 8) };
+        private readonly ProgressBar _bar = new() { Maximum = 1, Margin = new Thickness(0, 0, 0, 8) };
         private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         private readonly Dictionary<string, Func<Task>> _actions = [];
         private string _shown = "";
         public Line(FileShareWindow window)
         {
-            _window = window;
+            _window = window; _bar.SetResourceReference(StyleProperty, "ModernProgressBarStyle");
             SetDock(_buttons, Dock.Right); Children.Add(_buttons);
             var text = new StackPanel(); text.Children.Add(_title); text.Children.Add(_detail); text.Children.Add(_bar);
             Children.Add(text);
