@@ -54,6 +54,14 @@ public class StorageConfiguration : IStorageConfiguration
         _config.Mode = StorageMode.LocalWithSync;
         await SaveConfigAsync();
     }
+    public async Task ClearPeerConfigAsync()
+    {
+        if (!_config.UsePeerSync) return;
+        _config.UsePeerSync = false;
+        _config.ApiBaseUrl = null; _config.PeerFingerprint = null; _config.PeerInstanceId = null;
+        _config.Mode = StorageMode.LocalOnly;
+        await SaveConfigAsync();
+    }
     public string? ApiBaseUrl => _config.ApiBaseUrl;
     public string? ApiUsername => _config.ApiUsername;
     public string? ApiPassword => _config.ApiPassword;

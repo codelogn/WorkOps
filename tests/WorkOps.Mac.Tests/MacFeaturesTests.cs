@@ -134,6 +134,139 @@ public class MacFeaturesTests
         Assert.Equal(bundle, MacLoginItem.BundlePath(baseDirectory));
 
     [Fact]
+    public void LoginItem_FollowsAMovedAppButNeverTakesOverAWorkingOne()
+    {
+        var directory = TempDir();
+        try
+        {
+            string Bundle(string name) => Path.Combine(directory, name, "WorkOps.app");
+            MacLoginItem Running(string name) => new(directory, Path.Combine(Bundle(name), "Contents", "MacOS") + "/");
+            string? Recorded() => MacLoginItem.RecordedProgram(File.ReadAllText(Running("new & improved").PlistPath));
+            Directory.CreateDirectory(Bundle("old"));
+            Assert.False(Running("old").RepairIfMoved()); // Off stays off.
+            Assert.False(Running("old").IsEnabled);
+
+            Running("old").SetEnabled(true);
+            Assert.False(Running("new & improved").RepairIfMoved()); // The recorded copy still exists.
+            Assert.Equal(Bundle("old"), Recorded());
+
+            Directory.Delete(Bundle("old"));
+            Assert.False(new MacLoginItem(directory, "/dev/build").RepairIfMoved()); // A development run never takes it.
+            Assert.False(new MacLoginItem(directory, "/Volumes/WorkOps/WorkOps.app/Contents/MacOS/").RepairIfMoved());
+            Assert.Equal(Bundle("old"), Recorded());
+            Assert.True(Running("new & improved").RepairIfMoved());
+            Assert.Equal(Bundle("new & improved"), Recorded());
+            Assert.Contains("--background", File.ReadAllText(Running("old").PlistPath));
+
+            File.WriteAllText(Running("old").PlistPath, "not a plist");
+            Directory.CreateDirectory(Bundle("old"));
+            Assert.True(Running("old").RepairIfMoved());
+            Assert.Equal(Bundle("old"), Recorded());
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [Theory]
+    [InlineData("/Volumes/WorkOps/WorkOps.app/Contents/MacOS/", true)]
+    [InlineData("/Volumes/WorkOps 1/WorkOps.app/Contents/MacOS/", true)]
+    [InlineData("/private/var/folders/x/T/AppTranslocation/1-2/d/WorkOps.app/Contents/MacOS/", true)]
+    [InlineData("/Volumes/WorkOpsDisk/WorkOps.app/Contents/MacOS/", false)]
+    [InlineData("/Applications/WorkOps.app/Contents/MacOS/", false)]
+    [InlineData("/Users/me/src/bin/Debug/net9.0/", false)]
+    public void LoginItem_RefusesCopiesThatAreGoneAfterARestart(string baseDirectory, bool temporary)
+    {
+        Assert.Equal(temporary, MacLoginItem.IsTemporaryLocation(baseDirectory));
+        if (!temporary) return;
+        var directory = TempDir();
+        try
+        {
+            var item = new MacLoginItem(directory, baseDirectory);
+            Assert.Contains("Applications", Assert.Throws<InvalidOperationException>(() => item.SetEnabled(true)).Message);
+            Assert.False(item.IsEnabled);
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task Settings_LoginItemThatCannotBeSetUp_DoesNotStayTicked()
+    {
+        var directory = TempDir();
+        try
+        {
+            using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            var settings = new SettingsWindow(workspace, await workspace.ReadPreferencesAsync(), _ => Task.CompletedTask,
+                loginItem: new MacLoginItem(directory, "/Volumes/WorkOps/WorkOps.app/Contents/MacOS/"));
+            settings.Show();
+            Dispatcher.UIThread.RunJobs();
+            var login = settings.GetLogicalDescendantsOfType<CheckBox>().Single(c => c.Name == "StartAtLogin");
+            login.IsChecked = true;
+            Assert.False(login.IsChecked);
+            Assert.Contains("Drag WorkOps to Applications", settings.Status.Text);
+            settings.Close();
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartAtLogin_ShowsTheMenuBarIconAndNoWindow_OrTheWindowWhenTheIconIsOff(bool iconEnabled)
+    {
+        var directory = TempDir();
+        try
+        {
+            var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            await workspace.SetSettingAsync("Mac.Tray.Enabled", iconEnabled ? "true" : "false");
+            using var session = Session(workspace, directory);
+            await session.Main.Run(session.InitializeAsync);
+            Assert.Equal(iconEnabled, session.IsMenuBarIconVisible);
+            Assert.Equal(!iconEnabled, session.Main.IsVisible);
+            Assert.True(session.Main.IsEnabled);
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task StartAtLogin_StillShowsTheMenuBarIcon_WhenLanSyncCannotStart()
+    {
+        var directory = TempDir();
+        try
+        {
+            var path = Path.Combine(directory, "workops.db");
+            File.WriteAllText(path + ".peer.json", "{ damaged");
+            using var session = Session(new MacWorkspace(path, new FakeProcess()), directory);
+            await session.Main.Run(session.InitializeAsync);
+            Assert.True(session.IsMenuBarIconVisible);
+            Assert.False(session.Main.IsVisible);
+            Assert.StartsWith("LAN sync could not start", session.Main.Status.Text);
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task StartAtLogin_ShowsTheWindowWithTheReason_WhenTheLibraryCannotOpen()
+    {
+        var directory = TempDir();
+        try
+        {
+            var path = Path.Combine(directory, "workops.db");
+            File.WriteAllText(path, "This is not a SQLite database, so WorkOps cannot open it at login.");
+            using var session = Session(new MacWorkspace(path, new FakeProcess()), directory);
+            await session.Main.Run(session.InitializeAsync);
+            Assert.True(session.Main.IsVisible); // Before, nothing at all showed: no icon and no window.
+            Assert.True(session.Main.IsEnabled);
+            Assert.False(string.IsNullOrEmpty(session.Main.Status.Text));
+        }
+        finally { Cleanup(directory); }
+    }
+
+    private static MacSession Session(MacWorkspace workspace, string directory) =>
+        new(new Avalonia.Controls.ApplicationLifetimes.ClassicDesktopStyleApplicationLifetime(), workspace, new FakeProcess(),
+            new MacLoginItem(directory, "/Applications/WorkOps.app/Contents/MacOS/")) { StartHidden = true };
+
+    [Fact]
     public void LoginItem_DevelopmentBuildRunsItsExecutableAndEscapesXml()
     {
         Assert.Equal(["/dev/build/WorkOps.Mac", "--background"], MacLoginItem.ProgramArguments("/dev/build"));
@@ -149,23 +282,21 @@ public class MacFeaturesTests
     public void SyncStatus_LightAndWording()
     {
         var now = new DateTime(2026, 12, 22, 15, 0, 0, DateTimeKind.Utc);
-        DateTime Local(DateTime t) => t; // Keep the test independent of the machine's time zone.
-        Assert.Equal(SyncLight.Off, SyncStatusDisplay.For(false, false, "Not paired", null, now, Local).Light);
+        Assert.Equal(SyncLight.Off, SyncStatusDisplay.For(false, false, "Not paired", null, now).Light);
         Assert.Equal((SyncLight.Green, "Sharing on the local network"),
-            Pick(SyncStatusDisplay.For(false, true, "Not paired", null, now, Local)));
-        Assert.Equal((SyncLight.Green, "Up to date · Last synced just now"),
-            Pick(SyncStatusDisplay.For(true, false, "Up to date", now.AddSeconds(-20), now, Local)));
-        Assert.Equal((SyncLight.Amber, "Last synced 7 min ago"),
-            Pick(SyncStatusDisplay.For(true, false, "Up to date", now.AddMinutes(-7), now, Local)));
-        Assert.Equal((SyncLight.Amber, "Conflicts to review · Last synced 2 min ago"),
-            Pick(SyncStatusDisplay.For(true, false, "2 conflict(s) pending; local and remote versions retained", now.AddMinutes(-2), now, Local)));
+            Pick(SyncStatusDisplay.For(false, true, "Not paired", null, now)));
+        Assert.Equal((SyncLight.Green, "Last synced just now"),
+            Pick(SyncStatusDisplay.For(true, false, "Up to date", now.AddSeconds(-20), now)));
+        Assert.Equal((SyncLight.Green, "Last synced 7 minutes ago"),
+            Pick(SyncStatusDisplay.For(true, false, "Up to date: sent 1, received 2", now.AddMinutes(-7), now)));
+        Assert.Equal((SyncLight.Amber, "Conflicts to review · Last synced 2 minutes ago"),
+            Pick(SyncStatusDisplay.For(true, false, "2 conflict(s) to review; nothing new to copy", now.AddMinutes(-2), now)));
         Assert.Equal((SyncLight.Red, "Sync failed · Not synced yet"),
-            Pick(SyncStatusDisplay.For(true, false, "Sync failed: host unreachable", null, now, Local)));
+            Pick(SyncStatusDisplay.For(true, false, "Sync failed: host unreachable", null, now)));
         Assert.Equal((SyncLight.Amber, "Waiting for the first sync"),
-            Pick(SyncStatusDisplay.For(true, false, "Paired; waiting for sync", null, now, Local)));
-        Assert.StartsWith("🟢 ", SyncStatusDisplay.For(true, false, "Up to date", now, now, Local).MenuText);
-        Assert.StartsWith("at ", SyncStatusDisplay.Ago(now.AddHours(-3), now, Local));
-        Assert.StartsWith("on ", SyncStatusDisplay.Ago(now.AddDays(-2), now, Local));
+            Pick(SyncStatusDisplay.For(true, false, "Paired; press Sync now", null, now)));
+        Assert.StartsWith("🟢 ", SyncStatusDisplay.For(true, false, "Up to date", now, now).MenuText);
+        Assert.Equal((SyncLight.Green, "Last synced 4 days ago"), Pick(SyncStatusDisplay.For(true, false, "Last sync went well", now.AddDays(-4), now)));
         static (SyncLight, string) Pick(SyncStatusDisplay d) => (d.Light, d.Text);
     }
 
@@ -412,8 +543,29 @@ public class MacFeaturesTests
             Assert.Equal(0, disabled); // Turning the panel off would take the focus from the box being typed in.
             Assert.True(address.IsEffectivelyEnabled);
             Assert.Equal("192.168.1.2", address.Text);
-            Assert.Contains(settings.GetLogicalDescendantsOfType<TextBlock>(), t => (t.Text ?? "").StartsWith("Sharing: ", StringComparison.Ordinal));
+            Assert.Contains("Not set up yet", settings.GetLogicalDescendantsOfType<TextBlock>().Single(t => t.Name == "LanHeadline").Text);
             settings.Close();
+        }
+        finally { Cleanup(directory); }
+    }
+
+    [AvaloniaFact]
+    public async Task LanSync_PairingQuestion_ShowsTheCode_AndClosingItMeansNo()
+    {
+        var directory = TempDir();
+        try
+        {
+            using var workspace = new MacWorkspace(Path.Combine(directory, "workops.db"), new FakeProcess());
+            await workspace.InitializeAsync();
+            var request = new WinWork.Core.PeerSync.PeerPairingRequest("id", "device", "Office PC", "win-x64", "192.168.1.9", "048213");
+            var window = new LanPairingWindow(workspace.PeerSync.Manager, request);
+            window.Show(); Dispatcher.UIThread.RunJobs();
+            var words = window.GetLogicalDescendantsOfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            Assert.Contains("048 213", words);
+            Assert.Contains("Office PC wants to pair", words);
+            Assert.Contains("Windows PC at 192.168.1.9", words);
+            window.Close(); Dispatcher.UIThread.RunJobs();
+            Assert.Empty(await workspace.PeerSync.Manager.GetDevicesAsync());
         }
         finally { Cleanup(directory); }
     }
@@ -421,14 +573,14 @@ public class MacFeaturesTests
     [Fact]
     public void LanSync_NotFoundHelp_NamesTheUsualBlockers()
     {
-        Assert.Contains("Share on local network", PeerSyncPanel.NotFoundHelp);
-        Assert.Contains("Windows Firewall", PeerSyncPanel.NotFoundHelp);
-        Assert.Contains("Private", PeerSyncPanel.NotFoundHelp);
-        Assert.Contains("Local Network", PeerSyncPanel.NotFoundHelp);
+        Assert.Contains("Share on local network", WinWork.Core.PeerSync.LanSyncText.NothingFound);
+        Assert.Contains("Windows Firewall", PeerSyncPanel.MacPermissionHelp);
+        Assert.Contains("Private", PeerSyncPanel.MacPermissionHelp);
+        Assert.Contains("Local Network", PeerSyncPanel.MacPermissionHelp);
     }
 
     [AvaloniaFact]
-    public async Task LanSync_PanelOffersAnAddressBoxAndShowsThisMacsAddress()
+    public async Task LanSync_PageHasTheThreeSteps_AndNoKeysOrFingerprints()
     {
         var directory = TempDir();
         try
@@ -440,7 +592,11 @@ public class MacFeaturesTests
             settings.SelectSection("LAN sync");
             settings.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Contains(settings.GetLogicalDescendantsOfType<TextBox>(), t => t.Name == "PeerAddress");
-            Assert.Contains(settings.GetLogicalDescendantsOfType<Button>(), b => Equals(b.Content, "Check address"));
+            var buttons = settings.GetLogicalDescendantsOfType<Button>().Select(b => b.Content as string).ToArray();
+            foreach (var label in new[] { "Find devices", "Test connection", "Pair", "Sync now" }) Assert.Contains(label, buttons);
+            var words = settings.GetLogicalDescendantsOfType<PeerSyncPanel>().Single().GetLogicalDescendantsOfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            foreach (var step in new[] { "1. Test the connection", "2. Pair", "3. Sync" }) Assert.Contains(step, words);
+            Assert.DoesNotContain(words, w => w.Contains("fingerprint", StringComparison.OrdinalIgnoreCase) || w.Contains("API key", StringComparison.OrdinalIgnoreCase));
             settings.Close();
         }
         finally { Cleanup(directory); }

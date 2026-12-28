@@ -194,7 +194,8 @@ Right-click any item or folder in the left navigation for these actions:
   that page — the matching control is scrolled into view and briefly highlighted. Press **Esc**
   or the **✕** to clear.
 - **Storage Mode**: Local Only, Remote Only, or Local with Sync
-- **Sync Setup** (Data & Storage): LAN sync between Windows and Mac, or a remote server. See the [sync manual](SYNC_USER_GUIDE.md)
+- **LAN sync** (Data & Storage): pair your own Windows and Mac computers. See [LAN sync](LAN_SYNC.md)
+- **Remote API** (Data & Storage): sign in to a WorkOps server. See the [remote server guide](SYNC_USER_GUIDE.md)
 - **MCP Server**: Enable/disable, set host/port/API key, HTTPS
 - **Theme**: Dark / Light mode
 - **Startup**: Start with Windows option

@@ -113,6 +113,11 @@ public sealed class PeerAddressCheckTests
         Assert.Equal(0, PeerLanNetwork.Rank(IPAddress.Parse("192.168.1.20"), hasGateway: true));
         Assert.Equal(1, PeerLanNetwork.Rank(IPAddress.Parse("10.211.55.2"), hasGateway: false));
         Assert.Equal(2, PeerLanNetwork.Rank(IPAddress.Parse("169.254.3.4"), hasGateway: true));
+        (System.Net.IPAddress, int) At(string address, int rank) => (System.Net.IPAddress.Parse(address), rank);
+        string[] Shown(params (System.Net.IPAddress, int)[] all) => PeerLanNetwork.Reachable(all).Select(a => a.ToString()).ToArray();
+        Assert.Equal(["192.168.0.127"], Shown(At("192.168.0.127", 0), At("192.168.56.1", 1), At("169.254.1.1", 2)));
+        Assert.Equal(["192.168.56.1"], Shown(At("192.168.56.1", 1), At("169.254.1.1", 2))); // Nothing better.
+        Assert.Empty(Shown(At("169.254.1.1", 2)));
         Assert.DoesNotContain(PeerDiscoveryService.LocalAddresses(), a => a.StartsWith("169.254.") || a == "127.0.0.1");
     }
 

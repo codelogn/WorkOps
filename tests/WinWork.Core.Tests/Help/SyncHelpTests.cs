@@ -1,15 +1,18 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using WinWork.Core.PeerSync;
 
 namespace WinWork.Core.Tests.Help;
 
 /// <summary>
-/// The sync help exists three times for the reader: in the Windows app, in the Mac app (the same topic files) and in
-/// docs/user/SYNC_USER_GUIDE.md. These tests fail when a button is renamed or a step changes in only one of them.
+/// The sync help exists in the Windows app, in the Mac app (the same topic files) and in docs/user.
+/// These tests fail when a button is renamed or a step changes in only one of them.
 /// </summary>
 public class SyncHelpTests
 {
     private const string TopicsFolder = "apps/desktop/WinWork.UI/Help/topics/";
+    private const string WindowsLanPage = "apps/desktop/WinWork.UI/Views/SettingsWindow.LanSync.cs";
+    private const string MacLanPage = "apps/mac/WorkOps.Mac/Views/PeerSyncPanel.cs";
 
     private static string Read(string path)
     {
@@ -20,61 +23,56 @@ public class SyncHelpTests
     }
 
     [Theory]
-    [InlineData("Share on local network")]
-    [InlineData("Allow WorkOps through Windows Firewall (Private networks)")]
-    [InlineData("Generate / regenerate API key")]
-    [InlineData("Copy new API key")]
-    [InlineData("Find WorkOps on my network")]
-    [InlineData("Check address")]
-    [InlineData("Selected host's API key")]
-    [InlineData("Test & pair selected host")]
-    [InlineData("Enable automatic sync")]
-    [InlineData("Let paired devices copy saved server passwords")]
-    [InlineData("Local Only (Offline)")]
-    public void LanTopic_UsesTheWindowsLabels(string label)
-    {
+    [InlineData(LanSyncText.Share)]
+    [InlineData(LanSyncText.Find)]
+    [InlineData(LanSyncText.Test)]
+    [InlineData(LanSyncText.CodesMatch)]
+    [InlineData(LanSyncText.SyncNow)]
+    public void LanTopic_UsesTheSharedLabels(string label) =>
         Assert.Contains("**" + label + "**", Read(TopicsFolder + "sync-lan.md"));
-        Assert.Contains(label, Read("apps/desktop/WinWork.UI/Views/SettingsWindow.xaml.cs"));
-    }
 
     [Theory]
-    [InlineData("Share on local network")]
-    [InlineData("Copy key")]
-    [InlineData("Regenerate API key")]
-    [InlineData("Find devices")]
-    [InlineData("Check address")]
-    [InlineData("Pair with key")]
-    [InlineData("Unpair")]
-    [InlineData("Review conflicts")]
-    public void LanTopic_UsesTheMacLabels(string label)
+    [InlineData("More options and troubleshooting", WindowsLanPage, MacLanPage)]
+    [InlineData("Let paired devices copy saved server passwords", WindowsLanPage, MacLanPage)]
+    [InlineData("Troubleshooting mode", WindowsLanPage, MacLanPage)]
+    [InlineData("Copy log", WindowsLanPage, MacLanPage)]
+    [InlineData("Unpair", WindowsLanPage, MacLanPage)]
+    [InlineData("Remove", WindowsLanPage, MacLanPage)]
+    [InlineData("Allow WorkOps through Windows Firewall", WindowsLanPage)]
+    [InlineData("Copy server passwords", MacLanPage)]
+    [InlineData("Allow", "apps/desktop/WinWork.UI/Views/LanPairingWindow.cs", "apps/mac/WorkOps.Mac/Views/LanPairingWindow.cs")]
+    public void LanTopic_UsesTheLabelsOfTheScreens(string label, params string[] screens)
     {
         Assert.Contains("**" + label + "**", Read(TopicsFolder + "sync-lan.md"));
-        Assert.Contains("\"" + label + "\"", Read("apps/mac/WorkOps.Mac/Views/PeerSyncPanel.cs"));
+        Assert.All(screens, screen => Assert.Contains("\"" + label, Read(screen)));
     }
 
     [Theory]
     [InlineData("API Server URL")]
     [InlineData("Test Connection")]
+    [InlineData("Authentication successful")]
     [InlineData("Save Connection")]
     [InlineData("Active storage mode")]
+    [InlineData("Local Only (Offline)")]
     [InlineData("Local + Sync (Hybrid)")]
     [InlineData("Remote Only (API Server)")]
     [InlineData("Enable automatic sync")]
+    [InlineData("Sync interval (seconds)")]
     [InlineData("Upload All Local Data")]
     [InlineData("Download All Remote Data")]
     [InlineData("Sync Now")]
     public void RemoteTopic_UsesTheWindowsLabels(string label)
     {
-        Assert.Contains(label, Read(TopicsFolder + "sync-remote.md"));
+        Assert.Contains("**" + label, Read(TopicsFolder + "sync-remote.md"));
         Assert.Contains(label, Read("apps/desktop/WinWork.UI/Views/SettingsWindow.xaml.cs"));
     }
 
     [Theory]
-    [InlineData("sync-lan.md")]
-    [InlineData("sync-remote.md")]
-    public void Manual_HasEveryStepOfTheTopic(string topic)
+    [InlineData("sync-lan.md", "LAN_SYNC.md")]
+    [InlineData("sync-remote.md", "SYNC_USER_GUIDE.md")]
+    public void Manual_HasEveryStepOfTheTopic(string topic, string guide)
     {
-        var manual = Read("docs/user/SYNC_USER_GUIDE.md");
+        var manual = Read("docs/user/" + guide);
         var steps = Read(TopicsFolder + topic).Split('\n').Where(l => Regex.IsMatch(l, @"^\d+\. ")).ToArray();
         Assert.NotEmpty(steps);
         Assert.All(steps, step => Assert.Contains(step + "\n", manual));
@@ -88,6 +86,6 @@ public class SyncHelpTests
         using var index = JsonDocument.Parse(Read(TopicsFolder + "index.json"));
         var entry = index.RootElement.GetProperty("topics").EnumerateArray().Single(t => t.GetProperty("id").GetString() == id);
         Assert.Equal(id + ".md", entry.GetProperty("file").GetString());
-        Assert.Contains("**Do I need a key?**", Read(TopicsFolder + id + ".md"));
+        Assert.Contains("**Do I need a key?** No.", Read(TopicsFolder + id + ".md"));
     }
 }

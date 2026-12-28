@@ -76,7 +76,8 @@ public class MainWindowViewModel : ViewModelBase
     public ILinkOpenerService LinkOpenerService => _linkOpenerService;
 
     // UI state backing fields
-    private string _title = "WorkOps";
+    private string _title = WinWork.Core.Utils.FeatureGateResolver.GetProductTitle(
+        WinWork.Core.Utils.FeatureGateResolver.DetermineCurrentEdition());
     private bool _isLoading;
     private string _searchText = string.Empty;
     private LinkTreeItemViewModel? _selectedLink;

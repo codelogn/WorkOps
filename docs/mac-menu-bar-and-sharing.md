@@ -6,21 +6,26 @@ For installation and platform limits see the [Mac README](../apps/mac/README.md)
 
 Settings → General → **Start WorkOps when you log in** writes a per-user LaunchAgent
 (`~/Library/LaunchAgents/com.codelogn.workops.login.plist`). At login it opens WorkOps with
-`--background`: no main window, just the menu bar icon, so LAN sync keeps running all day.
+`--background`: no main window, just the menu bar icon, so shortcuts and a shared library stay available.
 macOS 13+ lists it under System Settings → General → Login Items, where you can also switch
 it off. The setting is that file, so it stays on this Mac and never syncs. If the menu bar
-icon is turned off, a background start still shows the main window.
+icon is turned off, a background start still shows the main window. It also does when WorkOps
+can't start properly, so the window can say why.
+
+It is off until you turn it on. Turn it on from the copy in Applications: a copy running from the
+disk image is gone after a restart, so WorkOps refuses there. If you move WorkOps later, open it
+once from its new place and the login item follows it.
 
 The top of the menu bar menu shows LAN sync at a glance:
 
 | Light | Meaning |
 |---|---|
-| 🟢 | Up to date (synced in the last 5 minutes), or this Mac is the sharing host |
-| 🟡 | Waiting for the first sync, conflicts to review, or no sync for 5+ minutes |
+| 🟢 | The last sync went well, or this Mac is the sharing device |
+| 🟡 | Waiting for the first sync, or conflicts to review |
 | 🔴 | The last sync failed |
 | ⚪ | LAN sync is off |
 
-The line also says when this Mac last synced ("just now", "3 min ago", "at 2:14 PM").
+The line also says when this Mac last synced ("just now", "3 hours ago", "2 days ago").
 **Sync now** appears under it while paired. The icon's tooltip repeats the status.
 
 ## Global search
@@ -49,8 +54,8 @@ Keychain under the service name `WorkOps`.
 
 Passwords never sync with your items. To copy them once, on the **sharing device**
 (usually the Windows PC) turn on **Let paired devices copy saved server passwords** in its
-LAN sync settings. It is off by default. Then on the Mac, Settings → LAN sync → **Copy server
-passwords** (or tick *Also copy saved server passwords* before pairing).
+LAN sync settings, under More options. It is off by default. Then on the Mac, Settings → LAN sync → More options → **Copy server
+passwords**.
 
 How it is protected:
 

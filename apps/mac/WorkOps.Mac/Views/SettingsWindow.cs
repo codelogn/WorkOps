@@ -69,7 +69,7 @@ public sealed class SettingsWindow : GlassWindow
             IsChecked = loginItem?.IsEnabled == true, IsEnabled = loginItem != null, Name = "StartAtLogin" };
         login.IsCheckedChanged += (_, _) =>
         {
-            if (loginItem == null) return;
+            if (loginItem == null || login.IsChecked == loginItem.IsEnabled) return;
             try
             {
                 loginItem.SetEnabled(login.IsChecked == true);
@@ -78,7 +78,11 @@ public sealed class SettingsWindow : GlassWindow
                     ? "WorkOps will start in the menu bar when you log in. macOS lists it under Login Items."
                     : "WorkOps will no longer start when you log in.";
             }
-            catch (Exception ex) { Status.Text = "Login item not changed: " + ex.Message; Status.Classes.Add("error"); }
+            catch (Exception ex)
+            {
+                login.IsChecked = loginItem.IsEnabled; // Never leave it ticked when nothing was set up.
+                Status.Text = "Login item not changed: " + ex.Message; Status.Classes.Add("error");
+            }
         };
         var path = Ui.Input("Absolute folder path for a new Hot Nav");
         var addNav = Ui.Button("Add Hot Nav folder", () => _ = Run(async () =>
@@ -105,7 +109,7 @@ public sealed class SettingsWindow : GlassWindow
         [
             new("General", Icons.Settings, "start login launch startup menu bar tray hot nav folder background", Page("General",
                 Ui.Text("Startup", 17), login,
-                Ui.Text("WorkOps opens quietly in the menu bar, so LAN sync keeps the Mac in step all day. macOS lists it under System Settings → General → Login Items.", 12, Ui.Muted),
+                Ui.Text("WorkOps opens quietly in the menu bar, so its shortcuts, reminders and shared library are always there. macOS lists it under System Settings → General → Login Items; if WorkOps doesn't start although this is on, check that it is allowed there.", 12, Ui.Muted),
                 Ui.Rule(), Ui.Text("Menu bar", 17), tray,
                 Ui.Text("The menu bar icon shows a sync light and when this Mac last synced.", 12, Ui.Muted),
                 Ui.Rule(), Ui.Text("Hot Navs", 17), path, addNav,
@@ -125,7 +129,7 @@ public sealed class SettingsWindow : GlassWindow
                 Ui.Text("Terminal by default. iTerm, Ghostty, Warp or the path of another .app also work if they open .command files.", 12, Ui.Muted),
                 Ui.Rule(), Ui.Text("Server passwords", 17),
                 Ui.Text("Passwords you save on Server items are kept in your Mac Keychain. SSH items sign in with them without asking; RDP items put the password on the clipboard for 60 seconds so you can paste it into Windows App.", 12, Ui.Muted),
-                Ui.Text("To bring passwords saved on Windows, turn on password sharing on that PC, then use Copy server passwords under LAN sync.", 12, Ui.Muted))),
+                Ui.Text("To bring passwords saved on Windows, turn on password sharing on that PC, then use Copy server passwords under LAN sync → More options.", 12, Ui.Muted))),
             new("Share menu", Icons.External, "share safari finder bookmarklet shortcuts save link file dock", Page("Save from other apps",
                 Ui.Text("Finder", 17),
                 Ui.Text("Drop files or folders on the WorkOps icon in the Dock, or choose Open With → WorkOps. WorkOps asks where to save each one.", 12, Ui.Muted),
@@ -136,7 +140,7 @@ public sealed class SettingsWindow : GlassWindow
                 Ui.Text("Works in any browser's Favorites or bookmarks bar: one click saves the page you're on.", 12, Ui.Muted),
                 bookmarklet, copyBookmarklet,
                 Ui.Text("Nothing is saved until you press Save in the Save to WorkOps window, so a web page can't add items by itself.", 12, Ui.Muted))),
-            new("LAN sync", Icons.Refresh, "lan sync network pair peer share devices conflicts password key fingerprint", peerPanel),
+            new("LAN sync", Icons.Refresh, "lan sync network test connection pair code peer share devices conflicts password sync now", peerPanel),
             new("Data", Icons.Folder, "database data backup file sqlite path", Page("Data",
                 Ui.Text("Database", 17), Ui.Text(workspace.DatabasePath, 12, Ui.Muted),
                 Ui.Text("Back up this file before replacing your library. Windows-only features remain unavailable.", 12, Ui.Muted)))

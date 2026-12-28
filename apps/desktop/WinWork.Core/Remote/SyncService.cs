@@ -468,15 +468,16 @@ public class SyncService : ISyncService
         _logger.LogInformation("Starting full bidirectional sync...");
 
         var pushResult = await PushChangesAsync();
-        // Continue with pull even if push fails due to lock — we can still pull
-        if (!pushResult.Success && !pushResult.LockedByOtherClient)
+        // Continue with pull even if push fails due to lock — we can still pull. With a paired device, a few
+        // items it refused must not stop everything else from arriving either.
+        if (!pushResult.Success && !pushResult.LockedByOtherClient && !(_config.UsePeerSync && pushResult.ErrorCount > 0))
             return pushResult;
 
         var pullResult = await PullChangesAsync();
 
         return new SyncResult
         {
-            Success = pullResult.Success,
+            Success = pullResult.Success && !(_config.UsePeerSync && pushResult.ErrorCount > 0),
             PushedCount = pushResult.PushedCount,
             PulledCount = pullResult.PulledCount,
             ConflictCount = pushResult.ConflictCount + pullResult.ConflictCount,

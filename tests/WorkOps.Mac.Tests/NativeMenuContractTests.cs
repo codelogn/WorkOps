@@ -139,7 +139,7 @@ public class NativeMenuContractTests
 
         var headers = tray.Menu.Items.Select(i => i is NativeMenuItemSeparator ? "—" : ((NativeMenuItem)i).Header).ToArray();
         Assert.Equal(["⚪ LAN sync off", "Sync now", "—", "Hotnavs", "—", "WorkOps", "—", "Hotclicks", "—", "Search WorkOps", "—", "Tools", "—",
-            "Hotnavs Manager", "Quick Notes", "Open Main Window", "Quick Launch", "—", "Calendar", "—",
+            "Hotnavs Manager", "Quick Notes", "Share files", "Computer chat", "Open Main Window", "Quick Launch", "—", "Calendar", "—",
             "Settings…", "—", "Quit WorkOps"], headers);
         NativeMenu Sub(NativeMenu m, string h) => m.Items.OfType<NativeMenuItem>().Single(i => i.Header == h).Menu!;
         Assert.Equal("GitHub", Sub(Sub(tray.Menu, "WorkOps"), "Bookmarks").Items.OfType<NativeMenuItem>().Single().Header);
@@ -156,9 +156,9 @@ public class NativeMenuContractTests
         var before = tray.SyncItem;
         tray.SetSyncStatus(Sync.SyncStatusDisplay.For(true, false, "Up to date", DateTime.UtcNow, DateTime.UtcNow), paired: true);
         Assert.Same(before, tray.SyncItem);
-        Assert.Equal("🟢 Up to date · Last synced just now", tray.SyncItem!.Header);
+        Assert.Equal("🟢 Last synced just now", tray.SyncItem!.Header);
         Assert.True(syncNow.IsVisible);
-        Assert.Equal("WorkOps · in step with the other device", IconOf(tray).ToolTipText);
+        Assert.Equal("WorkOps · last sync went well", IconOf(tray).ToolTipText);
         var synced = 0;
         tray.SyncNowRequested = () => synced++;
         ((INativeMenuItemExporterEventsImplBridge)syncNow).RaiseClicked();

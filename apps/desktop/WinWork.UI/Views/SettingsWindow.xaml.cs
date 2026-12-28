@@ -31,10 +31,8 @@ public partial class SettingsWindow : Window
     private CancellationTokenSource? _transparencyCts;
     // Holds the last pending transparency save task so we can await it on close
     private Task? _pendingTransparencySave;
-    // Cancel peer operations and clear one-time secrets when their page is left.
-    private CancellationTokenSource? _peerSettingsCts;
-    private Action? _clearPeerSecrets;
-    private bool _peerPairedRestartRequired;
+    // Cancels a running LAN test or pairing when its page is left.
+    private Action? _leaveLanSyncPage;
     // Tracks whether the currently applied theme is Light
     private bool _isLightTheme = false;
 
@@ -118,6 +116,8 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        Title = "Settings - " + WinWork.Core.Utils.FeatureGateResolver.GetProductTitle(
+            WinWork.Core.Utils.FeatureGateResolver.DetermineCurrentEdition());
         SetWindowIcon();
 
         _hiddenSettingsCategoryTags = BuildHiddenSettingsCategoryTags();
@@ -424,8 +424,12 @@ public partial class SettingsWindow : Window
 
     private void HelpButton_Click(object sender, RoutedEventArgs e)
     {
-        var page = (SettingsTreeView.SelectedItem as TreeViewItem)?.Tag as string;
-        WinWork.UI.Help.HelpLauncher.Show(page is "RemoteApi" or "SyncConflicts" ? "sync-lan" : "settings");
+        WinWork.UI.Help.HelpLauncher.Show((SettingsTreeView.SelectedItem as TreeViewItem)?.Tag as string switch
+        {
+            "LanSync" => "sync-lan",
+            "RemoteApi" or "SyncConflicts" => "sync-remote",
+            _ => "settings"
+        });
     }
 
 
@@ -492,11 +496,13 @@ public partial class SettingsWindow : Window
         new("Default database path", "database path file location", "Startup", "Startup", "Default database path:"),
         // Data & storage
         new("Database settings", "database sqlite file optimize", "Database", "Database", "Database file path:"),
-        new("Sync setup", "remote api server sync cloud connect lan key help setup steps", "RemoteApi", "Sync Setup", ""),
-        new("Storage mode", "storage local only remote hybrid sync offline", "RemoteApi", "Sync Setup", "Active storage mode:"),
-        new("Share on local network", "lan peer host sharing firewall port instance name", "RemoteApi", "Sync Setup", "Share on local network"),
-        new("LAN API key & fingerprint", "lan peer key generate regenerate copy certificate security", "RemoteApi", "Sync Setup", "This device's certificate fingerprint:"),
-        new("Find WorkOps on my network", "lan peer discovery pair local network", "RemoteApi", "Sync Setup", "Find WorkOps on my network"),
+        new("Remote API", "remote server backend api cloud connect url username password setup help", "RemoteApi", "Remote API", ""),
+        new("Storage mode", "storage local only remote hybrid sync offline", "RemoteApi", "Remote API", "Active storage mode:"),
+        new("LAN sync", "lan sync local network computers mac windows devices", "LanSync", "LAN sync", ""),
+        new("Share on local network", "lan peer host sharing port device name", "LanSync", "LAN sync", "Share on local network"),
+        new("Test connection to another device", "lan find discover address connect firewall", "LanSync", "LAN sync", ""),
+        new("Pair with another device", "lan pair code unpair", "LanSync", "LAN sync", ""),
+        new("Sync now", "lan sync now copy items conflicts", "LanSync", "LAN sync", ""),
         new("Sync & conflicts", "sync conflict merge remote", "SyncConflicts", "Sync & Conflicts", ""),
         new("Backup folder", "backup folder location retention", "Backup", "Backup", "Backup folder:"),
         new("Backup interval", "backup frequency hours", "Backup", "Backup", "Backup interval (hours):"),
@@ -648,6 +654,7 @@ public partial class SettingsWindow : Window
         {
             hidden.Add("RemoteApi");
             hidden.Add("SyncConflicts");
+            hidden.Add("LanSync");
         }
         if (!(featureGate?.IsEnabled(FeatureFlags.AiChat) ?? true))
             hidden.Add("AiChat");
@@ -847,6 +854,9 @@ public partial class SettingsWindow : Window
                 break;
             case "RemoteApi":
                 _ = LoadRemoteApiSettingsAsync();
+                break;
+            case "LanSync":
+                LoadLanSyncSettings();
                 break;
             case "SyncConflicts":
                 _ = LoadSyncConflictsSettingsAsync();
@@ -2144,45 +2154,34 @@ public partial class SettingsWindow : Window
 
     private async Task LoadRemoteApiSettingsAsync()
     {
-        AddSectionHeader("Sync Setup");
-        AddDescription("There are two ways to keep your devices in step. Pick one.\n\n" +
-            "• LAN sync: for Windows PCs and Macs on the same network. No server needed. One device shares, and the others " +
-            "pair with the API key that it creates.\n" +
-            "• Remote server: for Windows PCs in different places. You need a WorkOps server, and you sign in with a " +
-            "username and password. There is no key.");
-        var helpButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var (label, topic) in new[] { ("❔ LAN sync, step by step", "sync-lan"), ("❔ Remote server, step by step", "sync-remote") })
-        {
-            var help = new Button
-            {
-                Content = label, Style = (Style)FindResource("ModernButtonStyle"), FontSize = 14,
-                Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 8, 8)
-            };
-            help.Click += (_, _) => WinWork.UI.Help.HelpLauncher.Show(topic);
-            helpButtons.Children.Add(help);
-        }
-        SettingsContentPanel.Children.Add(helpButtons);
+        AddSectionHeader("Remote API Settings");
+        AddDescription("Connects WorkOps to a remote backend: a WorkOps API server you sign in to. " +
+            "To sync with your other computers on this network, use LAN sync instead.");
+        AddButton("❔ How to set up a remote server", () => WinWork.UI.Help.HelpLauncher.Show("sync-remote"));
+        AddButton("Go to LAN sync", () => SelectTreeNodeByTag(SettingsTreeView.Items, "LanSync"));
 
         // Get current config
         var storageConfig = TryGetService<IStorageConfiguration>();
         var apiClient = TryGetService<IRemoteApiClient>();
+
+        if (storageConfig?.UsePeerSync == true)
+        {
+            AddSeparator();
+            AddDescription("This device is paired through LAN sync, so it can't use a remote backend at the same time. " +
+                "To switch, press Unpair under LAN sync first.");
+            return;
+        }
 
         var currentMode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
         var currentUrl = storageConfig?.ApiBaseUrl ?? "";
         var currentUsername = storageConfig?.ApiUsername ?? "";
         var currentPassword = storageConfig?.ApiPassword ?? "";
 
-        AddPeerSyncSettings();
-        if (storageConfig?.UsePeerSync == true)
-            AddDescription("This PC is paired over LAN, so skip the remote server section. Use Sync Now or automatic sync at the bottom of this page.");
-
         // ─── Server Connection ────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Remote server sync");
-        AddDescription("Skip this section if you use LAN sync. Saving a server here replaces a LAN pairing.");
-        AddSectionSubHeader("Step 1. Connect to your server");
-        AddDescription("Enter the server's address, such as http://192.168.1.50:5000, and the username and password of your account on it. " +
-            "The LAN API key doesn't work here. Test the connection, then save it.");
+        AddSectionSubHeader("1. Connect to your server");
+        AddDescription("Enter the server's address, such as http://192.168.1.50:5000, and your username and password on it. " +
+            "There is no API key. Test the connection, then save it.");
 
         // API URL
         var urlPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
@@ -2359,9 +2358,11 @@ public partial class SettingsWindow : Window
         SettingsContentPanel.Children.Add(buttonPanel);
 
         // ─── Storage Mode ─────────────────────────────────────────
-        AddSectionSubHeader("Step 2. Storage mode");
-        AddDescription("For a remote server, choose Local + Sync (Hybrid) and restart WorkOps. It also works offline. " +
-            "LAN pairing sets this for you. A PC that shares over LAN must stay on Local Only (Offline).");
+        AddSeparator();
+        AddSectionSubHeader("2. Storage mode");
+        AddDescription("To sync with the server, choose Local + Sync (Hybrid), then restart WorkOps. It keeps working offline. " +
+            "Remote Only needs the server all the time.\n\n" +
+            "With Local + Sync, change your items on one PC only. In this version, changes made on a second PC can get lost.");
 
         var modeOptions = new[] { "Local Only (Offline)", "Remote Only (API Server)", "Local + Sync (Hybrid)" };
         var selectedMode = currentMode switch
@@ -2386,10 +2387,9 @@ public partial class SettingsWindow : Window
 
         // ─── Sync Settings ────────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Sync now and automatic sync");
-        AddDescription("These work for LAN sync and for a remote server, after WorkOps restarts. Without automatic sync, this PC " +
-            "syncs only when WorkOps starts and when you press Sync Now. Turning automatic sync on or off also needs a restart. " +
-            "A PC that only shares over LAN needs none of this.");
+        AddSectionSubHeader("3. Sync");
+        AddDescription("Works after the restart. Without automatic sync, this PC syncs when WorkOps starts and when you press Sync Now. " +
+            "Turning automatic sync on or off needs a restart too.");
 
         var autoSyncEnabled = storageConfig?.AutoSyncEnabled ?? false;
         var syncInterval = storageConfig?.AutoSyncIntervalSeconds ?? 300;
@@ -2424,14 +2424,9 @@ public partial class SettingsWindow : Window
         };
         syncNowButton.Click += async (s, e) =>
         {
-            if (_peerPairedRestartRequired)
-            {
-                AddStatusToPanel(syncStatusPanel, "Restart WorkOps to activate the paired LAN connection.", isError: true);
-                return;
-            }
             if (syncService == null)
             {
-                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Pair over LAN, or set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
                 return;
             }
 
@@ -2472,14 +2467,8 @@ public partial class SettingsWindow : Window
             FontSize = 14,
             Margin = new Thickness(0, 0, 8, 0)
         };
-        uploadButton.IsEnabled = !(storageConfig?.UsePeerSync ?? false);
         uploadButton.Click += async (s, e) =>
         {
-            if (_peerPairedRestartRequired || (storageConfig?.UsePeerSync ?? false))
-            {
-                AddStatusToPanel(syncStatusPanel, "Upload is for a remote server only. With LAN sync, restart after pairing, then use Sync Now.", isError: true);
-                return;
-            }
             if (syncService == null)
             {
                 AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
@@ -2523,14 +2512,8 @@ public partial class SettingsWindow : Window
             Padding = new Thickness(16, 8, 16, 8),
             FontSize = 14
         };
-        downloadButton.IsEnabled = !(storageConfig?.UsePeerSync ?? false);
         downloadButton.Click += async (s, e) =>
         {
-            if (_peerPairedRestartRequired || (storageConfig?.UsePeerSync ?? false))
-            {
-                AddStatusToPanel(syncStatusPanel, "Download is for a remote server only. With LAN sync, restart after pairing, then use Sync Now.", isError: true);
-                return;
-            }
             if (syncService == null)
             {
                 AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
@@ -2591,7 +2574,7 @@ public partial class SettingsWindow : Window
             AddInfoSection("Authenticated:", apiClient.IsAuthenticated ? "Yes" : "No");
         }
 
-        AddDescription("💡 First time with a remote server: after the restart, press Upload All Local Data once on the PC that has your data. " +
+        AddDescription("💡 First time: after the restart, press Upload All Local Data once, on the PC that has your data. " +
             "It replaces what is in your account on the server. On every other PC, press Sync Now instead.");
     }
 
@@ -2599,26 +2582,28 @@ public partial class SettingsWindow : Window
     private async Task LoadSyncConflictsSettingsAsync()
     {
         AddSectionHeader("Sync & Conflicts");
-        if (_peerPairedRestartRequired)
-        {
-            AddDescription("Restart WorkOps to activate the paired LAN connection before syncing.");
-            return;
-        }
 
         var syncService = TryGetService<ISyncService>();
         var storageConfig = TryGetService<IStorageConfiguration>();
+        if (storageConfig?.UsePeerSync == true)
+        {
+            AddDescription("This page is for a remote backend. This device syncs over the local network, so Sync now and conflicts are under LAN sync.");
+            AddButton("Go to LAN sync", () => SelectTreeNodeByTag(SettingsTreeView.Items, "LanSync"));
+            return;
+        }
         var currentMode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
 
         if (currentMode != StorageMode.LocalWithSync)
         {
-            AddDescription("⚠️ Sync & Conflicts is only available in 'Local + Sync' storage mode. " +
-                "Set up LAN sync or a remote server under Data & Storage → Sync Setup first, then restart WorkOps.");
+            AddDescription("This page is for a remote backend. Choose 'Local + Sync' under Remote API to use it. " +
+                "To sync with your other computers on this network, use LAN sync.");
+            AddButton("Go to LAN sync", () => SelectTreeNodeByTag(SettingsTreeView.Items, "LanSync"));
             return;
         }
 
         if (syncService == null)
         {
-            AddDescription("❌ Sync service is not available. Restart WorkOps after setting up sync under Data & Storage → Sync Setup.");
+            AddDescription("❌ Sync service is not available. Restart the application after configuring Remote API settings.");
             return;
         }
 
@@ -2925,577 +2910,8 @@ public partial class SettingsWindow : Window
 
     private void ClearPeerSettingsPage()
     {
-        _peerSettingsCts?.Cancel();
-        _peerSettingsCts?.Dispose();
-        _peerSettingsCts = null;
-        _clearPeerSecrets?.Invoke();
-        _clearPeerSecrets = null;
-    }
-
-    private void AddPeerSyncSettings()
-    {
-        AddSeparator();
-        AddSectionSubHeader("LAN sync (same network, no server)");
-        AddDescription("One device shares, and every other device pairs with it. If this PC shares, use the first part below. " +
-            "If another PC or a Mac shares, go to \"Pair this PC with a device that shares\".");
-
-        var manager = TryGetService<PeerSyncManager>();
-        var discovery = TryGetService<PeerDiscoveryService>();
-        var storage = TryGetService<IStorageConfiguration>();
-        bool canHost = storage?.CurrentMode == StorageMode.LocalOnly;
-        if (manager == null)
-        {
-            AddDescription("Local network sync is unavailable in this session. Restart WorkOps after updating.");
-            return;
-        }
-
-        _peerSettingsCts = new CancellationTokenSource();
-        var viewToken = _peerSettingsCts.Token;
-        PeerHostInfo? hostInfo = null;
-        bool updating = false;
-        bool hostBusy = true;
-        CancellationTokenSource? operationCts = null;
-        Action updateControls = () => { };
-
-        TextBox Field(string label, string value, bool readOnly = false)
-        {
-            var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-            panel.Children.Add(new TextBlock
-            {
-                Text = label, Foreground = GetForegroundBrush(), FontSize = 14,
-                Margin = new Thickness(0, 0, 0, 4)
-            });
-            var field = new TextBox
-            {
-                Text = value, IsReadOnly = readOnly, FontSize = 14, Padding = new Thickness(8),
-                Background = GetControlBackgroundBrush(), Foreground = GetForegroundBrush(),
-                BorderBrush = GetControlBorderBrush(), HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            System.Windows.Automation.AutomationProperties.SetName(field, label);
-            panel.Children.Add(field);
-            SettingsContentPanel.Children.Add(panel);
-            return field;
-        }
-
-        Button ActionButton(string label) => new Button
-        {
-            Content = label, Style = (Style)FindResource("ModernButtonStyle"), FontSize = 14,
-            Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 8, 8)
-        };
-
-        TextBlock StatusLine(string text)
-        {
-            var line = new TextBlock
-            {
-                Text = text, Foreground = GetForegroundBrush(), TextWrapping = TextWrapping.Wrap,
-                FontSize = 14, Margin = new Thickness(0, 0, 0, 12)
-            };
-            System.Windows.Automation.AutomationProperties.SetLiveSetting(
-                line, System.Windows.Automation.AutomationLiveSetting.Polite);
-            SettingsContentPanel.Children.Add(line);
-            return line;
-        }
-
-        AddSectionSubHeader("Share from this PC");
-        AddDescription("Step 1. Tick the box and wait until the status says Running. It then shows this PC's address.");
-        if (!canHost)
-            AddDescription(storage?.UsePeerSync == true
-                ? "This PC is paired with another device, so it can't share too. Only one device shares."
-                : "This PC can't share while its storage mode uses a remote server. Set Active storage mode to Local Only (Offline) below, then restart WorkOps.");
-        var share = new CheckBox
-        {
-            Content = "Share on local network", Foreground = GetForegroundBrush(),
-            FontSize = 14, Margin = new Thickness(0, 0, 0, 12), IsEnabled = false
-        };
-        SettingsContentPanel.Children.Add(share);
-        var portBox = Field("LAN port:", "47820");
-        var nameBox = Field("Instance name:", Environment.MachineName);
-        var hostStatus = StatusLine("Reading local sharing status…");
-        var hostActions = new WrapPanel();
-        var apply = ActionButton("Apply sharing settings");
-        var refresh = ActionButton("Refresh status");
-        hostActions.Children.Add(apply);
-        hostActions.Children.Add(refresh);
-        SettingsContentPanel.Children.Add(hostActions);
-        AddDescription("Step 2. Let other devices reach this PC. Press the button once and approve the Windows prompt. " +
-            "Your network must be set to Private in Windows Settings → Network & internet. Never open this port to the internet.");
-        // Other devices (a Mac especially) can't find or reach this PC unless Windows Firewall lets WorkOps in on
-        // Private networks. Windows' first prompt may have allowed only Public, or been dismissed.
-        var firewallButton = ActionButton("Allow WorkOps through Windows Firewall (Private networks)");
-        firewallButton.Click += (_, _) =>
-        {
-            try
-            {
-                var exe = Environment.ProcessPath ?? throw new InvalidOperationException("WorkOps's path is unknown.");
-                var port = int.TryParse(portBox.Text.Trim(), out var p) ? p : 47820;
-                var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", WindowsFirewallRules.CommandLine(exe, port))
-                    { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden };
-                using var process = System.Diagnostics.Process.Start(start);
-                process?.WaitForExit(15000);
-                PeerSyncLog.Write("firewall", process == null ? "The firewall command did not start." :
-                    process.HasExited ? $"The firewall command finished with exit code {process.ExitCode} (port {port})." : "The firewall command is still running after 15 seconds.");
-                hostStatus.Text = process is { HasExited: true, ExitCode: 0 }
-                    ? $"Windows Firewall now allows WorkOps on Private networks (TCP {port} and mDNS). Make sure this network is set to Private in Windows Settings → Network & internet."
-                    : "Windows Firewall rules were not changed.";
-            }
-            catch (System.ComponentModel.Win32Exception) { PeerSyncLog.Write("firewall", "The administrator prompt was cancelled."); hostStatus.Text = "Windows Firewall rules were not changed (the administrator prompt was cancelled)."; }
-            catch (Exception ex) { PeerSyncLog.Error("firewall", "Changing firewall rules", ex); hostStatus.Text = "Windows Firewall rules were not changed: " + ex.Message; }
-        };
-        SettingsContentPanel.Children.Add(firewallButton);
-        AddDescription("Step 3. Create the API key. You need it once on each other device. It shows only here, until you leave this page " +
-            "or close Settings, so save it in a password manager. If you lose it, create a new one and pair the other devices again. " +
-            "The fingerprint isn't secret. You compare it on the other device to be sure that it found this PC.");
-
-        var fingerprint = Field("This device's certificate fingerprint:", "", readOnly: true);
-        var copyFingerprint = ActionButton("Copy fingerprint");
-        SettingsContentPanel.Children.Add(copyFingerprint);
-        var keyBox = Field("New API key (save it now):", "", readOnly: true);
-        var keyPanel = (StackPanel)keyBox.Parent;
-        keyPanel.Visibility = Visibility.Collapsed;
-        var keyActions = new WrapPanel();
-        var generate = ActionButton("Generate / regenerate API key");
-        var copyKey = ActionButton("Copy new API key");
-        copyKey.Visibility = Visibility.Collapsed;
-        keyActions.Children.Add(generate);
-        keyActions.Children.Add(copyKey);
-        SettingsContentPanel.Children.Add(keyActions);
-        AddDescription("Optional: only a paired Mac can use this for now.");
-        // Off by default: lets a paired device (such as the Mac app) copy saved Server/Terminal passwords,
-        // sealed with the pairing key over the pinned connection. Takes effect immediately.
-        var sharePasswords = new CheckBox
-        {
-            Content = "Let paired devices copy saved server passwords", Foreground = GetForegroundBrush(),
-            FontSize = 14, Margin = new Thickness(0, 0, 0, 4), IsEnabled = false
-        };
-        SettingsContentPanel.Children.Add(sharePasswords);
-        AddDescription("When on, a paired device can copy the passwords of Server and Terminal items into its own " +
-            "secure store (the Keychain on a Mac). They travel over the pinned LAN connection, encrypted with the pairing key.");
-        var passwordsLoading = true;
-        _ = Dispatcher.InvokeAsync(async () =>
-        {
-            try { sharePasswords.IsChecked = await manager.GetShareServerPasswordsAsync(); sharePasswords.IsEnabled = true; }
-            catch (Exception) { sharePasswords.IsEnabled = false; }
-            finally { passwordsLoading = false; }
-        });
-        sharePasswords.Click += async (_, _) =>
-        {
-            if (passwordsLoading) return;
-            try { await manager.SetShareServerPasswordsAsync(sharePasswords.IsChecked == true); }
-            catch (Exception)
-            {
-                sharePasswords.IsChecked = !(sharePasswords.IsChecked == true);
-                MessageBox.Show("The password sharing setting could not be saved.", "Local Network Sync",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        };
-
-        void ShowHostInfo(PeerHostInfo info)
-        {
-            hostInfo = info;
-            updating = true;
-            share.IsChecked = info.Enabled;
-            updating = false;
-            portBox.Text = info.Port.ToString();
-            nameBox.Text = info.InstanceName;
-            fingerprint.Text = info.Fingerprint;
-            var addresses = PeerDiscoveryService.LocalAddresses();
-            hostStatus.Text = info.Running
-                ? $"Running — {info.InstanceName}, port {info.Port}\nInstance ID: {info.InstanceId}" +
-                  (addresses.Count == 0 ? "" : $"\nThis PC's address: {string.Join(", ", addresses.Select(a => a + ":" + info.Port))} (type it on the other device if it can't find this PC)")
-                : info.Enabled ? "Enabled, but not running." : "Sharing is disabled.";
-            if (!string.IsNullOrWhiteSpace(info.Error))
-                hostStatus.Text += $"\n{info.Error}";
-            updateControls();
-        }
-
-        async Task RefreshHostAsync()
-        {
-            hostBusy = true;
-            updateControls();
-            try
-            {
-                var info = await manager.GetInfoAsync();
-                if (!viewToken.IsCancellationRequested) ShowHostInfo(info);
-            }
-            catch (Exception)
-            {
-                if (!viewToken.IsCancellationRequested)
-                    hostStatus.Text = "Could not read sharing status. Try Refresh status.";
-            }
-            finally
-            {
-                hostBusy = false;
-                if (!viewToken.IsCancellationRequested) updateControls();
-            }
-        }
-
-        bool ReadPort(TextBox box, TextBlock status, out int port)
-        {
-            if (int.TryParse(box.Text.Trim(), out port) && port is >= 1 and <= 65535) return true;
-            status.Text = "Enter a port between 1 and 65535.";
-            box.Focus();
-            return false;
-        }
-
-        async Task ApplyHostAsync()
-        {
-            if (updating || hostBusy || hostInfo == null) return;
-            bool enabled = share.IsChecked == true;
-            if (!ReadPort(portBox, hostStatus, out var port) || string.IsNullOrWhiteSpace(nameBox.Text))
-            {
-                if (string.IsNullOrWhiteSpace(nameBox.Text)) hostStatus.Text = "Enter an instance name.";
-                updating = true;
-                share.IsChecked = hostInfo.Enabled;
-                updating = false;
-                return;
-            }
-            if (enabled && !hostInfo.Enabled && MessageBox.Show(this,
-                "Enable LAN sharing on this trusted network?\n\nWindows Firewall may ask for access. " +
-                "Allow private networks only; do not forward this port on your router.\n\n" +
-                "Mac peers must allow WorkOps in Privacy & Security → Local Network.",
-                "Enable local network sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                MessageBoxResult.No) != MessageBoxResult.Yes)
-            {
-                updating = true;
-                share.IsChecked = false;
-                updating = false;
-                return;
-            }
-            hostBusy = true;
-            updateControls();
-            hostStatus.Text = enabled ? "Starting local sharing…" : "Stopping local sharing…";
-            try
-            {
-                var info = await manager.SetEnabledAsync(enabled, port, nameBox.Text.Trim());
-                if (!viewToken.IsCancellationRequested) ShowHostInfo(info);
-            }
-            catch (Exception)
-            {
-                if (!viewToken.IsCancellationRequested)
-                {
-                    updating = true;
-                    share.IsChecked = hostInfo.Enabled;
-                    updating = false;
-                    hostStatus.Text = "Sharing could not be changed. Refresh status and check the port/firewall.";
-                }
-            }
-            finally
-            {
-                hostBusy = false;
-                if (!viewToken.IsCancellationRequested) updateControls();
-            }
-        }
-
-        share.Checked += async (_, _) => await ApplyHostAsync();
-        share.Unchecked += async (_, _) => await ApplyHostAsync();
-        apply.Click += async (_, _) => await ApplyHostAsync();
-        refresh.Click += async (_, _) => await RefreshHostAsync();
-        generate.Click += async (_, _) =>
-        {
-            if (MessageBox.Show(this,
-                "Generate a new API key? Any existing key stops working and paired clients must pair again. " +
-                "Save the new key now; only its hash is kept on this host.",
-                "Replace LAN API key", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            hostBusy = true;
-            updateControls();
-            keyBox.Clear();
-            keyPanel.Visibility = copyKey.Visibility = Visibility.Collapsed;
-            try
-            {
-                var key = await manager.RegenerateApiKeyAsync();
-                if (viewToken.IsCancellationRequested) return;
-                keyBox.Text = key;
-                keyPanel.Visibility = copyKey.Visibility = Visibility.Visible;
-                hostStatus.Text = "New API key generated. Save it securely and pair clients with this key.";
-            }
-            catch (Exception)
-            {
-                if (!viewToken.IsCancellationRequested)
-                    hostStatus.Text = "Could not generate the API key. Try again; never share keys in logs.";
-            }
-            finally
-            {
-                hostBusy = false;
-                if (!viewToken.IsCancellationRequested) updateControls();
-            }
-        };
-        void CopyValue(string value, TextBlock status)
-        {
-            try
-            {
-                Clipboard.SetText(value);
-                status.Text = "Copied. Clear the clipboard after transferring secrets securely.";
-            }
-            catch (Exception) { status.Text = "Clipboard is unavailable. Select and copy the value manually."; }
-        }
-        copyFingerprint.Click += (_, _) => CopyValue(fingerprint.Text, hostStatus);
-        copyKey.Click += (_, _) => CopyValue(keyBox.Text, hostStatus);
-
-        AddSectionSubHeader("Pair this PC with a device that shares");
-        AddDescription("Step 1. Leave Share on local network off on this PC, then find the device that shares. " +
-            "Change the port only if you changed it on that device.");
-        var searchPort = Field("Discovery port:", "47820");
-        var searchActions = new WrapPanel();
-        var find = ActionButton("Find WorkOps on my network");
-        var cancel = ActionButton("Cancel");
-        cancel.IsEnabled = false;
-        searchActions.Children.Add(find);
-        searchActions.Children.Add(cancel);
-        SettingsContentPanel.Children.Add(searchActions);
-        var peerStatus = StatusLine(discovery == null
-            ? "Discovery is unavailable in this session. Restart WorkOps after updating."
-            : "Ready to search. Sharing must be enabled on the host.");
-        var peers = new ListBox
-        {
-            MaxHeight = 200, Background = GetControlBackgroundBrush(), Foreground = GetForegroundBrush(),
-            BorderBrush = GetControlBorderBrush(), Margin = new Thickness(0, 0, 0, 12)
-        };
-        System.Windows.Automation.AutomationProperties.SetName(peers, "Discovered WorkOps hosts");
-        SettingsContentPanel.Children.Add(peers);
-        // When discovery lists nothing (multicast blocked, another subnet), the other device's address can be typed.
-        var addressBox = Field("Or type the other device's address (its sync settings show it):", "");
-        var checkAddress = ActionButton("Check address");
-        SettingsContentPanel.Children.Add(checkAddress);
-        void AddPeer(DiscoveredPeer peer, bool select)
-        {
-            foreach (var existing in peers.Items.OfType<ListBoxItem>().Where(i => (i.Tag as DiscoveredPeer)?.BaseUrl == peer.BaseUrl).ToList())
-                peers.Items.Remove(existing);
-            var item = new ListBoxItem
-            {
-                Tag = peer, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = new TextBlock
-                {
-                    Text = $"{peer.Hello.InstanceName} — {peer.Hello.Platform} {peer.Hello.AppVersion}\n" +
-                        $"{peer.BaseUrl}\nInstance ID: {peer.Hello.InstanceId}",
-                    TextWrapping = TextWrapping.Wrap, Foreground = GetForegroundBrush()
-                }
-            };
-            if (select) peers.Items.Insert(0, item); else peers.Items.Add(item);
-            if (select) peers.SelectedItem = item;
-        }
-        AddDescription("Step 2. Select the device and compare the fingerprint below with the one in that device's sync settings. " +
-            "Every character must match. If it doesn't, don't pair.");
-        var peerFingerprint = Field("Selected host's advertised fingerprint (verify on host):", "", readOnly: true);
-        AddDescription("Step 3. Paste the API key that the sharing device created, then test and pair.");
-        var peerKey = new PasswordBox
-        {
-            FontSize = 14, Padding = new Thickness(8), Background = GetControlBackgroundBrush(),
-            Foreground = GetForegroundBrush(), BorderBrush = GetControlBorderBrush(),
-            Margin = new Thickness(0, 0, 0, 12)
-        };
-        SettingsContentPanel.Children.Add(new TextBlock
-        {
-            Text = "Selected host's API key:", Foreground = GetForegroundBrush(),
-            FontSize = 14, Margin = new Thickness(0, 0, 0, 4)
-        });
-        System.Windows.Automation.AutomationProperties.SetName(peerKey, "Selected host's API key");
-        SettingsContentPanel.Children.Add(peerKey);
-        var pair = ActionButton("Test & pair selected host");
-        SettingsContentPanel.Children.Add(pair);
-        // Says why the button can't be pressed yet, instead of leaving it greyed out with no reason.
-        var pairHint = new TextBlock
-        {
-            Foreground = GetForegroundBrush(), TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = 0.8,
-            Margin = new Thickness(0, 0, 0, 12)
-        };
-        SettingsContentPanel.Children.Add(pairHint);
-        AddDescription("Step 4. Tick Enable automatic sync further down, then exit WorkOps from its tray icon and open it again. The first sync starts by itself.");
-        bool paired = false;
-        DiscoveredPeer? SelectedPeer() => (peers.SelectedItem as ListBoxItem)?.Tag as DiscoveredPeer;
-        updateControls = () =>
-        {
-            bool idle = operationCts == null;
-            find.IsEnabled = idle && discovery != null && !paired;
-            searchPort.IsEnabled = peers.IsEnabled = peerKey.IsEnabled = idle && !paired;
-            cancel.IsEnabled = !idle;
-            pair.IsEnabled = idle && !paired && !hostBusy && hostInfo != null && !hostInfo.Enabled
-                && SelectedPeer() != null && !string.IsNullOrWhiteSpace(peerKey.Password);
-            checkAddress.IsEnabled = addressBox.IsEnabled = idle && !paired;
-            pairHint.Text = paired ? "" :
-                hostInfo == null ? "Waiting for this PC's sharing status. Press Refresh status if this stays." :
-                hostInfo.Enabled ? "Turn off Share on local network on this PC (and Apply) to pair it with another device. " +
-                    "Only one device shares; the others pair with it." :
-                SelectedPeer() == null ? "Select a device above, or type its address and press Check address." :
-                string.IsNullOrWhiteSpace(peerKey.Password) ? "Enter the API key shown on the other device." : "";
-            bool hostIdle = !hostBusy && idle && !paired;
-            share.IsEnabled = hostIdle && hostInfo != null && (canHost || hostInfo.Enabled);
-            portBox.IsEnabled = nameBox.IsEnabled = hostIdle && canHost;
-            apply.IsEnabled = generate.IsEnabled = hostIdle && hostInfo != null && canHost;
-            refresh.IsEnabled = hostIdle;
-            copyFingerprint.IsEnabled = !string.IsNullOrWhiteSpace(fingerprint.Text);
-        };
-        peers.SelectionChanged += (_, _) =>
-        {
-            peerKey.Clear();
-            peerFingerprint.Text = SelectedPeer()?.Hello.CertFingerprint ?? "";
-            updateControls();
-        };
-        peerKey.PasswordChanged += (_, _) => updateControls();
-        cancel.Click += (_, _) => operationCts?.Cancel();
-        find.Click += async (_, _) =>
-        {
-            if (discovery == null || !ReadPort(searchPort, peerStatus, out var port)) return;
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(viewToken);
-            operationCts = cts;
-            peers.Items.Clear();
-            peerFingerprint.Clear();
-            updateControls();
-            peerStatus.Text = "Searching the local network…";
-            try
-            {
-                var results = await discovery.FindAsync(port, cts.Token);
-                cts.Token.ThrowIfCancellationRequested();
-                foreach (var peer in results) AddPeer(peer, select: false);
-                peerStatus.Text = results.Count == 0
-                    ? "No hosts found. Check that the other device shares on the local network and its port, or type its address below. " +
-                      "A Mac needs WorkOps allowed in Privacy & Security → Local Network."
-                    : $"Found {results.Count} host(s). Select one, enter its API key, then test and pair.";
-            }
-            catch (OperationCanceledException)
-            {
-                if (!viewToken.IsCancellationRequested) peerStatus.Text = "Search cancelled.";
-            }
-            catch (Exception ex)
-            {
-                PeerSyncLog.Error("find", "Search", ex);
-                if (!viewToken.IsCancellationRequested)
-                    peerStatus.Text = "Search failed. Check the network and port, then try again.";
-            }
-            finally
-            {
-                operationCts = null;
-                if (!viewToken.IsCancellationRequested) updateControls();
-            }
-        };
-        checkAddress.Click += async (_, _) =>
-        {
-            if (discovery == null || !ReadPort(searchPort, peerStatus, out var port)) return;
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(viewToken);
-            operationCts = cts;
-            updateControls();
-            peerStatus.Text = "Checking " + addressBox.Text.Trim() + "…";
-            try
-            {
-                var result = await discovery.CheckAddressAsync(addressBox.Text, port, cts.Token);
-                if (viewToken.IsCancellationRequested) return;
-                peerStatus.Text = result.Message;
-                if (result.Peer is { } found) AddPeer(found, select: true);
-            }
-            catch (OperationCanceledException)
-            {
-                if (!viewToken.IsCancellationRequested) peerStatus.Text = "Check cancelled.";
-            }
-            finally
-            {
-                operationCts = null;
-                if (!viewToken.IsCancellationRequested) updateControls();
-            }
-        };
-        pair.Click += async (_, _) =>
-        {
-            var peer = SelectedPeer();
-            if (peer == null || string.IsNullOrWhiteSpace(peer.Hello.CertFingerprint))
-            {
-                peerStatus.Text = "Select a host with a certificate fingerprint before pairing.";
-                return;
-            }
-            if (MessageBox.Show(this,
-                $"Verify this fingerprint directly in Settings on the intended host:\n\n" +
-                $"{peer.Hello.InstanceName}\n{peer.BaseUrl}\n\n{peer.Hello.CertFingerprint}\n\n" +
-                "Discovery hello is unauthenticated (trust on first use). A matching name is not proof of identity. " +
-                "Continue only if the full fingerprint matches the host.\n\n" +
-                "Pairing tests the key, saves this connection, and selects Local + Sync. Restart is required.",
-                "Verify host certificate fingerprint", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(viewToken);
-            operationCts = cts;
-            updateControls();
-            peerStatus.Text = "Testing and pairing with host…";
-            try
-            {
-                await manager.PairAsync(peer.BaseUrl, peerKey.Password, cts.Token,
-                    expectedFingerprint: peer.Hello.CertFingerprint);
-                paired = true;
-                _peerPairedRestartRequired = true;
-                peerKey.Clear();
-                if (!viewToken.IsCancellationRequested)
-                    peerStatus.Text = "Paired. Now tick Enable automatic sync further down, then exit WorkOps from its tray icon and open it again. " +
-                        "Don't save a remote server on this PC, because that replaces the pairing.";
-            }
-            catch (OperationCanceledException)
-            {
-                if (!viewToken.IsCancellationRequested)
-                    peerStatus.Text = "Pairing cancelled. If settings were already saved, restart before retrying.";
-            }
-            catch (PeerCertificateChangedException)
-            {
-                if (!viewToken.IsCancellationRequested)
-                    peerStatus.Text = "The paired host certificate changed. Connection refused before sending your key. Verify the host fingerprint; do not bypass this warning.";
-            }
-            catch (Exception ex)
-            {
-                if (!viewToken.IsCancellationRequested)
-                    peerStatus.Text = PeerPairingClient.Explain(ex, new Uri(peer.BaseUrl).Authority) +
-                        (PeerSyncLog.Enabled ? " Details are in the troubleshooting log below." : "");
-            }
-            finally
-            {
-                operationCts = null;
-                if (!viewToken.IsCancellationRequested) updateControls();
-            }
-        };
-        AddSectionSubHeader("Troubleshooting");
-        var troubleshoot = new CheckBox
-        {
-            Content = "Troubleshooting mode (record LAN sync steps)", Foreground = GetForegroundBrush(),
-            FontSize = 14, Margin = new Thickness(0, 0, 0, 4), IsChecked = PeerSyncLog.Enabled
-        };
-        SettingsContentPanel.Children.Add(troubleshoot);
-        AddDescription("Records each step of finding, checking and pairing devices, the requests this PC's LAN host " +
-            "receives, firewall changes and sync results. API keys and passwords are never written. " +
-            "Turn it on, try again, then copy the log to share it.");
-        var logStatus = StatusLine("Log file: " + (PeerSyncLog.FilePath ?? PeerSyncLog.DefaultFilePath()));
-        var logActions = new WrapPanel();
-        var copyLog = ActionButton("Copy log");
-        var openLog = ActionButton("Open log file");
-        var clearLog = ActionButton("Clear log");
-        logActions.Children.Add(copyLog);
-        logActions.Children.Add(openLog);
-        logActions.Children.Add(clearLog);
-        SettingsContentPanel.Children.Add(logActions);
-        troubleshoot.Click += async (_, _) =>
-        {
-            var on = troubleshoot.IsChecked == true;
-            try
-            {
-                await manager.SetTroubleshootingAsync(on);
-                logStatus.Text = on
-                    ? "Troubleshooting mode is on. Try Find, Check address or Test & pair again, then press Copy log."
-                    : "Troubleshooting mode is off. The log stays until you clear it.";
-            }
-            catch (Exception) { troubleshoot.IsChecked = !on; logStatus.Text = "The troubleshooting setting could not be saved."; }
-        };
-        copyLog.Click += (_, _) =>
-        {
-            try
-            {
-                Clipboard.SetText(PeerSyncLog.Text());
-                logStatus.Text = $"Copied {PeerSyncLog.Lines().Count} log line(s). API keys and passwords are left out.";
-            }
-            catch (Exception) { logStatus.Text = "Clipboard is unavailable. Use Open log file instead."; }
-        };
-        openLog.Click += (_, _) =>
-        {
-            var path = PeerSyncLog.FilePath ?? PeerSyncLog.DefaultFilePath();
-            if (!System.IO.File.Exists(path)) { logStatus.Text = "No log file yet. Turn on troubleshooting mode first."; return; }
-            OpenFileWithDefaultApp(path);
-        };
-        clearLog.Click += (_, _) => { PeerSyncLog.Clear(); logStatus.Text = "The troubleshooting log is cleared."; };
-
-        _clearPeerSecrets = () => { keyBox.Clear(); peerKey.Clear(); };
-        updateControls();
-        _ = RefreshHostAsync();
+        _leaveLanSyncPage?.Invoke();
+        _leaveLanSyncPage = null;
     }
     private T? TryGetService<T>() where T : class
     {
@@ -4571,7 +3987,8 @@ public partial class SettingsWindow : Window
                 var storageConfig = TryGetService<IStorageConfiguration>();
                 var syncService = TryGetService<ISyncService>();
                 var mode = storageConfig?.CurrentMode ?? StorageMode.LocalOnly;
-                string syncStatus = mode != StorageMode.LocalWithSync
+                string syncStatus = storageConfig?.UsePeerSync == true ? "Not used (this device uses LAN sync)"
+                    : mode != StorageMode.LocalWithSync
                     ? "Disabled (Local Only mode)"
                     : syncService == null ? "Unavailable" : "Active";
                 AddInfoSection("Sync Service:", syncStatus);
@@ -4625,6 +4042,8 @@ public partial class SettingsWindow : Window
         string buildDate = GitVersionHelper.GetBuildDate();
         var version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.2.0";
 
+        AddInfoSection("Edition:", WinWork.Core.Utils.FeatureGateResolver.GetDisplayName(
+            WinWork.Core.Utils.FeatureGateResolver.DetermineCurrentEdition()));
         AddInfoSection("Version:", version);
         AddInfoSection("Build Number:", commitHash);
         AddInfoSection("Build Date:", buildDate);

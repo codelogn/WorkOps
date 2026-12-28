@@ -42,7 +42,18 @@ public sealed class PeerSyncStore(IServiceScopeFactory scopes)
                 if (id == 0 && action != "delete")
                 {
                     var same = await PeerEntityCodec.FindUnique(db, type, change.GetProperty("data"));
-                    if (same != null) { id = PeerEntityCodec.Id(same); version = await Version(db, type, id); }
+                    if (same != null)
+                    {
+                        id = PeerEntityCodec.Id(same); version = await Version(db, type, id);
+                        if (version > 0 && PeerEntityCodec.CanAdopt(db, type, same, change.GetProperty("data")))
+                        {
+                            // Same item on both devices: link the two, change neither.
+                            await PeerSql.Execute(db, "INSERT INTO PeerSyncClientIds VALUES($p0,$p1,$p2,$p3) ON CONFLICT(ClientId,EntityType,LocalId) DO UPDATE SET ServerId=excluded.ServerId", client, type, localId, id);
+                            await tx.CommitAsync();
+                            results.Add(new { entity_type = type, local_id = localId, server_id = id, status = "applied", server_sync_version = version });
+                            continue;
+                        }
+                    }
                 }
                 var expected = Long(change, "client_sync_version");
                 var entity = id > 0 ? await PeerEntityCodec.Find(db, type, id) : null;
@@ -74,6 +85,22 @@ public sealed class PeerSyncStore(IServiceScopeFactory scopes)
                         if (targetId == 0 || await PeerEntityCodec.Find(db, target, targetId) == null) throw new ArgumentException($"Sync parent {target} before child {type}.");
                         PeerEntityCodec.SetReference(db, entity, field, targetId);
                     }
+                    if (id == 0 && change.TryGetProperty("first_sync", out var first) && first.ValueKind == JsonValueKind.True)
+                    {
+                        var linked = (await PeerSql.Query(db, "SELECT ServerId FROM PeerSyncClientIds WHERE ClientId=$p0 AND EntityType=$p1", client, type)).Select(r => Convert.ToInt32(r[0])).ToHashSet();
+                        if (await PeerEntityCodec.FindTwin(db, entity, linked) is { } twin)
+                        {
+                            id = PeerEntityCodec.Id(twin); version = await Version(db, type, id);
+                            if (version > 0)
+                            {
+                                await PeerSql.Execute(db, "INSERT INTO PeerSyncClientIds VALUES($p0,$p1,$p2,$p3) ON CONFLICT(ClientId,EntityType,LocalId) DO UPDATE SET ServerId=excluded.ServerId", client, type, localId, id);
+                                await tx.CommitAsync();
+                                results.Add(new { entity_type = type, local_id = localId, server_id = id, status = "applied", server_sync_version = version });
+                                continue;
+                            }
+                            id = 0;
+                        }
+                    }
                     if (id == 0) db.Add(entity);
                 }
                 await db.SaveChangesAsync();
@@ -101,7 +128,7 @@ public sealed class PeerSyncStore(IServiceScopeFactory scopes)
         using var tx = await db.Database.BeginTransactionAsync();
         var changes = new Dictionary<string, List<object>>();
         var versions = new Dictionary<string, long>();
-        foreach (var type in PeerSyncSchema.EntityTypes.Keys)
+        foreach (var type in PeerSyncSchema.EntityTypes.Keys.Where(PeerEntityCodec.IsSharedType))
         {
             long since = request.TryGetProperty("last_sync_versions", out var last) ? Long(last, type) : 0;
             var rows = await PeerSql.Query(db, "SELECT EntityId,Version,Action FROM PeerSyncVersions WHERE EntityType=$p0 AND Version>$p1 ORDER BY Version", type, since);

@@ -251,13 +251,13 @@ The desktop client syncs by:
 
 ## Desktop Client Configuration
 
-In WorkOps on Windows, go to **Settings → Data & Storage → Sync Setup → Remote server sync**:
+In WorkOps on Windows, go to **Settings → Data & Storage → Remote API**:
 
 1. Enter the **API Server URL** (e.g., `http://localhost:5000`), **Username** and **Password**
 2. Click **Test Connection**, then **Save Connection**
 3. Set **Active storage mode** to **Local + Sync (Hybrid)** and restart WorkOps
 
-The full steps, including the first upload, are in the [sync manual](../../docs/user/SYNC_USER_GUIDE.md).
+The full steps, including the first upload and the known problems, are in the [remote server guide](../../docs/user/SYNC_USER_GUIDE.md).
 
 ## Development
 

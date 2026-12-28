@@ -50,7 +50,7 @@ public sealed class HelpTests
     }
 
     [AvaloniaFact]
-    public async Task LanSyncPanel_OffersTheStepsAndHidesCopyKeyWithoutAKey()
+    public async Task LanSyncPanel_OpensTheSteps()
     {
         var directory = Path.Combine(Path.GetTempPath(), "WorkOps-Help-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -62,10 +62,10 @@ public sealed class HelpTests
             settings.Height = 1500;
             settings.Show(); settings.SelectSection("LAN sync");
             settings.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            var buttons = settings.GetLogicalDescendants().OfType<Button>().ToArray();
-            Assert.Contains(buttons, b => b.Name == "SyncHelp" && b.Content as string == "How to set up LAN sync");
-            Assert.False(buttons.Single(b => b.Name == "CopyHostKey").IsVisible);
-            Assert.Contains(settings.GetLogicalDescendants().OfType<TextBlock>(), t => (t.Text ?? "").StartsWith("Step 1.", StringComparison.Ordinal));
+            var help = settings.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "SyncHelp");
+            Assert.Equal("How to set up LAN sync", help.Content);
+            help.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(HelpTopics.LanSync, Assert.IsType<HelpWindow>(Assert.Single(settings.OwnedWindows)).Topic);
             if (Environment.GetEnvironmentVariable("WORKOPS_RENDER_DIR") is { } output) Render(settings, Path.Combine(output, "settings-lan-sync-headless.png"));
             settings.Close();
         }

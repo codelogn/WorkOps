@@ -55,6 +55,16 @@ public static class FeatureGateResolver
     }
 
     /// <summary>
+    /// The edition name shown to users. The Free build is presented as "Basic"; the enum, the build
+    /// property and the publish scripts keep calling it Free.
+    /// </summary>
+    public static string GetDisplayName(FeatureEdition edition) =>
+        edition == FeatureEdition.Pro ? "Pro" : "Basic";
+
+    /// <summary>Product name with the edition, e.g. "WorkOps Pro" — for window titles.</summary>
+    public static string GetProductTitle(FeatureEdition edition) => $"WorkOps {GetDisplayName(edition)}";
+
+    /// <summary>
     /// Reads the "AppEdition" build-time metadata off the entry assembly (WinWork.UI.exe) rather
     /// than the executing one, since callers in WinWork.Core would otherwise resolve
     /// GetExecutingAssembly() to WinWork.Core.dll, which never carries the stamp. No DI, no

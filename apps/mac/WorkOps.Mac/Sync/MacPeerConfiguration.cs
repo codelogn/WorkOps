@@ -16,7 +16,7 @@ public sealed class MacPeerConfiguration(string path) : IStorageConfiguration
     public string? ApiUsername => null;
     public string? ApiPassword => null;
     public string? ClientId => _data.ClientId;
-    public bool AutoSyncEnabled => UsePeerSync;
+    public bool AutoSyncEnabled => false; // LAN sync runs only when someone presses Sync now.
     public int AutoSyncIntervalSeconds => 30;
     public async Task LoadAsync()
     {
@@ -43,8 +43,9 @@ public sealed class MacPeerConfiguration(string path) : IStorageConfiguration
     public Task SetModeAsync(StorageMode mode)
     {
         if (mode != StorageMode.LocalOnly) throw new NotSupportedException("Pair through LAN settings.");
-        return SaveAsync(new());
+        return ClearPeerConfigAsync();
     }
+    public Task ClearPeerConfigAsync() => SaveAsync(new() { ClientId = _data.ClientId });
     public Task SetApiConfigAsync(string url, string user, string password) => throw new NotSupportedException();
     public Task SetAutoSyncAsync(bool enabled, int intervalSeconds = 300) => throw new NotSupportedException();
 }

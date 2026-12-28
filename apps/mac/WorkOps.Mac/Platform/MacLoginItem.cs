@@ -1,4 +1,7 @@
 using System.Security;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace WorkOps.Mac.Platform;
 
@@ -22,11 +25,49 @@ public sealed class MacLoginItem(string? launchAgentsDirectory = null, string? b
     public void SetEnabled(bool enabled)
     {
         if (!enabled) { if (File.Exists(PlistPath)) File.Delete(PlistPath); return; }
+        if (IsTemporaryLocation(_baseDirectory))
+            throw new InvalidOperationException("WorkOps is running from a disk image or a temporary copy that is gone after a restart. " +
+                "Drag WorkOps to Applications, open it from there, then turn this on.");
         Directory.CreateDirectory(Path.GetDirectoryName(PlistPath)!);
         var temp = PlistPath + ".tmp";
         File.WriteAllText(temp, BuildPlist(ProgramArguments(_baseDirectory)));
         File.Move(temp, PlistPath, overwrite: true);
     }
+
+    /// <summary>
+    /// The login item stores where WorkOps was when it was turned on. If that copy is gone (moved, renamed, or a build
+    /// folder that was cleaned), macOS starts nothing at login although Settings still shows it as on, so point it at
+    /// the copy that is running now. A login item whose copy still exists is left alone. Returns whether it changed.
+    /// </summary>
+    public bool RepairIfMoved()
+    {
+        if (!IsEnabled || BundlePath(_baseDirectory) == null || IsTemporaryLocation(_baseDirectory)) return false;
+        if (RecordedProgram(File.ReadAllText(PlistPath)) is { } program && (File.Exists(program) || Directory.Exists(program))) return false;
+        SetEnabled(true);
+        return true;
+    }
+
+    /// <summary>The bundle or executable a login item starts, or null when the file can't be read as one.</summary>
+    public static string? RecordedProgram(string plist)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(plist),
+                new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
+            var arguments = XDocument.Load(reader).Descendants("key").FirstOrDefault(k => k.Value == "ProgramArguments")
+                ?.ElementsAfterSelf().FirstOrDefault()?.Elements("string").Select(e => e.Value).ToArray() ?? [];
+            return arguments is ["/usr/bin/open", "-a", var bundle, ..] ? bundle : arguments.FirstOrDefault();
+        }
+        catch (XmlException) { return null; }
+    }
+
+    /// <summary>
+    /// The mounted WorkOps disk image (macOS numbers a second one), or the random read-only folder macOS runs a downloaded app from until it is moved
+    /// (App Translocation). Neither path exists after a restart.
+    /// </summary>
+    public static bool IsTemporaryLocation(string baseDirectory) =>
+        BundlePath(baseDirectory) is { } bundle &&
+        (Regex.IsMatch(bundle, @"^/Volumes/WorkOps( \d+)?/") || bundle.Contains("/AppTranslocation/", StringComparison.Ordinal));
 
     /// <summary>The .app bundle that holds <paramref name="baseDirectory"/> (…/WorkOps.app/Contents/MacOS/), if any.</summary>
     public static string? BundlePath(string baseDirectory)

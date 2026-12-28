@@ -19,7 +19,7 @@ Welcome to **WorkOps** — your desktop workspace for links, notes, spreadsheets
 | Search | Finding items from any search bar |
 | Control Bar | The horizontal widget soundbar |
 | Settings | Themes, widgets, and backups |
-| Set up LAN sync | Sharing between Windows and Mac, and the key you need |
+| Set up LAN sync | Keeping Windows and Mac the same with a 6-digit code |
 | Set up a remote server | Server address, username and password |
 | Troubleshooting | Error codes (WW-####) and logs |
 

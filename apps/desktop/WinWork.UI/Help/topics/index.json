@@ -39,7 +39,7 @@
     {
       "id": "sync-lan",
       "title": "Set up LAN sync",
-      "tags": ["sync", "lan", "network", "key", "pair", "share", "mac", "fingerprint", "firewall"],
+      "tags": ["sync", "lan", "network", "key", "code", "pair", "share", "mac", "firewall"],
       "file": "sync-lan.md"
     },
     {

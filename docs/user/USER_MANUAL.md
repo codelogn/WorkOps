@@ -582,14 +582,20 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 | **Remote Only** | All data on the remote Flask/MySQL server |
 | **Local with Sync** | Local SQLite with bidirectional sync to remote |
 
-### Sync Setup
+### LAN sync
+**Settings > Data & Storage > LAN sync** (Pro) keeps your own Windows and Mac computers the same over the local network: test the connection, pair by comparing a 6-digit code, press **Sync now**. It is separate from Remote API. See [LAN sync](LAN_SYNC.md).
 
-**Settings → Data & Storage → Sync Setup** has LAN sync (Windows and Mac, with an API key) and remote server sync
-(with a username and password). Follow the [sync manual](SYNC_USER_GUIDE.md). For a remote server you need:
+### Computer chat
+**Computer chat** (Pro) in the sidebar or the tray menu shows your paired computers as people you can write to. Send a text, a command or files to one of them or to all, and block one you don't want to hear from. See [Computer chat](COMPUTER_CHAT.md).
+
+### Share files
+**Share files** (Pro) in the sidebar or the tray menu sends files and folders to your paired computers, holds a shelf they can take files from, and can keep one shared folder the same everywhere. See [Share files](SHARE_FILES.md).
+
+### Sync Configuration (Remote API, Local with Sync mode)
 - **API URL** — remote server address
 - **Credentials** — username/password for JWT authentication
-- **Enable automatic sync** — syncs every 5 minutes after a restart
-- **Conflicts**: Accept Server, Accept Local, or Save Server as Copy
+- **Auto-sync interval** — how often to sync automatically
+- **Conflict resolution**: Keep Server, Keep Client, Merge, or Save as Copy
 
 ### Interface — Animated Lighting Effect
 - **Settings > Interface > Animated lighting effect** — an optional animated glow around window borders. Off by default. Choose a style:
@@ -643,7 +649,7 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **Settings → Help & Troubleshooting → System Info & Logs** — version, database, migrations, integrity check, log file shortcuts, diagnostics export
   - **Data & Log Locations** subsection lists every folder/file WinWork reads or writes (database, backups, startup/debug logs, WebView2 data, sync config) with a live found/missing status and an **Open in Explorer** button per row — useful for confirming where your data actually lives, especially since not everything is under the same AppData root
   - Missing folders are recreated automatically the next time WinWork starts, so a fresh or moved profile self-heals instead of failing silently
-- **Settings → Help & Troubleshooting → About** — app info with links to System Info
+- **Settings → Help & Troubleshooting → About** — app info, including the edition (**Basic** or **Pro**), with links to System Info. The edition also shows in the title bar of the main and Settings windows
 - **Settings → Advanced → Developer Tools** — credentials viewer, background services (moved from old Development page)
 - Startup / install failures show a **WW-####** error code with **Open debug logs** and **Learn more** (see [TROUBLESHOOTING.md](../support/TROUBLESHOOTING.md#ww-error-codes))
 

@@ -1,7 +1,15 @@
 # LAN peer transport contracts
 
-`WinWork.Core.PeerSync` is plain cross-platform .NET 9. It does not register DI,
-implement endpoints, change settings, or connect to a database.
+`WinWork.Core.PeerSync` is plain cross-platform .NET 9, used by the Windows and Mac apps. The user guide is
+[LAN sync](user/LAN_SYNC.md).
+
+| Class | Role |
+|---|---|
+| `LanSyncModel`, `LanSyncText` | What the settings page shows and allows, and its words. Both apps only draw it. |
+| `PeerSyncClient` | The paired device: find, test, finish pairing, sync now, conflicts. |
+| `PeerSyncManager`, `PeerSyncHost` | Sharing, allowed devices, the HTTPS host. |
+| `PeerPairingDesk`, `PeerJoinAttempt`, `PeerPairingCode` | Pairing by code: host side, joining side, the code itself. |
+| `PeerFirstSync` | Backup, and marking every existing item for the first merge. |
 
 ## Host hook
 
@@ -77,10 +85,30 @@ do not retry by clearing the pin. Explicit re-pairing should require user action
 Redirects and HTTP proxies are disabled so keys cannot follow redirects to
 another origin. Only HTTPS origins are accepted.
 
-TOFU does **not** defeat an active attacker on the very first connection.
-Display the host's fingerprint and compare it over a trusted channel before
-approving a first pairing. Store a paired API key using the app's existing
-local-secret mechanism, never in logs.
+That first-use step alone does **not** defeat an active attacker, so the apps only call it after pairing by code.
+
+### Pairing by code
+
+Unauthenticated `POST /api/peer/pair/{start,reveal,result,cancel}` on the host:
+
+1. `start`: the joining device sends its id, name, platform and a SHA-256 **commitment** to a random nonce. The host answers with its own nonce.
+2. `reveal`: the joining device sends the nonce. The host checks it against the commitment.
+3. Both sides compute `SHA-256(host certificate fingerprint, both nonces) mod 1,000,000` and show the six digits.
+   The joining device uses the certificate it actually connected to, so somebody in the middle produces another
+   code. The commitment stops them from searching for nonces that match: they get one guess in a million.
+4. A person presses **Allow** on the host **and** **The codes match** on the joining device. Allow alone is not enough.
+5. `result`: the host hands out a new API key for that device, once.
+
+The host holds one request at a time, in memory: 15 seconds to reveal, 2 minutes to answer, and a refused address
+waits 30 seconds. The host stores only key hashes, in the setting `PeerSync.Devices`. Removing a device drops its hash.
+
+### First sync and data
+
+Pairing backs up both databases (`Backups` beside the file). Ids left by an earlier sync partner are dropped and
+every item counts as new, so the libraries merge. During the first sync identical folders, links and Hot Navs are
+linked, not doubled; tags and component types are always matched by name. `app_settings` rows never travel.
+Tag assignments on links are not synced yet. Changes are pushed in batches of up to 200 items or 2 MB.
+A sync runs only when someone asks for it.
 
 ## Discovery
 
@@ -140,21 +168,9 @@ the Linux portable harness alone cannot verify it.
 
 ## macOS app
 
-Avalonia Settings → **LAN sync** uses the portable `PeerSyncManager`, host,
-discovery and replication implementation, with Keychain client-key storage.
-Either Windows or Mac may be the sharing host. Choose one sharing host and pair
-other instances to it; this is not multi-master mesh replication. Hosts restore
-opt-in sharing at launch and stop their HTTPS listener at exit. Mac clients sync
-both directions every 30 seconds while running, with an explicit **Sync now**.
-Mac Settings displays the selected discovery fingerprint before accepting a key;
-verify it on the host through a trusted channel. Regenerated host keys are visible
-only transiently, and leaving the tab clears both host and pairing key fields.
-Mac host libraries refresh every 30 seconds for incoming client changes.
-Unpair removes the Keychain key, keeping the local library and sync identity history.
-The existing host-ID/history protections still prohibit silently switching source
-of truth. Windows-only conflict resolution remains necessary for pending conflicts.
-Windows database file import is not included. See `apps/mac/README.md` for setup
-and native validation limits (Keychain prompts, firewall, local-network permission).
+Avalonia Settings → **LAN sync** uses the same manager, client and page model, with device keys in the Keychain.
+Either Windows or Mac may share. Choose one sharing device and pair the others with it; this is not multi-master
+mesh replication. Sharing restores at launch and stops at exit. See `apps/mac/README.md` for native validation limits.
 
 ## When a device can't find the other one
 
@@ -165,44 +181,35 @@ doesn't show up is almost always blocked, not missing:
   its address (for example `192.168.1.20:47820`).
 - **Windows PC sharing:** Windows Firewall must let WorkOps in. Its first prompt allows only the
   network type ticked at the time, so a PC that was on a Public network then (or whose prompt was
-  dismissed) silently blocks other devices. Press **Allow WorkOps through Windows Firewall (Private
-  networks)** in its LAN sync settings (one administrator prompt; it adds inbound TCP on the LAN port
+  dismissed) silently blocks other devices. Press **Allow WorkOps through Windows Firewall**
+  under More options on its LAN sync page (one administrator prompt; it adds inbound TCP on the LAN port
   and UDP 5353 for WorkOps only, Private profile only) and set the network to Private in Windows
   Settings → Network & internet → your network → Network profile type.
 - **Mac finding others:** macOS asks once whether WorkOps may use the local network. If it was
   declined, allow WorkOps in System Settings → Privacy & Security → Local Network.
 - **Different subnets, guest Wi-Fi or "client isolation"** on the router block both mDNS and the scan.
 
-If discovery still lists nothing, type the other device's address in the box under the device list
-and press **Check address** (Mac and Windows). It says exactly what failed: nothing listening (sharing off or a
+If discovery still lists nothing, type the other device's address and press **Test connection**. It says exactly what failed: nothing listening (sharing off or a
 wrong port), no answer (firewall, Public network or wrong address), unreachable (different network
-or Local Network permission), or not WorkOps. A device found this way is still an untrusted hint:
-verify its fingerprint before entering the API key.
+or Local Network permission), or not WorkOps. A device found this way is still an untrusted hint
+until it is paired.
 
 Probes first open a TCP connection (at most 700 ms, so empty addresses are skipped quickly) and then
 allow up to 4 seconds for the HTTPS hello, so a host whose LAN server just started (first TLS
 handshake) isn't missed. On macOS the mDNS socket also sets `SO_REUSEPORT`, which it needs to share
 UDP 5353 with the system's mDNSResponder.
 
-### Test & pair on Windows
-
-**Test & pair selected host** works only on a PC that is not sharing itself: one device shares, the
-others pair with it. The line under the button now says what is missing (sharing still on, no device
-selected, no API key). A failed pairing says why: the other device didn't accept the key (HTTP 401),
-paused key checks after several wrong keys (429), refused a non-local address (403), changed its
-certificate (the key is not sent), or couldn't be reached (the same reasons as Check address).
-
 ## Troubleshooting mode
 
-Both apps have **Troubleshooting mode (record LAN sync steps)** at the bottom of their LAN sync
-settings, off by default. When on, WorkOps records:
+Both apps have **Troubleshooting mode (record LAN sync steps)** under More options on their LAN sync
+page, off by default. When on, WorkOps records:
 
 - each search: this device's addresses and interfaces, the mDNS socket (bind, group joins, sends),
   devices that answered mDNS, how many addresses the /24 scan tried, the first few addresses that
   answered with an error, and a tally of probe results (no answer, refused, unreachable, TLS failed,
   not WorkOps, found);
-- each **Check address**, with the exact socket or TLS error;
-- each pairing step (public hello, certificate fingerprint, API key test) and why it failed;
+- each **Test connection**, with the exact socket or TLS error;
+- each pairing step (request, code, answer, key test) and why it failed;
 - the sharing device's LAN host: start, port, mDNS advertising and every request it receives
   (address, route and status code only, never headers or bodies), and answers to mDNS queries;
 - Windows Firewall button results, and sync pushes and pulls with their errors.
@@ -215,5 +222,5 @@ folder) is kept to about 1 MB plus one older file. **Open log file** (Windows) a
 (Mac) open it; **Clear log** deletes it. The setting is `PeerSync.Troubleshooting`.
 
 To troubleshoot a Mac that can't find a Windows PC, turn the mode on on both devices, press Find
-devices (and Check address with the PC's address) on the Mac, then copy both logs. The PC's log shows
+devices (and Test connection with the PC's address) on the Mac, then copy both logs. The PC's log shows
 whether the Mac's requests reached it at all; the Mac's log shows what each attempt got back.

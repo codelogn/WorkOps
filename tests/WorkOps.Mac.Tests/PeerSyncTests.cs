@@ -65,9 +65,7 @@ public sealed class PeerSyncTests : IDisposable
         using var client = new MacWorkspace(Path.Combine(_directory, "client.db"), process);
         await host.InitializeAsync(); await client.InitializeAsync();
         await host.PeerSync.RestoreAsync(); await client.PeerSync.RestoreAsync();
-        var key = await host.PeerSync.ShareAsync(true);
-        Assert.False(string.IsNullOrWhiteSpace(key));
-        process.Result = new(0, key + "\n", "");
+        await MacPairing.ShareAsync(host);
         var info = await host.PeerSync.GetInfoAsync();
         using (var http = new HttpClient(WinWork.Core.PeerSync.PeerCertificatePin.CreateHandler(info.Fingerprint)))
         {
@@ -76,27 +74,26 @@ public sealed class PeerSyncTests : IDisposable
             Assert.True(hello.IsValid(), json);
             Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, hello.Platform);
         }
-        var peer = new WinWork.Core.PeerSync.DiscoveredPeer($"https://127.0.0.1:{info.Port}",
-            new WinWork.Core.PeerSync.PeerHello(info.InstanceName, info.InstanceId, "test", "test", info.Fingerprint));
         await host.SaveQuickNoteAsync("host note");
         await client.SaveQuickNoteAsync("client note");
-        await client.PeerSync.PairAsync(peer, key!, default);
+        var key = await MacPairing.PairAsync(host, client, process);
+        Assert.Null(client.PeerSync.LastSync); // Pairing alone never syncs.
         await client.PeerSync.SyncNowAsync();
-        Assert.Equal("Up to date", client.PeerSync.Status);
+        Assert.StartsWith("Up to date", client.PeerSync.Status);
         Assert.NotNull(client.PeerSync.LastSync);
         Assert.Contains(await host.ReadLibraryAsync(), l => l.Notes == "client note");
         Assert.Contains(await client.ReadLibraryAsync(), l => l.Notes == "host note");
         Assert.Contains(process.Calls, c => c.Arguments.Contains("add-generic-password"));
         Assert.Contains(process.Calls, c => c.Arguments.Contains("find-generic-password"));
         Assert.DoesNotContain(key!, await File.ReadAllTextAsync(Path.Combine(_directory, "client.db.peer.json")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.PeerSync.ShareAsync(true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.PeerSync.Manager.SetEnabledAsync(true, info.Port, "Client"));
         await client.PeerSync.UnpairAsync();
         Assert.Contains(process.Calls, c => c.Arguments.Contains("delete-generic-password"));
         Assert.Contains(await client.ReadLibraryAsync(), l => l.Notes == "host note");
         Assert.NotEqual(key, await host.ReadSettingAsync("PeerSync.ApiKeyHash"));
-        await host.PeerSync.ShareAsync(false);
+        await host.PeerSync.Manager.SetEnabledAsync(false, info.Port, "Host");
         Assert.False((await host.PeerSync.GetInfoAsync()).Running);
-        await host.PeerSync.ShareAsync(true);
+        await host.PeerSync.Manager.SetEnabledAsync(true, info.Port, "Host");
         host.PeerSync.Dispose();
         Assert.False((await host.PeerSync.GetInfoAsync()).Running);
         using var restored = new MacWorkspace(Path.Combine(_directory, "host.db"), new FakeProcess());

@@ -19,65 +19,102 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
         if (!locked.Success) return LockFailure(locked);
         try
         {
-            var sent = new Dictionary<(string, int), DateTime?>();
-            var changes = new List<object>();
-            using (var scope = scopes.CreateScope())
+            // A large library goes in several requests. An item whose folder comes later in the list is refused at
+            // first, so refused items are tried again as long as something else got through.
+            var done = new HashSet<(string, int)>();
+            var refused = new Dictionary<(string, int), string>();
+            var progress = 0;
+            while (true)
             {
-                var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
-                var entries = await db.SyncTrackingEntries.AsNoTracking().ToListAsync();
-                var order = PeerSyncSchema.EntityTypes.Keys.ToList();
-                foreach (var entry in entries.Where(e => e.Status is SyncStatus.NewLocal or SyncStatus.PendingPush)
-                    .OrderBy(e => order.IndexOf(e.EntityType)).ThenBy(e => e.LocalId).Take(1000))
+                var (sentCount, applied) = await PushBatchAsync(result, done, refused);
+                progress += applied;
+                if (sentCount > 0)
                 {
-                    if (!PeerSyncSchema.EntityTypes.ContainsKey(entry.EntityType)) continue;
-                    var entity = await PeerEntityCodec.Find(db, entry.EntityType, entry.LocalId);
-                    if (entity != null && !PeerEntityCodec.IsShared(entity)) continue;
-                    if (entity == null && entry.PendingAction != "delete") { AddError(result, $"{entry.EntityType}#{entry.LocalId} is missing locally."); continue; }
-                    var refs = new Dictionary<string, int>();
-                    if (entity != null) foreach (var (field, target, id) in PeerEntityCodec.References(db, entity))
-                    {
-                        var known = entries.FirstOrDefault(e => e.EntityType == target && e.LocalId == id)?.ServerId;
-                        if (known > 0) refs[field] = known.Value;
-                    }
-                    changes.Add(new { entity_type = entry.EntityType, local_id = entry.LocalId, server_id = entry.ServerId,
-                        action = entry.PendingAction, client_sync_version = entry.ServerSyncVersion,
-                        data = entity == null ? null : PeerEntityCodec.Data(db, entity), references = refs });
-                    sent[(entry.EntityType, entry.LocalId)] = entry.LocalModifiedAt;
+                    await api.PostJsonAsync("api/sync/lock/heartbeat", new { client_id = config.ClientId });
+                    if (result.Success) continue;
+                    return result;
                 }
+                if (refused.Count == 0 || progress == 0) break;
+                foreach (var key in refused.Keys) done.Remove(key);
+                refused.Clear(); progress = 0;
             }
-            if (changes.Count == 0) return result;
-            var response = await api.PostJsonAsync("api/sync/push", new { client_id = config.ClientId, changes });
-            if (!response.Success) return new SyncResult { Success = false, Error = response.Error };
-            foreach (var item in response.Data.GetProperty("results").EnumerateArray())
-            {
-                var type = PeerSyncStore.Text(item, "entity_type"); var id = PeerSyncStore.Int(item, "local_id");
-                using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
-                var tracking = await db.SyncTrackingEntries.SingleAsync(e => e.EntityType == type && e.LocalId == id);
-                var status = PeerSyncStore.Text(item, "status");
-                if (status == "applied")
-                {
-                    tracking.ServerId = PeerSyncStore.Int(item, "server_id"); tracking.ServerSyncVersion = PeerSyncStore.Long(item, "server_sync_version");
-                    tracking.LastPushedAt = DateTime.UtcNow;
-                    // Do not lose a desktop edit made while the request was in flight.
-                    if (tracking.LocalModifiedAt == sent[(type, id)]) tracking.Status = SyncStatus.Synced;
-                    result.PushedCount++;
-                }
-                else if (status == "conflict")
-                {
-                    tracking.ServerId = PeerSyncStore.Int(item, "server_id"); tracking.ServerSyncVersion = PeerSyncStore.Long(item, "server_sync_version");
-                    tracking.Status = SyncStatus.Conflicted; tracking.ConflictServerData = item.GetProperty("conflict_data").GetRawText();
-                    tracking.ConflictAction = PeerSyncStore.Text(item, "conflict_action");
-                    var local = await PeerEntityCodec.Find(db, type, id);
-                    tracking.ConflictLocalData = local == null ? "null" : JsonSerializer.Serialize(PeerEntityCodec.Data(db, local));
-                    result.Conflicts.Add(Conflict(tracking)); result.ConflictCount++;
-                }
-                else AddError(result, $"{type}#{id}: {PeerSyncStore.Text(item, "error")}");
-                await db.SaveChangesAsync();
-            }
+            foreach (var error in refused.Values) AddError(result, error);
             return result;
         }
         finally { await api.DeleteAsync<JsonElement>($"api/sync/lock?client_id={Uri.EscapeDataString(config.ClientId ?? "")}"); }
     }
+
+    internal const int BatchItems = 200;
+    internal const int BatchBytes = 2 * 1024 * 1024;
+
+    /// <summary>Sends the next items that were not tried yet. Returns how many were sent and how many were stored.</summary>
+    private async Task<(int Sent, int Applied)> PushBatchAsync(SyncResult result, HashSet<(string, int)> done, Dictionary<(string, int), string> refused)
+    {
+        var applied = 0; var bytes = 0;
+        var sent = new Dictionary<(string, int), DateTime?>();
+        var changes = new List<object>();
+        using (var scope = scopes.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+            var entries = await db.SyncTrackingEntries.AsNoTracking().ToListAsync();
+            var firstSync = await PeerSql.Number(db, "SELECT COUNT(*) FROM PeerSyncCursors") == 0;
+            var order = PeerSyncSchema.EntityTypes.Keys.ToList();
+            foreach (var entry in entries.Where(e => e.Status is SyncStatus.NewLocal or SyncStatus.PendingPush)
+                .Where(e => !done.Contains((e.EntityType, e.LocalId)))
+                .OrderBy(e => order.IndexOf(e.EntityType)).ThenBy(e => e.LocalId))
+            {
+                if (changes.Count >= BatchItems || bytes >= BatchBytes) break;
+                done.Add((entry.EntityType, entry.LocalId));
+                if (!PeerSyncSchema.EntityTypes.ContainsKey(entry.EntityType) || !PeerEntityCodec.IsSharedType(entry.EntityType)) continue;
+                var entity = await PeerEntityCodec.Find(db, entry.EntityType, entry.LocalId);
+                if (entity != null && !PeerEntityCodec.IsShared(entity)) continue;
+                if (entity == null && entry.PendingAction != "delete") { PeerSyncLog.Write("sync", $"{entry.EntityType}#{entry.LocalId} no longer exists here; skipped."); continue; }
+                var refs = new Dictionary<string, int>();
+                if (entity != null) foreach (var (field, target, id) in PeerEntityCodec.References(db, entity))
+                {
+                    var known = entries.FirstOrDefault(e => e.EntityType == target && e.LocalId == id)?.ServerId;
+                    if (known > 0) refs[field] = known.Value;
+                }
+                var data = entity == null ? null : PeerEntityCodec.Data(db, entity);
+                bytes += data == null ? 0 : JsonSerializer.SerializeToUtf8Bytes(data).Length;
+                changes.Add(new { entity_type = entry.EntityType, local_id = entry.LocalId, server_id = entry.ServerId,
+                    action = entry.PendingAction, client_sync_version = entry.ServerSyncVersion,
+                    data, references = refs, first_sync = firstSync });
+                sent[(entry.EntityType, entry.LocalId)] = entry.LocalModifiedAt;
+            }
+        }
+        if (changes.Count == 0) return (0, 0);
+        var response = await api.PostJsonAsync("api/sync/push", new { client_id = config.ClientId, changes });
+        if (!response.Success) { result.Success = false; result.Error = response.Error; return (changes.Count, applied); }
+        foreach (var item in response.Data.GetProperty("results").EnumerateArray())
+        {
+            var type = PeerSyncStore.Text(item, "entity_type"); var id = PeerSyncStore.Int(item, "local_id");
+            using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+            var tracking = await db.SyncTrackingEntries.SingleAsync(e => e.EntityType == type && e.LocalId == id);
+            var status = PeerSyncStore.Text(item, "status");
+            if (status == "applied")
+            {
+                tracking.ServerId = PeerSyncStore.Int(item, "server_id"); tracking.ServerSyncVersion = PeerSyncStore.Long(item, "server_sync_version");
+                tracking.LastPushedAt = DateTime.UtcNow;
+                // Do not lose a desktop edit made while the request was in flight.
+                if (tracking.LocalModifiedAt == sent[(type, id)]) tracking.Status = SyncStatus.Synced;
+                result.PushedCount++; applied++;
+            }
+            else if (status == "conflict")
+            {
+                tracking.ServerId = PeerSyncStore.Int(item, "server_id"); tracking.ServerSyncVersion = PeerSyncStore.Long(item, "server_sync_version");
+                tracking.Status = SyncStatus.Conflicted; tracking.ConflictServerData = item.GetProperty("conflict_data").GetRawText();
+                tracking.ConflictAction = PeerSyncStore.Text(item, "conflict_action");
+                var local = await PeerEntityCodec.Find(db, type, id);
+                tracking.ConflictLocalData = local == null ? "null" : JsonSerializer.Serialize(PeerEntityCodec.Data(db, local));
+                result.Conflicts.Add(Conflict(tracking)); result.ConflictCount++;
+            }
+            else refused[(type, id)] = $"{type}#{id}: {PeerSyncStore.Text(item, "error")}";
+            await db.SaveChangesAsync();
+        }
+        return (changes.Count, applied);
+    }
+
     public async Task<SyncResult> PullAsync()
     {
         var result = new SyncResult { Success = true };

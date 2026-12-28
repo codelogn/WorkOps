@@ -16,15 +16,27 @@ internal static class PeerLanNetwork
     /// come before virtual ones (VM, container and VPN bridges) and link-local 169.254 addresses, so they are
     /// never pushed out of the 8-address and four-/24 limits.
     /// </summary>
-    internal static IReadOnlyList<IPAddress> Addresses() =>
+    internal static IReadOnlyList<IPAddress> Addresses() => Ranked().Select(a => a.Address).Distinct().Take(8).ToArray();
+
+    /// <summary>
+    /// Addresses worth showing to a person. Virtual adapters (VirtualBox, WSL, Hyper-V) have no gateway and other
+    /// devices can't reach them, so they are listed only when there is nothing better.
+    /// </summary>
+    internal static IReadOnlyList<IPAddress> Reachable(IEnumerable<(IPAddress Address, int Rank)> ranked)
+    {
+        var usable = ranked.Where(a => a.Rank < 2).ToArray();
+        return usable.Where(a => a.Rank == usable.Min(u => u.Rank)).Select(a => a.Address).Distinct().ToArray();
+    }
+
+    internal static IEnumerable<(IPAddress Address, int Rank)> Ranked() =>
         NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up &&
                 n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
             .Select(n => (Props: n.GetIPProperties(), Interface: n))
             .SelectMany(n => n.Props.UnicastAddresses.Select(a => (a.Address, Gateway: HasGateway(n.Props))))
             .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
-            .OrderBy(a => Rank(a.Address, a.Gateway))
-            .Select(a => a.Address).Distinct().Take(8).ToArray();
+            .Select(a => (a.Address, Rank: Rank(a.Address, a.Gateway)))
+            .OrderBy(a => a.Rank);
 
     internal static int Rank(IPAddress address, bool hasGateway) =>
         address.ToString().StartsWith("169.254.", StringComparison.Ordinal) ? 2 : hasGateway ? 0 : 1;

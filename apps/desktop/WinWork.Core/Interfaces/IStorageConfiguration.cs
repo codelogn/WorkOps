@@ -9,6 +9,8 @@ public interface IStorageConfiguration
     string? PeerFingerprint => null;
     string? PeerInstanceId => null;
     Task SetPeerConfigAsync(string baseUrl, string fingerprint, string instanceId) => throw new NotSupportedException();
+    /// <summary>Forgets the paired LAN device and goes back to this device's own library.</summary>
+    Task ClearPeerConfigAsync() => throw new NotSupportedException();
     StorageMode CurrentMode { get; }
     string? ApiBaseUrl { get; }
     string? ApiUsername { get; }

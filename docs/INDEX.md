@@ -45,9 +45,12 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Search web links and open them in a new, current or background tab
   - Local Browser Bridge API, developer reference: [dev/BROWSER_BRIDGE.md](dev/BROWSER_BRIDGE.md)
 
-- **[Sync manual](user/SYNC_USER_GUIDE.md)** — Set up sync step by step on Windows and Mac
-  - LAN sync with an API key (Windows and Mac) or a remote server with a username and password (Windows)
-  - Every field explained, conflicts, what syncs, troubleshooting and known limits
+- **[LAN sync](user/LAN_SYNC.md)** — Sync your Windows and Mac computers on one network
+- **[Share files](user/SHARE_FILES.md)** — Send files, a shelf and a shared folder between paired computers
+- **[Computer chat](user/COMPUTER_CHAT.md)** — Send texts and files between paired computers like in a chat
+- **[Remote API Sync Guide](user/SYNC_USER_GUIDE.md)** — Storage modes and sync
+  - Local Only, Remote Only, Local + Sync (hybrid)
+  - Setup, conflict resolution, auto-sync
 
 - **[Terminals](user/TERMINALS.md)** — Terminal workspaces (link type 16)
   - Group multiple local shells + SSH sessions (or saved Server items) into one named workspace
@@ -104,6 +107,8 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Prerequisites, build/test commands, repo layout
   - Pull request guidelines
 
+- **[File sharing](dev/FILE_SHARING.md)** — How files move between paired devices
+- **[Computer chat](dev/COMPUTER_CHAT.md)** — Design of the chat between paired devices
 - **[Sync Technical](dev/SYNC_TECHNICAL.md)** — Sync system internals
   - Storage modes and DI wiring
   - Sync tracking, server locking, conflict resolution
