@@ -10,7 +10,7 @@ A remote server keeps a copy of your WorkOps items on a server that you or someo
 
 - **You can change your items on every PC.** With Local + Sync, each PC sends its changes and gets the others'.
 - **Keep the server and all PCs up to date.** If their versions don't fit, a PC doesn't sync, says so and keeps its changes. See **After an update** below.
-- **On the same network, [LAN sync](winwork:topic/sync-lan) is simpler.** It needs no server.
+- **On the same network,** [LAN sync](winwork:topic/sync-lan) is simpler. It needs no server.
 - **A device uses one or the other.** If this PC is paired through LAN sync, press **Unpair** there first.
 
 ## What you need
