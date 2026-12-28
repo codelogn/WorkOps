@@ -8,6 +8,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using WinWork.Core.FileSharing;
+using WinWork.Core.Services;
+using WinWork.UI.Controls;
+using WinWork.UI.Utils;
 using Path = System.IO.Path;
 
 namespace WinWork.UI.Views;
@@ -18,9 +21,10 @@ namespace WinWork.UI.Views;
 /// </summary>
 public sealed class ComputerChatWindow : Window
 {
-    private static readonly Brush Soft = Frozen(0xA9, 0xAF, 0xBC), Good = Frozen(0x64, 0xDC, 0x78), Bad = Frozen(0xFF, 0x82, 0x78), Off = Frozen(0x6B, 0x72, 0x80), Edge = Frozen(0x4A, 0x4E, 0x55),
-        Fill = Frozen(0x35, 0x38, 0x3D), Accent = Frozen(0x0A, 0x84, 0xFF), Mine = Frozen(0x1F, 0x4B, 0x7A), Theirs = Frozen(0x3A, 0x3F, 0x47), Chosen = Frozen(0x4A, 0x4E, 0x55);
-    private static Brush Frozen(byte r, byte g, byte b) { var brush = new SolidColorBrush(Color.FromRgb(r, g, b)); brush.Freeze(); return brush; }
+    // See-through like in the other windows, so the background colour chosen in Settings shows through everything.
+    private static readonly Brush Soft = Frozen("#CCFFFFFF"), Good = Frozen("#64DC78"), Bad = Frozen("#FF8278"), Off = Frozen("#66FFFFFF"), Edge = Frozen("#33FFFFFF"), Side = Frozen("#1A000000"),
+        Accent = Frozen("#0A84FF"), Mine = Frozen("#80007ACC"), Theirs = Frozen("#33FFFFFF"), Chosen = Frozen("#4D007ACC"), Hover = Frozen("#33FFFFFF");
+    private static Brush Frozen(string hex) { var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); brush.Freeze(); return brush; }
 
     private static ComputerChatWindow? _open;
     private readonly FileShareService _files;
@@ -41,7 +45,7 @@ public sealed class ComputerChatWindow : Window
     private readonly TextBox _input = new()
     {
         AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 44, MaxHeight = 160, FontSize = 14, Padding = new Thickness(8), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        Background = Fill, Foreground = Brushes.White, CaretBrush = Brushes.White, BorderBrush = Edge, VerticalContentAlignment = VerticalAlignment.Center
+        Foreground = Brushes.White, CaretBrush = Brushes.White, BorderBrush = Frozen("#665B9BD5"), VerticalContentAlignment = VerticalAlignment.Center
     };
     private readonly TextBlock _hint = Words(ChatText.Hint, 14, Soft);
     private readonly StackPanel _composer = new() { Margin = new Thickness(0, 12, 0, 0) };
@@ -64,7 +68,11 @@ public sealed class ComputerChatWindow : Window
     {
         _files = files; _model = new(files);
         Title = "WorkOps - " + ChatText.Title; Width = 920; Height = 700; MinWidth = 640; MinHeight = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Frozen(43, 45, 48); FontSize = 14;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen; FontSize = 14;
+        // The same frame as the other windows. See-through has to be set before the window is first shown.
+        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.CanResize;
+        if (TryFindResource("SlimScrollBarStyle") is Style slim) Resources[typeof(ScrollBar)] = slim;
+        _input.SetResourceReference(BackgroundProperty, "FormFieldBackgroundBrush");
         AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Polite); AutomationProperties.SetName(_input, "Message");
 
         _rename = Act("Rename…", () =>
@@ -82,7 +90,7 @@ public sealed class ComputerChatWindow : Window
         _earlier = Act("Show earlier messages", () => { _model.ShowEarlier(); return Task.CompletedTask; }); _earlier.HorizontalAlignment = HorizontalAlignment.Center;
 
         // Left: the computers.
-        var left = new Border { Width = 240, Padding = new Thickness(12, 16, 12, 16), BorderBrush = Edge, BorderThickness = new Thickness(0, 0, 1, 0), Child = new ScrollViewer { Content = _contacts, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+        var left = new Border { Width = 240, Padding = new Thickness(12, 16, 12, 16), Background = Side, BorderBrush = Edge, BorderThickness = new Thickness(0, 0, 1, 0), CornerRadius = new CornerRadius(0, 0, 0, 7), Child = new ScrollViewer { Content = _contacts, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
         // Right: who, the messages, and what is being written.
         var buttons = Row(_rename, _block, _delete); buttons.VerticalAlignment = VerticalAlignment.Top;
         var who = new StackPanel { Margin = new Thickness(0, 0, 12, 0) }; who.Children.Add(_name); who.Children.Add(_state);
@@ -102,7 +110,15 @@ public sealed class ComputerChatWindow : Window
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
         right.Children.Add(head); right.Children.Add(bottom); right.Children.Add(_scroll);
         var all = new DockPanel(); DockPanel.SetDock(left, Dock.Left); all.Children.Add(left); all.Children.Add(right);
-        Content = all;
+        var bar = new CommonWindowChrome { Title = "💬 " + ChatText.Title, ShowMaximizeButton = true };
+        bar.MinimizeClick += (_, _) => WindowState = WindowState.Minimized; bar.MaximizeClick += (_, _) => ToggleMaximize(); bar.CloseClick += (_, _) => Close();
+        bar.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) ToggleMaximize(); else if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
+        var page = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); page.Children.Add(bar); page.Children.Add(all);
+        // The styling helper finds the frame by this name, and gives it the colour, opacity and lighting from Settings.
+        Content = new Border { Name = "MainBorder", Background = Frozen("#E6000000"), CornerRadius = new CornerRadius(8), BorderBrush = Edge, BorderThickness = new Thickness(1), ClipToBounds = true, Child = page };
+        WindowTracking.Track(this, "ComputerChat");
+        WindowStylingHelper.ApplyModernChrome(this);
+        WindowStylingHelper.ApplyConsistentStyling(this, (Application.Current as App)?.Services?.GetService(typeof(ISettingsService)) as ISettingsService);
 
         // Enter sends, Shift+Enter is a new line.
         _input.PreviewKeyDown += async (_, e) =>
@@ -127,11 +143,13 @@ public sealed class ComputerChatWindow : Window
         _files.Changed += OnChanged;
         _redraw.Tick += (_, _) => { if (_changed || _view?.Selected?.Unread > 0 && IsActive) Draw(); };
         Activated += (_, _) => _changed = true;
+        Say("");
         Loaded += (_, _) => { _redraw.Start(); _input.Focus(); };
         Closed += (_, _) => { _redraw.Stop(); _files.Changed -= OnChanged; };
         Draw();
     }
     private void OnChanged() => _changed = true;
+    private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private async Task SendAsync()
     {
@@ -288,8 +306,10 @@ public sealed class ComputerChatWindow : Window
             inside.Children.Add(_dot); inside.Children.Add(_badge); inside.Children.Add(words);
             // A real button, so it works from the keyboard and with a screen reader; its own look is only its content.
             var face = new FrameworkElementFactory(typeof(ContentPresenter)); face.SetValue(MarginProperty, new Thickness(10, 8, 10, 8));
-            var frame = new FrameworkElementFactory(typeof(Border)); frame.SetValue(BackgroundProperty, Brushes.Transparent); frame.AppendChild(face);
-            _button = new() { Content = inside, HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Hand, Template = new ControlTemplate(typeof(Button)) { VisualTree = frame } };
+            var frame = new FrameworkElementFactory(typeof(Border)); frame.Name = "Frame"; frame.SetValue(BackgroundProperty, Brushes.Transparent); frame.SetValue(CornerRadiusProperty, new CornerRadius(8)); frame.AppendChild(face);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = frame };
+            template.Triggers.Add(new Trigger { Property = IsMouseOverProperty, Value = true, Setters = { new Setter(BackgroundProperty, Hover, "Frame") } });
+            _button = new() { Content = inside, HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Hand, Template = template };
             _button.Click += (_, _) => pick();
             CornerRadius = new CornerRadius(8); Margin = new Thickness(0, 0, 0, 4); Child = _button;
         }
@@ -308,12 +328,13 @@ public sealed class ComputerChatWindow : Window
     {
         private readonly ComputerChatWindow _window;
         private readonly TextBlock _detail = Words("", 12, Soft);
-        private readonly ProgressBar _bar = new() { Maximum = 1, Height = 4, Margin = new Thickness(0, 4, 0, 4) };
+        private readonly ProgressBar _bar = new() { Maximum = 1, Margin = new Thickness(0, 4, 0, 4) };
         private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
         private ChatLine? _line;
         public Bubble(ComputerChatWindow window, ChatLine line)
         {
-            _window = window;
+            _window = window; _bar.SetResourceReference(StyleProperty, "ModernProgressBarStyle");
+            if (!line.Incoming) _bar.Foreground = Brushes.White; // The usual blue is hard to see on the blue of one's own messages.
             CornerRadius = new CornerRadius(10); Padding = new Thickness(12, 8, 12, 6); MaxWidth = 560; Margin = new Thickness(0, 0, 0, 10);
             HorizontalAlignment = line.Incoming ? HorizontalAlignment.Left : HorizontalAlignment.Right; Background = line.Incoming ? Theirs : Mine;
             // Shown as text and never as a link: what another computer sent is only ever copied. Read-only, so parts can be selected.

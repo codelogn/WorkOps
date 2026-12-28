@@ -604,7 +604,7 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
   - **Rainbow Glow** — the rotating rainbow border plus a soft outer halo whose color cycles through the spectrum in sync.
 - **Lighting effect color** — applies to the **Breathing Glow** style; the rainbow styles use the full color spectrum. Pick any color via the color dialog; applies live to every open window.
 - **Dim glow on unfocused windows** (on by default) — only the active window animates at full strength; other open windows settle into a quiet, calmer glow. Turn off to have every open window keep animating at full strength regardless of focus.
-- **Apply lighting effect to these windows** — a checklist of windows (Dock / Control Bar, Main Window, To Do List, Spreadsheet, Whiteboard, Notes, Settings, Edge Dock, Global Search, AI Chat, Terminal Workspace). Only the checked windows get the effect. **Defaults to the Dock / Control Bar** — check more windows to extend it.
+- **Apply lighting effect to these windows** — a checklist of windows (Dock / Control Bar, Main Window, To Do List, Spreadsheet, Whiteboard, Notes, Settings, Edge Dock, Global Search, AI Chat, Computer Chat, Terminal Workspace). Only the checked windows get the effect. **Defaults to the Dock / Control Bar** — check more windows to extend it.
 - The style, color, focus, and window selection all apply live to every open window and are remembered between sessions.
 
 ### AI Chat
