@@ -18,16 +18,13 @@ The manager uses `SetPeerConfigAsync(baseUrl, fingerprint, instanceId)` and stor
 the key separately. `ClearPeerConfigAsync` returns to `LocalOnly`.
 
 The peer path uses the existing sync entity allowlist without `app_settings`:
-settings never travel. Legacy Flask bulk
-upload/download actions are not the LAN initial-sync protocol. Do not infer LAN
-payload, delete, relationship, conflict-resolution, lock or convergence
-guarantees from the historical Flask descriptions below.
+settings never travel. Since 2026-12-29 the remote server (apps/web) follows the same contract, and
+`PeerReplication` is the client for both. What differs for the server is in [Remote sync, protocol 2](#remote-sync-protocol-2).
 
-### LAN data contract (separate from Flask)
+### LAN data contract
 
 - HTTPS is required; there is no cleartext HTTP fallback.
-- The peer path supports the existing `SyncEntityTypes` listed in the legacy
-  section below, except `app_settings`.
+- The entity types are `PeerSyncSchema.EntityTypes` with `PeerEntityCodec.IsSharedType`.
 - The LAN SyncService adapter maintains host/local ID mapping rather than
   assuming that independent SQLite databases share integer primary keys.
 - Pull cursors are independent of push acknowledgements: acknowledging a local
@@ -36,12 +33,13 @@ guarantees from the historical Flask descriptions below.
   is explicitly rejected. KeepClient is rejected for a host-deleted item; the
   user must copy locally before accepting deletion if they want to retain it.
 
-These are peer-path contracts, not a claim that the legacy Flask adapter was
-repaired or that the manual acceptance cases below have passed.
+- An item that is in conflict stays so when it is edited: the edit is part of what the person decides about.
+
+These are contracts, not a claim that the manual acceptance cases below have passed.
 
 ### Schema, endpoints and automated verification
 
-`DatabaseConfiguration.EnsureSchemaUpdatesAsync` (SchemaRevision 6) installs
+`DatabaseConfiguration.EnsureSchemaUpdatesAsync` (since SchemaRevision 6; 7 repairs new databases that lacked `SyncTrackingEntries`) installs
 `PeerSyncSchema`: a global monotonic `PeerSyncClock`, latest per-entity
 `PeerSyncVersions` including deletion tombstones, per-client `PeerSyncClientIds`,
 independent `PeerSyncCursors`, and a database-bound `PeerSyncPairing` identity.
@@ -56,7 +54,7 @@ and DELETE `/lock?client_id=...`. Mutations require the caller's live lock;
 TTL is clamped to 5–120 seconds. Each pushed entity is an independent atomic
 transaction and errors do not acknowledge failed writes. Pull is a consistent
 SQLite snapshot. Optional peer push fields `server_id` and `references` carry
-explicit identity/FK mappings; Flask mode is unchanged. `/api/peer/hello` and the
+explicit identity/FK mappings. `/api/peer/hello` and the
 four `/api/peer/pair/*` routes are the only unauthenticated ones; hello returns exactly five public identity fields;
 `/api/peer/status` returns that same shape after API-key authentication.
 Browser Origin requests and non-private/non-loopback sources are rejected.
@@ -91,7 +89,7 @@ release, verify on real supported desktops:
 - Sync now both ways, a conflict, unpair, and Remove on the sharing device.
 
 This checklist is an acceptance plan, **not a claim these runtime cases passed**.
-The remaining sections document the legacy Flask implementation and protocol.
+The remaining sections are about the remote server.
 
 ---
 
@@ -269,89 +267,62 @@ The `SyncTrackingEntries` table is created via two mechanisms:
 
 ---
 
-## SyncService
+## Remote sync, protocol 2
 
-- **File**: `apps/desktop/WinWork.Core/Remote/SyncService.cs` (~579 lines)
-- **Interface**: `ISyncService`
-- **Registration**: Singleton
-- **Dependencies**: `IRemoteApiClient`, `IStorageConfiguration`, `ISyncTrackingRepository`, `ILogger<SyncService>`
+Until 2026-12-29 the server matched items by each PC's own SQLite ids. Two PCs with the same number replaced each
+other's items, and changes from a second PC didn't come back. Protocol 2 gives every item one identity.
 
-### Lifecycle Note
+### Server (`apps/web/app`)
 
-`SyncService` is registered as a singleton but `ISyncTrackingRepository` is scoped (depends on `WinWorkDbContext`). The current implementation injects the repository directly — this works at startup but may need a `IServiceScopeFactory` pattern if lifetime issues arise at runtime. Monitor for `ObjectDisposedException` on the `DbContext`.
+| File | What it does |
+|---|---|
+| `models/sync_library.py` | `sync_libraries` (library id and clock per user), `sync_items` (version, deletion, fields without a column, last content hashes), `sync_client_items` (a PC's number → server id) |
+| `sync_library.py` | Versions, pull, push, meeting of equal items, conflicts |
+| `sync_adopt.py` | Once per user: tidies what the older version stored, using its notes in `sync_metadata` |
+| `routes/sync.py` | HTTP, lock, refusals, full import |
 
-### Push Flow
+- **Versions** come from one counter per user. A session listener (`after_flush`) records every write, so changes on the
+  web page need no code of their own. Bulk statements aren't seen by it; `_catch_up` finds them at the next lock.
+- **The library id** changes when everything is replaced: Upload All, the web import, wiping, or a server that was
+  restored from a backup (the PC sends the highest version it saw as `seen_version`). The PC then backs up, marks
+  everything as new and meets the server's items again. Nothing is deleted because of it.
+- **Push** names the version a change is based on. If the item has a newer one, the answer is `conflict` with the server's
+  data, unless only fields differ that change by just using an item (`VOLATILE`).
+- **First sync** (`first_sync`): an item without a server id is linked to an equal one, or to one with the same natural key
+  (`NATURAL_KEYS`), instead of being stored again. Different content is a conflict. A field that the older server had
+  no place for, such as the priority, is filled in from the side that has it.
+- **Fields without a column** on the server are kept in `sync_items.extra` and returned as they came.
+- **Settings** aren't synced. Upload All stores them for Remote Only, without `PeerSync.*`. The tags on items are the same case.
 
-```
-PushChangesAsync()
-│
-├── 1. Acquire local semaphore (_syncLock, 5s timeout)
-│
-├── 2. POST /api/sync/lock {client_id, ttl_seconds: 60}
-│   ├── 200 OK → lock acquired, proceed
-│   └── 409 Conflict → return LockedByOtherClient result
-│
-├── 3. Query ISyncTrackingRepository.GetDirtyEntriesAsync()
-│   └── Returns entries with Status = PendingPush or NewLocal
-│
-├── 4. Build changes array:
-│   [{entity_type, action, local_id, client_sync_version}, ...]
-│
-├── 5. POST /api/sync/push {client_id, changes}
-│
-├── 6. Process results array:
-│   ├── "applied" → MarkSyncedAsync(entityType, localId, serverId, version)
-│   ├── "conflict" → MarkConflictedAsync() + raise ConflictDetected event
-│   └── "error" → add to result.Errors
-│
-├── 7. SaveChangesAsync() on tracking
-│
-└── 8. DELETE /api/sync/lock?client_id=xxx (finally block, always runs)
-```
+### PC (`WinWork.Core`)
 
-### Pull Flow
+`SyncService` (singleton) runs one sync at a time and calls `PeerReplication`: lock, push in batches, unlock, pull.
+Lock, push, pull and full import send `protocol: 2`, and push and pull send the library id from the lock.
 
-```
-PullChangesAsync()
-│
-├── 1. Acquire local semaphore
-│
-├── 2. Build last_sync_versions dict from tracking:
-│   {"link": 42, "tag": 17, ...}  (max ServerSyncVersion per entity type)
-│
-├── 3. POST /api/sync/pull {client_id, last_sync_versions}
-│
-├── 4. For each change from server:
-│   ├── Check local tracking for (entity_type, entity_id)
-│   ├── If local entry is dirty (PendingPush/NewLocal) → mark conflicted
-│   └── If clean or missing → MarkSyncedAsync + increment PulledCount
-│
-└── 5. SaveChangesAsync()
-```
+| Answer | Meaning |
+|---|---|
+| 409 | Another PC holds the lock |
+| 412 | The library was replaced since the lock; sync again |
+| 426 | The app is older than protocol 2 |
+| 200 without `protocol` at the lock | The server is older than protocol 2. The PC stops before it changes anything |
 
-### Full Bidirectional Sync
+### Conflict resolution
 
-```csharp
-public async Task<SyncResult> SyncAsync()
-{
-    var pushResult = await PushChangesAsync();
-    // Pull continues even if push was locked (we can still receive updates)
-    var pullResult = await PullChangesAsync();
-    // Merge results...
-}
-```
+Conflicts are kept on the PC. `POST /api/sync/resolve-conflict` only checks that the person decided about the newest version.
 
-### Conflict Resolution
+| Resolution | What happens |
+|---|---|
+| `KeepServer` | The server's version replaces the PC's |
+| `KeepClient` | The PC's version is sent with the next push. If the item was deleted on the server, it is created again |
+| `Merge` | The merged fields are stored on both |
+| `SaveAsCopy` | The server's version stays, and the PC's becomes a new item (links, tags, component instances) |
 
-```csharp
-public async Task ResolveConflictAsync(SyncConflict conflict, ConflictResolution resolution, object? mergedData = null)
-```
+### Tests
 
-| Resolution | Server Call | Local Tracking |
-|---|---|---|
-| `KeepServer` | POST /api/sync/resolve-conflict `{resolution: "keepserver"}` | `MarkSyncedAsync` with server version |
-| `KeepClient` | POST /api/sync/resolve-conflict `{resolution: "keepclient"}` | `MarkDirtyAsync` → queued for next push |
-| `Merge` | POST /api/sync/resolve-conflict `{resolution: "merge", merged_data: {...}}` | `MarkSyncedAsync` with new merged version |
+- `apps/web/tests`: the server over HTTP, with SQLite. `python -m unittest discover -s tests` in `apps/web`.
+- `tests/WinWork.Core.Tests/Remote/RemoteServerTests.cs`: two desktop libraries and the real server. They are skipped
+  unless `WORKOPS_TEST_PYTHON` names a Python with the server's requirements; CI's `remote-server` job sets it.
+  `WORKOPS_TEST_DATABASE_URL` runs them against MySQL.
 
 ### Auto-Sync Timer
 
@@ -367,20 +338,6 @@ Uses `System.Timers.Timer`. On each tick, calls `SyncAsync()` inside a try/catch
 ```csharp
 event EventHandler<SyncResultEventArgs>? SyncCompleted;     // after every push/pull/sync
 event EventHandler<SyncConflictEventArgs>? ConflictDetected; // per conflict during push
-```
-
-### Entity Types
-
-All 16 entity types that participate in sync:
-
-```csharp
-private static readonly string[] SyncEntityTypes =
-[
-    "link", "tag", "app", "app_step", "app_trigger",
-    "app_version", "app_execution_log", "app_setting", "app_settings",
-    "notification", "hot_nav", "hot_nav_root", "component_type",
-    "component_instance", "instance_version", "step_connection"
-];
 ```
 
 ---
@@ -447,65 +404,7 @@ DELETE /api/sync/lock?client_id=abc123def456
 
 All under `/api/sync/` prefix. JWT required.
 
-### Push: `POST /api/sync/push`
-
-```json
-{
-    "client_id": "abc123def456",
-    "changes": [
-        {
-            "entity_type": "link",
-            "action": "update",
-            "local_id": 42,
-            "client_sync_version": 5
-        }
-    ]
-}
-```
-
-Response:
-```json
-{
-    "results": [
-        {
-            "entity_type": "link",
-            "local_id": 42,
-            "status": "applied",
-            "server_id": 100,
-            "server_sync_version": 6
-        }
-    ],
-    "sync_token": "...",
-    "server_time": "2026-02-24T12:00:00Z"
-}
-```
-
-Status values: `"applied"`, `"conflict"`, `"error"`.
-
-For conflicts, the result includes `conflict_data` with the server's current version.
-
-### Pull: `POST /api/sync/pull`
-
-```json
-{
-    "client_id": "abc123def456",
-    "last_sync_versions": {
-        "link": 5,
-        "tag": 3
-    }
-}
-```
-
-### Resolve Conflict: `POST /api/sync/resolve-conflict`
-
-```json
-{
-    "entity_type": "link",
-    "entity_id": 100,
-    "resolution": "keepserver",
-    "merged_data": null
-}
-```
+The request and answer of `push` and `pull` are in the docstrings in `apps/web/app/routes/sync.py`.
 
 ### Full Export: `GET /api/sync/full-export`
 
@@ -613,38 +512,6 @@ CREATE INDEX IF NOT EXISTS IX_SyncTracking_EntityType_Status
 
 ## Sequence Diagrams
 
-### Push Sync
-
-```
-Client                          Server
-  │                               │
-  ├── POST /sync/lock ──────────►│
-  │◄──── 200 {lock_id} ─────────┤
-  │                               │
-  ├── POST /sync/push ──────────►│
-  │   {changes: [...]}            │── compare client_sync_version
-  │                               │   vs server version
-  │◄──── 200 {results} ─────────┤
-  │   [applied/conflict/error]    │
-  │                               │
-  ├── DELETE /sync/lock ────────►│
-  │◄──── 200 ────────────────────┤
-```
-
-### Conflict Resolution
-
-```
-Client                          Server
-  │                               │
-  │  (user picks KeepServer)      │
-  ├── POST /sync/resolve ───────►│
-  │   {resolution: "keepserver"}  │── update entity
-  │◄──── 200 {sync_version} ────┤
-  │                               │
-  │  update local tracking        │
-  │  (MarkSynced)                 │
-```
-
 ### Lock Contention
 
 ```
@@ -664,29 +531,9 @@ Client A                Server              Client B
 
 ---
 
-## Integrating Sync into Repositories
+## Integrating sync into new code
 
-To make a local repository sync-aware, call `ISyncService.MarkDirtyAsync()` after any local save:
-
-```csharp
-public class LinkRepository : ILinkRepository
-{
-    private readonly ISyncService? _sync;
-
-    public async Task<Link> SaveAsync(Link link)
-    {
-        // Save to SQLite as normal
-        _db.Links.Update(link);
-        await _db.SaveChangesAsync();
-
-        // Mark for sync (only does something in LocalWithSync mode)
-        if (_sync != null)
-            await _sync.MarkDirtyAsync("link", link.Id, "update");
-
-        return link;
-    }
-}
-```
+`WinWorkDbContext.SaveChanges` marks every tracked entity as to be sent, so a repository needs nothing for it.
 
 ---
 
@@ -696,7 +543,7 @@ public class LinkRepository : ILinkRepository
 
 2. **Server-side locking**: Prevents simultaneous pushes from corrupting data. Client-side only uses a `SemaphoreSlim(1,1)` to prevent overlapping local sync operations.
 
-3. **Version-based conflict detection**: Each entity has a `sync_version` counter on the server. The client sends its last-known version with each push. If stale, the server returns a conflict.
+3. **Version-based conflict detection**: Every item has a version on the server. The PC sends the one its change is based on. If it is stale, the server returns a conflict.
 
 4. **Config before DB**: `StorageConfiguration` uses a JSON file, not SQLite, because the storage mode must be known before deciding whether to open the database.
 
@@ -704,7 +551,7 @@ public class LinkRepository : ILinkRepository
 
 6. **60-second lock TTL**: Short enough to recover from crashes quickly, long enough for normal sync operations. Heartbeat extends the lock during long operations.
 
-7. **Singleton SyncService**: A single service instance manages the auto-sync timer, semaphore, and events. Be aware of the scoped `ISyncTrackingRepository` dependency — may need `IServiceScopeFactory` if `DbContext` lifetime issues arise.
+7. **Singleton SyncService**: A single service instance manages the auto-sync timer, semaphore, and events. `PeerReplication` opens a scope of its own for each step.
 
 ---
 
@@ -716,7 +563,8 @@ public class LinkRepository : ILinkRepository
 | `WinWork.Core/Interfaces/IStorageConfiguration.cs` | Core | Storage mode interface + StorageMode enum |
 | `WinWork.Core/Interfaces/ISyncService.cs` | Core | Sync service interface + result/conflict types |
 | `WinWork.Core/Remote/StorageConfiguration.cs` | Core | JSON-file config implementation + StorageConfigData |
-| `WinWork.Core/Remote/SyncService.cs` | Core | Full sync implementation (~579 lines) |
+| `WinWork.Core/Remote/SyncService.cs` | Core | One sync at a time, automatic sync, events |
+| `WinWork.Core/PeerSync/PeerReplication.cs` | Core | Lock, push, pull, upload and conflicts, for the server and for LAN sync |
 | `WinWork.Core/Remote/RemoteServiceCollectionExtensions.cs` | Core | DI registration: AddWinWorkSync, AddWinWorkRemoteFull |
 | `WinWork.Data/Repositories/ISyncTrackingRepository.cs` | Data | Tracking repository interface |
 | `WinWork.Data/Repositories/SyncTrackingRepository.cs` | Data | EF Core tracking implementation |
@@ -726,3 +574,5 @@ public class LinkRepository : ILinkRepository
 | `WinWork.UI/Views/SettingsWindow.xaml.cs` | UI | Storage mode selection UI |
 | `apps/web/app/models/sync_lock.py` | Backend | SyncLock SQLAlchemy model |
 | `apps/web/app/routes/sync.py` | Backend | All sync + lock endpoints |
+| `apps/web/app/sync_library.py` | Backend | Versions, push, pull, conflicts |
+| `apps/web/app/sync_adopt.py` | Backend | Tidies data from before protocol 2 |

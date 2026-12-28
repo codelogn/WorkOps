@@ -226,6 +226,7 @@ Link payloads include parity fields used by desktop sync and the web UI:
 
 | Method | Endpoint | Description |
 |---|---|---|
+| `POST` | `/api/sync/lock` | Start syncing. Names the library and the protocol (2) |
 | `POST` | `/api/sync/push` | Push local changes to server |
 | `POST` | `/api/sync/pull` | Pull server changes since version |
 | `GET` | `/api/sync/status` | Get sync status (latest versions per entity) |
@@ -240,14 +241,33 @@ Link payloads include parity fields used by desktop sync and the web UI:
 
 ## Sync Model
 
-Each entity has:
-- `local_id` — The SQLite row ID from the desktop client
-- `sync_version` — Incrementing version number for change detection
+The server gives every item one identity (its id here) and a version from one counter per user. Any write moves the
+version, from a PC or from the web page. It also remembers which of a PC's own numbers stands for which item, so two PCs
+can use the same number. The tables are `sync_libraries`, `sync_items` and `sync_client_items`.
 
-The desktop client syncs by:
-1. **Push**: Sends locally-modified entities with their `sync_version`
-2. **Pull**: Requests entities modified since a given `sync_version`
-3. **Full Upload/Download**: Bulk transfer for initial sync or recovery
+A PC syncs by:
+1. **Lock**: one PC at a time. The answer names the library; when that changes, everything was replaced and the PC starts over.
+2. **Push**: its changes, each with the version it was based on. An older version is a conflict, and nothing is written.
+3. **Pull**: everything newer than what it has.
+
+Details are in [the sync notes](../../docs/dev/SYNC_TECHNICAL.md).
+
+## Updating the server
+
+Back up the database first:
+
+```bash
+cd apps/web
+docker-compose exec -T db sh -c 'mysqldump -uroot -p$MYSQL_ROOT_PASSWORD $MYSQL_DATABASE > /tmp/winwork-backup.sql'
+docker cp winwork-mysql:/tmp/winwork-backup.sql .
+git pull
+docker-compose up -d --build
+```
+
+New tables are created at the start; existing ones aren't changed. **To protocol 2** (2026-12-29): apps from before it get
+status 426 with a text for the person, and keep their changes until they are updated. When the first updated PC syncs, the
+server tidies what the older version left: items of one PC that were stored twice become one, and folders that were
+stored by a PC's own number are corrected. To go back to the older version, restore the backup.
 
 ## Desktop Client Configuration
 
@@ -257,7 +277,7 @@ In WorkOps on Windows, go to **Settings → Data & Storage → Remote API**:
 2. Click **Test Connection**, then **Save Connection**
 3. Set **Active storage mode** to **Local + Sync (Hybrid)** and restart WorkOps
 
-The full steps, including the first upload and the known problems, are in the [remote server guide](../../docs/user/SYNC_USER_GUIDE.md).
+The full steps, including the first upload, are in the [remote server guide](../../docs/user/SYNC_USER_GUIDE.md).
 
 ## Development
 
@@ -269,6 +289,18 @@ export FLASK_ENV=development
 export DATABASE_URL=mysql+pymysql://user:pass@localhost/winwork
 python -m flask run --port 5000
 ```
+
+### Tests
+
+```bash
+pip install -r requirements.txt
+python -m unittest discover -s tests
+
+# Two real desktop libraries through this server (needs the .NET SDK), from the repository root:
+WORKOPS_TEST_PYTHON=python dotnet test tests/WinWork.Portable.Tests/WinWork.Portable.Tests.csproj --filter "FullyQualifiedName~RemoteServerTests"
+```
+
+They use SQLite. Set `WORKOPS_TEST_DATABASE_URL` to an **empty** MySQL database for the second ones; everything in it is deleted.
 
 ### React Web App
 

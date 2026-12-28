@@ -99,9 +99,11 @@ internal static class PeerEntityCodec
             if (property.IsPrimaryKey() || property.PropertyInfo?.SetMethod == null) continue;
             if (entity is Link && property.Name == nameof(Link.CreatedAt)
                 && db.Entry(entity).State != EntityState.Detached) continue;
-            if (data.TryGetProperty(Name(property.Name), out var value))
+            if (data.TryGetProperty(Name(property.Name), out var value) && !(value.ValueKind == JsonValueKind.Null && !property.IsNullable)) // The remote server can have fields empty that never are here.
                 property.PropertyInfo.SetValue(entity, value.Deserialize(property.ClrType));
         }
+        // The remote server's web page changes notes without knowing their search text.
+        if (entity is Link link && data.TryGetProperty("notes", out _) && !data.TryGetProperty("notes_search_text", out _)) link.NotesSearchText = link.Notes;
         if (!IsShared(entity)) throw new ArgumentException("Machine-local peer settings cannot be synced.");
     }
     public static IEnumerable<(string Field, string Target, int Id)> References(WinWorkDbContext db, object entity)
