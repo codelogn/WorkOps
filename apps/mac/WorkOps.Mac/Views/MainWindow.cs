@@ -34,7 +34,6 @@ public sealed class MainWindow : GlassWindow
     private readonly Button _open, _edit, _delete, _up;
     public event Action? QuickNotesRequested;
     public event Action? WeatherRequested;
-    public event Action? RecentRequested;
     public event Action? SettingsRequested;
     public event Action? TodosRequested;
     public event Action? NotificationsRequested;
@@ -89,7 +88,6 @@ public sealed class MainWindow : GlassWindow
             Ui.IconButton(Icons.Bell, "Notifications", () => NotificationsRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Note, "Quick notes", () => QuickNotesRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Cloud, "Weather", () => WeatherRequested?.Invoke(), "nav"),
-            Ui.IconButton(Icons.Clock, "Recent files", () => RecentRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Timer, "Times", () => TimesRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Tag, "Tags", () => TagsRequested?.Invoke(), "nav"),
             Ui.IconButton(Icons.Folder, "Hot Navs", () => HotNavsRequested?.Invoke(), "nav"),

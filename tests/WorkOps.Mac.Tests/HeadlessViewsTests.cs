@@ -118,13 +118,6 @@ public class HeadlessViewsTests
                     20, 10, WeatherCondition.Clear)).ToArray()), "C");
             Assert.Null(ToolTip.GetTip(weather));
             Assert.False(current.IsVisible);
-            var recent = new RecentItemsWindow(workspace, new RecentItemsService(new Platform.MacRecentItemsSource(new FakeProcess())), new FakeProcess());
-            windows.Add(recent);
-            recent.DisplayItems([
-                new("Project brief.pdf", "/Users/fixture/Documents/Project brief.pdf", DateTimeOffset.UtcNow, RecentItemKind.File),
-                new("Notes.app", "/Applications/Notes.app", DateTimeOffset.UtcNow.AddMinutes(-8), RecentItemKind.App),
-                new("Avalonia documentation", "https://docs.avaloniaui.net", DateTimeOffset.UtcNow.AddHours(-1), RecentItemKind.Site)]);
-            await Capture(recent, "recent-items", output, preferences);
             var settings = new SettingsWindow(workspace, preferences with { City = "Dhaka" }, _ => Task.CompletedTask);
             windows.Add(settings);
             await Capture(settings, "settings", output, preferences);

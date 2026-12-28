@@ -62,7 +62,6 @@ public sealed class SettingsWindow : GlassWindow
             IsChecked = preferences.IncludeWebsites };
         var tray = new CheckBox { Content = "Show WorkOps in the menu bar", IsChecked = preferences.TrayEnabled };
         var weather = new CheckBox { Content = "Show weather widget at launch", IsChecked = preferences.WeatherEnabled };
-        var recent = new CheckBox { Content = "Show recent items widget at launch", IsChecked = preferences.RecentEnabled };
         var terminalApp = Ui.Input("Terminal", preferences.TerminalApp);
         // Applies at once, like LAN sync: the login item is a file on this Mac, not a shared setting.
         var login = new CheckBox { Content = "Start WorkOps when you log in",
@@ -118,7 +117,8 @@ public sealed class SettingsWindow : GlassWindow
                 Ui.Text("Cmd, Option, Ctrl, Shift + a letter, digit, Space or F1–F12. No Accessibility permission needed.", 12, Ui.Muted))),
             new("Widgets & privacy", Icons.Cloud, "weather city unit recent items history chrome edge privacy widget", Page("Widgets & privacy",
                 Ui.Text("Weather", 17), Ui.Field("City", city), Ui.Field("Temperature unit", unit), weather,
-                Ui.Rule(), Ui.Text("Recent items", 17), recent, websites,
+                Ui.Rule(), Ui.Text("Recent items", 17),
+                Ui.Text("Recent files and apps are in the WorkOps menu bar menu, under Recent items.", 12, Ui.Muted), websites,
                 Ui.Text("History is read locally, on refresh, only with this option enabled. No Safari access.", 12, Ui.Muted))),
             new("Terminal & servers", Icons.Open, "terminal iterm ghostty warp ssh rdp server password keychain", Page("Terminal & servers",
                 Ui.Field("Terminal app for Terminal, workspace and SSH server items", terminalApp),
@@ -169,7 +169,7 @@ public sealed class SettingsWindow : GlassWindow
                 await save(new(Appearance.Opacity, Appearance.Color,
                     shortcut.Text ?? "", city.Text ?? "", unit.SelectedItem as string ?? "C",
                     websites.IsChecked == true, tray.IsChecked == true,
-                    weather.IsChecked == true, recent.IsChecked == true, terminalApp.Text ?? "", searchShortcut.Text ?? ""));
+                    weather.IsChecked == true, preferences.RecentEnabled, terminalApp.Text ?? "", searchShortcut.Text ?? ""));
                 Status.Text = "Settings saved.";
             }), true));
     }

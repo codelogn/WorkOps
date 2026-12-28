@@ -19,7 +19,6 @@ public sealed class MacSession : IDisposable
     private readonly MacTrayService _tray;
     private QuickNoteWindow? _notes;
     private WeatherWindow? _weather;
-    private RecentItemsWindow? _recent;
     private SettingsWindow? _settings;
     private TodoWindow? _todos;
     private NotificationsWindow? _history;
@@ -55,7 +54,6 @@ public sealed class MacSession : IDisposable
         Main.IsEnabled = false;
         Main.QuickNotesRequested += () => _ = Main.Run(ShowNotesAsync);
         Main.WeatherRequested += () => _ = Main.Run(ShowWeatherAsync);
-        Main.RecentRequested += () => _ = Main.Run(ShowRecentAsync);
         Main.TodosRequested += () => _ = Main.Run(ShowTodosAsync);
         Main.NotificationsRequested += () => _ = Main.Run(ShowNotificationsAsync);
         Main.SettingsRequested += () => _ = Main.Run(ShowSettingsAsync);
@@ -79,7 +77,7 @@ public sealed class MacSession : IDisposable
         _tray.TodosRequested = () => _ = Main.Run(ShowTodosAsync);
         _tray.NotificationsRequested = () => _ = Main.Run(ShowNotificationsAsync);
         _tray.WeatherRequested = () => _ = Main.Run(ShowWeatherAsync);
-        _tray.RecentRequested = () => _ = Main.Run(ShowRecentAsync);
+        _tray.RecentItemsProvider = ReadRecentItemsAsync;
         _tray.OpenItemRequested = link => Main.OpenAsync(link);
         // The macOS app menu's Quit (Cmd+Q) calls TryShutdown; do not let close-to-menu-bar cancel it.
         _desktop.ShutdownRequested += (_, _) => _exiting = true;
@@ -322,15 +320,12 @@ public sealed class MacSession : IDisposable
         _weather.ApplyAppearance(await _workspace.ReadPreferencesAsync());
         Show(_weather); await _weather.Run(_weather.RefreshAsync);
     }
-    public async Task ShowRecentAsync()
+    /// <summary>Feeds the menu bar's Recent items submenu; websites only when the user opted in.</summary>
+    private async Task<IReadOnlyList<RecentItem>> ReadRecentItemsAsync()
     {
-        if (_recent == null)
-        {
-            _recent = new(_workspace, new RecentItemsService(new MacRecentItemsSource(_process)), _process);
-            _recent.Closed += (_, _) => _recent = null;
-        }
-        _recent.ApplyAppearance(await _workspace.ReadPreferencesAsync());
-        Show(_recent); await _recent.Run(_recent.RefreshAsync);
+        var includeWebsites = (await _workspace.ReadPreferencesAsync()).IncludeWebsites;
+        var service = new RecentItemsService(new MacRecentItemsSource(_process));
+        return await Task.Run(() => service.Read(includeWebsites));
     }
     public async Task ShowTodosAsync()
     {
@@ -381,7 +376,7 @@ public sealed class MacSession : IDisposable
     private void PreviewAppearance(MacPreferences preferences)
     {
         Main.ApplyAppearance(preferences); _notes?.ApplyAppearance(preferences);
-        _weather?.ApplyAppearance(preferences); _recent?.ApplyAppearance(preferences);
+        _weather?.ApplyAppearance(preferences);
         _settings?.ApplyAppearance(preferences);
         _todos?.ApplyAppearance(preferences); _history?.ApplyAppearance(preferences);
         _tags?.ApplyAppearance(preferences); _hotNavs?.ApplyAppearance(preferences);
@@ -400,7 +395,8 @@ public sealed class MacSession : IDisposable
         _tray.RefreshMenu(await _workspace.ReadHotNavsAsync(), await _workspace.ReadLibraryAsync());
         if (preferences.TrayEnabled) _tray.Show(); else _tray.Hide();
         if (preferences.WeatherEnabled) await ShowWeatherAsync(); else _weather?.Hide();
-        if (preferences.RecentEnabled) await ShowRecentAsync(); else _recent?.Hide();
+        // Recent items live in the menu bar menu; read them once now so the first open is not empty.
+        _ = _tray.RefreshRecentAsync(force: true);
     }
     private void Exit() { _exiting = true; _desktop.Shutdown(); }
     public void Dispose()

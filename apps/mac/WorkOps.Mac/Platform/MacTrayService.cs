@@ -27,7 +27,6 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     public Action? TodosRequested { get; set; }
     public Action? NotificationsRequested { get; set; }
     public Action? WeatherRequested { get; set; }
-    public Action? RecentRequested { get; set; }
     public Action? SyncNowRequested { get; set; }
     private WorkOps.Mac.Sync.SyncStatusDisplay _sync = WorkOps.Mac.Sync.SyncStatusDisplay.For(false, false, "", null, DateTime.UtcNow);
     private bool _syncPaired;
@@ -90,6 +89,12 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         items.Add(new NativeMenuItemSeparator());
 
         items.Add(new NativeMenuItem("Hotclicks") { Menu = HotclicksMenu(links) });
+        // Recent files, apps and (opted-in) websites. Shows the last list at once; opening the submenu
+        // refreshes it in the background when it is over a minute old and fills the same submenu in place.
+        _recentMenu = new NativeMenu();
+        FillRecentMenu(_recentMenu);
+        _recentMenu.NeedsUpdate += (_, _) => _ = RefreshRecentAsync();
+        items.Add(new NativeMenuItem("Recent items") { Menu = _recentMenu });
         items.Add(new NativeMenuItemSeparator());
 
         items.Add(Item("Search WorkOps", () => SearchRequested?.Invoke()));
@@ -100,8 +105,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
             {
                 Item("To-dos", () => TodosRequested?.Invoke()),
                 Item("Notifications", () => NotificationsRequested?.Invoke()),
-                Item("Weather", () => WeatherRequested?.Invoke()),
-                Item("Recent items", () => RecentRequested?.Invoke())
+                Item("Weather", () => WeatherRequested?.Invoke())
             }
         });
         items.Add(new NativeMenuItemSeparator());
@@ -127,6 +131,81 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         items.Add(Item("Quit WorkOps", () => ExitApplication?.Invoke(this, EventArgs.Empty)));
         return items;
     }
+
+    /// <summary>Reads recent items (off the UI thread). Set by the session; without it the submenu says so.</summary>
+    public Func<Task<IReadOnlyList<RecentItem>>>? RecentItemsProvider { get; set; }
+    public const int RecentPerKind = 10;
+    internal static readonly TimeSpan RecentMaxAge = TimeSpan.FromMinutes(1);
+    private IReadOnlyList<RecentItem>? _recentItems;
+    private DateTimeOffset _recentReadAt;
+    private Task? _recentRefresh;
+    private NativeMenu? _recentMenu;
+    /// <summary>The current Recent items submenu (rebuilt with the menu; filled in place in between).</summary>
+    public NativeMenu? RecentMenu => _recentMenu;
+
+    /// <summary>Re-reads recent items unless the last read is under a minute old (or one is running), then refills the submenu.</summary>
+    public Task RefreshRecentAsync(bool force = false)
+    {
+        if (RecentItemsProvider == null) return Task.CompletedTask;
+        if (_recentRefresh != null) return _recentRefresh;
+        if (!force && _recentItems != null && DateTimeOffset.UtcNow - _recentReadAt < RecentMaxAge) return Task.CompletedTask;
+        var read = ReadRecentAsync();
+        // A read that finished synchronously has already cleared _recentRefresh; don't park it there.
+        if (!read.IsCompleted) _recentRefresh = read;
+        return read;
+    }
+
+    private async Task ReadRecentAsync()
+    {
+        try
+        {
+            _recentItems = await RecentItemsProvider!();
+            _recentReadAt = DateTimeOffset.UtcNow;
+        }
+        catch (Exception) { _recentItems ??= []; } // Best effort: an unreadable source shows as "no recent items".
+        finally { _recentRefresh = null; }
+        if (Dispatcher.UIThread.CheckAccess()) RefillRecent(); else Dispatcher.UIThread.Post(RefillRecent);
+    }
+
+    private void RefillRecent() { if (_recentMenu != null) FillRecentMenu(_recentMenu); }
+
+    private void FillRecentMenu(NativeMenu menu)
+    {
+        menu.Items.Clear();
+        if (RecentItemsProvider == null) { menu.Items.Add(Disabled("Recent items are unavailable")); return; }
+        if (_recentItems == null) { menu.Items.Add(Disabled("Reading recent items…")); return; }
+        if (_recentItems.Count == 0)
+            menu.Items.Add(Disabled("No recent items · Spotlight may be off or still indexing"));
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (kind, title) in new[] { (RecentItemKind.File, "Files"), (RecentItemKind.App, "Apps"), (RecentItemKind.Site, "Websites") })
+        {
+            var group = _recentItems.Where(i => i.Kind == kind).OrderByDescending(i => i.AccessedAt).Take(RecentPerKind).ToArray();
+            if (group.Length == 0) continue;
+            if (menu.Items.Count > 0) menu.Items.Add(new NativeMenuItemSeparator());
+            menu.Items.Add(Disabled(title));
+            foreach (var item in group)
+            {
+                var target = item.Target;
+                var type = RecentLinkType(item);
+                menu.Items.Add(Item(RecentLabel(item, now), () => OpenTarget(target, type)));
+            }
+        }
+        menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(Item("Refresh", () => _ = RefreshRecentAsync(force: true)));
+    }
+
+    /// <summary>"Name · 5 min ago", with long names shortened so the menu stays narrow.</summary>
+    public static string RecentLabel(RecentItem item, DateTimeOffset now)
+    {
+        var name = item.Name.Length > 60 ? item.Name[..59] + "…" : item.Name;
+        return $"{name} · {RecentItemsService.RelativeTime(item.AccessedAt, now)}";
+    }
+
+    /// <summary>How a recent item opens: websites in the browser, .app bundles as apps, the rest as files.</summary>
+    public static LinkType RecentLinkType(RecentItem item) =>
+        item.Kind == RecentItemKind.Site ? LinkType.WebUrl
+        : item.Target.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? LinkType.Application
+        : LinkType.FilePath;
 
     private static bool Placement(Link link, string value) =>
         string.Equals(link.TrayMenuPlacement?.Trim(), value, StringComparison.OrdinalIgnoreCase);
@@ -251,7 +330,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         _icon?.Dispose(); _icon = null;
         QuickNotesRequested = SearchRequested = SettingsRequested = TodosRequested =
-            NotificationsRequested = WeatherRequested = RecentRequested = SyncNowRequested = null;
-        OpenItemRequested = null;
+            NotificationsRequested = WeatherRequested = SyncNowRequested = null;
+        OpenItemRequested = null; RecentItemsProvider = null;
     }
 }

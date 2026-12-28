@@ -123,7 +123,9 @@ Save to WorkOps from Safari and Finder, and sticky note tools:
 - Seven-day weather including today, min/max and condition symbols, via the shared
   Open-Meteo service and cache. Choose a city/unit in Settings. Weather requests
   disclose the chosen city to Open-Meteo; otherwise no cloud service is required.
-- Recent files/apps from Spotlight `kMDItemLastUsedDate`. Recent websites are read
+- **Recent items** submenu in the menu-bar menu: recent files and apps from Spotlight
+  `kMDItemLastUsedDate` (10 of each, newest first), refreshed in the background when the
+  submenu opens and the list is over a minute old. Recent websites are read
   from Chrome/Edge History snapshots **only** if `RecentItems.IncludeWebsites` is
   enabled (default false). No Safari/Full Disk Access request. No recent history is
   persisted in WorkOps, logged or sent over the network.

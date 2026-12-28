@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Platform;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using WinWork.Core.Services;
 using WinWork.Models;
 using WorkOps.Mac.Platform;
 
@@ -138,14 +139,14 @@ public class NativeMenuContractTests
         tray.RefreshMenu([], [folder, child, quick, main]);
 
         var headers = tray.Menu.Items.Select(i => i is NativeMenuItemSeparator ? "—" : ((NativeMenuItem)i).Header).ToArray();
-        Assert.Equal(["⚪ LAN sync off", "Sync now", "—", "Hotnavs", "—", "WorkOps", "—", "Hotclicks", "—", "Search WorkOps", "—", "Tools", "—",
+        Assert.Equal(["⚪ LAN sync off", "Sync now", "—", "Hotnavs", "—", "WorkOps", "—", "Hotclicks", "Recent items", "—", "Search WorkOps", "—", "Tools", "—",
             "Hotnavs Manager", "Quick Notes", "Open Main Window", "Quick Launch", "—", "Calendar", "—",
             "Settings…", "—", "Quit WorkOps"], headers);
         NativeMenu Sub(NativeMenu m, string h) => m.Items.OfType<NativeMenuItem>().Single(i => i.Header == h).Menu!;
         Assert.Equal("GitHub", Sub(Sub(tray.Menu, "WorkOps"), "Bookmarks").Items.OfType<NativeMenuItem>().Single().Header);
         Assert.Equal("GitHub", Sub(Sub(tray.Menu, "Hotclicks"), "dev").Items.OfType<NativeMenuItem>().Single().Header);
         Assert.Equal("Mail", Sub(tray.Menu, "Quick Launch").Items.OfType<NativeMenuItem>().Single().Header);
-        Assert.Equal(["To-dos", "Notifications", "Weather", "Recent items"],
+        Assert.Equal(["To-dos", "Notifications", "Weather"],
             Sub(tray.Menu, "Tools").Items.OfType<NativeMenuItem>().Select(i => i.Header!).ToArray());
         Assert.True(MacOSProperties.GetIsTemplateIcon(IconOf(tray)));
         Assert.Same(tray.Menu, IconOf(tray).Menu);
@@ -173,6 +174,91 @@ public class NativeMenuContractTests
         ((INativeMenuItemExporterEventsImplBridge)tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Search WorkOps")).RaiseClicked();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(["settings", "search"], opened);
+    }
+
+    private static void RaiseNeedsUpdate(NativeMenu menu) =>
+        typeof(INativeMenuExporterEventsImplBridge).GetMethod("RaiseNeedsUpdate",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(menu, null);
+
+    private static string[] Headers(NativeMenu menu) =>
+        menu.Items.Select(i => i is NativeMenuItemSeparator ? "—" : ((NativeMenuItem)i).Header!).ToArray();
+
+    [AvaloniaFact]
+    public async Task RecentItems_FillTheSameSubmenu_GroupedByKind()
+    {
+        using var notifications = new MacNotifications(new FakeProcess());
+        var process = new FakeProcess();
+        using var tray = new MacTrayService(process, notifications);
+        tray.Initialize("WorkOps");
+        var exporter = FakeTrayExporter.Attach(IconOf(tray));
+        var now = DateTimeOffset.UtcNow;
+        var reads = 0;
+        var files = Enumerable.Range(1, 12).Select(i => new RecentItem($"File {i}.txt", $"/tmp/File {i}.txt", now.AddMinutes(-i), RecentItemKind.File));
+        IReadOnlyList<RecentItem> items = [.. files,
+            new("Notes.app", "/Applications/Notes.app", now.AddMinutes(-3.5), RecentItemKind.App),
+            new("Example", "https://example.com", now.AddHours(-2.5), RecentItemKind.Site)];
+        tray.RecentItemsProvider = () => { reads++; return Task.FromResult(items); };
+        tray.RefreshMenu([], []);
+        var recent = tray.RecentMenu!;
+        Assert.Equal(["Reading recent items…"], Headers(recent));
+
+        await tray.RefreshRecentAsync();
+        exporter.SetNativeMenu(tray.Menu);
+        Assert.Same(recent, tray.RecentMenu);
+        var headers = Headers(recent);
+        Assert.Equal("Files", headers[0]);
+        Assert.Equal(MacTrayService.RecentPerKind, headers.Count(h => h.StartsWith("File ", StringComparison.Ordinal)));
+        Assert.Equal(["—", "Apps", "Notes.app · 3m ago", "—", "Websites", "Example · 2h ago", "—", "Refresh"], headers[^8..]);
+        Assert.False(recent.Items.OfType<NativeMenuItem>().First().IsEnabled); // group titles are labels
+
+        // Opening the submenu again within a minute reuses the list; Refresh always reads again.
+        RaiseNeedsUpdate(recent);
+        await Task.Yield();
+        Assert.Equal(1, reads);
+        ((INativeMenuItemExporterEventsImplBridge)recent.Items.OfType<NativeMenuItem>().Last()).RaiseClicked();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, reads);
+
+        // A rebuilt menu shows the cached list at once.
+        tray.RefreshMenu([], []);
+        Assert.Contains("Notes.app · 3m ago", Headers(tray.RecentMenu!));
+    }
+
+    [AvaloniaFact]
+    public async Task RecentItems_EmptyFailingOrMissingSource_SaySo()
+    {
+        using var notifications = new MacNotifications(new FakeProcess());
+        using var tray = new MacTrayService(new FakeProcess(), notifications);
+        tray.Initialize("WorkOps");
+        Assert.Equal(["Recent items are unavailable"], Headers(tray.RecentMenu!));
+        await tray.RefreshRecentAsync(); // no provider: nothing to do
+
+        tray.RecentItemsProvider = () => Task.FromResult<IReadOnlyList<RecentItem>>([]);
+        await tray.RefreshRecentAsync();
+        Assert.Equal(["No recent items · Spotlight may be off or still indexing", "—", "Refresh"], Headers(tray.RecentMenu!));
+
+        using var failing = new MacTrayService(new FakeProcess(), notifications);
+        failing.Initialize("WorkOps");
+        failing.RecentItemsProvider = () => throw new IOException("Spotlight unavailable");
+        await failing.RefreshRecentAsync();
+        Assert.StartsWith("No recent items", Headers(failing.RecentMenu!)[0]);
+    }
+
+    [Theory]
+    [InlineData(RecentItemKind.Site, "https://example.com", LinkType.WebUrl)]
+    [InlineData(RecentItemKind.App, "/Applications/Notes.APP", LinkType.Application)]
+    [InlineData(RecentItemKind.File, "/Users/me/report.pdf", LinkType.FilePath)]
+    public void RecentLinkType_PicksHowItOpens(RecentItemKind kind, string target, LinkType expected) =>
+        Assert.Equal(expected, MacTrayService.RecentLinkType(new("x", target, DateTimeOffset.UtcNow, kind)));
+
+    [Fact]
+    public void RecentLabel_ShortensLongNames()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Assert.Equal("a.txt · Just now", MacTrayService.RecentLabel(new("a.txt", "/a.txt", now, RecentItemKind.File), now));
+        var label = MacTrayService.RecentLabel(new(new string('n', 80), "/n", now, RecentItemKind.File), now);
+        Assert.StartsWith(new string('n', 59) + "… · ", label);
     }
 
     [AvaloniaFact]
