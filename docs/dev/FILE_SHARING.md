@@ -13,6 +13,7 @@ LAN peer transport ([contracts](../lan-peer-transport.md)): same host, pinned ce
 | `SharedNames` | The only place where a received name becomes a path |
 | `SharedFolder`, `FolderPlanner`, `FolderSync` | Folder on disk, the three-way decision, one run |
 | `FileShareText` | The words of both windows |
+| `Chat…` | [Computer chat](COMPUTER_CHAT.md) |
 
 Paired devices only ever connect to the sharing device, so it can't push. Each holds one `POST /poll` open (25 s) and
 gets an answer as soon as there is news: offers for it, shelves, requests for its own shelf, the shared folder's revision.

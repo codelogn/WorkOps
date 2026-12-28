@@ -17,6 +17,7 @@ public class HotNavsTrayService : IDisposable
     private Action? _openMainWindow;
     private Action? _openQuickNotes;
     private Action? _openShareFiles;
+    private Action? _openComputerChat;
     private Action? _openGlobalSearch;
     private Action? _openTools;
     private Action? _openSettings;
@@ -55,7 +56,7 @@ public class HotNavsTrayService : IDisposable
     /// <summary>
     /// Initialize the tray icon. Provide optional actions to open manager windows.
     /// </summary>
-    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null, Action? openTools = null, Action? openSettings = null, Action? openTodaysLog = null, Action? openLogsDirectory = null, Action? openQuickNotes = null, Action? openShareFiles = null)
+    public async Task InitializeAsync(Icon icon, Action? openManager = null, Action? openHotclicksManager = null, Action? openMainWindow = null, Action? openGlobalSearch = null, Action? openTools = null, Action? openSettings = null, Action? openTodaysLog = null, Action? openLogsDirectory = null, Action? openQuickNotes = null, Action? openShareFiles = null, Action? openComputerChat = null)
     {
         if (_notifyIcon != null)
             return;
@@ -65,6 +66,7 @@ public class HotNavsTrayService : IDisposable
         _openMainWindow = openMainWindow;
         _openQuickNotes = openQuickNotes;
         _openShareFiles = openShareFiles;
+        _openComputerChat = openComputerChat;
         _openGlobalSearch = openGlobalSearch;
         _openTools = openTools;
         _openSettings = openSettings;
@@ -548,6 +550,13 @@ public class HotNavsTrayService : IDisposable
             var shareFilesItem = new ToolStripMenuItem("📡 Share files") { Padding = new Padding(8, 6, 8, 6) };
             shareFilesItem.Click += (s, e) => _openShareFiles?.Invoke();
             menu.Items.Add(shareFilesItem);
+        }
+
+        if (_openComputerChat != null)
+        {
+            var chatItem = new ToolStripMenuItem("💬 Computer chat") { Padding = new Padding(8, 6, 8, 6) };
+            chatItem.Click += (s, e) => _openComputerChat?.Invoke();
+            menu.Items.Add(chatItem);
         }
 
         if (_openMainWindow != null)

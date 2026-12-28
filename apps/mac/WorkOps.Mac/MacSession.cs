@@ -30,6 +30,7 @@ public sealed class MacSession : IDisposable
     private TransferWindow? _transfer;
     private TimesWindow? _times;
     private FileShareWindow? _files;
+    private ComputerChatWindow? _chat;
     private readonly Dictionary<int, Window> _itemWindows = new();
     private MacBoardServer? _boards;
     private SearchWindow? _search;
@@ -68,6 +69,7 @@ public sealed class MacSession : IDisposable
         Main.TransferRequested += () => _ = Main.Run(ShowTransferAsync);
         Main.TimesRequested += () => _ = Main.Run(ShowTimesAsync);
         Main.FilesRequested += () => _ = Main.Run(ShowFilesAsync);
+        Main.ChatRequested += () => _ = Main.Run(ShowChatAsync);
         Main.ItemWindowRequested += OpenItemWindowAsync;
         Main.Closing += (_, e) =>
         {
@@ -81,6 +83,7 @@ public sealed class MacSession : IDisposable
         _tray.SearchRequested = () => _ = Main.Run(ShowSearchAsync);
         _tray.SyncNowRequested = () => _ = Main.Run(async () => { await _workspace.PeerSync.SyncNowAsync(); await UpdateSyncStatusAsync(); });
         _tray.FilesRequested = () => _ = Main.Run(ShowFilesAsync);
+        _tray.ChatRequested = () => _ = Main.Run(ShowChatAsync);
         _tray.SettingsRequested = () => _ = Main.Run(ShowSettingsAsync);
         _tray.TodosRequested = () => _ = Main.Run(ShowTodosAsync);
         _tray.NotificationsRequested = () => _ = Main.Run(ShowNotificationsAsync);
@@ -94,6 +97,12 @@ public sealed class MacSession : IDisposable
         _workspace.PeerSync.StatusChanged += () => Dispatcher.UIThread.Post(() => _ = UpdateSyncStatusAsync());
         _workspace.PeerSync.Manager.Pairing.Changed += () => Dispatcher.UIThread.Post(ShowPairingQuestion);
         _workspace.Files.Engine.Arrived += arrival => _notifications.ShowReminder(FileShareText.Title, FileShareText.Arrival(arrival, _workspace.Files.Engine.ReceiveFolder));
+        if (_workspace.Files.Chat is { } chat)
+        {
+            // Not while the chat is in front: the message is already in sight there.
+            chat.Arrived += arrival => Dispatcher.UIThread.Post(() => { if (_chat?.IsActive != true) _notifications.ShowReminder(arrival.FromName, ChatText.Notification(arrival)); });
+            chat.Changed += () => Dispatcher.UIThread.Post(ShowUnread);
+        }
         _syncClock.Tick += (_, _) => _ = UpdateSyncStatusAsync(); // Keeps "3 min ago" current.
         _workspace.Changed += OnWorkspaceChanged;
     }
@@ -106,6 +115,7 @@ public sealed class MacSession : IDisposable
             var preferences = await _workspace.ReadPreferencesAsync();
             // The icon comes first: after a start at login it is all there is to see, so nothing below may delay it.
             _tray.Initialize("WorkOps");
+            ShowUnread();
             if (preferences.TrayEnabled) _tray.Show();
             try { _login.RepairIfMoved(); }
             catch (Exception) { /* Only the next login depends on it; Settings reports problems when it is changed. */ }
@@ -294,6 +304,13 @@ public sealed class MacSession : IDisposable
     public Task ShowTimesAsync() => ShowToolAsync(_times, () => new TimesWindow(_workspace), w => _times = w, w => w.RefreshAsync());
     /// <summary>Share files between paired computers.</summary>
     public Task ShowFilesAsync() => ShowToolAsync(_files, () => new FileShareWindow(_workspace.Files, _workspace.RevealAsync), w => _files = w);
+    /// <summary>The chat between paired computers.</summary>
+    public Task ShowChatAsync() => ShowToolAsync(_chat, () => new ComputerChatWindow(_workspace.Files, _workspace.RevealAsync, _workspace.OpenReceivedAsync), w => _chat = w);
+    private void ShowUnread()
+    {
+        try { Main.ShowUnread(_workspace.Files.Chat?.Unread() ?? 0); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } // Only a number.
+    }
     public async Task ShowTransferAsync()
     {
         var folder = await _workspace.ReadSettingAsync("BackupFolder");
@@ -406,7 +423,7 @@ public sealed class MacSession : IDisposable
         _settings?.ApplyAppearance(preferences);
         _todos?.ApplyAppearance(preferences); _history?.ApplyAppearance(preferences);
         _tags?.ApplyAppearance(preferences); _hotNavs?.ApplyAppearance(preferences);
-        _transfer?.ApplyAppearance(preferences); _times?.ApplyAppearance(preferences); _files?.ApplyAppearance(preferences);
+        _transfer?.ApplyAppearance(preferences); _times?.ApplyAppearance(preferences); _files?.ApplyAppearance(preferences); _chat?.ApplyAppearance(preferences);
         GlassWindow.ApplyAppearanceTo(_desktop.Windows, preferences);
     }
     private async Task ApplyAsync(MacPreferences preferences, bool startup = false)

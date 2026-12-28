@@ -25,22 +25,26 @@ public sealed class FileHub : IDisposable
     // Never starts at the same number twice, so a device can't mistake a restarted hub for one with no news.
     private long _revision = DateTime.UtcNow.Ticks;
     private IReadOnlyList<PeerDevice> _devices = [];
+    private readonly ChatEngine? _chat;
+    private DateTimeOffset _receiptsLooked;
 
-    private sealed class Visitor { public DateTimeOffset Seen; public int Waiting; public IReadOnlyList<ShelfEntry> Shelf = []; public bool Online; }
+    private sealed class Visitor { public DateTimeOffset Seen; public int Waiting; public IReadOnlyList<ShelfEntry> Shelf = []; public bool Online; public bool Chat; }
     private sealed record ShelfWantFrom(string OwnerId, string EntryId, string ForId);
     private sealed record Relayed(FileOffer Offer, string Path, DateTimeOffset Since);
 
-    public FileHub(FileEngine engine, TimeProvider? clock = null)
+    /// <param name="chat">The chat, or null to answer like a WorkOps without one.</param>
+    public FileHub(FileEngine engine, TimeProvider? clock = null, ChatEngine? chat = null)
     {
-        _engine = engine; _clock = clock ?? TimeProvider.System;
+        _engine = engine; _clock = clock ?? TimeProvider.System; _chat = chat;
         _relayFolder = Path.Combine(engine.Paths.Data, "passing-on");
         _relayParts = new(Path.Combine(_relayFolder, "arriving"));
         engine.WorkAdded += News; engine.ShelfChanged += News;
+        if (chat != null) chat.WorkAdded += News;
         LoadRelayed();
     }
 
     /// <summary>File sharing is switched on here.</summary>
-    public bool Enabled { get => _enabled; set { if (_enabled == value) return; _enabled = value; News(); } }
+    public bool Enabled { get => _enabled; set { if (_enabled == value) return; _enabled = value; if (value) _chat?.SetRole(null); News(); } }
     private volatile bool _enabled;
     /// <summary>This device, as the others see it.</summary>
     public FilePeer Me { get; set; } = new("", "", "", true);
@@ -72,7 +76,8 @@ public sealed class FileHub : IDisposable
             foreach (var id in _visitors.Keys.Where(id => !Knows(id)).ToArray()) _visitors.Remove(id);
             lost = _relayed.Values.Where(r => !Knows(r.Offer.ToId)).ToList();
         }
-        foreach (var relay in lost) Forget(relay.Offer.Id);
+        foreach (var relay in lost) { Forget(relay.Offer.Id); _chat?.NoteRelayed(relay.Offer, "That computer is no longer paired."); }
+        _chat?.DropPassing(Knows);
         News();
     }
 
@@ -80,7 +85,7 @@ public sealed class FileHub : IDisposable
 
     /// <summary>The devices files can go to from here.</summary>
     public IReadOnlyList<FilePeer> Peers() { lock (_gate) return _devices.Select(Describe).ToArray(); }
-    private FilePeer Describe(PeerDevice device) => new(device.Id, device.Name, device.Platform, IsOnline(device.Id));
+    private FilePeer Describe(PeerDevice device) => new(device.Id, device.Name, device.Platform, IsOnline(device.Id), _visitors.TryGetValue(device.Id, out var v) ? v.Chat : null);
     private bool IsOnline(string id) => _visitors.TryGetValue(id, out var v) && (v.Waiting > 0 || _clock.GetUtcNow() - v.Seen < OnlineFor);
 
     /// <summary>What the other devices have on their shelves.</summary>
@@ -121,8 +126,9 @@ public sealed class FileHub : IDisposable
                 if (visitor.Online != IsOnline(id)) { visitor.Online = !visitor.Online; changed = true; }
             old = _relayed.Values.Where(r => _clock.GetUtcNow() - r.Since > KeepRelayed).ToList();
         }
-        foreach (var relay in old) Forget(relay.Offer.Id);
-        if (changed) News();
+        foreach (var relay in old) { Forget(relay.Offer.Id); _chat?.NoteRelayed(relay.Offer, $"It wasn't fetched for {KeepRelayed.Days} days."); }
+        if (_chat != null && _clock.GetUtcNow() - _receiptsLooked > TimeSpan.FromHours(6)) { _receiptsLooked = _clock.GetUtcNow(); _chat.DropOldReceipts(); }
+        if (changed || old.Count > 0) News();
     }
 
     // ---- Answers to paired devices. "from" is the device whose key was used. ----------------------------
@@ -135,8 +141,8 @@ public sealed class FileHub : IDisposable
         lock (_gate)
         {
             if (!_visitors.TryGetValue(from.Id, out var visitor)) _visitors[from.Id] = visitor = new();
-            news = !visitor.Online || !visitor.Shelf.SequenceEqual(shelf);
-            visitor.Seen = _clock.GetUtcNow(); visitor.Waiting++; visitor.Shelf = shelf; visitor.Online = true;
+            news = !visitor.Online || !visitor.Shelf.SequenceEqual(shelf) || visitor.Chat != poll.Chat >= 1;
+            visitor.Seen = _clock.GetUtcNow(); visitor.Waiting++; visitor.Shelf = shelf; visitor.Online = true; visitor.Chat = poll.Chat >= 1;
         }
         try
         {
@@ -146,27 +152,69 @@ public sealed class FileHub : IDisposable
             lock (_gate) { next = _news.Task; same = poll.Since == _revision; }
             if (same && wait > TimeSpan.Zero)
                 try { await next.WaitAsync(wait, _clock, ct); } catch (TimeoutException) { }
-            return Snapshot(from);
+            return Snapshot(from, poll.Chat >= 1);
         }
         finally { lock (_gate) if (_visitors.TryGetValue(from.Id, out var visitor)) { visitor.Waiting--; visitor.Seen = _clock.GetUtcNow(); } }
     }
 
-    private FileSnapshot Snapshot(PeerDevice from)
+    private FileSnapshot Snapshot(PeerDevice from, bool chats)
     {
+        // Read before the revision, so news that comes in between answers the next poll at once.
+        long revision; lock (_gate) revision = _revision;
+        var chat = chats && _chat != null ? ChatFor(_chat, from) : null;
         var own = _engine.ReadyFor(id => id == from.Id).Take(100)
             .Select(j => new FileOffer(j.Id, j.Name, j.Size, j.Sha256!, j.ModifiedUtc, j.Batch, j.PeerId, Me.Id, Me.Name)).ToArray();
         var mine = _engine.ShelfEntries().Select(s => s with { OwnerId = Me.Id, OwnerName = Me.Name });
         lock (_gate)
-            return new(_revision, from.Id, Me, _devices.Where(d => d.Id != from.Id).Select(Describe).ToArray(),
+            return new(revision, from.Id, Me with { Chat = _chat != null }, _devices.Where(d => d.Id != from.Id).Select(Describe).ToArray(),
                 [.. own, .. _relayed.Values.Where(r => r.Offer.ToId == from.Id).Select(r => r.Offer)],
                 [.. mine, .. ShelvesExcept(from.Id)],
                 _wanted.Where(w => w.OwnerId == from.Id).Select(w => new ShelfWant(w.EntryId, w.ForId)).ToArray(),
-                Folder is { } folder ? new(folder.Id, folder.Revision) : null);
+                Folder is { } folder ? new(folder.Id, folder.Revision) : null, chat);
+    }
+
+    // ---- Chat: posts for this device, and passing on to others ------------------------------------------
+
+    private ChatNews ChatFor(ChatEngine chat, PeerDevice to)
+    {
+        try
+        {
+            var posts = new List<ChatPost>(); var room = 400_000; // Characters: a few long messages at a time.
+            foreach (var post in chat.OutboxFor(to.Id, 100).Select(p => p with { FromId = Me.Id, FromName = Me.Name }).Concat(chat.PassingFor(to.Id, 100)))
+            {
+                if (posts.Count > 0 && (room -= post.Text?.Length ?? 0) < 0) break;
+                posts.Add(post);
+            }
+            return new(posts, chat.ReceiptsFor(to.Id, 500));
+        }
+        catch (IOException ex) { PeerSyncLog.Error("chat", "Reading what waits for " + to.Name, ex); return new([], []); } // Files still go.
+    }
+
+    /// <summary>A device sends a message, to this one or to another.</summary>
+    internal ChatAnswer ChatSend(PeerDevice from, ChatPost post)
+    {
+        if (_chat == null) throw new FileRefusedException("Chat isn't available on that computer.");
+        post = ChatEngine.Check(post, from);
+        if (post.ToId == Me.Id) { _chat.Receive(post); return new(Delivered: true); }
+        if (post.ToId == from.Id || !Knows(post.ToId)) throw new FileRefusedException("That computer is no longer paired.", gone: true);
+        _chat.PassOn(post); News();
+        return new(Delivered: false);
+    }
+
+    /// <summary>A device has stored these posts and read these receipts.</summary>
+    internal void ChatTaken(PeerDevice from, ChatTaken taken)
+    {
+        if (_chat == null) return;
+        foreach (var id in taken.Posts ?? []) if (!_chat.Sent(id, delivered: true, peer: from.Id)) _chat.Passed(id, from.Id);
+        foreach (var receipt in taken.Receipts ?? []) _chat.DropReceipt(from.Id, receipt);
+        foreach (var id in taken.Refused ?? []) if (!_chat.Refused(id, from.Id)) _chat.Passed(id, from.Id, FileEngine.Blocked);
+        News();
     }
 
     /// <summary>A device asks for something on a shelf here or on another device.</summary>
     internal async Task TakeAsync(PeerDevice from, string entryId)
     {
+        if (_engine.Shelf().Any(s => s.Id == entryId) && _engine.IsBlocked(from.Id)) throw new PeerBlockedException(FileEngine.Blocked);
         if (_engine.Shelf().Any(s => s.Id == entryId)) { await _engine.AnswerAsync(entryId, Describe(from)); return; }
         ShelfEntry? entry;
         lock (_gate) entry = ShelvesExcept(from.Id).FirstOrDefault(s => s.Id == entryId);
@@ -253,9 +301,9 @@ public sealed class FileHub : IDisposable
     /// <summary>The receiving device has the whole file, or can't take it.</summary>
     internal void Received(PeerDevice to, string id, FileOutcome outcome)
     {
-        bool relayed;
-        lock (_gate) relayed = _relayed.TryGetValue(id, out var relay) && relay.Offer.ToId == to.Id;
-        if (relayed) Forget(id);
+        FileOffer? relayed;
+        lock (_gate) relayed = _relayed.TryGetValue(id, out var relay) && relay.Offer.ToId == to.Id ? relay.Offer : null;
+        if (relayed != null) { Forget(id); _chat?.NoteRelayed(relayed, outcome.Ok ? null : Trim(outcome.Error)); }
         else if (_engine.Job(id) is { Incoming: false } job && job.PeerId == to.Id) _engine.Finish(id, outcome.Ok ? null : Trim(outcome.Error));
         News();
     }
@@ -291,5 +339,5 @@ public sealed class FileHub : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { PeerSyncLog.Error("files", "Reading the list of files to pass on", ex); }
     }
 
-    public void Dispose() { _engine.WorkAdded -= News; _engine.ShelfChanged -= News; Folder = null; }
+    public void Dispose() { _engine.WorkAdded -= News; _engine.ShelfChanged -= News; if (_chat != null) _chat.WorkAdded -= News; Folder = null; }
 }

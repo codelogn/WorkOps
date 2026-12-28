@@ -47,6 +47,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
 
 - **[LAN sync](user/LAN_SYNC.md)** — Sync your Windows and Mac computers on one network
 - **[Share files](user/SHARE_FILES.md)** — Send files, a shelf and a shared folder between paired computers
+- **[Computer chat](user/COMPUTER_CHAT.md)** — Send texts and files between paired computers like in a chat
 - **[Remote API Sync Guide](user/SYNC_USER_GUIDE.md)** — Storage modes and sync
   - Local Only, Remote Only, Local + Sync (hybrid)
   - Setup, conflict resolution, auto-sync
@@ -107,6 +108,7 @@ Welcome to the WinWork documentation. This index helps you find the information 
   - Pull request guidelines
 
 - **[File sharing](dev/FILE_SHARING.md)** — How files move between paired devices
+- **[Computer chat](dev/COMPUTER_CHAT.md)** — Design of the chat between paired devices
 - **[Sync Technical](dev/SYNC_TECHNICAL.md)** — Sync system internals
   - Storage modes and DI wiring
   - Sync tracking, server locking, conflict resolution

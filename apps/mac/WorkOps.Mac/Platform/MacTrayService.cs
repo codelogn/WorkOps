@@ -30,6 +30,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     public Action? RecentRequested { get; set; }
     public Action? SyncNowRequested { get; set; }
     public Action? FilesRequested { get; set; }
+    public Action? ChatRequested { get; set; }
     private WorkOps.Mac.Sync.SyncStatusDisplay _sync = WorkOps.Mac.Sync.SyncStatusDisplay.For(false, false, "", null, DateTime.UtcNow);
     private bool _syncPaired;
     private NativeMenuItem? _syncItem;
@@ -110,6 +111,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         items.Add(Item("Hotnavs Manager", () => SettingsRequested?.Invoke()));
         items.Add(Item("Quick Notes", () => QuickNotesRequested?.Invoke()));
         items.Add(Item("Share files", () => FilesRequested?.Invoke()));
+        items.Add(Item("Computer chat", () => ChatRequested?.Invoke()));
         items.Add(Item("Open Main Window", () => ShowMainWindow?.Invoke(this, EventArgs.Empty)));
 
         var quick = new NativeMenu();
@@ -253,7 +255,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         _icon?.Dispose(); _icon = null;
         QuickNotesRequested = SearchRequested = SettingsRequested = TodosRequested =
-            NotificationsRequested = WeatherRequested = RecentRequested = SyncNowRequested = FilesRequested = null;
+            NotificationsRequested = WeatherRequested = RecentRequested = SyncNowRequested = FilesRequested = ChatRequested = null;
         OpenItemRequested = null;
     }
 }

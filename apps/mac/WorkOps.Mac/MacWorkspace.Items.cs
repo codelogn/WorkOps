@@ -293,6 +293,14 @@ public sealed partial class MacWorkspace
         if (result.ExitCode != 0) throw new IOException("Finder could not show this item.");
     }
 
+    /// <summary>Opens a received file in its usual app. Only after a press on Open, and only kinds that can't run anything.</summary>
+    public async Task OpenReceivedAsync(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || !File.Exists(path) || !WinWork.Core.FileSharing.ChatText.CanOpen(path)) throw new FileNotFoundException("This file can't be opened from here.", path);
+        var result = await _process.RunAsync("/usr/bin/open", [path]);
+        if (result.ExitCode != 0) throw new IOException("macOS could not open this file.");
+    }
+
     /// <summary>Records an open for items that open inside WorkOps (Recently opened list, access count).</summary>
     public Task MarkOpenedAsync(int id) => WithScope(async provider =>
     {

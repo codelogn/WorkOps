@@ -55,6 +55,10 @@ public sealed class FileEngine : IDisposable
     public event Action<FileArrival>? Arrived;
     /// <summary>Raised when a transfer was stopped here, so the other device can be told.</summary>
     internal event Action<FileJob>? Stopped;
+    /// <summary>Raised when a transfer is over, whichever way.</summary>
+    internal event Action<FileJob>? Ended;
+    /// <summary>Raised when a file is sent again: its transfer's old key and the new one. A batch keeps its key.</summary>
+    internal event Action<string, string>? Renewed;
 
     /// <summary>Where received files go. Never a drive root or the home folder itself.</summary>
     public string ReceiveFolder
@@ -90,25 +94,70 @@ public sealed class FileEngine : IDisposable
     // ---- Sending --------------------------------------------------------------------------------------
 
     /// <summary>Queues files and folders for another device. They wait here until it can take them.</summary>
-    public Task<int> SendAsync(IEnumerable<string> paths, FilePeer to, CancellationToken ct = default) => Task.Run(() =>
+    public async Task<int> SendAsync(IEnumerable<string> paths, FilePeer to, CancellationToken ct = default) => (await QueueAsync(paths, to, ct)).Sum(q => q.Count);
+
+    /// <summary>More loose files than this, sent at once, are one transfer rather than a long list.</summary>
+    internal const int LooseFiles = 10;
+
+    /// <summary>Queues files and folders, and says which transfers that made: one per file or folder, or one for many loose files.</summary>
+    internal Task<IReadOnlyList<QueuedFile>> QueueAsync(IEnumerable<string> paths, FilePeer to, CancellationToken ct = default) => Task.Run<IReadOnlyList<QueuedFile>>(() =>
     {
-        var added = new List<FileJob>();
-        foreach (var path in paths.Distinct())
+        var added = new List<FileJob>(); var queued = new List<QueuedFile>();
+        var all = paths.Distinct().ToArray();
+        var loose = all.Where(p => !Directory.Exists(p)).ToArray();
+        var together = loose.Length > LooseFiles ? PartialFiles.NewId() : null;
+        foreach (var path in all)
         {
-            var found = Collect(path, MaxFilesAtOnce - added.Count);
-            var batch = Directory.Exists(path) ? PartialFiles.NewId() : null;
-            added.AddRange(found.Select(f => new FileJob
+            var folder = Directory.Exists(path);
+            var batch = folder ? PartialFiles.NewId() : together;
+            var jobs = Collect(path, MaxFilesAtOnce - added.Count).Select(f => new FileJob
             {
                 Id = PartialFiles.NewId(), Incoming = false, Name = f.Name, Path = f.Path, Size = f.Size, ModifiedUtc = f.ModifiedUtc,
                 Batch = batch, PeerId = to.Id, PeerName = to.Name, State = FileJobState.Preparing
-            }));
+            }).ToArray();
+            added.AddRange(jobs);
+            if (jobs.Length > 0 && (folder || together == null))
+                queued.Add(new(jobs[0].Batch ?? jobs[0].Id, jobs[0].Name.Split('/')[0], jobs.Sum(j => j.Size), jobs.Length, folder, [path]));
         }
         if (added.Count == 0) throw new IOException("There are no files to send in there.");
+        if (together != null)
+        {
+            var jobs = added.Where(j => j.Batch == together).ToArray();
+            queued.Add(new(together, FileShareText.Files(jobs.Length), jobs.Sum(j => j.Size), jobs.Length, false, loose));
+        }
         lock (_gate) _jobs.AddRange(added);
         Save(); Changed?.Invoke();
         _ = PrepareAsync();
-        return added.Count;
+        return queued;
     }, ct);
+
+    /// <summary>How the transfer with this key (a file's id, or the batch of a folder) stands; null when nothing is known about it any more.</summary>
+    /// <param name="from">For a transfer that comes in: only counts it when it is from this device.</param>
+    internal FileTally? Tally(string key, string? from = null)
+    {
+        lock (_gate)
+        {
+            int total = 0, done = 0, failed = 0, stopped = 0; long moved = 0, size = 0; var moving = false; string? path = null, error = null;
+            foreach (var job in _jobs)
+            {
+                if ((job.Batch ?? job.Id) != key || job.Incoming != (from != null) || from != null && job.PeerId != from) continue;
+                total++; size += job.Size; path ??= job.Path;
+                if (job.State == FileJobState.Done) { done++; moved += job.Size; } else moved += job.Moved;
+                if (job.State == FileJobState.Failed) { failed++; error ??= job.Error; }
+                if (job.State == FileJobState.Stopped) { stopped++; error ??= job.Error; }
+                moving |= job.State == FileJobState.Moving;
+            }
+            if (_batchFolders.TryGetValue(key, out var folder)) path = folder;
+            if (total > 0) return new(total, done, failed, stopped, moved, size, moving, path, error);
+            return from != null && (path != null || _received.TryGetValue(key, out path)) ? new(1, 1, 0, 0, 0, 0, false, path, null, Cleared: true) : null;
+        }
+    }
+
+    private string[] In(string key, params FileJobState[] states) { lock (_gate) return _jobs.Where(j => (j.Batch ?? j.Id) == key && states.Contains(j.State)).Select(j => j.Id).ToArray(); }
+    /// <summary>Stops what is left of a transfer.</summary>
+    internal void StopAll(string key) { foreach (var id in In(key, FileJobState.Preparing, FileJobState.Waiting, FileJobState.Moving)) Stop(id); }
+    /// <summary>Sends the files of a transfer again that failed or were stopped. False when there are none.</summary>
+    internal bool RetryAll(string key) { var ids = In(key, FileJobState.Failed, FileJobState.Stopped); foreach (var id in ids) Retry(id); return ids.Length > 0; }
 
     private sealed record Found(string Path, string Name, long Size, DateTime ModifiedUtc);
 
@@ -196,10 +245,17 @@ public sealed class FileEngine : IDisposable
 
     // ---- Receiving ------------------------------------------------------------------------------------
 
+    /// <summary>Devices whose files are refused. Set by the chat, where a person blocks them.</summary>
+    internal Func<string, bool> IsBlocked { get; set; } = _ => false;
+    internal const string Blocked = "That computer blocked this one. Unblock it there, then send it again.";
+    /// <summary>Stops everything still going to or coming from a device.</summary>
+    internal void StopPeer(string peer) { foreach (var job in Jobs().Where(j => !j.IsOver && j.PeerId == peer)) Stop(job.Id); }
+
     /// <summary>Another device starts or continues a file. Returns how much of it is here.</summary>
     internal async Task<FileProgress> BeginReceiveAsync(FileOffer offer, CancellationToken ct = default)
     {
         var name = CheckOffer(offer);
+        if (IsBlocked(offer.FromId)) throw new PeerBlockedException(Blocked);
         lock (_gate)
         {
             if (_received.ContainsKey(offer.Id)) return new(offer.Size, Done: true); // Its "I have it" got lost on the way.
@@ -339,35 +395,55 @@ public sealed class FileEngine : IDisposable
     /// <summary>Sends a failed or stopped file again, as a new transfer.</summary>
     public void Retry(string id)
     {
+        FileJob? old; var next = PartialFiles.NewId();
         lock (_gate)
         {
-            if (Find(id) is not { Incoming: false, State: FileJobState.Failed or FileJobState.Stopped } old) return;
+            old = Find(id);
+            if (old is not { Incoming: false, State: FileJobState.Failed or FileJobState.Stopped }) return;
             _jobs[_jobs.IndexOf(old)] = new()
             {
-                Id = PartialFiles.NewId(), Incoming = false, Name = old.Name, PeerId = old.PeerId, PeerName = old.PeerName, Path = old.Path,
+                Id = next, Incoming = false, Name = old.Name, PeerId = old.PeerId, PeerName = old.PeerName, Path = old.Path,
                 Size = old.Size, Batch = old.Batch, State = FileJobState.Preparing
             };
         }
+        Renewed?.Invoke(old.Batch ?? id, old.Batch ?? next);
         Save(); Changed?.Invoke();
         _ = PrepareAsync();
     }
 
-    /// <summary>Empties the list of finished transfers. The files stay.</summary>
-    public void ClearFinished() { lock (_gate) _jobs.RemoveAll(j => j.IsOver); Save(); Changed?.Invoke(); }
+    /// <summary>Empties the list of finished transfers. The files stay. A folder that is still going stays whole.</summary>
+    public void ClearFinished()
+    {
+        lock (_gate)
+        {
+            var going = _jobs.Where(j => !j.IsOver && j.Batch != null).Select(j => j.Batch).ToHashSet();
+            _jobs.RemoveAll(j => j.IsOver && !(j.Batch != null && going.Contains(j.Batch)));
+        }
+        Save(); Changed?.Invoke();
+    }
 
     /// <summary>A device was removed: nothing waits for it any more.</summary>
     internal void ForgetPeers(Func<string, bool> known)
     {
-        var gone = false;
+        var gone = new List<FileJob>();
         lock (_gate)
             foreach (var job in _jobs.Where(j => !j.IsOver && !known(j.PeerId)))
-            { job.State = FileJobState.Failed; job.Error = $"{job.PeerName} is no longer paired."; gone = true; }
-        if (gone) { Save(); Changed?.Invoke(); }
+            { job.State = FileJobState.Failed; job.Error = $"{job.PeerName} is no longer paired."; gone.Add(job.Copy()); }
+        if (gone.Count == 0) return;
+        foreach (var job in gone) Ended?.Invoke(job);
+        Save(); Changed?.Invoke();
     }
 
     private void Update(string id, Action<FileJob> change)
     {
-        lock (_gate) { if (Find(id) is not { } job) return; change(job); }
+        FileJob? ended = null;
+        lock (_gate)
+        {
+            if (Find(id) is not { } job) return;
+            var before = job.IsOver; change(job);
+            if (!before && job.IsOver) ended = job.Copy();
+        }
+        if (ended != null) Ended?.Invoke(ended);
         Save(); Changed?.Invoke();
     }
 
@@ -403,7 +479,7 @@ public sealed class FileEngine : IDisposable
     {
         ShelfItem? item;
         lock (_gate) item = _shelf.FirstOrDefault(s => s.Id == entryId);
-        if (item == null) return;
+        if (item == null || IsBlocked(to.Id)) return;
         try { await SendAsync([item.Path], to, _closed.Token); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PeerSyncLog.Error("files", "Sending from the shelf", ex); }
     }

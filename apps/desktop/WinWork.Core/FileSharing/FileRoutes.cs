@@ -66,6 +66,8 @@ public static class FileRoutes
             hub.Received(from, id, await Read<FileOutcome>(ctx, ct));
             return new FileOutcome(true);
         });
+        Route("POST", "/chat/send", async (ctx, from, ct) => hub.ChatSend(from, await Read<ChatPost>(ctx, ct)));
+        Route("POST", "/chat/taken", async (ctx, from, ct) => { hub.ChatTaken(from, await Read<ChatTaken>(ctx, ct)); return new FileOutcome(true); });
         Route("GET", "/content", async (ctx, from, ct) =>
         {
             var id = Query(ctx, "id"); var offset = Offset(ctx);

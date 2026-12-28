@@ -41,13 +41,21 @@ public sealed class FileShareService : IDisposable
         IStorageConfiguration config, ISecretStorage secrets, IServiceScopeFactory scopes)
     {
         _paths = paths; _manager = manager; _client = client; _host = host; _config = config; _secrets = secrets; _scopes = scopes;
-        Engine = new(paths); Hub = new(Engine);
+        Engine = new(paths);
+        // Without its history the chat can't work, but files still can.
+        try { Chat = new(Engine); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ChatProblem = ex.Message; PeerSyncLog.Error("chat", "Starting the chat", ex); }
+        Hub = new(Engine, chat: Chat);
+        if (Chat != null) Chat.Changed += Raise;
         host.MapFiles = app => FileRoutes.Map(app, Hub, ctx => host.DeviceFor(ctx.Request.Headers["X-WorkOps-Api-Key"].ToString()));
         Engine.Changed += Raise; Hub.Changed += Raise;
         manager.DevicesChanged += Wake; manager.Pairing.Changed += Wake; client.StatusChanged += Wake;
     }
 
     public FileEngine Engine { get; }
+    /// <summary>The chat between the computers; null when its history can't be opened, and then <see cref="ChatProblem"/> says why.</summary>
+    public ChatEngine? Chat { get; }
+    public string? ChatProblem { get; }
     internal FileHub Hub { get; }
     /// <summary>Raised (on any thread, often) when what a page shows has changed.</summary>
     public event Action? Changed;
@@ -99,7 +107,7 @@ public sealed class FileShareService : IDisposable
                 Hub.Me = new(info.InstanceId, info.InstanceName, RuntimeInformation.RuntimeIdentifier, true);
                 Hub.SetDevices(await _manager.GetDevicesAsync());
                 Hub.Folder = _folder; Hub.Enabled = true; Hub.Tick();
-                Engine.ForgetPeers(Hub.Knows);
+                Engine.ForgetPeers(Hub.Knows); Chat?.ForgetPeers(Hub.Knows);
             }
             else
             {
@@ -117,18 +125,41 @@ public sealed class FileShareService : IDisposable
         if (_link == null || _linkedTo != to)
         {
             await UnlinkAsync();
-            if (_lastHost?.Id != to.Item3) { _lastHost = null; _lastOthers = []; }
+            if (_lastHost?.Id != to.Item3) (_lastHost, _lastOthers) = ReadLastSeen(to.Item3);
             if (await _secrets.RetrieveAsync(PeerSyncManager.CredentialKey(to.Item3)) is not { Length: > 0 } key) return;
-            var link = new FileLink(Engine, new(to.Item1, to.Item2, key, _client.PairedName ?? "the paired device"), (await _manager.GetInfoAsync()).InstanceName);
+            var link = new FileLink(Engine, new(to.Item1, to.Item2, key, _client.PairedName ?? "the paired device"), (await _manager.GetInfoAsync()).InstanceName, Chat);
             link.Changed += Raise; link.Lost += LookForMoved;
             _link = link; _linkedTo = to; link.Start();
         }
         _link.SetFolder(_folder);
         if (_link.Snapshot is { } snapshot)
         {
+            var news = _lastHost?.Id != snapshot.Host.Id || _lastHost.Name != snapshot.Host.Name || !_lastOthers.Select(o => (o.Id, o.Name)).SequenceEqual(snapshot.Others.Select(o => (o.Id, o.Name)));
             _lastHost = snapshot.Host; _lastOthers = snapshot.Others;
-            Engine.ForgetPeers(id => id == snapshot.Host.Id || snapshot.Others.Any(o => o.Id == id));
+            if (news) WriteLastSeen(new(snapshot.Host, snapshot.Others));
+            bool Known(string id) => id == snapshot.Host.Id || snapshot.Others.Any(o => o.Id == id);
+            Engine.ForgetPeers(Known); Chat?.ForgetPeers(Known);
         }
+    }
+
+    // Who else is paired is only known from the sharing device. Kept, so people can write to them after a restart while it is off.
+    private sealed record LastSeen(FilePeer Host, IReadOnlyList<FilePeer> Others);
+    private string LastSeenFile => Path.Combine(_paths.Data, "devices.json");
+
+    private (FilePeer? Host, IReadOnlyList<FilePeer> Others) ReadLastSeen(string hostId)
+    {
+        try
+        {
+            if (File.Exists(LastSeenFile) && System.Text.Json.JsonSerializer.Deserialize<LastSeen>(File.ReadAllText(LastSeenFile)) is { Host: { } host, Others: { } others } && host.Id == hostId) return (host, others);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { PeerSyncLog.Error("files", "Reading the last seen devices", ex); }
+        return (null, []);
+    }
+
+    private void WriteLastSeen(LastSeen seen)
+    {
+        try { PrivateFolders.WriteAll(LastSeenFile, System.Text.Json.JsonSerializer.Serialize(seen)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PeerSyncLog.Error("files", "Saving the last seen devices", ex); }
     }
 
     private async Task UnlinkAsync()
@@ -237,19 +268,32 @@ public sealed class FileShareService : IDisposable
         if (!Enabled) return [];
         if (_host.IsRunning) return Hub.Peers();
         if (!_client.IsPaired) return [];
-        if (_link?.Snapshot is { } now) return [now.Host, .. now.Others];
+        // A sharing device without the chat can't pass messages on either.
+        if (_link?.Snapshot is { } now) return now.Chat != null ? [now.Host, .. now.Others] : [now.Host with { Chat = false }, .. now.Others.Select(o => o with { Chat = false })];
         return [(_lastHost ?? new(_config.PeerInstanceId!, _client.PairedName ?? "The paired device", "", false)) with { Online = false },
             .. _lastOthers.Select(o => o with { Online = false })];
     }
 
+    /// <summary>Sends files to one device. They show in the chat with it too.</summary>
     public Task<int> SendAsync(IEnumerable<string> paths, FilePeer to) =>
-        Enabled ? Engine.SendAsync(paths, to) : throw new InvalidOperationException(FileShareText.TurnOnFirst);
+        !Enabled ? throw new InvalidOperationException(FileShareText.TurnOnFirst)
+        : Chat is { } chat ? chat.SendFilesAsync(to.Id, paths.ToArray(), [to]) : Engine.SendAsync(paths, to);
+
+    /// <summary>The computers a conversation goes to now. A message to all leaves blocked ones out.</summary>
+    public IReadOnlyList<FilePeer> PeersOf(string conversation) => conversation == ChatEngine.Everyone ? Peers().Where(p => Chat?.IsBlocked(p.Id) != true).ToArray() : Peers().Where(p => p.Id == conversation).ToArray();
+    /// <summary>What the chat's words depend on: who is connected, and through whom.</summary>
+    public ChatAround ChatAround()
+    {
+        var paired = !_host.IsRunning && _client.IsPaired;
+        return new(Peers(), paired ? _link?.Snapshot?.Host.Name ?? _client.PairedName : null, paired ? _config.PeerInstanceId : null, Chat?.GivenNames() ?? new Dictionary<string, string>(), id => Chat?.IsBlocked(id) == true);
+    }
 
     /// <summary>What other devices have on their shelves, as far as they are on.</summary>
     public IReadOnlyList<ShelfEntry> OthersShelves() => !Enabled ? [] : _host.IsRunning ? Hub.OthersShelves() : _link?.Snapshot?.Shelf ?? [];
 
     public Task TakeAsync(ShelfEntry entry)
     {
+        if (Chat?.IsBlocked(entry.OwnerId) == true) throw new InvalidOperationException($"You blocked {entry.OwnerName}. Unblock it in {ChatText.Title} first.");
         if (_host.IsRunning) { Hub.Take(entry); return Task.CompletedTask; }
         return _link is { } link ? link.TakeAsync(entry.Id) : throw new InvalidOperationException(FileShareText.NotConnected);
     }
@@ -271,6 +315,6 @@ public sealed class FileShareService : IDisposable
         _closed.Cancel();
         // Off the UI thread, so a window's own work is never waited for while the app exits.
         Task.Run(async () => { if (_loop != null) await _loop.ConfigureAwait(false); if (_link != null) await _link.DisposeAsync().ConfigureAwait(false); }).Wait(TimeSpan.FromSeconds(5));
-        Hub.Dispose(); _folder?.Dispose(); Engine.Dispose();
+        Hub.Dispose(); _folder?.Dispose(); Chat?.Dispose(); Engine.Dispose();
     }
 }

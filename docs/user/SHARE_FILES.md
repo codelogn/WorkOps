@@ -26,6 +26,7 @@ application item in WorkOps and send it from there.
 - A broken connection continues where it stopped, also after a restart.
 - Nothing is overwritten: a second `report.pdf` becomes `report (2).pdf`.
 - Received files are never opened by WorkOps.
+- What you send also shows in [Computer chat](COMPUTER_CHAT.md), where you can block a computer too.
 
 ## Shelf
 

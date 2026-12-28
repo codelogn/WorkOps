@@ -102,7 +102,7 @@ public static class FileShareText
             : jobs.Any(j => j.State == FileJobState.Preparing) ? FileJobState.Preparing
             : failed != null ? FileJobState.Failed : FileJobState.Stopped;
         long size = jobs.Sum(j => j.Size), moved = jobs.Sum(j => j.State == FileJobState.Done ? j.Size : j.Moved);
-        var title = folder ? $"{first.Name.Split('/')[0]} ({Files(jobs.Length)})" : first.Name;
+        var title = folder ? $"{first.Name.Split('/')[0]} ({Files(jobs.Length)})" : jobs.Length > 1 ? Files(jobs.Length) : first.Name;
         var who = (first.Incoming ? "from " : "to ") + first.PeerName;
         var online = first.Incoming || peers.FirstOrDefault(p => p.Id == first.PeerId)?.Online == true;
         var detail = state switch
