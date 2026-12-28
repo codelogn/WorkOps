@@ -352,7 +352,7 @@ public sealed class FileLink : IFolderHost, IAsyncDisposable
                 var report = await sync.RunAsync(_closed.Token);
                 LastFolder = report; LastFolderUtc = DateTime.UtcNow; FolderProblem = report.Problem;
                 again = report.Again ? Math.Min(again + 1, 5) : 0; // A file that stays open elsewhere isn't asked about every few seconds.
-                if (report.Again) _ = Task.Delay(TimeSpan.FromSeconds(2 << again), _closed.Token).ContinueWith(_ => WakeFolder(), TaskContinuationOptions.OnlyOnRanToCompletion);
+                if (report.Again || report.LookAgainIn != null) _ = Task.Delay(report.LookAgainIn ?? TimeSpan.FromSeconds(2 << again), _closed.Token).ContinueWith(_ => WakeFolder(), TaskContinuationOptions.OnlyOnRanToCompletion);
             }
             catch (OperationCanceledException) when (_closed.IsCancellationRequested) { return; }
             catch (Exception ex) when (IsTrouble(ex) || ex is ArgumentException)

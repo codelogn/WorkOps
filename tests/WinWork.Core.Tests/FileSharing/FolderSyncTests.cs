@@ -87,6 +87,23 @@ public sealed class FolderSyncTests
         await Until(() => rig.Office.SharedFiles().Length == (delete ? 0 : 12) && mac.SharedFiles().Length == (delete ? 0 : 12), "the answer to be carried out");
     }
 
+    /// <summary>A big deletion takes a while, and syncs start in the middle of it. Still nobody loses a file before the question.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Sync_StartsWhileManyFilesAreBeingDeleted_NothingIsDeletedUntilSomeoneSaysSo(bool onTheMac)
+    {
+        var (rig, mac) = await StartAsync((office, _) => { for (var i = 0; i < 12; i++) office.Write($"Shared/{i:00}.txt", "x" + i); }); await using var __ = rig;
+        await Until(() => mac.SharedFiles().Length == 12 && mac.Link!.LastFolder is { Again: false }, "the first copy");
+        var (deleting, other) = onTheMac ? (mac, rig.Office) : (rig.Office, mac);
+        foreach (var file in Directory.GetFiles(Path.Combine(deleting.Disk, "Shared"))) { File.Delete(file); await Task.Delay(300); mac.Link!.WakeFolder(); }
+        await Until(() => mac.Link!.LastFolder?.HeldDeletes == 12, "it to ask about all of them");
+        Assert.Equal(!onTheMac, mac.Link!.LastFolder!.HeldAreHere);
+        Assert.Equal(12, other.SharedFiles().Length);
+        mac.Link.AnswerHeldDeletes(true);
+        await Until(() => other.SharedFiles().Length == 0, "the answer to be carried out");
+    }
+
     [Fact]
     public async Task Sync_FolderGoesMissing_DeletesNothing()
     {
