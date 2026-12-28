@@ -29,7 +29,7 @@ public static class DatabaseConfiguration
     /// Increment when <see cref="EnsureSchemaUpdatesAsync"/> gains new required steps.
     /// Stored in App.SchemaRevision setting to detect pending manual schema work.
     /// </summary>
-    public const int SchemaRevision = 6;
+    public const int SchemaRevision = 7;
 
     /// <summary>
     /// Configuration file name for database path override
@@ -1073,69 +1073,12 @@ public static class DatabaseConfiguration
     /// </summary>
     private static async Task<List<string>> GetMissingTablesAsync(WinWorkDbContext context)
     {
-        var missingTables = new List<string>();
-        
-        // Define all expected tables from the current model
-        var expectedTables = new Dictionary<string, Func<Task<bool>>>
-        {
-            ["Links"] = async () => await TableExistsAsync(context, "Links"),
-            ["Tags"] = async () => await TableExistsAsync(context, "Tags"),
-            ["LinkTags"] = async () => await TableExistsAsync(context, "LinkTags"),
-            ["AppSettings"] = async () => await TableExistsAsync(context, "AppSettings"),
-            ["Notifications"] = async () => await TableExistsAsync(context, "Notifications"),
-            ["HotNavs"] = async () => await TableExistsAsync(context, "HotNavs"),
-            ["HotNavRoots"] = async () => await TableExistsAsync(context, "HotNavRoots"),
-            ["ComponentTypes"] = async () => await TableExistsAsync(context, "ComponentTypes"),
-            ["Apps"] = async () => await TableExistsAsync(context, "Apps"),
-            ["AppSteps"] = async () => await TableExistsAsync(context, "AppSteps"),
-            ["StepConnections"] = async () => await TableExistsAsync(context, "StepConnections"),
-            ["AppTriggers"] = async () => await TableExistsAsync(context, "AppTriggers"),
-            ["AppExecutionLogs"] = async () => await TableExistsAsync(context, "AppExecutionLogs"),
-            ["ComponentInstances"] = async () => await TableExistsAsync(context, "ComponentInstances")
-        };
-        
-        foreach (var table in expectedTables)
-        {
-            try
-            {
-                if (!await table.Value())
-                {
-                    missingTables.Add(table.Key);
-                }
-            }
-            catch
-            {
-                missingTables.Add(table.Key);
-            }
-        }
-        
-        return missingTables;
-    }
-
-    /// <summary>
-    /// Check if a table exists in the database
-    /// </summary>
-    private static async Task<bool> TableExistsAsync(WinWorkDbContext context, string tableName)
-    {
-        try
-        {
-            var sql = $"SELECT 1 FROM sqlite_master WHERE type='table' AND name='{tableName}' LIMIT 1;";
-            var result = await context.Database.ExecuteSqlRawAsync($"SELECT CASE WHEN EXISTS({sql}) THEN 1 ELSE 0 END;");
-            return true; // If we can query it, table exists
-        }
-        catch
-        {
-            // Try direct table query as fallback
-            try
-            {
-                await context.Database.ExecuteSqlRawAsync($"SELECT 1 FROM \"{tableName}\" LIMIT 1;");
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        }
+        // From the model itself, not a written list: a table left off that list (such as SyncTrackingEntries) was
+        // never created on a new PC, because the EF migrations aren't in the repository.
+        var existing = await context.Database
+            .SqlQueryRaw<string>("SELECT name AS Value FROM sqlite_master WHERE type='table'").ToListAsync();
+        return context.Model.GetEntityTypes().Select(e => e.GetTableName()).OfType<string>().Distinct()
+            .Except(existing, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>

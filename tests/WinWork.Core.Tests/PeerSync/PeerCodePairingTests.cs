@@ -462,7 +462,7 @@ public sealed class PeerCodePairingIntegrationTests
     [InlineData("win-x64", "Windows PC")] [InlineData("osx-arm64", "Mac")] [InlineData("linux-x64", "linux-x64")]
     public void Platform_IsReadable(string rid, string text) => Assert.Equal(text, PeerSyncClient.Platform(rid));
 
-    private static async Task Pair(Device join, Device host)
+    internal static async Task Pair(Device join, Device host)
     {
         using var attempt = await join.Manager.AskToPairAsync(await host.Peer());
         var question = host.Manager.Pairing.Current!;
@@ -471,7 +471,7 @@ public sealed class PeerCodePairingIntegrationTests
         await join.Client.CompletePairingAsync(attempt, await attempt.WaitForApprovalAsync());
     }
 
-    private sealed class Device : IAsyncDisposable
+    internal sealed class Device : IAsyncDisposable
     {
         private static int _nextPort = 48210;
         private readonly int _port = Interlocked.Increment(ref _nextPort);
@@ -483,7 +483,8 @@ public sealed class PeerCodePairingIntegrationTests
         public MemoryConfig Config => (MemoryConfig)_services.GetRequiredService<IStorageConfiguration>();
         private Device(string name) => _name = name;
 
-        public static async Task<Device> Create(string name)
+        /// <param name="create">How the app makes its database there; the default is a library without the seeded items.</param>
+        public static async Task<Device> Create(string name, Func<WinWorkDbContext, Task>? create = null)
         {
             var device = new Device(name); Directory.CreateDirectory(device.Folder);
             var services = new ServiceCollection();
@@ -495,12 +496,12 @@ public sealed class PeerCodePairingIntegrationTests
             services.AddSingleton<PeerSyncStore>(); services.AddSingleton<PeerSyncHost>();
             services.AddSingleton<PeerSyncManager>(); services.AddSingleton<PeerDiscoveryService>(); services.AddSingleton<PeerSyncClient>();
             device._services = services.BuildServiceProvider();
-            await device.Db(async db =>
+            await device.Db(create ?? (async db =>
             {
                 await db.Database.EnsureCreatedAsync();
                 db.Tags.RemoveRange(db.Tags); db.HotNavs.RemoveRange(db.HotNavs); db.Links.RemoveRange(db.Links); await db.SaveChangesAsync(); // Seeded rows are not under test.
                 await PeerSyncSchema.EnsureAsync(db);
-            });
+            }));
             await device.Setting("PeerSync.InstanceName", name);
             return device;
         }
@@ -528,7 +529,7 @@ public sealed class PeerCodePairingIntegrationTests
         }
     }
 
-    private sealed class MemorySecrets : ISecretStorage
+    internal sealed class MemorySecrets : ISecretStorage
     {
         private readonly Dictionary<string, string> _values = [];
         public Task StoreAsync(string key, string secret) { _values[key] = secret; return Task.CompletedTask; }
@@ -538,7 +539,7 @@ public sealed class PeerCodePairingIntegrationTests
         public Task<IReadOnlyList<CredentialMetadata>> ListAsync(string prefix) => throw new NotSupportedException();
     }
 
-    private sealed class MemoryConfig : IStorageConfiguration
+    internal sealed class MemoryConfig : IStorageConfiguration
     {
         public bool UsePeerSync { get; private set; }
         public string? PeerFingerprint { get; private set; }
