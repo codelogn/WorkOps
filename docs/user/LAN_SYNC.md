@@ -6,20 +6,37 @@ server: the computers talk to each other directly. The Windows app needs the Pro
 LAN sync is not **Remote API**. Remote API connects WorkOps to a remote backend you sign in to and has its
 own guide: [Remote API sync](SYNC_USER_GUIDE.md). A device uses one or the other.
 
+The same steps are in both apps: **Settings → LAN sync → How to set up LAN sync**.
+
+**Do I need a key?** No. There is no key, password or certificate to type or copy. Both screens show the same 6-digit
+code, and you confirm that the codes match.
+
 ## Set it up
 
-One device shares its library and the others pair with it. Pick the one that is on most often.
+One device shares its library and the others pair with it. Pick the one that is on most often, Windows or Mac.
+All of them need the same WorkOps version and must be on the same network.
 
-1. **On the sharing device:** Settings → **LAN sync** (Windows: under Data & Storage). Turn on
-   **Share on local network**. The page shows this device's address, for example `192.168.1.20:47820`.
-2. **On every other device:** open Settings → LAN sync and leave sharing off.
-   - **Test the connection:** press **Find devices** and pick the sharing device, or type its address and
-     press **Test connection**. The page says whether it works, and if not, why.
-   - **Pair:** press **Pair with …**. Both screens show the same 6-digit code. If the codes match, press
-     **Allow** on the sharing device and **The codes match** on this one.
-   - **Sync:** press **Sync now**.
+### On the device that shares
 
-No restart is needed. If both devices were sharing, the one you pair from stops sharing by itself.
+1. Open **Settings → LAN sync**. On Windows it is under Data & Storage.
+2. Tick **Share on local network**. The page shows this device's address, such as `192.168.1.20:47820`.
+3. On a Windows PC, open **More options and troubleshooting** and press **Allow WorkOps through Windows Firewall**. Windows asks for permission once. Your network must be set to Private in Windows Settings → Network & internet.
+4. Keep WorkOps open. The question to allow the other device appears here.
+
+### On each other device
+
+1. Open **Settings → LAN sync** and leave **Share on local network** off.
+2. Press **Find devices** and pick the sharing device. If it isn't listed, type its address and press **Test connection**. If a Mac asks about the local network, choose Allow.
+3. When the page says **Connection works**, press **Pair with** and the device's name.
+4. Compare the 6-digit code on both screens. If it is the same, press **Allow** on the sharing device and **The codes match** on this one. You have 2 minutes.
+5. Press **Sync now**. No restart is needed.
+
+If both devices were sharing, the one you pair from stops sharing by itself.
+
+### How to tell that it works
+
+The top of the page says **Paired with** and the other device's name, and after **Sync now** it says **Up to date**.
+Add a link on one device, press **Sync now** on the paired device, and look for it on the other.
 
 ## What happens at the first sync
 
@@ -57,6 +74,8 @@ Items stay on both devices either way.
 | No answer | On a Windows PC, open **More options** on its LAN sync page and press **Allow WorkOps through Windows Firewall**. Set the network to **Private** in Windows Settings → Network & internet. |
 | A Mac can't reach anything | Allow WorkOps in System Settings → Privacy & Security → **Local Network**. |
 | Nothing found, but the address works | Your router blocks device search. Typing the address is enough. |
+| Pair is greyed out | Test the connection first. If this device uses a remote server, switch it to **Local Only (Offline)** under Remote API and restart WorkOps. |
+| Pairing timed out or was refused | Wait 30 seconds, press Pair again and answer on both screens within 2 minutes. |
 | Unreachable | Both devices must be on the same network; guest Wi-Fi often keeps devices apart. |
 | It no longer knows this device | It was removed there. Press **Unpair**, then pair again. |
 | The security certificate changed | WorkOps was reset on that device. If you did that, unpair and pair again. If not, don't. |

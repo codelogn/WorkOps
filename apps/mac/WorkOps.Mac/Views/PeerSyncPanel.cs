@@ -20,6 +20,7 @@ public sealed class PeerSyncPanel : StackPanel
     private readonly LanSyncModel _model;
     private readonly CancellationTokenSource _closed = new();
     private bool _drawing, _filled;
+    private HelpWindow? _help;
     private IReadOnlyList<DiscoveredPeer>? _drawnFound;
     private IReadOnlyList<PeerDevice>? _drawnDevices;
 
@@ -87,6 +88,15 @@ public sealed class PeerSyncPanel : StackPanel
 
         Children.Add(Ui.Text(LanSyncText.Title, 17));
         Children.Add(Ui.Text(LanSyncText.Intro, 13, Ui.Muted));
+        var help = Ui.Button(LanSyncText.Help, () =>
+        {
+            if (_help != null) { _help.Activate(); return; }
+            _help = new HelpWindow(HelpTopics.LanSync);
+            _help.Closed += (_, _) => _help = null;
+            if (TopLevel.GetTopLevel(this) is Window owner) _help.Show(owner); else _help.Show();
+        });
+        help.Name = "SyncHelp"; help.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+        Children.Add(help);
         Children.Add(_headline);
         Children.Add(Card(LanSyncText.Step1, _share, Ui.Text(LanSyncText.ShareHint, 13, Ui.Muted), _own, _shareStatus,
             Row(_find, _cancelTest), _found, Ui.Text(LanSyncText.AddressLabel, 13, Ui.Muted), Row(_address, _test), _testStatus));

@@ -6,6 +6,7 @@ public static class LanSyncText
     public const string Title = "LAN sync";
     public const string Intro = "Keeps WorkOps the same on your computers on this network. One device shares, the others pair with it. " +
         "Nothing leaves your network, and nothing syncs until you press Sync now.";
+    public const string Help = "How to set up LAN sync";
     public const string Step1 = "1. Test the connection";
     public const string Step2 = "2. Pair";
     public const string Step3 = "3. Sync";

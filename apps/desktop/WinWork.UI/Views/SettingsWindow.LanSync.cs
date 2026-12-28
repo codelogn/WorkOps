@@ -16,6 +16,7 @@ public partial class SettingsWindow
     {
         AddSectionHeader(LanSyncText.Title);
         AddDescription(LanSyncText.Intro);
+        AddButton("❔ " + LanSyncText.Help, () => WinWork.UI.Help.HelpLauncher.Show("sync-lan"));
         var manager = TryGetService<PeerSyncManager>();
         var client = TryGetService<PeerSyncClient>();
         if (manager == null || client == null) { AddDescription("LAN sync is unavailable in this session. Restart WorkOps."); return; }

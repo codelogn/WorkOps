@@ -424,7 +424,12 @@ public partial class SettingsWindow : Window
 
     private void HelpButton_Click(object sender, RoutedEventArgs e)
     {
-        WinWork.UI.Help.HelpLauncher.Show("settings");
+        WinWork.UI.Help.HelpLauncher.Show((SettingsTreeView.SelectedItem as TreeViewItem)?.Tag as string switch
+        {
+            "LanSync" => "sync-lan",
+            "RemoteApi" or "SyncConflicts" => "sync-remote",
+            _ => "settings"
+        });
     }
 
 
@@ -491,7 +496,8 @@ public partial class SettingsWindow : Window
         new("Default database path", "database path file location", "Startup", "Startup", "Default database path:"),
         // Data & storage
         new("Database settings", "database sqlite file optimize", "Database", "Database", "Database file path:"),
-        new("Remote API", "remote server backend api cloud connect", "RemoteApi", "Remote API", ""),
+        new("Remote API", "remote server backend api cloud connect url username password setup help", "RemoteApi", "Remote API", ""),
+        new("Storage mode", "storage local only remote hybrid sync offline", "RemoteApi", "Remote API", "Active storage mode:"),
         new("LAN sync", "lan sync local network computers mac windows devices", "LanSync", "LAN sync", ""),
         new("Share on local network", "lan peer host sharing port device name", "LanSync", "LAN sync", "Share on local network"),
         new("Test connection to another device", "lan find discover address connect firewall", "LanSync", "LAN sync", ""),
@@ -2151,6 +2157,7 @@ public partial class SettingsWindow : Window
         AddSectionHeader("Remote API Settings");
         AddDescription("Connects WorkOps to a remote backend: a WorkOps API server you sign in to. " +
             "To sync with your other computers on this network, use LAN sync instead.");
+        AddButton("❔ How to set up a remote server", () => WinWork.UI.Help.HelpLauncher.Show("sync-remote"));
         AddButton("Go to LAN sync", () => SelectTreeNodeByTag(SettingsTreeView.Items, "LanSync"));
 
         // Get current config
@@ -2170,36 +2177,11 @@ public partial class SettingsWindow : Window
         var currentUsername = storageConfig?.ApiUsername ?? "";
         var currentPassword = storageConfig?.ApiPassword ?? "";
 
-        // ─── Storage Mode ─────────────────────────────────────────
-        AddSeparator();
-        AddSectionSubHeader("Storage Mode");
-        AddDescription("Choose where your data is stored. Switching modes requires an app restart.");
-
-        var modeOptions = new[] { "Local Only (Offline)", "Remote Only (API Server)", "Local + Sync (Hybrid)" };
-        var selectedMode = currentMode switch
-        {
-            StorageMode.RemoteOnly => modeOptions[1],
-            StorageMode.LocalWithSync => modeOptions[2],
-            _ => modeOptions[0],
-        };
-
-        AddComboBoxSetting("Active storage mode:", modeOptions, selectedMode, async (newValue) =>
-        {
-            if (storageConfig == null) return;
-            var newMode = newValue switch
-            {
-                var v when v == modeOptions[1] => StorageMode.RemoteOnly,
-                var v when v == modeOptions[2] => StorageMode.LocalWithSync,
-                _ => StorageMode.LocalOnly,
-            };
-            await storageConfig.SetModeAsync(newMode);
-            AddStatusMessage("⚠️ Storage mode changed. Restart the application for changes to take effect.", isWarning: true);
-        });
-
         // ─── Server Connection ────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Server Connection");
-        AddDescription("The address and sign-in of your WorkOps API server.");
+        AddSectionSubHeader("1. Connect to your server");
+        AddDescription("Enter the server's address, such as http://192.168.1.50:5000, and your username and password on it. " +
+            "There is no API key. Test the connection, then save it.");
 
         // API URL
         var urlPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 16) };
@@ -2375,10 +2357,39 @@ public partial class SettingsWindow : Window
         buttonPanel.Children.Add(saveButton);
         SettingsContentPanel.Children.Add(buttonPanel);
 
+        // ─── Storage Mode ─────────────────────────────────────────
+        AddSeparator();
+        AddSectionSubHeader("2. Storage mode");
+        AddDescription("To sync with the server, choose Local + Sync (Hybrid), then restart WorkOps. It keeps working offline. " +
+            "Remote Only needs the server all the time.\n\n" +
+            "With Local + Sync, change your items on one PC only. In this version, changes made on a second PC can get lost.");
+
+        var modeOptions = new[] { "Local Only (Offline)", "Remote Only (API Server)", "Local + Sync (Hybrid)" };
+        var selectedMode = currentMode switch
+        {
+            StorageMode.RemoteOnly => modeOptions[1],
+            StorageMode.LocalWithSync => modeOptions[2],
+            _ => modeOptions[0],
+        };
+
+        AddComboBoxSetting("Active storage mode:", modeOptions, selectedMode, async (newValue) =>
+        {
+            if (storageConfig == null) return;
+            var newMode = newValue switch
+            {
+                var v when v == modeOptions[1] => StorageMode.RemoteOnly,
+                var v when v == modeOptions[2] => StorageMode.LocalWithSync,
+                _ => StorageMode.LocalOnly,
+            };
+            await storageConfig.SetModeAsync(newMode);
+            AddStatusMessage("⚠️ Storage mode changed. Restart the application for changes to take effect.", isWarning: true);
+        });
+
         // ─── Sync Settings ────────────────────────────────────────
         AddSeparator();
-        AddSectionSubHeader("Data Synchronization");
-        AddDescription("Configure automatic sync between local and remote data stores.");
+        AddSectionSubHeader("3. Sync");
+        AddDescription("Works after the restart. Without automatic sync, this PC syncs when WorkOps starts and when you press Sync Now. " +
+            "Turning automatic sync on or off needs a restart too.");
 
         var autoSyncEnabled = storageConfig?.AutoSyncEnabled ?? false;
         var syncInterval = storageConfig?.AutoSyncIntervalSeconds ?? 300;
@@ -2415,7 +2426,7 @@ public partial class SettingsWindow : Window
         {
             if (syncService == null)
             {
-                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available. Enable Remote mode and restart.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
                 return;
             }
 
@@ -2460,12 +2471,12 @@ public partial class SettingsWindow : Window
         {
             if (syncService == null)
             {
-                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
                 return;
             }
 
             var confirm = MessageBox.Show(
-                "This will upload all your local data to the remote server, overwriting any conflicts. Continue?",
+                "This replaces everything in your account on the server with this PC's data. Items that are only on the server are deleted.\n\nUse it once, on the PC that has your data. Continue?",
                 "Confirm Full Upload", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
             if (confirm != MessageBoxResult.Yes) return;
@@ -2505,7 +2516,7 @@ public partial class SettingsWindow : Window
         {
             if (syncService == null)
             {
-                AddStatusToPanel(syncStatusPanel, "❌ Sync service not available.", isError: true);
+                AddStatusToPanel(syncStatusPanel, "❌ This PC isn't set up to sync yet. Set the storage mode to Local + Sync, then restart WorkOps.", isError: true);
                 return;
             }
 
@@ -2563,8 +2574,8 @@ public partial class SettingsWindow : Window
             AddInfoSection("Authenticated:", apiClient.IsAuthenticated ? "Yes" : "No");
         }
 
-        AddDescription("💡 Tip: After changing the storage mode, restart the application for changes to take effect. " +
-            "Use 'Upload All Local Data' to migrate your existing SQLite data to the remote server.");
+        AddDescription("💡 First time: after the restart, press Upload All Local Data once, on the PC that has your data. " +
+            "It replaces what is in your account on the server. On every other PC, press Sync Now instead.");
     }
 
     // ─── Sync & Conflicts Settings ──────────────────────────────

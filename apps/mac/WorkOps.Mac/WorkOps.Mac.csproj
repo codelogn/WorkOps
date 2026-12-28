@@ -17,5 +17,8 @@
     <ProjectReference Include="../../desktop/WinWork.Core/WinWork.Core.csproj" />
     <AvaloniaResource Include="../../../assets/winwork-logo.png" Link="Assets/workops.png" />
     <AvaloniaResource Include="Assets/tray-template.png" />
+    <!-- The same help topics as the Windows app, so both say the same steps. -->
+    <EmbeddedResource Include="../../desktop/WinWork.UI/Help/topics/sync-lan.md" LogicalName="help/sync-lan.md" />
+    <EmbeddedResource Include="../../desktop/WinWork.UI/Help/topics/sync-remote.md" LogicalName="help/sync-remote.md" />
   </ItemGroup>
 </Project>
