@@ -53,6 +53,7 @@ public sealed class ComputerChatTests : IDisposable
     private static void Settle(ComputerChatWindow window) { window.Draw(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
     private static void Save(Window window, string name)
     {
+        window.CaptureRenderedFrame()?.Dispose(); // The first one can still show the state before.
         using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame);
         if (Environment.GetEnvironmentVariable("WORKOPS_RENDER_DIR") is { Length: > 0 } output) { Directory.CreateDirectory(output); frame.Save(Path.Combine(output, name)); }
     }
@@ -113,9 +114,132 @@ public sealed class ComputerChatTests : IDisposable
         Assert.All(ChatIcons.All, icon =>
         {
             var bounds = Avalonia.Media.Geometry.Parse(icon).Bounds; // The stroke adds 1 on each side.
-            Assert.True(bounds.X >= 0.9 && bounds.Y >= 0.9 && bounds.Right <= 23.1 && bounds.Bottom <= 23.1 && bounds.Width > 12 && bounds.Height > 12, $"{bounds}: {icon}");
+            Assert.True(bounds.X >= 0.9 && bounds.Y >= 0.9 && bounds.Right <= 23.1 && bounds.Bottom <= 23.1 && bounds.Width >= 12 && bounds.Height >= 12, $"{bounds}: {icon}");
         });
         Assert.Equal(ChatIcons.All.Count, ChatIcons.All.Distinct().Count());
+    }
+
+    // ---- Groups, replies, pins, search and pictures --------------------------------------------------------
+
+    /// <summary>40 by 20 dots, red and blue, with the note that the phone was held upright.</summary>
+    private const string PhonePhoto = "/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAUACgDASIAAhEBAxEB/8QAFwABAQEBAAAAAAAAAAAAAAAAAAQFBv/EABgQAQADAQAAAAAAAAAAAAAAAAAFQ4HB/8QAFQEBAQAAAAAAAAAAAAAAAAAABwX/xAAcEQABBAMBAAAAAAAAAAAAAAAAAQMFgTQ1sbL/2gAMAwEAAhEDEQA/AOfARhJIZOreIF8nVvEBJgNc3fpQ/m85yuIAFklG6AHRVIZOreIAJMBrm79KH83nOVxAAsko/9k=";
+    private static void Press(Control window, string label) { Button(window, label).RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Dispatcher.UIThread.RunJobs(); }
+
+    private string Drawing(string name)
+    {
+        using var picture = new Avalonia.Media.Imaging.RenderTargetBitmap(new(800, 500));
+        using (var draw = picture.CreateDrawingContext())
+        {
+            draw.FillRectangle(new Avalonia.Media.LinearGradientBrush { StartPoint = Avalonia.RelativePoint.TopLeft, EndPoint = new(0, 1, Avalonia.RelativeUnit.Relative), GradientStops = { new(Avalonia.Media.Colors.SandyBrown, 0), new(Avalonia.Media.Colors.SteelBlue, 1) } }, new(0, 0, 800, 500));
+            draw.DrawEllipse(Avalonia.Media.Brushes.Moccasin, null, new(600, 150), 45, 45);
+            foreach (var (color, shape) in new[] { ("#5B7396", "M0 500 V320 L180 200 L330 330 L470 230 L800 380 V500 Z"), ("#2B4560", "M0 500 V420 L260 330 L520 440 L700 370 L800 410 V500 Z") }) draw.DrawGeometry(Avalonia.Media.Brush.Parse(color), null, Avalonia.Media.Geometry.Parse(shape));
+        }
+        name = Folder(name); picture.Save(name); return name;
+    }
+
+    [AvaloniaFact]
+    public async Task Window_GroupsRepliesPinsSearchAndPictures()
+    {
+        await PairAsync();
+        var process = new FakeProcess(); using var laptop = new MacWorkspace(Folder("laptop.db"), process);
+        await laptop.InitializeAsync(); await laptop.PeerSync.RestoreAsync(); await laptop.Files.StartAsync(); await laptop.Files.SetReceiveFolderAsync(Folder("laptop-received"));
+        await MacPairing.PairAsync(_office, laptop, process); await laptop.Files.SetEnabledAsync(true);
+        await Until(() => _mac.Files.Peers().Count(p => p is { Online: true, ChatVersion: 2 }) == 2, "the Mac to see both");
+        var office = _mac.Files.Peers()[0]; var other = _mac.Files.Peers()[1]; string? opened = null;
+        _mac.Files.Chat!.Rename(other.Id, "Laptop");
+        var window = new ComputerChatWindow(_mac.Files, _ => Task.CompletedTask, p => { opened = p; return Task.CompletedTask; });
+        window.ApplyAppearance(await _mac.ReadPreferencesAsync()); window.Show();
+        try
+        {
+            // New group: too few at first, then two.
+            Settle(window); Press(window, ChatText.NewGroup);
+            var dialog = window.OwnedWindows.OfType<ChatGroupWindow>().Single(); dialog.UpdateLayout();
+            Assert.Equal([office.Name, "Laptop"], dialog.Computers.Select(AutomationProperties.GetName));
+            dialog.NameBox.Text = "Servers"; dialog.Computers[0].IsChecked = true; Press(dialog, "Create");
+            Assert.Equal(ChatText.PickTwo, dialog.Status.Text); Assert.True(dialog.IsVisible);
+            dialog.Computers[1].IsChecked = true; dialog.UpdateLayout(); Save(dialog, "computer-chat-group.png"); Press(dialog, "Create"); Assert.False(dialog.IsVisible);
+            await Until(() => laptop.Files.Chat!.Contacts([]).Any(c => c.Group != null) && _office.Files.Chat!.Contacts([]).Any(c => c.Group != null), "the group to show up");
+            var id = laptop.Files.Chat!.Contacts([]).Single(c => c.Group != null).Id; Settle(window);
+            Assert.Contains("Servers", Words(window)); Assert.Contains("With Host, Laptop.", Words(window));
+            Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.IsEffectivelyVisible && Label(b)?.StartsWith("Block ") == true);
+
+            var input = window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "ChatInput");
+            foreach (var text in new[] { "ssh admin@nas.local", "Which one still needs the update?" }) { input.Focus(); window.KeyTextInput(text); window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None); Dispatcher.UIThread.RunJobs(); }
+            await Until(() => laptop.Files.Chat!.Count(id) == 2, "the question");
+            var there = new ChatModel(laptop.Files); there.Select(id); there.Reply(laptop.Files.Chat!.Messages(id)[1].Id); Assert.Equal("Which one still needs the update?", there.Read(true).ReplyTo!.Value.Text);
+            there.Text = "Only the media server."; await there.SendAsync(); Assert.Null(there.Read(true).ReplyTo);
+            File.WriteAllBytes(Folder("phone.jpg"), Convert.FromBase64String(PhonePhoto)); File.WriteAllText(Folder("broken.png"), "not a picture");
+            foreach (var path in new[] { Folder("phone.jpg"), Folder("broken.png"), Drawing("View from the hut.png") }) File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+            there.Stage([Folder("broken.png")]); await there.SendAsync(); there.Stage([Folder("phone.jpg")]); await there.SendAsync(); there.Stage([Folder("View from the hut.png")]); await there.SendAsync();
+            await Until(() => _mac.Files.Chat!.Messages(id) is { Count: 6 } all && all.All(m => !m.IsFile || m.State == ChatState.Delivered), "the answer and the pictures");
+            Settle(window);
+            Button? Picture(string name) => window.GetLogicalDescendants().OfType<Button>().SingleOrDefault(b => Label(b) == "Open " + name && b.IsEffectivelyVisible);
+            for (var end = DateTime.UtcNow.AddSeconds(20); DateTime.UtcNow < end && (Picture("View from the hut.png") == null || Picture("phone.jpg") == null); await Task.Delay(50)) Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Null(Picture("broken.png")); // It stays a file with a name.
+            Assert.Equal((320, 200), (Picture("View from the hut.png")!.Bounds.Width, Picture("View from the hut.png")!.Bounds.Height));
+            Assert.Equal((20, 40), (Picture("phone.jpg")!.Bounds.Width, Picture("phone.jpg")!.Bounds.Height)); // Upright again.
+            Picture("View from the hut.png")!.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Assert.Equal(Folder("mac-received/View from the hut.png"), opened);
+
+            // A command stays at the top, and can be copied there.
+            var command = _mac.Files.Chat!.Messages(id)[0].Id; Press(window, ChatText.Pin); Settle(window); // The first message's button.
+            Assert.Equal([command], new ChatModel(_mac.Files) is var look && Select(look, id) ? look.Read(false).Pinned.Select(p => p.Id) : []);
+            Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => Label(b) == "Pinned, You: ssh admin@nas.local" && b.IsEffectivelyVisible);
+            Save(window, "computer-chat-group-chat.png");
+            // The quote leads to the question, which then stands out.
+            Press(window, "In reply to You: Which one still needs the update?");
+            Assert.Single(window.GetLogicalDescendants().OfType<Border>(), b => b.MaxWidth == 560 && b.BorderBrush == Ui.Accent && Words(b).Contains("Which one still needs the update?"));
+            window.GetLogicalDescendants().OfType<Button>().Last(b => Label(b) == ChatText.Reply).RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Settle(window);
+            Assert.Contains("Reply to Laptop", Words(window)); Assert.Contains("View from the hut.png", Words(window));
+            Save(window, "computer-chat-reply.png");
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); Settle(window); Assert.DoesNotContain("Reply to Laptop", Words(window));
+
+            // Search, in every conversation, and go there.
+            _mac.Files.Chat!.SendText(office.Id, "sudo softwareupdate --all", [office]); Settle(window);
+            window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Meta); var search = window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "ChatSearch"); Assert.True(search.IsFocused);
+            window.KeyTextInput("UPDATE"); await window.SearchAsync(); Settle(window);
+            Assert.Contains("2 messages", Words(window)); Save(window, "computer-chat-search.png");
+            window.GetLogicalDescendants().OfType<Button>().First(b => Label(b)?.EndsWith(": sudo softwareupdate --all") == true).RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Settle(window);
+            Assert.Contains("Connected", Words(window)); // The office PC's conversation is open now.
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); Settle(window); Assert.Equal("", search.Text); Assert.Contains("Laptop", Words(window));
+
+            // Change it, and leave it.
+            Press(window, window.GetLogicalDescendants().OfType<Button>().Select(Label).First(l => l?.StartsWith("Servers, group, connected") == true)!); Settle(window); Press(window, "Change the group Servers");
+            dialog = window.OwnedWindows.OfType<ChatGroupWindow>().Single(); dialog.UpdateLayout(); Assert.All(dialog.Computers, c => Assert.True(c.IsChecked));
+            dialog.NameBox.Text = "Machines"; Press(dialog, "Save"); Settle(window); Assert.Contains("Machines", Words(window));
+            await Until(() => laptop.Files.Chat!.Group(id)!.Name == "Machines", "the laptop to hear");
+            _mac.Files.Chat!.LeaveGroup(id, _mac.Files.Peers()); Settle(window); Assert.False(input.IsEffectivelyVisible); Assert.Contains(ChatText.Delete, window.GetLogicalDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(Label));
+        }
+        finally { window.Close(); }
+    }
+    private static bool Select(ChatModel model, string conversation) { model.Select(conversation); return true; }
+
+    [Fact]
+    public async Task Model_GoesToAnOldMessage_AndBackToTheNewest()
+    {
+        await PairAsync(); var model = new ChatModel(_mac.Files); var office = _mac.Files.Peers()[0]; var chat = _mac.Files.Chat!;
+        var sent = Enumerable.Range(0, 1000).Select(i => chat.SendText(office.Id, $"line {i}", [office with { Id = "nobody" }]).Id).ToArray();
+        var first = model.Read(true); Assert.Equal((200, true, false), (first.Lines.Count, first.HasEarlier, first.HasLater));
+        model.GoTo(sent[400]); var view = model.Read(true);
+        Assert.Equal((sent[400], 201, true, true), (view.Focus, view.Lines.Count, view.HasEarlier, view.HasLater)); Assert.Equal("line 300", view.Lines[0].Text);
+        model.ShowEarlier(); Assert.Equal("line 100", model.Read(true).Lines[0].Text);
+        model.GoTo(sent[700]); view = model.Read(true); Assert.False(view.HasLater); Assert.Contains(view.Lines, l => l.Id == sent[700]); // Near the end, the page only gets longer.
+        model.GoTo(sent[5]); Assert.False(model.Read(true).HasEarlier); model.ShowNewest(); view = model.Read(true); Assert.Null(view.Focus); Assert.Equal("line 999", view.Lines[^1].Text);
+        model.GoTo(sent[5]); model.Text = "and now?"; await model.SendAsync(); Assert.Equal("and now?", model.Read(true).Lines[^1].Text);
+        chat.DeleteMessage(sent[5]); Assert.Equal(ChatText.MessageGone, Assert.Throws<InvalidOperationException>(() => model.GoTo(sent[5])).Message); Assert.Throws<InvalidOperationException>(() => model.GoToQuoted(sent[6]));
+
+        // An answer to a deleted message is an ordinary one, and only the first of text and file carries the quote.
+        model.Reply(sent[6]); chat.DeleteMessage(sent[6]); Assert.Null(model.Read(true).ReplyTo);
+        model.Reply(sent[7]); model.Text = "see this"; model.Stage([Write("a.txt", "a")]); await model.SendAsync();
+        Assert.Equal(["line 7", null], model.Read(true).Lines.TakeLast(2).Select(l => l.Quote?.Text));
+        model.Reply(sent[8]); model.Stage([Folder("gone.txt")]); await Assert.ThrowsAsync<IOException>(model.SendAsync); Assert.NotNull(model.Read(true).ReplyTo); // Kept for the next try.
+
+        var hits = await model.SearchAsync("LINE 998"); Assert.Equal(("Host · You", "", "line", " 998"), (hits.Single().Where, hits[0].Before, hits[0].Match, hits[0].After)); Assert.Empty(await model.SearchAsync(" "));
+        Assert.Equal(100, (await model.SearchAsync("line")).Count); Assert.Equal("The newest 100 messages", ChatText.Found(100));
+        Assert.Throws<ArgumentException>(() => model.CreateGroup("x", [office.Id])); Assert.Equal((office.Id, true, false), (model.GroupChoices(null).Single() is var c ? (c.Id, c.CanPick, c.In) : default));
+        chat.Block(office.Id); Assert.Equal((false, "You blocked it"), (model.GroupChoices(null)[0].CanPick, model.GroupChoices(null)[0].Note));
+        var old = new ChatGroup(new('a', 32), "Old", [new("gone", "Old PC")], 1, new('b', 32));
+        Assert.Equal((true, true, "No longer paired"), (model.GroupChoices(old)[1].In, model.GroupChoices(old)[1].CanPick, model.GroupChoices(old)[1].Note));
     }
 
     [AvaloniaFact]

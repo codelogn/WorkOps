@@ -279,8 +279,12 @@ public sealed class FileShareService : IDisposable
         !Enabled ? throw new InvalidOperationException(FileShareText.TurnOnFirst)
         : Chat is { } chat ? chat.SendFilesAsync(to.Id, paths.ToArray(), [to]) : Engine.SendAsync(paths, to);
 
-    /// <summary>The computers a conversation goes to now. A message to all leaves blocked ones out.</summary>
-    public IReadOnlyList<FilePeer> PeersOf(string conversation) => conversation == ChatEngine.Everyone ? Peers().Where(p => Chat?.IsBlocked(p.Id) != true).ToArray() : Peers().Where(p => p.Id == conversation).ToArray();
+    /// <summary>The computers a conversation goes to now. A message to all, or to a group, leaves blocked ones out.</summary>
+    public IReadOnlyList<FilePeer> PeersOf(string conversation)
+    {
+        if (conversation == ChatEngine.Everyone) return Peers().Where(p => Chat?.IsBlocked(p.Id) != true).ToArray();
+        return Chat?.Group(conversation) is { } group ? Chat.Reached(group, Peers()) : Peers().Where(p => p.Id == conversation).ToArray();
+    }
     /// <summary>What the chat's words depend on: who is connected, and through whom.</summary>
     public ChatAround ChatAround()
     {

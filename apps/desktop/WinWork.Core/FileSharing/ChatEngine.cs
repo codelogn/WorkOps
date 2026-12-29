@@ -15,7 +15,9 @@ public sealed class ChatEngine : IDisposable
     public const int MaxText = 100_000;
     /// <summary>Messages the sharing device keeps for one computer that is off.</summary>
     internal const int MaxPassing = 5000;
-    internal const int Version = 1;
+    /// <summary>2 added groups and replies. Unknown fields are ignored, so every version can talk to every other.</summary>
+    internal const int Version = 2;
+    internal const int MaxMembers = 100, MaxName = 80, MaxQuote = 200;
     private readonly FileEngine _files;
     private readonly ChatStore _store;
     private readonly Dictionary<string, int> _arrived = new(StringComparer.Ordinal); // Files of a folder that came in so far.
@@ -51,11 +53,24 @@ public sealed class ChatEngine : IDisposable
     public IReadOnlyList<ChatMessage> Messages(string conversation, int newest = 200) => _store.Messages(conversation, newest);
     /// <summary>The newest messages as a page shows them, oldest first.</summary>
     public IReadOnlyList<ChatLine> Lines(string conversation, ChatAround around, int newest = 200)
-    { var now = DateTime.Now; return _store.Messages(conversation, newest).Select(m => ChatText.Line(m, _files, around, now)).ToArray(); }
+        => Drawn(_store.Messages(conversation, newest), conversation, around);
+    private ChatLine[] Drawn(IReadOnlyList<ChatMessage> messages, string conversation, ChatAround around)
+    {
+        var now = DateTime.Now; var pinned = _store.Pinned(conversation).Select(m => m.Id).ToHashSet();
+        return messages.Select(m => ChatText.Line(m, _files, around, now) with { Pinned = pinned.Contains(m.Id) }).ToArray();
+    }
+    /// <summary>The messages around an old one, and whether there are more before and after them.</summary>
+    internal (IReadOnlyList<ChatLine> Lines, bool Earlier, bool Later) LinesAround(string conversation, ChatAround around, long seq, int before, int after)
+    {
+        var (messages, earlier, later) = _store.Around(conversation, seq, before, after);
+        return (Drawn(messages, conversation, around), earlier, later);
+    }
+    internal (long Seq, int Newer)? Place(string message) => _store.Place(message);
+    internal ChatMessage? Message(string id) => _store.Message(id);
     public int Count(string conversation) => _store.Count(conversation);
     public int Unread() => _store.Unread();
 
-    /// <summary>All computers, each paired one, and those that only have a history here.</summary>
+    /// <summary>All computers, the groups, each paired computer, and those that only have a history here.</summary>
     public IReadOnlyList<ChatContact> Contacts(IReadOnlyList<FilePeer> peers)
     {
         var talks = _store.Conversations().ToDictionary(t => t.Id); var names = _store.Names();
@@ -63,6 +78,14 @@ public sealed class ChatEngine : IDisposable
             talks.Remove(id, out var talk) ? new(id, name, online, canSend, talk.Unread, talk.Last, IsBlocked(id)) : new(id, name, online, canSend, 0, null, IsBlocked(id));
         var contacts = new List<ChatContact>();
         if (peers.Count > 1 || talks.ContainsKey(Everyone)) contacts.Add(Make(Everyone, ChatText.Everyone, peers.Any(p => p.Online), peers.Any(p => !IsBlocked(p.Id))));
+        string By(ChatMessage? last) => last is not { Incoming: true } ? "" : names.TryGetValue(last.FromId, out var given) && given.Given ? given.Name : last.FromName;
+        foreach (var group in _store.Groups())
+        {
+            // Remembered but not shown, so a late message from a computer that hasn't heard doesn't bring this one back in.
+            if (group.Left && !talks.ContainsKey(group.Conversation)) continue;
+            var contact = Make(group.Conversation, group.Name, !group.Left && peers.Any(p => p.Online && group.Members.Any(m => m.Id == p.Id)), Reached(group, peers).Count > 0);
+            contacts.Add(contact with { Group = group, LastBy = By(contact.Last) });
+        }
         foreach (var peer in peers) contacts.Add(Make(peer.Id, names.TryGetValue(peer.Id, out var given) && given.Given ? given.Name : peer.Name, peer.Online, !IsBlocked(peer.Id)));
         foreach (var (id, _, last) in talks.Values.ToArray())
             contacts.Add(Make(id, names.TryGetValue(id, out var known) ? known.Name : last.Incoming ? last.FromName : last.To.FirstOrDefault()?.PeerName ?? "?", false, false));
@@ -77,11 +100,120 @@ public sealed class ChatEngine : IDisposable
     public void Rename(string id, string? name)
     {
         name = name == null ? "" : CleanText(name).ReplaceLineEndings(" ").Trim();
-        if (name.Length > 80) throw new ArgumentException("A name can have 80 characters at most.");
+        if (name.Length > MaxName) throw new ArgumentException($"A name can have {MaxName} characters at most.");
         _store.Name(id, name.Length == 0 ? null : name); Changed?.Invoke();
     }
 
     public void MarkRead(string conversation) { if (_store.MarkRead(conversation)) Changed?.Invoke(); }
+
+    // ---- Groups -----------------------------------------------------------------------------------------
+
+    /// <summary>The group a conversation belongs to, or null when it is with one computer or with all.</summary>
+    public ChatGroup? Group(string conversation) => conversation.StartsWith('g') ? _store.Group(conversation[1..]) : null;
+
+    /// <summary>The computers a message to a group goes to now: paired, still in it, and not blocked here.</summary>
+    internal IReadOnlyList<FilePeer> Reached(ChatGroup group, IReadOnlyList<FilePeer> peers) =>
+        group.Left ? [] : peers.Where(p => !IsBlocked(p.Id) && group.Members.Any(m => m.Id == p.Id)).ToArray();
+
+    /// <summary>Starts a group with these computers. It shows up on them at once.</summary>
+    public ChatGroup CreateGroup(string name, IReadOnlyCollection<string> members, IReadOnlyList<FilePeer> peers)
+    {
+        var group = new ChatGroup(PartialFiles.NewId(), GroupName(name), peers.Where(p => members.Contains(p.Id)).Select(p => new ChatMember(p.Id, p.Name)).ToArray(), 1, PartialFiles.NewId());
+        if (group.Members.Count < 2) throw new ArgumentException(ChatText.PickTwo);
+        Tell(group, group.Members, peers);
+        return group;
+    }
+
+    /// <summary>Gives a group another name or other computers. Every computer in it may, and all of them hear of it.</summary>
+    public void ChangeGroup(string conversation, string name, IReadOnlyCollection<string> members, IReadOnlyList<FilePeer> peers)
+    {
+        if (Group(conversation) is not { Left: false } group) throw new InvalidOperationException(ChatText.NotInGroup);
+        var now = group.Members.Where(m => members.Contains(m.Id)).Concat(peers.Where(p => members.Contains(p.Id) && group.Members.All(m => m.Id != p.Id)).Select(p => new ChatMember(p.Id, p.Name))).ToArray();
+        if (now.Length == 0) throw new ArgumentException(ChatText.PickOne);
+        name = GroupName(name);
+        if (name == group.Name && now.SequenceEqual(group.Members)) return;
+        // Those who were taken out hear it too.
+        Tell(group with { Name = name, Members = now, Version = group.Version + 1, Stamp = PartialFiles.NewId() }, group.Members.Union(now), peers);
+    }
+
+    /// <summary>Takes this computer out of a group. What was said stays here until the conversation is deleted.</summary>
+    public void LeaveGroup(string conversation, IReadOnlyList<FilePeer> peers)
+    {
+        if (Group(conversation) is not { Left: false } group) return;
+        Tell(group with { Left = true, Version = group.Version + 1, Stamp = PartialFiles.NewId() }, group.Members, peers);
+    }
+
+    private static string GroupName(string? name)
+    {
+        name = OneLine(name);
+        return name.Length == 0 ? throw new ArgumentException("Give the group a name first.")
+            : name.Length > MaxName ? throw new ArgumentException($"A name can have {MaxName} characters at most.") : name;
+    }
+    private static string OneLine(string? text) => CleanText(text).Replace('\n', ' ').Replace('\t', ' ').Trim();
+    private static string Cut(string text, int most) => text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)] + "…";
+
+    private void Tell(ChatGroup group, IEnumerable<ChatMember> who, IReadOnlyList<FilePeer> peers)
+    {
+        _store.Together(() =>
+        {
+            _store.Save(group);
+            foreach (var peer in peers.Where(p => !IsBlocked(p.Id) && who.Any(m => m.Id == p.Id)))
+                _store.Queue(new(PartialFiles.NewId(), peer.Id, ChatPost.StoppedKind, DateTime.UtcNow, Key: PartialFiles.NewId(), Group: Info(group)));
+        });
+        Changed?.Invoke(); WorkAdded?.Invoke();
+    }
+    private static ChatGroupInfo Info(ChatGroup group) => new(group.Id, group.Name, group.Members, group.Version, group.Stamp, group.Left);
+
+    /// <summary>
+    /// Takes in what another computer says about a group. When that is older than what is known here, the other one missed
+    /// a change, for example while it was blocked by whoever made it, and is told. True when there is something to send.
+    /// </summary>
+    private bool Learn(ChatPost post)
+    {
+        if (post.Group is not { } heard) return false;
+        if (_store.Group(heard.Id) is { } known && (known.Version > heard.Version || known.Version == heard.Version && string.CompareOrdinal(known.Stamp, heard.Stamp) >= 0))
+        {
+            if (known.Stamp == heard.Stamp) return false;
+            _store.Queue(new(PartialFiles.NewId(), post.FromId, ChatPost.StoppedKind, DateTime.UtcNow, Key: PartialFiles.NewId(), Group: Info(known)));
+            return true;
+        }
+        // The list is the sender's, so it names this computer and not the sender.
+        var others = heard.Members.Where(m => m.Id != post.ToId && m.Id != post.FromId).ToList();
+        if (!heard.Left) others.Insert(0, new(post.FromId, post.FromName));
+        _store.Save(new ChatGroup(heard.Id, heard.Name, others, heard.Version, heard.Stamp, heard.Members.All(m => m.Id != post.ToId)));
+        return false;
+    }
+
+    private static ChatGroupInfo? Check(ChatGroupInfo? group) =>
+        group is not { Members: not null } || !PartialFiles.IsId(group.Id) || !PartialFiles.IsId(group.Stamp) || group.Version is < 1 or > 1_000_000_000 ? null
+        : group with
+        {
+            Name = Cut(OneLine(group.Name), MaxName) is { Length: > 0 } name ? name : "Group",
+            Members = group.Members.Where(m => m is { Id.Length: > 0 and <= 128 }).DistinctBy(m => m.Id).Take(MaxMembers).Select(m => new ChatMember(m.Id, Cut(OneLine(m.Name), MaxName))).ToArray()
+        };
+
+    // ---- Replies, pins and finding things ----------------------------------------------------------------
+
+    /// <summary>What stands above an answer to this message.</summary>
+    internal ChatQuote? QuoteOf(string messageId) => _store.Message(messageId) is not { } message ? null
+        : new(message.Origin ?? message.Id, !message.Incoming, message.FromId, message.FromName, Cut(OneLine(message.Text ?? message.FileName), MaxQuote));
+
+    private static ChatQuote? Check(ChatQuote? quote) => quote == null || !PartialFiles.IsId(quote.Message) ? null
+        : quote with { FromId = Cut(quote.FromId ?? "", 128), FromName = Cut(OneLine(quote.FromName), MaxName), Text = Cut(OneLine(quote.Text), MaxQuote + 1) };
+
+    /// <summary>The message a quote is about, when it is in the same conversation here.</summary>
+    internal string? Quoted(ChatQuote quote, string conversation) => (_store.Message(quote.Message) ?? _store.MessageFor(quote.Message)) is { } message && message.Conversation == conversation ? message.Id : null;
+
+    /// <summary>Keeps a message at the top of its conversation, on this computer only.</summary>
+    public void Pin(string messageId, bool pinned) { _store.Pin(messageId, pinned); Changed?.Invoke(); }
+    internal IReadOnlyList<ChatMessage> Pinned(string conversation) => _store.Pinned(conversation);
+
+    /// <summary>The newest messages on this computer whose text or file name has all these words.</summary>
+    internal IReadOnlyList<ChatMessage> Find(string words, int most)
+    {
+        var each = words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(10).ToArray();
+        return each.Length == 0 ? [] : _store.Find(each, most);
+    }
 
     // ---- Blocking: a choice of this computer only -------------------------------------------------------
 
@@ -112,7 +244,7 @@ public sealed class ChatEngine : IDisposable
         return clean.ToString().TrimStart('\n').TrimEnd();
     }
 
-    public ChatMessage SendText(string conversation, string text, IReadOnlyList<FilePeer> to)
+    public ChatMessage SendText(string conversation, string text, IReadOnlyList<FilePeer> to, ChatQuote? quote = null)
     {
         text = CleanText(text);
         if (text.Length == 0) throw new ArgumentException("Write a message first.");
@@ -120,7 +252,7 @@ public sealed class ChatEngine : IDisposable
         RequireSomeone(to);
         var message = new ChatMessage
         {
-            Id = PartialFiles.NewId(), Conversation = conversation, SentUtc = DateTime.UtcNow, Text = text,
+            Id = PartialFiles.NewId(), Conversation = conversation, SentUtc = DateTime.UtcNow, Text = text, Quote = quote,
             To = to.Select(p => new ChatDelivery { PostId = PartialFiles.NewId(), PeerId = p.Id, PeerName = p.Name }).ToList()
         };
         _store.Together(() => { _store.Add(message, unread: false); Announce(message, message.To); });
@@ -129,7 +261,7 @@ public sealed class ChatEngine : IDisposable
     }
 
     /// <summary>Sends files and folders, one message each. Many loose files at once are one message. Returns how many files that is.</summary>
-    public async Task<int> SendFilesAsync(string conversation, IReadOnlyList<string> paths, IReadOnlyList<FilePeer> to)
+    public async Task<int> SendFilesAsync(string conversation, IReadOnlyList<string> paths, IReadOnlyList<FilePeer> to, ChatQuote? quote = null)
     {
         RequireSomeone(to);
         var messages = new List<ChatMessage>(); var files = 0;
@@ -143,7 +275,7 @@ public sealed class ChatEngine : IDisposable
                     var file = queued[i];
                     if (messages.Count <= i)
                     {
-                        messages.Add(new() { Id = PartialFiles.NewId(), Conversation = conversation, SentUtc = DateTime.UtcNow, FileName = file.Name, Size = file.Size, Count = file.Count, IsFolder = file.IsFolder, Sources = file.Sources });
+                        messages.Add(new() { Id = PartialFiles.NewId(), Conversation = conversation, SentUtc = DateTime.UtcNow, FileName = file.Name, Size = file.Size, Count = file.Count, IsFolder = file.IsFolder, Sources = file.Sources, Quote = i == 0 ? quote : null });
                         files += file.Count;
                     }
                     messages[i].To.Add(new() { PostId = PartialFiles.NewId(), PeerId = peer.Id, PeerName = peer.Name, Key = file.Key });
@@ -168,11 +300,12 @@ public sealed class ChatEngine : IDisposable
 
     private void Announce(ChatMessage message, IEnumerable<ChatDelivery> to)
     {
+        var group = Group(message.Conversation) is { } known ? Info(known) : null;
         foreach (var delivery in to)
         {
             _store.Heard(delivery.PeerId, delivery.PeerName);
             _store.Queue(new(delivery.PostId, delivery.PeerId, message.IsFile ? ChatPost.FileKind : ChatPost.TextKind, message.SentUtc, message.Conversation == Everyone,
-                message.Text, delivery.Key, message.FileName, message.Size, message.Count, message.IsFolder));
+                message.Text, delivery.Key, message.FileName, message.Size, message.Count, message.IsFolder, Group: group, Message: message.Id, Quote: message.Quote));
         }
     }
 
@@ -223,6 +356,7 @@ public sealed class ChatEngine : IDisposable
     // ---- Deleting: on this computer only --------------------------------------------------------------
 
     public void DeleteMessage(string id) { if (_store.Message(id) is { } message) Delete([message]); }
+    /// <summary>A group itself stays in the list, unless this computer isn't in it any more: see <see cref="Contacts"/>.</summary>
     public void DeleteConversation(string conversation) => Delete(_store.All(conversation));
 
     private void Delete(IReadOnlyList<ChatMessage> messages)
@@ -371,7 +505,11 @@ public sealed class ChatEngine : IDisposable
         if (from != null) post = post with { FromId = from.Id, FromName = from.Name };
         if (!PartialFiles.IsId(post.Id) || string.IsNullOrEmpty(post.FromId) || string.IsNullOrEmpty(post.ToId) || post.Kind is not { Length: > 0 and < 20 }) throw new ArgumentException("Invalid message.");
         var now = DateTime.UtcNow; var sent = post.SentUtc.ToUniversalTime();
-        post = post with { SentUtc = sent > now.AddMinutes(5) || sent.Year < 2020 ? now : sent }; // A clock that runs ahead would put it in the future.
+        post = post with
+        {
+            SentUtc = sent > now.AddMinutes(5) || sent.Year < 2020 ? now : sent, // A clock that runs ahead would put it in the future.
+            Group = Check(post.Group), Quote = Check(post.Quote), Message = PartialFiles.IsId(post.Message) ? post.Message : null
+        };
         switch (post.Kind)
         {
             case ChatPost.TextKind:
@@ -393,11 +531,12 @@ public sealed class ChatEngine : IDisposable
     {
         post = Check(post);
         if (IsBlocked(post.FromId)) throw new PeerBlockedException(FileEngine.Blocked);
-        ChatMessage? added = null; string? changed = null;
+        ChatMessage? added = null; string? changed = null, group = null; var toTell = false;
         _store.Together(() =>
         {
             if (!_store.SeeFirst(post.Id)) return;
             _store.Heard(post.FromId, post.FromName);
+            toTell = Learn(post);
             var known = post.Key == null ? null : _store.MessageFor(post.Key);
             if (known != null && (!known.Incoming || known.FromId != post.FromId)) return; // Somebody else's transfer.
             if (post.Kind == ChatPost.StoppedKind)
@@ -406,17 +545,22 @@ public sealed class ChatEngine : IDisposable
                 return;
             }
             if (known != null) { known.State = ChatState.Waiting; known.Error = null; _store.Save(known); changed = known.Id; return; } // The rest of a folder comes after all.
+            var its = post.Group is { } info ? _store.Group(info.Id) : null; group = its?.Name;
             added = new()
             {
-                Id = post.Id, Conversation = post.ToAll ? Everyone : post.FromId, Incoming = true, FromId = post.FromId, FromName = post.FromName, SentUtc = post.SentUtc,
+                Id = post.Id, Conversation = its?.Conversation ?? (post.ToAll ? Everyone : post.FromId), Origin = post.Message, Quote = Turned(post), Incoming = true, FromId = post.FromId, FromName = post.FromName, SentUtc = post.SentUtc,
                 Text = post.Text, FileName = post.Name, Key = post.Key, Size = post.Size, Count = post.Count, IsFolder = post.IsFolder, State = post.Key == null ? ChatState.Delivered : ChatState.Waiting
             };
             _store.Add(added, unread: true);
         });
         if ((added is { IsFile: true } ? added.Id : changed) is { } file) Refresh(file); // It may have been quicker than its message.
-        Changed?.Invoke();
-        if (added is { Text: { } text }) Arrived?.Invoke(new(added.Conversation, NameOf(added.FromId, added.FromName), text));
+        Changed?.Invoke(); if (toTell) WorkAdded?.Invoke();
+        if (added is { Text: { } text }) Arrived?.Invoke(new(added.Conversation, NameOf(added.FromId, added.FromName) + (group == null ? "" : " in " + group), text));
     }
+
+    /// <summary>A quote as seen from this computer: what the sender calls its own isn't, and what was written here is.</summary>
+    private static ChatQuote? Turned(ChatPost post) => post.Quote is not { } quote ? null
+        : quote.Mine ? quote with { Mine = false, FromId = post.FromId, FromName = post.FromName } : quote with { Mine = quote.FromId == post.ToId };
 
     /// <summary>What the sharing device reports about messages it passed on. Returns the ones that are settled, so it can forget them.</summary>
     internal IReadOnlyList<ChatReceipt> TakeReceipts(IReadOnlyList<ChatReceipt> receipts)

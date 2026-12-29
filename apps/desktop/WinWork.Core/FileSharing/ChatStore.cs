@@ -52,6 +52,8 @@ internal sealed class ChatStore : IDisposable
                 CREATE TABLE IF NOT EXISTS seen(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE);
                 CREATE TABLE IF NOT EXISTS names(peer TEXT PRIMARY KEY, name TEXT NOT NULL, given INTEGER NOT NULL) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS blocked(peer TEXT PRIMARY KEY) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS groups(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, body TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS pins(seq INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL UNIQUE);
                 """;
             make.ExecuteNonQuery();
             return db;
@@ -127,7 +129,7 @@ internal sealed class ChatStore : IDisposable
     /// <summary>Remembers which message a post or transfer belongs to.</summary>
     private void Link(ChatMessage message)
     {
-        foreach (var key in message.To.SelectMany(d => new[] { d.PostId, d.Key }).Append(message.Key).OfType<string>())
+        foreach (var key in message.To.SelectMany(d => new[] { d.PostId, d.Key }).Append(message.Key).Append(message.Origin).OfType<string>())
             Run("INSERT OR IGNORE INTO links(key, message) VALUES($1,$2)", key, message.Id);
     }
 
@@ -136,6 +138,27 @@ internal sealed class ChatStore : IDisposable
     /// <summary>The newest messages of a conversation, oldest first.</summary>
     public IReadOnlyList<ChatMessage> Messages(string conversation, int newest) =>
         Read("SELECT body FROM messages WHERE conversation=$1 ORDER BY seq DESC LIMIT $2", r => From<ChatMessage>(r.GetString(0)), conversation, newest).AsEnumerable().Reverse().ToArray();
+    /// <summary>The messages around one, oldest first, and whether there are more on either side.</summary>
+    public (IReadOnlyList<ChatMessage> Messages, bool Earlier, bool Later) Around(string conversation, long seq, int before, int after)
+    {
+        var up = Read("SELECT body FROM messages WHERE conversation=$1 AND seq<$2 ORDER BY seq DESC LIMIT $3", r => From<ChatMessage>(r.GetString(0)), conversation, seq, before + 1);
+        var down = Read("SELECT body FROM messages WHERE conversation=$1 AND seq>=$2 ORDER BY seq LIMIT $3", r => From<ChatMessage>(r.GetString(0)), conversation, seq, after + 2);
+        return ([.. up.Take(before).Reverse(), .. down.Take(after + 1)], up.Count > before, down.Count > after + 1);
+    }
+    /// <summary>Where a message stands: its number, and how many came after it in its conversation.</summary>
+    public (long Seq, int Newer)? Place(string message) => Read("SELECT m.seq, (SELECT COUNT(*) FROM messages n WHERE n.conversation=m.conversation AND n.seq>m.seq) FROM messages m WHERE m.id=$1",
+        r => ((long, int)?)(r.GetInt64(0), r.GetInt32(1)), message).FirstOrDefault();
+    /// <summary>The newest messages whose text or file name has all these words, newest first.</summary>
+    public IReadOnlyList<ChatMessage> Find(IReadOnlyList<string> words, int most)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            // Compared here, not by SQLite, which only knows A to Z as upper and lower case.
+            _db.CreateFunction("has_words", (string? text, string? file) => words.All(w => ChatText.IndexOf(text, w) >= 0 || ChatText.IndexOf(file, w) >= 0));
+            return Read("SELECT body FROM messages WHERE has_words(json_extract(body,'$.Text'), json_extract(body,'$.FileName')) ORDER BY seq DESC LIMIT $1", r => From<ChatMessage>(r.GetString(0)), most);
+        }
+    }
     public int Count(string conversation) => Read("SELECT COUNT(*) FROM messages WHERE conversation=$1", r => r.GetInt32(0), conversation)[0];
     /// <summary>Every conversation with its unread count and newest message, newest first.</summary>
     public IReadOnlyList<(string Id, int Unread, ChatMessage Last)> Conversations() => Read("""
@@ -149,10 +172,21 @@ internal sealed class ChatStore : IDisposable
         SELECT body FROM messages WHERE json_extract(body,'$.FileName') IS NOT NULL AND (json_extract(body,'$.Incoming')=1 AND json_extract(body,'$.State')=0
         OR EXISTS(SELECT 1 FROM json_each(body,'$.To') t WHERE json_extract(t.value,'$.State')=0))
         """, r => From<ChatMessage>(r.GetString(0)));
-    public void Delete(string message) { Run("DELETE FROM links WHERE message=$1", message); Run("DELETE FROM messages WHERE id=$1", message); }
+    public void Delete(string message) { Run("DELETE FROM links WHERE message=$1", message); Run("DELETE FROM pins WHERE message=$1", message); Run("DELETE FROM messages WHERE id=$1", message); }
     /// <summary>Deleted text also leaves the write-ahead file, not only the database.</summary>
     public void Forget() => Read("PRAGMA wal_checkpoint(TRUNCATE)", r => 0);
     public IReadOnlyList<ChatMessage> All(string conversation) => Read("SELECT body FROM messages WHERE conversation=$1 ORDER BY seq", r => From<ChatMessage>(r.GetString(0)), conversation);
+
+    // ---- Groups and pins --------------------------------------------------------------------------------
+
+    public IReadOnlyList<ChatGroup> Groups() => Read("SELECT body FROM groups ORDER BY seq", r => From<ChatGroup>(r.GetString(0)));
+    public ChatGroup? Group(string id) => Read("SELECT body FROM groups WHERE id=$1", r => From<ChatGroup>(r.GetString(0)), id).FirstOrDefault();
+    public void Save(ChatGroup group) => Run("INSERT INTO groups(id, body) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET body=$2", group.Id, JsonSerializer.Serialize(group));
+
+    public void Pin(string message, bool pinned) => Run(pinned ? "INSERT OR IGNORE INTO pins(message) SELECT id FROM messages WHERE id=$1" : "DELETE FROM pins WHERE message=$1", message);
+    /// <summary>The pinned messages of a conversation, the last pinned first.</summary>
+    public IReadOnlyList<ChatMessage> Pinned(string conversation) =>
+        Read("SELECT m.body FROM pins p JOIN messages m ON m.id=p.message WHERE m.conversation=$1 ORDER BY p.seq DESC", r => From<ChatMessage>(r.GetString(0)), conversation);
 
     // ---- Waiting to go out, and seen before ------------------------------------------------------------
 

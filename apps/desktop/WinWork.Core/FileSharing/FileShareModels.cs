@@ -5,7 +5,12 @@ public sealed record FileOffer(string Id, string Name, long Size, string Sha256,
     string FromId = "", string FromName = "");
 
 /// <summary>A device that files can go to. <see cref="Chat"/> says whether its WorkOps has the chat; null when that isn't known yet.</summary>
-public sealed record FilePeer(string Id, string Name, string Platform, bool Online, bool? Chat = null);
+/// <param name="ChatVersion">Its <see cref="ChatEngine.Version"/>. 0 before version 2, and when it isn't known yet.</param>
+public sealed record FilePeer(string Id, string Name, string Platform, bool Online, bool? Chat = null, int ChatVersion = 0)
+{
+    /// <summary>It has a chat, but one without groups and replies.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasOldChat => Chat == true && ChatVersion < 2;
+}
 
 /// <summary>Something on a shelf. The file itself stays on its owner's disk until another device takes it.</summary>
 public sealed record ShelfEntry(string Id, string Name, long Size, bool IsFolder, DateTime AddedUtc, string OwnerId = "", string OwnerName = "");

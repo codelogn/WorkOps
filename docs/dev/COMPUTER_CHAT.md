@@ -10,13 +10,22 @@ and a history to [file sharing](FILE_SHARING.md) and has no transport of its own
 | `ChatStore` | `chat.db`, a SQLite file beside `files.json`; every change is on disk before it is confirmed |
 | `ChatModel` | The window without its drawing: open conversation, drafts, staged files |
 | `ChatText` | The words of both windows, and which files **Open** may open |
-| `ComputerChatWindow` | One per app, only draws |
+| `ChatPicture` | Reads the size and turn of a picture from its head, before anything is decoded |
+| `ComputerChatWindow`, `ChatGroupWindow`, `ChatPictures` | One of each per app; they only draw |
 
 ## Decisions
 
 - **A file in the chat is an ordinary transfer.** The message only holds its key (`FileJob.Batch`, or the job's id) and
   follows `FileEngine.Ended`. More than ten loose files at once share one batch, so they are one message.
-- **"All computers" is one copy per computer**, each with its own delivery. The sharing device doesn't know about groups.
+- **"All computers" and groups are one copy per computer**, each with its own delivery. The sharing device passes them on like any other.
+- **A group has no owner.** Every post of a group carries all of it: name, members, version, stamp. The higher version wins, then
+  the higher stamp, so all devices end up the same whatever the order. A change also goes out by itself, to those taken out too.
+  Whoever hears an older state sends the newer one back. The member list is the sender's: the others, without itself.
+- **Groups and older versions.** Unknown fields are ignored, and dropped when a version 1 device passes a post on, so there the message lands in
+  the chat with its sender. A change without a message is a `stopped` for a transfer that never was, which version 1 ignores.
+- **A quote holds its own text**, and the id its writer gave the message (`message`, kept as `Origin`), which is the same on every device.
+- **Pins and search are local.** Search reads the messages with a function of our own (case and accents), so there is no index to keep or to wipe.
+- **Previews** come from delivered or own files of five kinds, never from a link. Over 60 MB or 120 megapixels: none. Decoded small, in the background.
 - **Once and in order.** Posts leave one at a time per device, oldest first. The receiver stores a post, remembers its id
   (`seen`) and only then confirms it. Unconfirmed posts come again.
 - **Passing on.** A post between two paired devices waits in `passing` on the sharing device, in plain text, until it is
@@ -27,17 +36,21 @@ and a history to [file sharing](FILE_SHARING.md) and has no transport of its own
 
 ## Protocol
 
-All additions are optional fields and new routes, so versions can mix. A device that chats sends `chat: 1` in its poll;
+All additions are optional fields and new routes, so versions can mix. A device that chats sends `chat: 2` in its poll (1 before groups and replies);
 the answer then holds `chat: {posts, receipts}`. If either is missing, the other side is older: texts stay in the outbox, files go as before.
 
 | Route (`/api/files`) | |
 |---|---|
-| `chat/send` | One post `{id, toId, kind, sentUtc, toAll, text \| key, name, size, count, isFolder}` → `{delivered}`; false means kept for another device |
+| `chat/send` | One post `{id, toId, kind, sentUtc, toAll, text \| key, name, size, count, isFolder, group, message, quote}` → `{delivered}`; false means kept for another device |
 | `chat/taken` | `{posts, receipts, refused}`: stored, read, and refused because the sender is blocked |
 
 Kinds are `text`, `file` (that transfer belongs to the chat) and `stopped` (it won't come). An unknown kind shows as "needs a
 newer WorkOps". Who a post is from comes from the key, never from the post.
 
-Tests: `FileSharing/ChatTests.cs` (engines over real HTTPS, restarts, lost answers, older versions, blocking) and
+`group` is `{id, name, members: [{id, name}], version, stamp, left}`, `quote` is `{message, mine, fromId, fromName, text}`. A device's
+`chatVersion` stands beside it in the poll's answer, so the windows can say who can't show a group.
+
+Tests: `FileSharing/ChatTests.cs` (engines over real HTTPS, restarts, lost answers, older versions, blocking),
+`FileSharing/ChatGroupTests.cs` (groups, replies, pins, search, picture heads, a history of version 1) and
 `WorkOps.Mac.Tests/ComputerChatTests.cs` (whole workspaces and the Mac window). Not covered: the Windows window, real
 computers, sleep and wake, the clipboard and drag and drop of either system.
