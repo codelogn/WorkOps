@@ -25,6 +25,7 @@ Most buttons are symbols. Rest the mouse on one to see what it does.
 | Person with a plus | Beside the search box | Makes a new group |
 | Two people | Top of a group | Changes its name and who is in it, or leaves it |
 | Pencil | Top | Renames the computer, on this computer only |
+| Bell | Top | Mutes this chat, or unmutes it when the bell is struck through |
 | Struck-through circle | Top | Blocks the computer. While it is blocked, the button reads **Unblock** |
 | Red trash can | Top | Deletes the conversation here, after asking |
 | Two sheets | On a text | Copies it |
@@ -74,6 +75,21 @@ computer are shown, never anything from a link in a text. Pictures over 60 MB, a
   are only on this computer. Press one to go to its message.
 - **Search** (Ctrl+F, or ⌘F on the Mac) looks through every conversation on this computer, in texts and in the names of
   files. With several words it finds the messages that have all of them. Press a result to go there, and Esc to clear it.
+
+## Notifications and sounds
+
+- **The chat isn't in front:** a message or a received file shows a notification with a sound. On Windows, press it to open
+  the conversation. When many arrive close together, the first shows at once and the rest are gathered every 5 seconds.
+- **The chat is in front:** no notification. A message in the open conversation makes a soft sound, and one in another
+  conversation the usual one. Sending has a short sound of its own.
+- **Mute** (the bell at the top) silences one conversation. Its messages still arrive and count as unread.
+- **Sounds on** and **Notifications on**, below the computers, turn either off for the whole chat. All of this is for this
+  computer only, and a blocked computer never makes itself heard.
+- **Do not disturb and Focus:** Windows and macOS hold back the notifications themselves. On Windows the sounds stop too, also
+  while a game, film or presentation fills the screen. On the Mac the sound belongs to the notification, so it stops with it;
+  the soft sounds of the open chat still play.
+- **On the Mac**, macOS shows these notifications under **Script Editor**. Look there in **System Settings → Notifications** if
+  none appear. WorkOps puts the sound, **WorkOps Message**, in your Library's Sounds folder, because macOS plays it from there.
 
 ## Received files
 

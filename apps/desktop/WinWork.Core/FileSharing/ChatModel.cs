@@ -12,6 +12,8 @@ public sealed record ChatView(bool Enabled, string? Problem, IReadOnlyList<ChatC
     public IReadOnlyList<ChatPinned> Pinned { get; init; } = [];
     /// <summary>The message that what is being written answers.</summary>
     public (string Who, string Text)? ReplyTo { get; init; }
+    public bool Sounds { get; init; }
+    public bool Notifications { get; init; }
 }
 
 /// <summary>
@@ -43,16 +45,22 @@ public sealed class ChatModel(FileShareService files)
         if (Selected == null || contacts.All(c => c.Id != Selected))
             Selected = (contacts.FirstOrDefault(c => c.Unread > 0) ?? contacts.FirstOrDefault(c => !c.IsEveryone) ?? contacts.FirstOrDefault())?.Id;
         if (visible && Selected != null && contacts.Any(c => c.Id == Selected && c.Unread > 0)) { chat.MarkRead(Selected); contacts = chat.Contacts(around.Peers); }
+        files.Alerts.InSight = visible ? Selected ?? "" : null;
         var selected = contacts.FirstOrDefault(c => c.Id == Selected);
-        if (selected == null) return new(files.Enabled, null, contacts, null, files.Enabled ? files.StatusText : "", [], false, []);
+        if (selected == null) return new(files.Enabled, null, contacts, null, files.Enabled ? files.StatusText : "", [], false, []) { Sounds = files.Alerts.Sounds, Notifications = files.Alerts.Notifications };
         var (lines, earlier, later) = Now.At is { } at ? chat.LinesAround(selected.Id, around, at, Now.Before, Around) : (chat.Lines(selected.Id, around, Now.Shown), chat.Count(selected.Id) > Now.Shown, false);
         return new(files.Enabled, null, contacts, selected, files.Enabled ? ChatText.Status(selected, around) : "", lines, earlier, Now.Files.ToArray())
         {
-            HasLater = later, Focus = _focus, Pinned = chat.Pinned(selected.Id).Select(m => ChatText.Pinned(m, around)).ToArray(),
+            Sounds = files.Alerts.Sounds, Notifications = files.Alerts.Notifications, HasLater = later, Focus = _focus, Pinned = chat.Pinned(selected.Id).Select(m => ChatText.Pinned(m, around)).ToArray(),
             ReplyTo = Now.Reply is { } reply && chat.QuoteOf(reply) is { } quote ? ChatText.Quote(quote, around) : null
         };
     }
 
+    /// <summary>The window went behind another one or closed, so what arrives is no longer in sight.</summary>
+    public void Leave() => files.Alerts.InSight = null;
+    public Task SetSoundsAsync(bool on) => files.SetChatSoundsAsync(on);
+    public Task SetNotificationsAsync(bool on) => files.SetChatNotificationsAsync(on);
+    public void SetMuted(string conversation, bool muted) => Chat.Mute(conversation, muted);
     public void Select(string conversation) { if (Selected == conversation) return; if (Selected != null) ShowNewest(); Selected = conversation; }
     public void ShowEarlier() { if (Now.At == null) Now.Shown += Page; else Now.Before += Page; }
     public void ShowNewest() { Now.At = null; _focus = null; }
@@ -127,10 +135,10 @@ public sealed class ChatModel(FileShareService files)
         if (!files.Enabled) throw new InvalidOperationException(FileShareText.TurnOnFirst);
         var draft = Of(conversation); var to = files.PeersOf(conversation); var quote = draft.Reply is { } reply ? Chat.QuoteOf(reply) : null;
         ShowNewest(); // What was written belongs at the end, so that is what shows.
-        if (draft.Files.Count == 0 || !string.IsNullOrWhiteSpace(draft.Text)) { Chat.SendText(conversation, draft.Text, to, quote); draft.Text = ""; draft.Reply = null; quote = null; }
+        if (draft.Files.Count == 0 || !string.IsNullOrWhiteSpace(draft.Text)) { Chat.SendText(conversation, draft.Text, to, quote); draft.Text = ""; draft.Reply = null; quote = null; if (draft.Files.Count == 0) files.Alerts.WasSent(conversation); }
         if (draft.Files.Count == 0) return;
         var staged = draft.Files; draft.Files = []; // A second press while this runs mustn't send them twice.
-        try { await Chat.SendFilesAsync(conversation, staged, to, quote); draft.Reply = null; }
+        try { await Chat.SendFilesAsync(conversation, staged, to, quote); draft.Reply = null; files.Alerts.WasSent(conversation); }
         catch { draft.Files = [.. staged, .. draft.Files]; throw; }
     }
 

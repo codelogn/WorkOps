@@ -26,6 +26,7 @@ public partial class App : Application
 {
     private IHost? _host;
     private System.Windows.Threading.DispatcherTimer? _lanReminder;
+    private WinWork.Core.Services.WindowsChatAlerts? _chatAlerts;
     private System.Threading.Mutex? _singleInstanceMutex;
     private static bool _toastRegistrationAttempted;
     private WinWork.UI.Views.EdgeDockWindow? _edgeDockWindow;
@@ -1845,14 +1846,9 @@ public partial class App : Application
                         try
                         {
                             var files = _host.Services.GetRequiredService<WinWork.Core.FileSharing.FileShareService>();
-                            files.Engine.Arrived += arrival => Dispatcher.BeginInvoke(() => _host.Services.GetService<IToastService>()?.ShowReminder(
-                                WinWork.Core.FileSharing.FileShareText.Title, WinWork.Core.FileSharing.FileShareText.Arrival(arrival, files.Engine.ReceiveFolder)));
-                            // Not while the chat is in front: the message is already in sight there.
-                            if (files.Chat is { } chat) chat.Arrived += arrival => Dispatcher.BeginInvoke(() =>
-                            {
-                                if (!WinWork.UI.Views.ComputerChatWindow.IsInFront)
-                                    _host.Services.GetService<IToastService>()?.ShowReminder(arrival.FromName, WinWork.Core.FileSharing.ChatText.Notification(arrival));
-                            });
+                            _chatAlerts = new WinWork.Core.Services.WindowsChatAlerts(_host.Services.GetRequiredService<IToastService>());
+                            _chatAlerts.Pressed += conversation => Dispatcher.BeginInvoke(() => WinWork.UI.Views.ComputerChatWindow.Open(conversation));
+                            files.Alerts.Output = _chatAlerts;
                             await files.StartAsync();
                         }
                         catch (Exception ex) { FileLogger.Log($"File sharing start failed: {ex.Message}", Microsoft.Extensions.Logging.LogLevel.Error); }
@@ -2065,6 +2061,7 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        _chatAlerts?.Dispose();
         // Cleanup global hotkey service
         try
         {

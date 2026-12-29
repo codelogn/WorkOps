@@ -17,6 +17,7 @@ public sealed class FileShareService : IDisposable
     public const string ReceiveFolderKey = "PeerSync.Files.ReceiveFolder";
     public const string FolderEnabledKey = "PeerSync.Files.FolderEnabled";
     public const string FolderPathKey = "PeerSync.Files.FolderPath";
+    public const string ChatSoundsKey = "PeerSync.Chat.Sounds", ChatNotificationsKey = "PeerSync.Chat.Notifications";
     private static readonly TimeSpan LookEvery = TimeSpan.FromMinutes(1);
     private readonly FileSharePaths _paths;
     private readonly PeerSyncManager _manager;
@@ -47,6 +48,7 @@ public sealed class FileShareService : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ChatProblem = ex.Message; PeerSyncLog.Error("chat", "Starting the chat", ex); }
         Hub = new(Engine, chat: Chat);
         if (Chat != null) Chat.Changed += Raise;
+        Alerts = new(Engine, Chat);
         host.MapFiles = app => FileRoutes.Map(app, Hub, ctx => host.DeviceFor(ctx.Request.Headers["X-WorkOps-Api-Key"].ToString()));
         Engine.Changed += Raise; Hub.Changed += Raise;
         manager.DevicesChanged += Wake; manager.Pairing.Changed += Wake; client.StatusChanged += Wake;
@@ -56,6 +58,8 @@ public sealed class FileShareService : IDisposable
     /// <summary>The chat between the computers; null when its history can't be opened, and then <see cref="ChatProblem"/> says why.</summary>
     public ChatEngine? Chat { get; }
     public string? ChatProblem { get; }
+    /// <summary>The notifications and sounds of the chat, and of files that arrive without it.</summary>
+    public ChatAlerts Alerts { get; }
     internal FileHub Hub { get; }
     /// <summary>Raised (on any thread, often) when what a page shows has changed.</summary>
     public event Action? Changed;
@@ -76,6 +80,7 @@ public sealed class FileShareService : IDisposable
             var settings = scope.ServiceProvider.GetRequiredService<ISettingsService>();
             Enabled = await settings.GetSettingAsync<bool>(EnabledKey) ?? false;
             FolderEnabled = await settings.GetSettingAsync<bool>(FolderEnabledKey) ?? false;
+            Alerts.Sounds = await settings.GetSettingAsync<bool>(ChatSoundsKey) ?? true; Alerts.Notifications = await settings.GetSettingAsync<bool>(ChatNotificationsKey) ?? true;
             FolderPath = await settings.GetSettingAsync(FolderPathKey) is { Length: > 0 } folder ? folder : _paths.Folder;
             if (await settings.GetSettingAsync(ReceiveFolderKey) is { Length: > 0 } receive)
                 try { Engine.ReceiveFolder = receive; } catch (ArgumentException) { } // Falls back to Downloads.
@@ -234,6 +239,10 @@ public sealed class FileShareService : IDisposable
         if (!await scope.ServiceProvider.GetRequiredService<ISettingsService>().SetSettingAsync(key, value)) throw new IOException("The setting could not be saved.");
     }
 
+    /// <summary>Sounds and notifications of the whole chat, on this computer only.</summary>
+    public async Task SetChatSoundsAsync(bool on) { await SaveAsync(ChatSoundsKey, on ? "true" : "false"); Alerts.Sounds = on; Raise(); }
+    public async Task SetChatNotificationsAsync(bool on) { await SaveAsync(ChatNotificationsKey, on ? "true" : "false"); Alerts.Notifications = on; Raise(); }
+
     /// <summary>Lets paired devices send files here, and this one send to them.</summary>
     public async Task SetEnabledAsync(bool enabled)
     {
@@ -319,6 +328,6 @@ public sealed class FileShareService : IDisposable
         _closed.Cancel();
         // Off the UI thread, so a window's own work is never waited for while the app exits.
         Task.Run(async () => { if (_loop != null) await _loop.ConfigureAwait(false); if (_link != null) await _link.DisposeAsync().ConfigureAwait(false); }).Wait(TimeSpan.FromSeconds(5));
-        Hub.Dispose(); _folder?.Dispose(); Chat?.Dispose(); Engine.Dispose();
+        Alerts.Dispose(); Hub.Dispose(); _folder?.Dispose(); Chat?.Dispose(); Engine.Dispose();
     }
 }

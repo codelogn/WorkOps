@@ -88,6 +88,13 @@ public static class FileShareText
             : $"{Files(arrival.Paths.Count)} from {arrival.FromName} are in your {where} folder.";
     }
 
+    /// <summary>The same under the name of the one who sent them.</summary>
+    internal static string ArrivalInChat(IReadOnlyList<string> paths, string receiveFolder)
+    {
+        var where = Path.GetFileName(Path.TrimEndingDirectorySeparator(receiveFolder));
+        return paths.Count == 1 ? $"Sent {Path.GetFileName(paths[0])}. It is in your {where} folder." : $"Sent {Files(paths.Count)}. They are in your {where} folder.";
+    }
+
     /// <summary>The transfers to show, newest first. A folder sent at once is one line.</summary>
     public static IReadOnlyList<TransferLine> Lines(IReadOnlyList<FileJob> jobs, IReadOnlyList<FilePeer> peers) =>
         jobs.GroupBy(j => j.Batch ?? j.Id).OrderByDescending(g => g.Max(j => j.CreatedUtc)).Select(g => Line(g.Key, g.ToArray(), peers)).ToArray();

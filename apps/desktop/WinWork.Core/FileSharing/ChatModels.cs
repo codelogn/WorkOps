@@ -107,7 +107,7 @@ public sealed class ChatMessage
 
 /// <summary>A conversation in the list: a computer, a group, or all of them.</summary>
 /// <param name="LastBy">Who wrote <paramref name="Last"/>, in a group.</param>
-public sealed record ChatContact(string Id, string Name, bool Online, bool CanSend, int Unread, ChatMessage? Last, bool Blocked = false, ChatGroup? Group = null, string LastBy = "")
+public sealed record ChatContact(string Id, string Name, bool Online, bool CanSend, int Unread, ChatMessage? Last, bool Blocked = false, ChatGroup? Group = null, string LastBy = "", bool Muted = false)
 {
     public bool IsEveryone => Id == ChatEngine.Everyone;
 }
