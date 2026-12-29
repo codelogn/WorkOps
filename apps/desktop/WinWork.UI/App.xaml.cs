@@ -1557,7 +1557,8 @@ public partial class App : Application
                     // (registered in AddWinWorkUI), so no delegates are needed here.
                     await hotNavsTray.InitializeAsync(trayIcon, openHotNavsMgr, openHotclicksManager, openMainWindow, openGlobalSearch, openTools, openSettings, openTodaysLog, openLogsDirectory, ShowQuickNotes,
                         WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(WinWork.UI.Views.FileShareWindow.Open) : null,
-                        WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(WinWork.UI.Views.ComputerChatWindow.Open) : null);
+                        // A lambda, not the method itself: Open has an optional parameter, and BeginInvoke would call it without any and throw.
+                        WinWork.UI.Views.FileShareWindow.IsAvailable ? () => Dispatcher.BeginInvoke(() => WinWork.UI.Views.ComputerChatWindow.Open()) : null);
                     FileLogger.Log("SUCCESS: System tray service initialized successfully");
                 }
                 catch (Exception trayEx)
