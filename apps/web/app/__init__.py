@@ -1,12 +1,14 @@
 """WinWork Backend API - Flask Application Factory."""
 import os
 import logging
+import time
 from logging.handlers import RotatingFileHandler
 from flask import Flask
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from flask_migrate import Migrate
 from datetime import timedelta
+from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from .database import db
 from .config import Config
@@ -76,10 +78,22 @@ def create_app(config_class=None):
     
     # Create tables and seed admin user
     with app.app_context():
-        db.create_all()
+        _create_tables()
         _seed_admin_user(app)
     
     return app
+
+
+def _create_tables():
+    """Create missing tables. After an update all workers do this at once, and only one of them can win."""
+    for attempt in range(5):
+        try:
+            db.create_all()
+            return
+        except (OperationalError, ProgrammingError):
+            if attempt == 4:
+                raise
+            time.sleep(1)
 
 
 def _setup_logging(app):

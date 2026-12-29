@@ -33,6 +33,9 @@ Rules that must hold:
 - Off by default (`PeerSync.Files.Enabled`), and each device decides for itself. `PeerSync.*` settings never sync.
 - A file that can't be read is "unknown", never "deleted" (`FolderListing.Blind`). A folder without its marker
   (`.workops/folder.json`) is missing, never empty.
+- Deletions go out together. `FolderSync` waits `QuietTime` after the last file vanished and counts everything that went
+  within `OneDeletion`, also what an earlier run already passed on, against the limit for asking. A question that nobody
+  answered yet stays, even if the files left are fewer. The paired device decides, so that is the one that needs this version.
 
 Tests: `tests/WinWork.Core.Tests/FileSharing` (engine over real HTTPS) and `tests/WorkOps.Mac.Tests/FileShareTests.cs` (whole
 workspaces and the Mac window). Not covered: the Windows window, two real computers, sleep and wake.

@@ -595,7 +595,8 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 - **API URL** — remote server address
 - **Credentials** — username/password for JWT authentication
 - **Auto-sync interval** — how often to sync automatically
-- **Conflict resolution**: Keep Server, Keep Client, Merge, or Save as Copy
+- **Several PCs** can change items. See the [remote server guide](SYNC_USER_GUIDE.md)
+- **Conflict resolution** (Settings > Sync & Conflicts): Accept Server, Accept Local, or Save Server as Copy, which keeps both
 
 ### Interface — Animated Lighting Effect
 - **Settings > Interface > Animated lighting effect** — an optional animated glow around window borders. Off by default. Choose a style:

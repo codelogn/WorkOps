@@ -46,7 +46,8 @@ nothing is deleted.
 - **Deleted or replaced** files are kept for 30 days (at most 10 GB) in a hidden trash inside the folder. Press
   **Show deleted files**.
 - **Many files gone at once** (ten or more, and over half of the folder): WorkOps asks on the paired computer before it
-  deletes them on the other side.
+  deletes any of them on the other side. Files that disappear within 5 minutes of each other count together, and a
+  deletion is passed on 3 seconds after the last file went, so that a sync in the middle of it can't pass on a part.
 - **Folder missing**, for example on a drive that isn't connected: nothing is deleted anywhere.
 - Files that are open in another app are copied once they are closed.
 

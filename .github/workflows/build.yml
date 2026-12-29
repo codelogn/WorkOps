@@ -146,6 +146,27 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: dotnet test tests/WinWork.Portable.Tests/WinWork.Portable.Tests.csproj --verbosity minimal
 
+  # The remote server on its own, and two desktop libraries syncing through it.
+  remote-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the server
+        run: pip install -r apps/web/requirements.txt
+      - name: Test the server
+        working-directory: apps/web
+        run: python -m unittest discover -s tests
+      - name: Test syncing two PCs through the server
+        env:
+          WORKOPS_TEST_PYTHON: python
+        run: dotnet test tests/WinWork.Portable.Tests/WinWork.Portable.Tests.csproj --filter "FullyQualifiedName~RemoteServerTests" --verbosity minimal
+
   mac-app:
     runs-on: macos-latest
     strategy:

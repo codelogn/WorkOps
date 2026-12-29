@@ -12,6 +12,7 @@ from .component import ComponentType, ComponentInstance, InstanceVersion
 from .sync_metadata import SyncMetadata
 from .sync_lock import SyncLock
 from .sync_error_log import SyncErrorLog
+from .sync_library import SyncLibrary, SyncItem, SyncClientItem
 from .access_log import AccessLog
 
 __all__ = [
@@ -26,5 +27,6 @@ __all__ = [
     'ComponentType', 'ComponentInstance', 'InstanceVersion',
     'SyncMetadata',
     'SyncLock',
+    'SyncLibrary', 'SyncItem', 'SyncClientItem',
     'AccessLog',
 ]
