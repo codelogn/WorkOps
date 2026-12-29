@@ -20,7 +20,7 @@ public sealed class FileEngine : IDisposable
     private readonly Dictionary<string, string> _received = new(StringComparer.Ordinal); // Id → where it was saved.
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _preparing = new(1, 1);
-    private readonly List<(string From, string Path)> _arrivals = [];
+    private readonly List<(string From, string Path, string Key)> _arrivals = [];
     private readonly System.Threading.Timer _announce;
     private readonly System.Threading.Timer _save;
     private bool _dirty;
@@ -302,7 +302,7 @@ public sealed class FileEngine : IDisposable
         {
             _received[id] = path;
             foreach (var old in _received.Keys.Take(_received.Count - 10000).ToArray()) _received.Remove(old);
-            _arrivals.Add((job.PeerName, path));
+            _arrivals.Add((job.PeerName, path, job.Batch ?? job.Id));
         }
         Save();
         _announce.Change(1500, Timeout.Infinite);
@@ -350,14 +350,14 @@ public sealed class FileEngine : IDisposable
 
     private void Announce()
     {
-        (string From, string Path)[] arrived;
+        (string From, string Path, string Key)[] arrived;
         lock (_gate)
         {
             if (_arrivals.Count == 0) return;
             if (_jobs.Any(j => j.Incoming && j.State == FileJobState.Moving)) { _announce.Change(1500, Timeout.Infinite); return; }
             arrived = [.. _arrivals]; _arrivals.Clear();
         }
-        foreach (var group in arrived.GroupBy(a => a.From)) Arrived?.Invoke(new(group.Key, group.Select(a => a.Path).ToArray()));
+        foreach (var group in arrived.GroupBy(a => a.From)) Arrived?.Invoke(new(group.Key, group.Select(a => a.Path).ToArray()) { Keys = group.Select(a => a.Key).ToArray() });
     }
 
     // ---- Changes to a transfer -------------------------------------------------------------------------

@@ -96,13 +96,8 @@ public sealed class MacSession : IDisposable
             _ = Main.Run(name == SearchHotkey ? ShowSearchAsync : ShowNotesAsync));
         _workspace.PeerSync.StatusChanged += () => Dispatcher.UIThread.Post(() => _ = UpdateSyncStatusAsync());
         _workspace.PeerSync.Manager.Pairing.Changed += () => Dispatcher.UIThread.Post(ShowPairingQuestion);
-        _workspace.Files.Engine.Arrived += arrival => _notifications.ShowReminder(FileShareText.Title, FileShareText.Arrival(arrival, _workspace.Files.Engine.ReceiveFolder));
-        if (_workspace.Files.Chat is { } chat)
-        {
-            // Not while the chat is in front: the message is already in sight there.
-            chat.Arrived += arrival => Dispatcher.UIThread.Post(() => { if (_chat?.IsActive != true) _notifications.ShowReminder(arrival.FromName, ChatText.Notification(arrival)); });
-            chat.Changed += () => Dispatcher.UIThread.Post(ShowUnread);
-        }
+        _workspace.Files.Alerts.Output = new MacChatAlerts(_notifications, _process, Path.Combine(Path.GetDirectoryName(_workspace.DatabasePath)!, "chat-sounds"));
+        if (_workspace.Files.Chat is { } chat) chat.Changed += () => Dispatcher.UIThread.Post(ShowUnread);
         _syncClock.Tick += (_, _) => _ = UpdateSyncStatusAsync(); // Keeps "3 min ago" current.
         _workspace.Changed += OnWorkspaceChanged;
     }

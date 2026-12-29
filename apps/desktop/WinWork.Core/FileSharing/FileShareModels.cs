@@ -61,7 +61,11 @@ public sealed class FileJob
 public sealed record ShelfItem(string Id, string Path, string Name, long Size, bool IsFolder, DateTime AddedUtc);
 
 /// <summary>Files that arrived together, for one notification.</summary>
-public sealed record FileArrival(string FromName, IReadOnlyList<string> Paths);
+public sealed record FileArrival(string FromName, IReadOnlyList<string> Paths)
+{
+    /// <summary>The transfer each path came with.</summary>
+    internal IReadOnlyList<string> Keys { get; init; } = [];
+}
 
 /// <summary>The other device answered, but refused or could not do it. The message is shown as is.</summary>
 public class FileRefusedException(string message, bool gone = false) : IOException(message)

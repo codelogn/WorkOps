@@ -212,6 +212,52 @@ public sealed class ComputerChatTests : IDisposable
         }
         finally { window.Close(); }
     }
+    [AvaloniaFact]
+    public async Task Window_MutesOneChat_AndTurnsSoundsAndNotificationsOff()
+    {
+        await PairAsync(); var office = _mac.Files.Peers()[0]; var mac = _office.Files.Peers()[0]; var shown = new FakeProcess();
+        using var notifications = new Platform.MacNotifications(shown); _mac.Files.Alerts.Output = new Platform.MacChatAlerts(notifications, shown, Folder("sounds"), Folder("Library/Sounds"));
+        (string, string[])[] Told() { lock (shown.Calls) return shown.Calls.Select(c => (Path.GetFileName(c.Executable), c.Arguments)).ToArray(); }
+        void Write(string text) => _office.Files.Chat!.SendText(mac.Id, text, [mac]);
+
+        // No window: a notification, whose sound is in the folder where macOS looks for it.
+        Write("Backup finished"); await Until(() => Told().Length == 1, "a notification");
+        Assert.Equal("osascript", Told()[0].Item1); Assert.EndsWith("sound name (item 3 of argv)\nend run", Told()[0].Item2[1]);
+        Assert.Equal(["Host", "Backup finished", "WorkOps Message"], Told()[0].Item2[2..]); Assert.True(File.Exists(Folder("Library/Sounds/WorkOps Message.wav")));
+
+        var window = new ComputerChatWindow(_mac.Files, _ => Task.CompletedTask, _ => Task.CompletedTask); window.ApplyAppearance(await _mac.ReadPreferencesAsync()); window.Show(); window.Activate();
+        try
+        {
+            Settle(window); Settle(window); Assert.Equal(office.Id, _mac.Files.Alerts.InSight); shown.Calls.Clear();
+            Write("In sight"); await Until(() => Told().Length == 1, "a sound"); Assert.Equal(("afplay", Folder("sounds/InChat.wav")), (Told()[0].Item1, Told()[0].Item2[0]));
+            shown.Calls.Clear(); var input = window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "ChatInput"); input.Focus(); window.KeyTextInput("Thanks"); await window.SendAsync();
+            Assert.EndsWith("Sent.wav", Told().Single().Item2[0]);
+
+            shown.Calls.Clear(); Settle(window); Press(window, "Mute Host"); Settle(window); Assert.Contains(window.GetLogicalDescendants().OfType<Button>().Select(Label), l => l == "Host, connected, muted");
+            Save(window, "computer-chat-muted.png");
+            var before = _mac.Files.Chat!.Count(office.Id); Write("Nobody hears this"); await Until(() => _mac.Files.Chat!.Count(office.Id) > before, "the text"); Assert.Empty(Told());
+            Press(window, "Unmute Host"); Settle(window); Assert.False(_mac.Files.Chat!.IsMuted(office.Id));
+
+            Press(window, ChatText.SoundsOn); await Until(() => !_mac.Files.Alerts.Sounds, "sounds to be off"); Press(window, ChatText.NotificationsOn); await Until(() => !_mac.Files.Alerts.Notifications, "notifications to be off"); Settle(window);
+            Assert.Empty(Told()); Press(window, ChatText.SoundsOff); await Until(() => Told().Length == 1, "a sample"); Assert.EndsWith("Message.wav", Told()[0].Item2[0]); // Turned on again, it can be heard.
+            Settle(window); Press(window, ChatText.SoundsOn); await Until(() => !_mac.Files.Alerts.Sounds, "sounds to be off");
+        }
+        finally { window.Close(); }
+        Assert.Null(_mac.Files.Alerts.InSight);
+        // Kept for the next start.
+        _mac.Files.Dispose(); using var again = new MacWorkspace(Folder("mac.db"), _process); await again.InitializeAsync(); await again.Files.StartAsync();
+        Assert.False(again.Files.Alerts.Sounds); Assert.False(again.Files.Alerts.Notifications);
+    }
+
+    [Fact]
+    public void Notification_WithoutItsSound_WhenTheFolderCannotBeWritten()
+    {
+        var process = new FakeProcess(); using var notifications = new Platform.MacNotifications(process); File.WriteAllText(Folder("taken"), "");
+        var alerts = new Platform.MacChatAlerts(notifications, process, Folder("taken"), Folder("taken"));
+        alerts.Show(new("pc", "PC", "it's \"done\"", true)); alerts.Play(ChatSound.Sent); alerts.ShowFiles("Share files", "a.txt");
+        Assert.Equal(2, process.Calls.Count); Assert.Equal(["PC", "it's \"done\""], process.Calls[0].Arguments[2..]); Assert.DoesNotContain("sound", process.Calls[0].Arguments[1]);
+    }
+
     private static bool Select(ChatModel model, string conversation) { model.Select(conversation); return true; }
 
     [Fact]

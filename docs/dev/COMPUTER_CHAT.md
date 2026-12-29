@@ -10,6 +10,7 @@ and a history to [file sharing](FILE_SHARING.md) and has no transport of its own
 | `ChatStore` | `chat.db`, a SQLite file beside `files.json`; every change is on disk before it is confirmed |
 | `ChatModel` | The window without its drawing: open conversation, drafts, staged files |
 | `ChatText` | The words of both windows, and which files **Open** may open |
+| `ChatAlerts` | Decides what gets a notification or a sound. `IChatAlertOutput` shows and plays: `WindowsChatAlerts`, `MacChatAlerts` |
 | `ChatPicture` | Reads the size and turn of a picture from its head, before anything is decoded |
 | `ComputerChatWindow`, `ChatGroupWindow`, `ChatPictures` | One of each per app; they only draw |
 
@@ -34,6 +35,13 @@ and a history to [file sharing](FILE_SHARING.md) and has no transport of its own
 - **Blocking** is a table on the blocking device, checked where posts and files come in. The refusal goes back as an error.
 - **History doesn't sync** and isn't in library backups: only computers in a conversation have it.
 
+- **Notifications** are gathered: the first at once, the rest every 5 seconds, one sound for all. Files are told from `FileEngine.Arrived`, under
+  their conversation when a message holds their key. `ChatAlerts.InSight` is the conversation in the active window.
+- **Quiet modes.** On Windows the toast is silent and the sound is ours, after asking `SHQueryUserNotificationState` and, for Do not disturb, an
+  undocumented WNF state; without that state the sound plays. macOS gives no answer to an app without a permission of its own, so there the
+  notification names the sound and macOS plays it, which needs the file in `~/Library/Sounds`.
+- **Sounds** come from `scripts/make-chat-sounds.py`: sine waves, no samples, part of WorkOps like its code.
+
 ## Protocol
 
 All additions are optional fields and new routes, so versions can mix. A device that chats sends `chat: 2` in its poll (1 before groups and replies);
@@ -51,6 +59,6 @@ newer WorkOps". Who a post is from comes from the key, never from the post.
 `chatVersion` stands beside it in the poll's answer, so the windows can say who can't show a group.
 
 Tests: `FileSharing/ChatTests.cs` (engines over real HTTPS, restarts, lost answers, older versions, blocking),
-`FileSharing/ChatGroupTests.cs` (groups, replies, pins, search, picture heads, a history of version 1) and
-`WorkOps.Mac.Tests/ComputerChatTests.cs` (whole workspaces and the Mac window). Not covered: the Windows window, real
+`FileSharing/ChatAlertsTests.cs` (what is told, gathered, muted), `FileSharing/ChatGroupTests.cs` (groups, replies, pins, search, picture heads, a history of version 1) and
+`WorkOps.Mac.Tests/ComputerChatTests.cs` (whole workspaces and the Mac window). Not covered: the Windows window, toasts and Do not disturb on Windows, how the sounds play, real
 computers, sleep and wake, the clipboard and drag and drop of either system.

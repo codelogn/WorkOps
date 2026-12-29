@@ -42,7 +42,7 @@ public sealed class ComputerChatWindow : Window
         _hits = new() { Visibility = Visibility.Collapsed }, _pins = new();
     private readonly TextBlock _name = Words("", 20, bold: true), _state = Words("", 13, Soft), _empty = Words("", 14, Soft), _message = Words("", 13, Soft);
     private readonly TextBlock _answerWho = Words("", 12, bold: true), _answerText = OneLine("", 12);
-    private readonly Button _rename, _edit, _block, _delete, _earlier, _newest, _clear;
+    private readonly Button _rename, _edit, _mute, _block, _delete, _earlier, _newest, _clear, _sounds, _notifications;
     private readonly Border _pinned, _answer;
     private readonly TextBox _search = new() { FontSize = 13, Padding = new Thickness(8, 7, 26, 7), Foreground = Brushes.White, CaretBrush = Brushes.White, BorderBrush = Edge, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _searchHint = Words("Search", 13, Soft);
@@ -58,16 +58,14 @@ public sealed class ComputerChatWindow : Window
     private readonly Dictionary<string, ContactRow> _rows = [];
     private readonly Dictionary<string, Bubble> _bubbles = [];
 
-    /// <summary>True while the window is in front: what arrives is in sight, so it needs no notification.</summary>
-    public static bool IsInFront => _open?.IsActive == true;
-
-    /// <summary>Opens the window, or brings it to the front.</summary>
-    public static void Open()
+    /// <summary>Opens the window, or brings it to the front, with this conversation if there is one.</summary>
+    public static void Open(string? conversation = null)
     {
         if (FileShareWindow.Service is not { } files) return;
         if (_open == null) { _open = new(files); _open.Closed += (_, _) => _open = null; _open.Show(); }
         if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal;
         _open.Activate();
+        if (conversation != null) { _open._model.Select(conversation); _open.Draw(); _open._input.Focus(); }
     }
 
     private ComputerChatWindow(FileShareService files)
@@ -85,6 +83,7 @@ public sealed class ComputerChatWindow : Window
             return Task.CompletedTask;
         }, ChatIcons.Rename);
         _edit = Act(ChatText.EditGroup, () => { if (_view?.Selected?.Group is { } group) ChatGroupWindow.Change(this, _model, group); return Task.CompletedTask; }, ChatIcons.Group);
+        _mute = Act(ChatText.Mute, () => { if (_view?.Selected is { } c) _model.SetMuted(c.Id, !c.Muted); return Task.CompletedTask; }, ChatIcons.Bell);
         _block = Act(ChatText.Block, () => { if (_view?.Selected is { } c) _model.SetBlocked(c.Id, !c.Blocked); return Task.CompletedTask; }, ChatIcons.Block);
         _delete = Act(ChatText.Delete, () =>
         {
@@ -105,10 +104,14 @@ public sealed class ComputerChatWindow : Window
         var find = new Grid(); find.Children.Add(_search); find.Children.Add(_searchHint); find.Children.Add(_clear);
         var tools = new DockPanel { Margin = new Thickness(0, 0, 0, 12) }; DockPanel.SetDock(group, Dock.Right); tools.Children.Add(group); tools.Children.Add(find);
         var list = new StackPanel(); list.Children.Add(_contacts); list.Children.Add(_hits);
-        var side = new DockPanel(); DockPanel.SetDock(tools, Dock.Top); side.Children.Add(tools); side.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        // Below the computers: sounds and notifications of the whole chat. The words say how it is now.
+        _sounds = Act(ChatText.SoundsOn, async () => { var on = _view?.Sounds != true; await _model.SetSoundsAsync(on); if (on) _files.Alerts.Output?.Play(ChatSound.Message); }, ChatIcons.Sound, words: true, small: true);
+        _notifications = Act(ChatText.NotificationsOn, () => _model.SetNotificationsAsync(_view?.Notifications != true), ChatIcons.Bell, words: true, small: true);
+        var alerts = new StackPanel { Margin = new Thickness(0, 12, 0, 0) }; foreach (var button in new[] { _sounds, _notifications }) { button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 0, 0, 6); alerts.Children.Add(button); }
+        var side = new DockPanel(); DockPanel.SetDock(alerts, Dock.Bottom); side.Children.Add(alerts); DockPanel.SetDock(tools, Dock.Top); side.Children.Add(tools); side.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var left = new Border { Width = 240, Padding = new Thickness(12, 16, 12, 16), Background = Side, BorderBrush = Edge, BorderThickness = new Thickness(0, 0, 1, 0), CornerRadius = new CornerRadius(0, 0, 0, 7), Child = side };
         // Right: who, the messages, and what is being written.
-        var buttons = Row(_edit, _rename, _block, _delete); buttons.VerticalAlignment = VerticalAlignment.Top;
+        var buttons = Row(_edit, _rename, _mute, _block, _delete); buttons.VerticalAlignment = VerticalAlignment.Top;
         var who = new StackPanel { Margin = new Thickness(0, 0, 12, 0) }; who.Children.Add(_name); who.Children.Add(_state);
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(buttons, Dock.Right); head.Children.Add(buttons); head.Children.Add(who);
@@ -164,10 +167,10 @@ public sealed class ComputerChatWindow : Window
         _on.Click += async (_, _) => { var on = _on.IsChecked == true; await Run(() => Task.Run(() => _files.SetEnabledAsync(on))); };
         _files.Changed += OnChanged;
         _redraw.Tick += (_, _) => { if (_changed || _view?.Selected?.Unread > 0 && IsActive) Draw(); };
-        Activated += (_, _) => _changed = true;
+        Activated += (_, _) => _changed = true; Deactivated += (_, _) => _model.Leave();
         Say("");
         Loaded += (_, _) => { _redraw.Start(); _input.Focus(); };
-        Closed += (_, _) => { _redraw.Stop(); _look.Stop(); _files.Changed -= OnChanged; };
+        Closed += (_, _) => { _model.Leave(); _redraw.Stop(); _look.Stop(); _files.Changed -= OnChanged; };
         Draw();
     }
     private void OnChanged() => _changed = true;
@@ -267,6 +270,7 @@ public sealed class ComputerChatWindow : Window
             DrawContacts(view);
             _name.Text = view.Selected?.Name ?? ChatText.Title; _state.Text = view.Problem ?? view.Status;
             Show(_rename, view.Selected is { IsEveryone: false, Group: null }); Show(_edit, view.Selected?.Group is { Left: false }); Show(_delete, view.Selected is { } s && (s.Last != null || s.Group is { Left: true }));
+            Show(_mute, view.Selected is { Blocked: false }); DrawAlerts(view);
             Show(_block, view.Selected is { IsEveryone: false, Group: null } c && (c.CanSend || c.Blocked));
             if (view.Selected is { } about) DrawHead(about);
             Show(_composer, view.CanWrite); Show(_turnOn, !view.Enabled && view.Problem == null); _on.IsChecked = view.Enabled;
@@ -323,8 +327,17 @@ public sealed class ComputerChatWindow : Window
     {
         var block = (about.Blocked ? ChatText.Unblock : ChatText.Block) + " " + about.Name;
         if (_block.ToolTip as string != block) { Dress(_block, about.Blocked ? ChatText.Unblock : null, ChatIcons.Block, 18); Name(_block, block); }
+        var mute = (about.Muted ? ChatText.Unmute : ChatText.Mute) + " " + about.Name;
+        if (_mute.ToolTip as string != mute) { Dress(_mute, null, about.Muted ? ChatIcons.BellOff : ChatIcons.Bell, 18); Name(_mute, mute); }
         if (_edit.ToolTip as string != ChatText.EditGroup + " " + about.Name) Name(_edit, ChatText.EditGroup + " " + about.Name);
         if (_rename.ToolTip as string != ChatText.Rename + " " + about.Name) Name(_rename, ChatText.Rename + " " + about.Name);
+    }
+
+    private void DrawAlerts(ChatView view)
+    {
+        void Set(Button button, string words, string icon) { if (AutomationProperties.GetName(button) == words && button.Tag != null) return; button.Tag = icon; Dress(button, words, icon, 14); Name(button, words); }
+        Set(_sounds, view.Sounds ? ChatText.SoundsOn : ChatText.SoundsOff, view.Sounds ? ChatIcons.Sound : ChatIcons.SoundOff);
+        Set(_notifications, view.Notifications ? ChatText.NotificationsOn : ChatText.NotificationsOff, view.Notifications ? ChatIcons.Bell : ChatIcons.BellOff);
     }
 
     private void DrawContacts(ChatView view)
@@ -422,7 +435,7 @@ public sealed class ComputerChatWindow : Window
     {
         private readonly Border _dot = new() { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2.5, 0, 11.5, 0) };
         private readonly TextBlock _name = new() { FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis }, _last = new() { FontSize = 12, Foreground = Soft, TextTrimming = TextTrimming.CharacterEllipsis };
-        private readonly Viewbox _people = Symbol(ChatIcons.Group, 14, Off);
+        private readonly Viewbox _people = Symbol(ChatIcons.Group, 14, Off), _silent = Symbol(ChatIcons.BellOff, 13, Soft);
         private readonly TextBlock _count = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
         private readonly Border _badge;
         private readonly Button _button;
@@ -432,7 +445,8 @@ public sealed class ComputerChatWindow : Window
             var words = new StackPanel(); words.Children.Add(_name); words.Children.Add(_last);
             _people.Margin = new Thickness(0, 0, 9, 0);
             var inside = new DockPanel(); DockPanel.SetDock(_dot, Dock.Left); DockPanel.SetDock(_people, Dock.Left); DockPanel.SetDock(_badge, Dock.Right);
-            inside.Children.Add(_dot); inside.Children.Add(_people); inside.Children.Add(_badge); inside.Children.Add(words);
+            _silent.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(_silent, Dock.Right);
+            inside.Children.Add(_dot); inside.Children.Add(_people); inside.Children.Add(_badge); inside.Children.Add(_silent); inside.Children.Add(words);
             _button = Flat(inside, pick, new Thickness(10, 8, 10, 8));
             CornerRadius = new CornerRadius(8); Margin = new Thickness(0, 0, 0, 4); Child = _button;
         }
@@ -441,10 +455,10 @@ public sealed class ComputerChatWindow : Window
             _name.Text = contact.Name; _last.Text = contact.Blocked ? "Blocked" : ChatText.Preview(contact); Show(_last, _last.Text.Length > 0);
             _dot.Background = contact.Blocked ? Bad : contact.Online ? Good : Off; Show(_dot, contact.Group == null); Show(_people, contact.Group != null);
             ((System.Windows.Shapes.Path)((Canvas)_people.Child).Children[0]).Stroke = _dot.Background;
-            _count.Text = contact.Unread > 99 ? "99+" : contact.Unread.ToString(); Show(_badge, contact.Unread > 0);
+            _count.Text = contact.Unread > 99 ? "99+" : contact.Unread.ToString(); Show(_badge, contact.Unread > 0); Show(_silent, contact.Muted);
             Background = chosen ? Chosen : Brushes.Transparent;
             var state = (contact.Group != null ? "group, " : "") + (contact.Blocked ? "blocked" : contact.Online ? "connected" : "not connected");
-            AutomationProperties.SetName(_button, $"{contact.Name}, {state}" + (contact.Unread > 0 ? $", {contact.Unread} unread" : "")); _button.ToolTip = $"{contact.Name}: {state}";
+            AutomationProperties.SetName(_button, $"{contact.Name}, {state}" + (contact.Muted ? ", muted" : "") + (contact.Unread > 0 ? $", {contact.Unread} unread" : "")); _button.ToolTip = $"{contact.Name}: {state}";
         }
     }
 

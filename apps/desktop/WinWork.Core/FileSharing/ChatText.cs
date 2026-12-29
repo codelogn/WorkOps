@@ -47,6 +47,7 @@ public static class ChatText
     public const string SendButton = "Send", SendFiles = "Send files", SendFolder = "Send a folder", Rename = "Rename", Delete = "Delete this conversation", Copy = "Copy", Open = "Open", Stop = "Stop";
     public const string NewGroup = "New group", EditGroup = "Change the group", LeaveGroup = "Leave the group", Reply = "Reply", Pin = "Pin at the top", Unpin = "Unpin", Search = "Search messages and files",
         ClearSearch = "Clear the search", CancelReply = "Don't reply to this", Newest = "Go to the newest messages";
+    public const string Mute = "Mute", Unmute = "Unmute", SoundsOn = "Sounds on", SoundsOff = "Sounds off", NotificationsOn = "Notifications on", NotificationsOff = "Notifications off";
     public const string GroupHint = "Pick the computers. Every one of them sees the group's messages, and can change its name and who is in it.";
     public const string PickTwo = "Pick at least two other computers for a group.", PickOne = "Pick at least one other computer, or leave the group.";
     public const string TooFew = "A group needs at least two other computers. Pair another one in Settings → LAN sync.";

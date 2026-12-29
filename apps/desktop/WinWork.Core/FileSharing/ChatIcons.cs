@@ -54,7 +54,14 @@ public static class ChatIcons
     public const string Reply = "M9 14 L4 9 L9 4 M20 20 v-7 a4 4 0 0 0 -4 -4 H4";
     /// <summary>A bookmark; Feather has no pushpin.</summary>
     public const string Pin = "M19 21 L12 16 L5 21 V5 a2 2 0 0 1 2 -2 h10 a2 2 0 0 1 2 2 Z";
+    /// <summary>A bell, for a chat that tells about its messages.</summary>
+    public const string Bell = "M18 8 A6 6 0 0 0 6 8 c0 7 -3 9 -3 9 h18 c0 0 -3 -2 -3 -9 M13.73 21 a2 2 0 0 1 -3.46 0";
+    /// <summary>A bell struck through.</summary>
+    public const string BellOff = "M13.73 21 a2 2 0 0 1 -3.46 0 M18.63 13 A17.89 17.89 0 0 1 18 8 M6.26 6.26 A5.86 5.86 0 0 0 6 8 c0 7 -3 9 -3 9 h14 M18 8 a6 6 0 0 0 -9.33 -5 M1 1 L23 23";
+    /// <summary>A loudspeaker.</summary>
+    public const string Sound = "M11 5 L6 9 H2 V15 H6 L11 19 Z M19.07 4.93 a10 10 0 0 1 0 14.14 M15.54 8.46 a5 5 0 0 1 0 7.07";
+    public const string SoundOff = "M11 5 L6 9 H2 V15 H6 L11 19 Z M23 9 L17 15 M17 9 L23 15";
     public const string Close = "M18 6 L6 18 M6 6 L18 18";
 
-    public static IReadOnlyList<string> All { get; } = [Send, Paperclip, Folder, FolderPlus, Copy, Open, Stop, Again, Rename, Block, Delete, Group, GroupPlus, Reply, Pin, Close];
+    public static IReadOnlyList<string> All { get; } = [Send, Paperclip, Folder, FolderPlus, Copy, Open, Stop, Again, Rename, Block, Delete, Group, GroupPlus, Reply, Pin, Bell, BellOff, Sound, SoundOff, Close];
 }

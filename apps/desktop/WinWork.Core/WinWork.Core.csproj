@@ -15,6 +15,11 @@
     <PackageReference Condition="$(TargetFramework.Contains('-windows'))" Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
 
+  <!-- Made by scripts/make-chat-sounds.py. -->
+  <ItemGroup>
+    <EmbeddedResource Include="FileSharing/Sounds/*.wav" LogicalName="chat-sounds/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
@@ -44,6 +49,7 @@
     <Compile Remove="Services/HotclicksTrayService.cs" />
     <Compile Remove="Services/UnifiedTrayService.cs" />
     <Compile Remove="Services/ToastService.cs" />
+    <Compile Remove="Services/WindowsChatAlerts.cs" />
     <Compile Remove="Services/ConPtySessionService.cs" />
     <Compile Remove="Services/ExternalTerminalLauncher.cs" />
     <Compile Remove="Services/SshSessionLauncher.cs" />

@@ -22,19 +22,21 @@ public sealed class ChatEngine : IDisposable
     private readonly ChatStore _store;
     private readonly Dictionary<string, int> _arrived = new(StringComparer.Ordinal); // Files of a folder that came in so far.
     private readonly object _counting = new();
-    private volatile HashSet<string> _blocked; // Replaced whole, never changed.
+    private volatile HashSet<string> _blocked, _muted; // Replaced whole, never changed.
 
     public ChatEngine(FileEngine files)
     {
         _files = files; _store = new(Path.Combine(files.Paths.Data, "chat.db"));
-        _blocked = [.. _store.Blocked()]; files.IsBlocked = IsBlocked;
+        _blocked = [.. _store.Blocked()]; _muted = [.. _store.Muted()]; files.IsBlocked = IsBlocked;
         files.Ended += OnEnded; files.Renewed += OnRenewed;
     }
 
     /// <summary>Raised (on any thread) when something a page shows has changed.</summary>
     public event Action? Changed;
-    /// <summary>Raised for a new text, for a notification. A file is announced by <see cref="FileEngine.Arrived"/> once it is there.</summary>
+    /// <summary>Raised for a new text. A file is announced by <see cref="FileEngine.Arrived"/> once it is there. <see cref="ChatAlerts"/> makes notifications of both.</summary>
     public event Action<ChatArrival>? Arrived;
+    /// <summary>Raised when the unread messages of a conversation were seen.</summary>
+    internal event Action<string>? WasRead;
     internal event Action? WorkAdded;
     /// <summary>The device everything goes through, or null when this is that device.</summary>
     internal string? HostId { get; private set; }
@@ -75,7 +77,7 @@ public sealed class ChatEngine : IDisposable
     {
         var talks = _store.Conversations().ToDictionary(t => t.Id); var names = _store.Names();
         ChatContact Make(string id, string name, bool online, bool canSend) =>
-            talks.Remove(id, out var talk) ? new(id, name, online, canSend, talk.Unread, talk.Last, IsBlocked(id)) : new(id, name, online, canSend, 0, null, IsBlocked(id));
+            talks.Remove(id, out var talk) ? new(id, name, online, canSend, talk.Unread, talk.Last, IsBlocked(id), Muted: IsMuted(id)) : new(id, name, online, canSend, 0, null, IsBlocked(id), Muted: IsMuted(id));
         var contacts = new List<ChatContact>();
         if (peers.Count > 1 || talks.ContainsKey(Everyone)) contacts.Add(Make(Everyone, ChatText.Everyone, peers.Any(p => p.Online), peers.Any(p => !IsBlocked(p.Id))));
         string By(ChatMessage? last) => last is not { Incoming: true } ? "" : names.TryGetValue(last.FromId, out var given) && given.Given ? given.Name : last.FromName;
@@ -104,7 +106,17 @@ public sealed class ChatEngine : IDisposable
         _store.Name(id, name.Length == 0 ? null : name); Changed?.Invoke();
     }
 
-    public void MarkRead(string conversation) { if (_store.MarkRead(conversation)) Changed?.Invoke(); }
+    public void MarkRead(string conversation) { if (_store.MarkRead(conversation)) { Changed?.Invoke(); WasRead?.Invoke(conversation); } }
+    internal int UnreadIn(string conversation) => _store.Unread(conversation);
+
+    /// <summary>A muted conversation gets its messages without a notification or a sound, on this computer only.</summary>
+    public bool IsMuted(string conversation) => _muted.Contains(conversation);
+    public void Mute(string conversation, bool muted) { _store.Mute(conversation, muted); _muted = [.. _store.Muted()]; Changed?.Invoke(); }
+
+    /// <summary>The message that a received file belongs to, or null when it came without the chat.</summary>
+    internal ChatMessage? IncomingFile(string key) => _store.MessageFor(key) is { Incoming: true, IsFile: true } message ? message : null;
+    /// <summary>Who wrote a message, and in which group.</summary>
+    internal string Writer(ChatMessage message) => NameOf(message.FromId, message.FromName) + (Group(message.Conversation) is { } group ? " in " + group.Name : "");
 
     // ---- Groups -----------------------------------------------------------------------------------------
 
@@ -531,7 +543,7 @@ public sealed class ChatEngine : IDisposable
     {
         post = Check(post);
         if (IsBlocked(post.FromId)) throw new PeerBlockedException(FileEngine.Blocked);
-        ChatMessage? added = null; string? changed = null, group = null; var toTell = false;
+        ChatMessage? added = null; string? changed = null; var toTell = false;
         _store.Together(() =>
         {
             if (!_store.SeeFirst(post.Id)) return;
@@ -545,7 +557,7 @@ public sealed class ChatEngine : IDisposable
                 return;
             }
             if (known != null) { known.State = ChatState.Waiting; known.Error = null; _store.Save(known); changed = known.Id; return; } // The rest of a folder comes after all.
-            var its = post.Group is { } info ? _store.Group(info.Id) : null; group = its?.Name;
+            var its = post.Group is { } info ? _store.Group(info.Id) : null;
             added = new()
             {
                 Id = post.Id, Conversation = its?.Conversation ?? (post.ToAll ? Everyone : post.FromId), Origin = post.Message, Quote = Turned(post), Incoming = true, FromId = post.FromId, FromName = post.FromName, SentUtc = post.SentUtc,
@@ -555,7 +567,7 @@ public sealed class ChatEngine : IDisposable
         });
         if ((added is { IsFile: true } ? added.Id : changed) is { } file) Refresh(file); // It may have been quicker than its message.
         Changed?.Invoke(); if (toTell) WorkAdded?.Invoke();
-        if (added is { Text: { } text }) Arrived?.Invoke(new(added.Conversation, NameOf(added.FromId, added.FromName) + (group == null ? "" : " in " + group), text));
+        if (added is { Text: { } text }) Arrived?.Invoke(new(added.Conversation, Writer(added), text));
     }
 
     /// <summary>A quote as seen from this computer: what the sender calls its own isn't, and what was written here is.</summary>

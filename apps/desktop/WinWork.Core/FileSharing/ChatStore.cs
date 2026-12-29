@@ -52,6 +52,7 @@ internal sealed class ChatStore : IDisposable
                 CREATE TABLE IF NOT EXISTS seen(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE);
                 CREATE TABLE IF NOT EXISTS names(peer TEXT PRIMARY KEY, name TEXT NOT NULL, given INTEGER NOT NULL) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS blocked(peer TEXT PRIMARY KEY) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS muted(conversation TEXT PRIMARY KEY) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS groups(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, body TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS pins(seq INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL UNIQUE);
                 """;
@@ -166,6 +167,7 @@ internal sealed class ChatStore : IDisposable
         FROM (SELECT conversation, MAX(seq) AS last FROM messages GROUP BY conversation) c JOIN messages m ON m.seq=c.last ORDER BY c.last DESC
         """, r => (r.GetString(0), r.GetInt32(1), From<ChatMessage>(r.GetString(2))));
     public int Unread() => Read("SELECT COUNT(*) FROM messages WHERE unread=1", r => r.GetInt32(0))[0];
+    public int Unread(string conversation) => Read("SELECT COUNT(*) FROM messages WHERE conversation=$1 AND unread=1", r => r.GetInt32(0), conversation)[0];
     public bool MarkRead(string conversation) => Run("UPDATE messages SET unread=0 WHERE conversation=$1 AND unread=1", conversation) > 0;
     /// <summary>File messages that weren't finished when they were last saved.</summary>
     public IReadOnlyList<ChatMessage> UnfinishedFiles() => Read("""
@@ -219,6 +221,9 @@ internal sealed class ChatStore : IDisposable
 
     public IReadOnlyList<string> Blocked() => Read("SELECT peer FROM blocked", r => r.GetString(0));
     public void Block(string peer, bool blocked) => Run(blocked ? "INSERT OR IGNORE INTO blocked(peer) VALUES($1)" : "DELETE FROM blocked WHERE peer=$1", peer);
+
+    public IReadOnlyList<string> Muted() => Read("SELECT conversation FROM muted", r => r.GetString(0));
+    public void Mute(string conversation, bool muted) => Run(muted ? "INSERT OR IGNORE INTO muted(conversation) VALUES($1)" : "DELETE FROM muted WHERE conversation=$1", conversation);
 
     // ---- What the sharing device passes on -------------------------------------------------------------
 
