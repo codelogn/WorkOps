@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -45,7 +46,9 @@ public sealed class ComputerChatTests : IDisposable
         await Until(() => _mac.Files.Peers().Any(p => p.Online) && _office.Files.Peers().Any(p => p.Online), "both to connect");
     }
 
-    private static Button Button(Control window, string label) => window.GetLogicalDescendants().OfType<Button>().First(b => b.Content as string == label && b.IsEffectivelyVisible);
+    private static Button Button(Control window, string label) => window.GetLogicalDescendants().OfType<Button>().First(b => Label(b) == label && b.IsEffectivelyVisible);
+    /// <summary>What a screen reader says: the name of a button that shows only a symbol, or its text.</summary>
+    private static string? Label(Button button) => AutomationProperties.GetName(button) ?? button.Content as string;
     private static string[] Words(Control window) => window.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToArray();
     private static void Settle(ComputerChatWindow window) { window.Draw(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
     private static void Save(Window window, string name)
@@ -81,22 +84,38 @@ public sealed class ComputerChatTests : IDisposable
             foreach (var expected in new[] { "Host", "Connected", "Build is green. Notes: https://example.com/notes?id=42", "Holiday plan.pdf", "Delivered" }) Assert.Contains(expected, words);
             Button(window, "Open").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
             Assert.Equal(Folder("mac-received/Holiday plan.pdf"), opened);
-            Assert.Single(window.GetLogicalDescendants().OfType<Button>(), b => b.Content as string == "Open"); // Not for the script.
+            Assert.Single(window.GetLogicalDescendants().OfType<Button>(), b => Label(b) == "Open"); // Not for the script.
             Button(window, "Show in Finder").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
             Assert.Equal(opened, revealed);
             Button(window, "Copy").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
             Assert.Contains("Copied.", Words(window));
             Save(window, "computer-chat.png");
+            // A symbol alone doesn't say what it does, so each has words for the mouse and for a screen reader.
+            var symbols = window.GetLogicalDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.Content is Viewbox).ToArray();
+            Assert.Superset(new HashSet<string?> { "Rename Host", "Block Host", ChatText.Delete, ChatText.SendFiles, ChatText.SendFolder, ChatText.SendButton, "Copy" }, symbols.Select(Label).ToHashSet());
+            Assert.All(symbols, b => Assert.False(string.IsNullOrEmpty(Label(b)) || string.IsNullOrEmpty(ToolTip.GetTip(b) as string)));
 
-            Button(window, "Block").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Settle(window);
+            Button(window, "Block Host").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Settle(window);
             Assert.Contains(ChatText.BlockedHint, Words(window)); Assert.False(input.IsEffectivelyVisible);
             _office.Files.Chat!.SendText(mac.Id, "are you there?", [mac]);
             await Until(() => _office.Files.Chat!.Messages(mac.Id)[^1].To[0].State == ChatState.Failed, "the office PC to be told");
             Save(window, "computer-chat-blocked.png");
-            Button(window, "Unblock").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Settle(window);
+            Assert.Contains("Unblock", Words(window)); // In words, next to its symbol.
+            Button(window, "Unblock Host").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent)); Settle(window);
             Assert.True(input.IsEffectivelyVisible); Assert.Equal(4, _mac.Files.Chat!.Count(office.Id));
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Icons_AreDrawnInsideTheirGrid()
+    {
+        Assert.All(ChatIcons.All, icon =>
+        {
+            var bounds = Avalonia.Media.Geometry.Parse(icon).Bounds; // The stroke adds 1 on each side.
+            Assert.True(bounds.X >= 0.9 && bounds.Y >= 0.9 && bounds.Right <= 23.1 && bounds.Bottom <= 23.1 && bounds.Width > 12 && bounds.Height > 12, $"{bounds}: {icon}");
+        });
+        Assert.Equal(ChatIcons.All.Count, ChatIcons.All.Distinct().Count());
     }
 
     [AvaloniaFact]

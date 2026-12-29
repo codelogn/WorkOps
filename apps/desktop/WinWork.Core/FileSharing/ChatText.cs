@@ -26,7 +26,9 @@ public static class ChatText
     public const string NotThere = "It isn't there any more. It may have been moved.";
     public const string DeleteTitle = "Delete this conversation here?";
     public const string DeleteHint = "It is deleted on this computer only. Other computers keep their copy, and received files stay where they are. Messages and files that haven't left this computer yet won't be sent.";
-    public const string Block = "Block", Unblock = "Unblock";
+    public const string Block = "Block", Unblock = "Unblock", SendAgain = "Send again";
+    // What the buttons with only a symbol do: their tooltip, and what a screen reader says.
+    public const string SendButton = "Send", SendFiles = "Send files", SendFolder = "Send a folder", Rename = "Rename", Delete = "Delete this conversation", Copy = "Copy", Open = "Open", Stop = "Stop";
     public const string BlockedHint = "Blocked on this computer. Its messages and files are refused, and nothing goes to it. LAN sync and the shared folder carry on.";
     public const string RenameHint = "The name is only used on this computer. Leave it empty to use its own name.";
 
