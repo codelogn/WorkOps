@@ -28,7 +28,7 @@ public sealed class FileHub : IDisposable
     private readonly ChatEngine? _chat;
     private DateTimeOffset _receiptsLooked;
 
-    private sealed class Visitor { public DateTimeOffset Seen; public int Waiting; public IReadOnlyList<ShelfEntry> Shelf = []; public bool Online; public bool Chat; }
+    private sealed class Visitor { public DateTimeOffset Seen; public int Waiting; public IReadOnlyList<ShelfEntry> Shelf = []; public bool Online; public int Chat; }
     private sealed record ShelfWantFrom(string OwnerId, string EntryId, string ForId);
     private sealed record Relayed(FileOffer Offer, string Path, DateTimeOffset Since);
 
@@ -85,7 +85,8 @@ public sealed class FileHub : IDisposable
 
     /// <summary>The devices files can go to from here.</summary>
     public IReadOnlyList<FilePeer> Peers() { lock (_gate) return _devices.Select(Describe).ToArray(); }
-    private FilePeer Describe(PeerDevice device) => new(device.Id, device.Name, device.Platform, IsOnline(device.Id), _visitors.TryGetValue(device.Id, out var v) ? v.Chat : null);
+    private FilePeer Describe(PeerDevice device) => new(device.Id, device.Name, device.Platform, IsOnline(device.Id),
+        _visitors.TryGetValue(device.Id, out var v) ? v.Chat >= 1 : null, v?.Chat ?? 0);
     private bool IsOnline(string id) => _visitors.TryGetValue(id, out var v) && (v.Waiting > 0 || _clock.GetUtcNow() - v.Seen < OnlineFor);
 
     /// <summary>What the other devices have on their shelves.</summary>
@@ -141,8 +142,8 @@ public sealed class FileHub : IDisposable
         lock (_gate)
         {
             if (!_visitors.TryGetValue(from.Id, out var visitor)) _visitors[from.Id] = visitor = new();
-            news = !visitor.Online || !visitor.Shelf.SequenceEqual(shelf) || visitor.Chat != poll.Chat >= 1;
-            visitor.Seen = _clock.GetUtcNow(); visitor.Waiting++; visitor.Shelf = shelf; visitor.Online = true; visitor.Chat = poll.Chat >= 1;
+            news = !visitor.Online || !visitor.Shelf.SequenceEqual(shelf) || visitor.Chat != (poll.Chat ?? 0);
+            visitor.Seen = _clock.GetUtcNow(); visitor.Waiting++; visitor.Shelf = shelf; visitor.Online = true; visitor.Chat = poll.Chat ?? 0;
         }
         try
         {
@@ -166,7 +167,7 @@ public sealed class FileHub : IDisposable
             .Select(j => new FileOffer(j.Id, j.Name, j.Size, j.Sha256!, j.ModifiedUtc, j.Batch, j.PeerId, Me.Id, Me.Name)).ToArray();
         var mine = _engine.ShelfEntries().Select(s => s with { OwnerId = Me.Id, OwnerName = Me.Name });
         lock (_gate)
-            return new(revision, from.Id, Me with { Chat = _chat != null }, _devices.Where(d => d.Id != from.Id).Select(Describe).ToArray(),
+            return new(revision, from.Id, Me with { Chat = _chat != null, ChatVersion = _chat != null ? ChatEngine.Version : 0 }, _devices.Where(d => d.Id != from.Id).Select(Describe).ToArray(),
                 [.. own, .. _relayed.Values.Where(r => r.Offer.ToId == from.Id).Select(r => r.Offer)],
                 [.. mine, .. ShelvesExcept(from.Id)],
                 _wanted.Where(w => w.OwnerId == from.Id).Select(w => new ShelfWant(w.EntryId, w.ForId)).ToArray(),

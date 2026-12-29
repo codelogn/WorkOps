@@ -13,7 +13,8 @@ network, encrypted, without a cloud or an account. The Windows app needs the Pro
 3. If it says so, tick **Chat and share files with my paired computers**, on each computer. It is the same switch as in
    Share files.
 
-Update WorkOps on all your computers. One with an older WorkOps still gets files, and texts wait until it is updated.
+Update WorkOps on all your computers. One with an older WorkOps still gets files, and texts wait until it is updated. One
+that has the chat but not groups yet shows a group's messages in its chat with the computer that wrote them, without quotes.
 
 ## Write
 
@@ -21,12 +22,16 @@ Most buttons are symbols. Rest the mouse on one to see what it does.
 
 | Symbol | Where | What it does |
 |---|---|---|
+| Person with a plus | Beside the search box | Makes a new group |
+| Two people | Top of a group | Changes its name and who is in it, or leaves it |
 | Pencil | Top | Renames the computer, on this computer only |
 | Struck-through circle | Top | Blocks the computer. While it is blocked, the button reads **Unblock** |
 | Red trash can | Top | Deletes the conversation here, after asking |
 | Two sheets | On a text | Copies it |
 | Arrow out of a box | On a file | Opens it |
 | Folder | On a file | Shows it in Explorer or Finder |
+| Arrow that turns back | On a message | Replies to it |
+| Bookmark | On a message | Pins it at the top, or takes it off again |
 | Cross in a circle | On what is still going | Stops it |
 | Paperclip | Beside the message box | Picks files to send |
 | Folder with a plus | Beside the message box | Picks a folder to send |
@@ -42,6 +47,33 @@ Most buttons are symbols. Rest the mouse on one to see what it does.
 - Files you send from an item's menu or from Share files show here as well. The shelf and the shared folder don't.
 
 If a computer is off, what you wrote waits and goes when it is back, once and in order, also after a restart.
+
+## Groups
+
+**New group** (the person with a plus) makes a chat with the computers you pick, two or more besides this one. It shows up on
+all of them at once.
+
+- **Any computer in a group can change it:** press the two people at the top to give it another name, add computers or take
+  them out. Everyone hears of it.
+- **A computer added later** sees what is written from then on, not what was said before. One that was taken out keeps what
+  it already has, and gets nothing new.
+- **A computer that is off** gets everything when it is back. **One you blocked** is left out of what you write, and its
+  messages are refused here; for the others in the group nothing changes.
+- **Leave the group** is in the same window. Deleting the conversation only clears it here: this computer stays in the group.
+- A computer you removed in LAN sync stays in the list as "no longer paired", and is back once you pair it again.
+
+## Pictures
+
+PNG, JPEG, GIF, WebP and BMP pictures show in the conversation. Press one to open it. Only files that are already on this
+computer are shown, never anything from a link in a text. Pictures over 60 MB, and any that can't be drawn, show as a file.
+
+## Reply, pin and search
+
+- **Reply** puts the start of a message above your answer. Press that quote to go to the message.
+- **Pin** keeps a message at the top of its conversation, for example a command you use often, with **Copy** beside it. Pins
+  are only on this computer. Press one to go to its message.
+- **Search** (Ctrl+F, or ⌘F on the Mac) looks through every conversation on this computer, in texts and in the names of
+  files. With several words it finds the messages that have all of them. Press a result to go there, and Esc to clear it.
 
 ## Received files
 

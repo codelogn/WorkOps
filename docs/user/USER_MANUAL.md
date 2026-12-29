@@ -586,7 +586,7 @@ Event Automation config is stored as JSON in the link's `EventAutomationConfigJs
 **Settings > Data & Storage > LAN sync** (Pro) keeps your own Windows and Mac computers the same over the local network: test the connection, pair by comparing a 6-digit code, press **Sync now**. It is separate from Remote API. See [LAN sync](LAN_SYNC.md).
 
 ### Computer chat
-**Computer chat** (Pro) in the sidebar or the tray menu shows your paired computers as people you can write to. Send a text, a command or files to one of them or to all, and block one you don't want to hear from. See [Computer chat](COMPUTER_CHAT.md).
+**Computer chat** (Pro) in the sidebar or the tray menu shows your paired computers as people you can write to. Send a text, a command or files to one of them, to a group you pick, or to all. Reply to a message, pin the commands you reuse, search everything that was said, and block a computer you don't want to hear from. See [Computer chat](COMPUTER_CHAT.md).
 
 ### Share files
 **Share files** (Pro) in the sidebar or the tray menu sends files and folders to your paired computers, holds a shelf they can take files from, and can keep one shared folder the same everywhere. See [Share files](SHARE_FILES.md).
