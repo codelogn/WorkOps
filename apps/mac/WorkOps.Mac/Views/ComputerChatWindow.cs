@@ -47,18 +47,18 @@ public sealed class ComputerChatWindow : GlassWindow
     {
         _files = files; _model = new(files); _reveal = reveal; _open = open;
         Title = "WorkOps · " + ChatText.Title; Width = 900; Height = 680; MinWidth = 620; MinHeight = 420;
-        Button Act(string label, Func<Task> action, bool primary = false) => Ui.Button(label, () => _ = Do(action), primary);
+        Button Act(string label, string icon, Func<Task> action, params string[] classes) => Symbol(label, icon, () => _ = Do(action), classes: classes);
 
-        _rename = Act("Rename…", RenameAsync);
-        _block = Act(ChatText.Block, () => { if (_view?.Selected is { } c) _model.SetBlocked(c.Id, !c.Blocked); return Task.CompletedTask; });
-        _delete = Act("Delete…", async () =>
+        _rename = Act(ChatText.Rename, ChatIcons.Rename, RenameAsync);
+        _block = Act(ChatText.Block, ChatIcons.Block, () => { if (_view?.Selected is { } c) _model.SetBlocked(c.Id, !c.Blocked); return Task.CompletedTask; });
+        _delete = Act(ChatText.Delete, ChatIcons.Delete, async () =>
         {
             if (await new ConfirmWindow(ChatText.DeleteTitle, ChatText.DeleteHint) { Height = 300 }.ShowDialog<bool>(this)) { _model.DeleteConversation(); _shown = null; }
-        });
-        ToolTip.SetTip(_delete, "Delete this conversation on this Mac");
-        _earlier = Act("Show earlier messages", () => { _model.ShowEarlier(); return Task.CompletedTask; }); _earlier.HorizontalAlignment = HorizontalAlignment.Center;
-        _send = Act("Send", SendAsync, true); _send.VerticalAlignment = VerticalAlignment.Bottom;
-        var attach = Act("Files…", async () => _model.Stage(await PickFilesAsync())); var folder = Act("Folder…", async () => _model.Stage(await PickFolderAsync()));
+        }, "danger");
+        ToolTip.SetTip(_delete, ChatText.Delete + " on this Mac");
+        _earlier = Ui.Button("Show earlier messages", () => _ = Do(() => { _model.ShowEarlier(); return Task.CompletedTask; })); _earlier.HorizontalAlignment = HorizontalAlignment.Center;
+        _send = Act(ChatText.SendButton, ChatIcons.Send, SendAsync, "accent"); _send.Width = 52; _send.VerticalAlignment = VerticalAlignment.Bottom;
+        var attach = Act(ChatText.SendFiles, ChatIcons.Paperclip, async () => _model.Stage(await PickFilesAsync())); var folder = Act(ChatText.SendFolder, ChatIcons.FolderPlus, async () => _model.Stage(await PickFolderAsync()));
         attach.VerticalAlignment = folder.VerticalAlignment = VerticalAlignment.Bottom;
 
         // Left: the computers.
@@ -68,8 +68,8 @@ public sealed class ComputerChatWindow : GlassWindow
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(buttons, Dock.Right); head.Children.Add(buttons); head.Children.Add(new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 12, 0), Children = { _name, _state } });
         _scroll = new() { Content = new StackPanel { Spacing = 10, Children = { _earlier, _empty, _lines } } };
-        var typing = new Grid { ColumnDefinitions = new("*,Auto,Auto,Auto"), ColumnSpacing = 8, Children = { _input, attach, folder, _send } };
-        Grid.SetColumn(attach, 1); Grid.SetColumn(folder, 2); Grid.SetColumn(_send, 3);
+        var typing = new Grid { ColumnDefinitions = new("Auto,Auto,*,Auto"), ColumnSpacing = 8, Children = { attach, folder, _input, _send } };
+        Grid.SetColumn(folder, 1); Grid.SetColumn(_input, 2); Grid.SetColumn(_send, 3);
         _composer = new() { Padding = new Thickness(0, 12, 0, 0), Child = new StackPanel { Spacing = 8, Children = { _staged, typing } } };
         _turnOn = new() { Spacing = 6, Children = { _on, Ui.Text(ChatText.TurnOnHint, 13, Ui.Muted) } };
         var right = new DockPanel { Margin = new Thickness(20) };
@@ -158,7 +158,8 @@ public sealed class ComputerChatWindow : GlassWindow
             DrawContacts(view);
             _name.Text = view.Selected?.Name ?? ChatText.Title; _state.Text = view.Problem ?? view.Status;
             _rename.IsVisible = view.Selected is { IsEveryone: false }; _delete.IsVisible = view.Selected?.Last != null;
-            _block.IsVisible = view.Selected is { IsEveryone: false } c && (c.CanSend || c.Blocked); _block.Content = view.Selected?.Blocked == true ? ChatText.Unblock : ChatText.Block;
+            _block.IsVisible = view.Selected is { IsEveryone: false } c && (c.CanSend || c.Blocked);
+            if (view.Selected is { } about) DrawHead(about);
             _composer.IsVisible = view.CanWrite; _turnOn.IsVisible = !view.Enabled && view.Problem == null; _on.IsChecked = view.Enabled;
             _empty.Text = view.Selected == null ? view.Enabled ? ChatText.NotPaired : "" : view.CanWrite ? ChatText.Empty : ""; _empty.IsVisible = view.Lines.Count == 0;
             _earlier.IsVisible = view.HasEarlier;
@@ -170,6 +171,30 @@ public sealed class ComputerChatWindow : GlassWindow
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { Status.Text = ex.Message; }
         finally { _drawing = false; }
+    }
+
+    /// <summary>The symbols say who they are about. Unblock keeps its word, so it is plain why nothing can be written.</summary>
+    private void DrawHead(ChatContact about)
+    {
+        var block = (about.Blocked ? ChatText.Unblock : ChatText.Block) + " " + about.Name;
+        if (ToolTip.GetTip(_block) as string != block) { Dress(_block, about.Blocked ? ChatText.Unblock : null, ChatIcons.Block, 18); Name(_block, block); }
+        if (ToolTip.GetTip(_rename) as string != ChatText.Rename + " " + about.Name) Name(_rename, ChatText.Rename + " " + about.Name);
+    }
+
+    /// <summary>A button with a symbol from <see cref="ChatIcons"/>. The label is its tooltip and its name for a screen reader, and shows only with <paramref name="words"/>.</summary>
+    private static Button Symbol(string label, string icon, Action action, bool words = false, bool small = false, params string[] classes)
+    {
+        var button = new Button { Height = small ? 26 : 38, MinHeight = 0, FontSize = small ? 12 : 13 };
+        button.Classes.AddRange(classes); Dress(button, words ? label : null, icon, small ? 14 : 18); Name(button, label);
+        button.Click += (_, _) => action();
+        return button;
+    }
+    private static void Name(Button button, string label) { ToolTip.SetTip(button, label); Avalonia.Automation.AutomationProperties.SetName(button, label); }
+    private static void Dress(Button button, string? words, string icon, double size)
+    {
+        var symbol = Ui.Icon(icon, size);
+        button.Content = words == null ? symbol : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { symbol, new TextBlock { Text = words, VerticalAlignment = VerticalAlignment.Center } } };
+        button.Padding = new Thickness(size * 0.55, 0); button.HorizontalContentAlignment = HorizontalAlignment.Center;
     }
 
     private void DrawContacts(ChatView view)
@@ -271,12 +296,12 @@ public sealed class ComputerChatWindow : GlassWindow
             var before = _line; _line = line;
             if (before != null && (before.CanRetry, before.CanStop, before.CanOpen, before.Path) == (line.CanRetry, line.CanStop, line.CanOpen, line.Path)) return;
             _buttons.Children.Clear();
-            void Add(string label, Func<Task> action) { var button = Ui.Button(label, () => _ = _window.Do(action)); button.FontSize = 12; button.Padding = new Thickness(10, 4); _buttons.Children.Add(button); }
-            if (line.Text is { } text) Add("Copy", () => _window.CopyAsync(text));
-            if (line.CanOpen) Add("Open", () => File.Exists(line.Path) ? _window._open(line.Path) : throw new IOException(ChatText.NotThere));
-            if (line.Path != null) Add("Show in Finder", () => File.Exists(line.Path) || Directory.Exists(line.Path) ? _window._reveal(line.Path) : throw new IOException(ChatText.NotThere));
-            if (line.CanRetry) Add("Send again", () => _window._model.RetryAsync(line.Id));
-            if (line.CanStop) Add("Stop", () => { _window._model.Stop(line.Id); return Task.CompletedTask; });
+            void Add(string label, string icon, Func<Task> action, bool words = false) => _buttons.Children.Add(Symbol(label, icon, () => _ = _window.Do(action), words, small: true));
+            if (line.Text is { } text) Add(ChatText.Copy, ChatIcons.Copy, () => _window.CopyAsync(text));
+            if (line.CanOpen) Add(ChatText.Open, ChatIcons.Open, () => File.Exists(line.Path) ? _window._open(line.Path) : throw new IOException(ChatText.NotThere));
+            if (line.Path != null) Add("Show in Finder", ChatIcons.Folder, () => File.Exists(line.Path) || Directory.Exists(line.Path) ? _window._reveal(line.Path) : throw new IOException(ChatText.NotThere));
+            if (line.CanRetry) Add(ChatText.SendAgain, ChatIcons.Again, () => _window._model.RetryAsync(line.Id), words: true);
+            if (line.CanStop) Add(ChatText.Stop, ChatIcons.Stop, () => { _window._model.Stop(line.Id); return Task.CompletedTask; });
         }
     }
 }

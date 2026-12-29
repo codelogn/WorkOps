@@ -17,10 +17,25 @@ Update WorkOps on all your computers. One with an older WorkOps still gets files
 
 ## Write
 
+Most buttons are symbols. Rest the mouse on one to see what it does.
+
+| Symbol | Where | What it does |
+|---|---|---|
+| Pencil | Top | Renames the computer, on this computer only |
+| Struck-through circle | Top | Blocks the computer. While it is blocked, the button reads **Unblock** |
+| Red trash can | Top | Deletes the conversation here, after asking |
+| Two sheets | On a text | Copies it |
+| Arrow out of a box | On a file | Opens it |
+| Folder | On a file | Shows it in Explorer or Finder |
+| Cross in a circle | On what is still going | Stops it |
+| Paperclip | Beside the message box | Picks files to send |
+| Folder with a plus | Beside the message box | Picks a folder to send |
+| Paper plane | Beside the message box | Sends |
+
 - Pick a computer on the left. The dot is green while it is connected. **All computers** goes to every one of them.
 - **Enter** sends, **Shift+Enter** starts a new line. A message can have 100,000 characters.
-- **Files:** drop them on the conversation, paste them, or press **Files…** or **Folder…**. They wait beside your text
-  until you press **Send**, and **✕** takes one off. A screenshot on the clipboard can be pasted too.
+- **Files:** drop them on the conversation, paste them, or press the paperclip (files) or the folder with a plus. They
+  wait beside your text until you press **Send**, and **✕** takes one off. A screenshot on the clipboard can be pasted too.
 - **Copy** puts a whole text on the clipboard in one press.
 - Under each message you see whether it is delivered, waiting, or failed and why. **Send again** tries once more, and
   **Stop** calls back what hasn't left yet.
@@ -36,7 +51,7 @@ text are plain text: copy one if you want to open it.
 
 ## Block a computer
 
-Press **Block** in its conversation. From then on this computer refuses its texts and files, and sends it nothing.
+Press the struck-through circle (**Block**) at the top of its conversation. From then on this computer refuses its texts and files, and sends it nothing.
 Anything still on its way between the two stops.
 
 - The other computer sees "not delivered" with the reason. What it wrote meanwhile doesn't arrive after **Unblock** by
@@ -47,10 +62,10 @@ Anything still on its way between the two stops.
 
 ## Names and history
 
-- **Rename…** gives a computer a name on this computer only.
+- **Rename** (the pencil) gives a computer a name on this computer only.
 - History stays on the computers in a conversation until you delete it. It isn't part of LAN sync, cloud sync or backups,
   and it is kept unencrypted in your user folder, like your other WorkOps data. Delete passwords you sent this way.
-- **Delete…** removes a conversation on this computer only. To delete one message, right-click it.
+- **Delete** (the red trash can) removes a conversation on this computer only. To delete one message, right-click it.
 
 ## Good to know
 
