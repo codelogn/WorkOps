@@ -46,5 +46,15 @@ public static class ChatIcons
     /// <summary>A trash can.</summary>
     public const string Delete = "M3 6 H21 M19 6 v14 a2 2 0 0 1 -2 2 H7 a2 2 0 0 1 -2 -2 V6 M8 6 V4 a2 2 0 0 1 2 -2 h4 a2 2 0 0 1 2 2 v2 M10 11 V17 M14 11 V17";
 
-    public static IReadOnlyList<string> All { get; } = [Send, Paperclip, Folder, FolderPlus, Copy, Open, Stop, Again, Rename, Block, Delete];
+    /// <summary>Two people.</summary>
+    public const string Group = "M17 21 v-2 a4 4 0 0 0 -4 -4 H5 a4 4 0 0 0 -4 4 v2 M5 7 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M23 21 v-2 a4 4 0 0 0 -3 -3.87 M16 3.13 a4 4 0 0 1 0 7.75";
+    /// <summary>A person and a plus.</summary>
+    public const string GroupPlus = "M16 21 v-2 a4 4 0 0 0 -4 -4 H5 a4 4 0 0 0 -4 4 v2 M4.5 7 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M20 8 V14 M23 11 H17";
+    /// <summary>An arrow that turns back.</summary>
+    public const string Reply = "M9 14 L4 9 L9 4 M20 20 v-7 a4 4 0 0 0 -4 -4 H4";
+    /// <summary>A bookmark; Feather has no pushpin.</summary>
+    public const string Pin = "M19 21 L12 16 L5 21 V5 a2 2 0 0 1 2 -2 h10 a2 2 0 0 1 2 2 Z";
+    public const string Close = "M18 6 L6 18 M6 6 L18 18";
+
+    public static IReadOnlyList<string> All { get; } = [Send, Paperclip, Folder, FolderPlus, Copy, Open, Stop, Again, Rename, Block, Delete, Group, GroupPlus, Reply, Pin, Close];
 }
