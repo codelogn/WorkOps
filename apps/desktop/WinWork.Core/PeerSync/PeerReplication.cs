@@ -7,18 +7,59 @@ using WinWork.Models;
 
 namespace WinWork.Core.PeerSync;
 
-/// <summary>Peer-specific identity/cursor adapter behind the existing SyncService UI and timer.
-/// Flask retains its existing behavior. Separate pull cursors prevent a newly acknowledged
-/// push version from skipping an older, unseen host edit.</summary>
+/// <summary>Identity and cursors behind SyncService, for a paired device and for the remote server (apps/web) alike.
+/// Separate pull cursors prevent a newly acknowledged push version from skipping an older, unseen edit of another device.
+/// The remote server also names its library. When that changes, everything there was replaced and this library starts over.</summary>
 internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguration config, IServiceScopeFactory scopes)
 {
+    /// <summary>What the remote server must speak. Older ones match items by each PC's own numbers, which loses changes.</summary>
+    internal const int ServerProtocol = 2;
+    internal const string OldServer = "The server runs an older WorkOps version. Update the server, then sync again. Nothing was changed, and your changes stay on this PC until then.";
+    private readonly bool _remote = !config.UsePeerSync;
+    private int? Protocol => _remote ? ServerProtocol : null; // Left out of the request for a paired device.
+    private string? _library;
+
+    private async Task<ApiResponse<JsonElement>> LockAsync(int seconds)
+    {
+        long? seen = null;
+        if (_remote)
+        {
+            using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+            seen = await PeerSql.Number(db, "SELECT COALESCE(MAX(Version),0) FROM PeerSyncCursors");
+        }
+        return await api.PostJsonAsync("api/sync/lock", new { protocol = Protocol, client_id = config.ClientId, ttl_seconds = seconds, seen_version = seen });
+    }
+    private Task UnlockAsync() => api.DeleteAsync<JsonElement>($"api/sync/lock?client_id={Uri.EscapeDataString(config.ClientId ?? "")}");
+
+    /// <summary>
+    /// The remote server's library as the lock named it. At the first contact, or after everything there was replaced,
+    /// the ids in this library mean nothing: after a backup every item counts as new, and the server links the ones it has.
+    /// </summary>
+    private async Task OpenLibraryAsync(JsonElement locked)
+    {
+        if (!_remote) return;
+        _library = locked.ValueKind == JsonValueKind.Object && PeerSyncStore.Int(locked, "protocol") == ServerProtocol ? PeerSyncStore.Text(locked, "library") : "";
+        if (_library.Length == 0) throw new InvalidOperationException(OldServer);
+        using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
+        if (await KnownLibraryAsync(db) == _library) return;
+        await PeerFirstSync.BackupAsync(db);
+        // Older versions stored folders by the other PC's number, so an item can be in a folder that isn't there.
+        await PeerSql.Execute(db, "UPDATE Links SET ParentId=NULL WHERE ParentId IS NOT NULL AND ParentId NOT IN (SELECT Id FROM Links)");
+        await PeerFirstSync.MarkItemsToSendAsync(db, startOver: true);
+        await PeerSql.Execute(db, "INSERT INTO PeerSyncPairing VALUES(1,$p0)", _library);
+        PeerSyncLog.Write("sync", "First sync with this library on the server.");
+    }
+    private static async Task<string?> KnownLibraryAsync(WinWorkDbContext db) =>
+        (await PeerSql.Query(db, "SELECT InstanceId FROM PeerSyncPairing WHERE Id=1")).Select(row => (string)row[0]).FirstOrDefault();
+
     public async Task<SyncResult> PushAsync()
     {
         var result = new SyncResult { Success = true };
-        var locked = await api.PostJsonAsync("api/sync/lock", new { client_id = config.ClientId, ttl_seconds = 120 });
+        var locked = await LockAsync(120);
         if (!locked.Success) return LockFailure(locked);
         try
         {
+            await OpenLibraryAsync(locked.Data);
             // A large library goes in several requests. An item whose folder comes later in the list is refused at
             // first, so refused items are tried again as long as something else got through.
             var done = new HashSet<(string, int)>();
@@ -41,7 +82,53 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
             foreach (var error in refused.Values) AddError(result, error);
             return result;
         }
-        finally { await api.DeleteAsync<JsonElement>($"api/sync/lock?client_id={Uri.EscapeDataString(config.ClientId ?? "")}"); }
+        finally { await UnlockAsync(); }
+    }
+
+    /// <summary>
+    /// Replaces everything on the remote server with <paramref name="entities"/> and learns the new ids from the answer.
+    /// Items here are not touched.
+    /// </summary>
+    public async Task<SyncResult> UploadAllAsync(Dictionary<string, List<Dictionary<string, object?>>> entities, DateTime readAt)
+    {
+        var locked = await LockAsync(120);
+        if (!locked.Success) return LockFailure(locked);
+        try
+        {
+            if (PeerSyncStore.Int(locked.Data, "protocol") != ServerProtocol) throw new InvalidOperationException(OldServer);
+            var response = await api.PostJsonAsync("api/sync/full-import", new { protocol = Protocol, client_id = config.ClientId, entities });
+            if (!response.Success) return new SyncResult { Success = false, Error = response.Error };
+            using (var scope = scopes.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>(); db.SkipSyncTracking = true;
+                await using var tx = await db.Database.BeginTransactionAsync();
+                // Edits and deletions made while the upload ran are still to be sent.
+                var since = await db.SyncTrackingEntries.AsNoTracking().Where(e => e.LocalModifiedAt >= readAt).ToListAsync();
+                foreach (var table in new[] { "SyncTrackingEntries", "PeerSyncCursors", "PeerSyncPairing" }) await PeerSql.Execute(db, $"DELETE FROM {table}");
+                foreach (var type in response.Data.GetProperty("ids").EnumerateObject()) foreach (var id in type.Value.EnumerateObject())
+                {
+                    var localId = int.Parse(id.Name, System.Globalization.CultureInfo.InvariantCulture);
+                    var edited = since.FirstOrDefault(e => e.EntityType == type.Name && e.LocalId == localId);
+                    db.SyncTrackingEntries.Add(new() { EntityType = type.Name, LocalId = localId, ServerId = id.Value[0].GetInt32(), ServerSyncVersion = id.Value[1].GetInt64(),
+                        Status = edited == null ? SyncStatus.Synced : SyncStatus.PendingPush, PendingAction = edited?.PendingAction ?? "update",
+                        LocalModifiedAt = edited?.LocalModifiedAt, IsDeleted = edited?.IsDeleted ?? false, LastPushedAt = DateTime.UtcNow });
+                }
+                await db.SaveChangesAsync();
+                await PeerSql.Execute(db, "INSERT INTO PeerSyncPairing VALUES(1,$p0)", PeerSyncStore.Text(response.Data, "library"));
+                foreach (var type in PeerSyncSchema.EntityTypes.Keys.Where(PeerEntityCodec.IsSharedType))
+                    await PeerSql.Execute(db, "INSERT INTO PeerSyncCursors VALUES($p0,$p1)", type, PeerSyncStore.Long(response.Data, "version"));
+                await tx.CommitAsync();
+                await PeerFirstSync.MarkItemsToSendAsync(db, startOver: false); // What the server couldn't store is tried again.
+            }
+            var results = response.Data.GetProperty("results").EnumerateObject().ToArray();
+            var failed = results.Sum(t => PeerSyncStore.Int(t.Value, "errors"));
+            return new SyncResult
+            {
+                Success = failed == 0, PushedCount = results.Sum(t => PeerSyncStore.Int(t.Value, "created")), ErrorCount = failed,
+                Error = failed == 0 ? null : $"{failed} item(s) could not be stored on the server. Everything else is there. The server's Sync page has the details.",
+            };
+        }
+        finally { await UnlockAsync(); }
     }
 
     internal const int BatchItems = 200;
@@ -70,11 +157,15 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
                 if (entity != null && !PeerEntityCodec.IsShared(entity)) continue;
                 if (entity == null && entry.PendingAction != "delete") { PeerSyncLog.Write("sync", $"{entry.EntityType}#{entry.LocalId} no longer exists here; skipped."); continue; }
                 var refs = new Dictionary<string, int>();
-                if (entity != null) foreach (var (field, target, id) in PeerEntityCodec.References(db, entity))
+                var lost = false;
+                if (entity != null) foreach (var (field, target, id) in PeerEntityCodec.References(db, entity).ToArray())
                 {
+                    // Left behind by an older remote sync. What it belonged to is gone, so nobody can show it either.
+                    if (_remote && await PeerEntityCodec.Find(db, target, id) == null) { lost = true; break; }
                     var known = entries.FirstOrDefault(e => e.EntityType == target && e.LocalId == id)?.ServerId;
                     if (known > 0) refs[field] = known.Value;
                 }
+                if (lost) { PeerSyncLog.Write("sync", $"{entry.EntityType}#{entry.LocalId} belongs to an item that doesn't exist here; skipped."); continue; }
                 var data = entity == null ? null : PeerEntityCodec.Data(db, entity);
                 bytes += data == null ? 0 : JsonSerializer.SerializeToUtf8Bytes(data).Length;
                 changes.Add(new { entity_type = entry.EntityType, local_id = entry.LocalId, server_id = entry.ServerId,
@@ -84,7 +175,7 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
             }
         }
         if (changes.Count == 0) return (0, 0);
-        var response = await api.PostJsonAsync("api/sync/push", new { client_id = config.ClientId, changes });
+        var response = await api.PostJsonAsync("api/sync/push", new { protocol = Protocol, library = _library, client_id = config.ClientId, changes });
         if (!response.Success) { result.Success = false; result.Error = response.Error; return (changes.Count, applied); }
         foreach (var item in response.Data.GetProperty("results").EnumerateArray())
         {
@@ -123,8 +214,9 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
         {
             var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>();
             foreach (var row in await PeerSql.Query(db, "SELECT EntityType,Version FROM PeerSyncCursors")) cursors[(string)row[0]] = Convert.ToInt64(row[1]);
+            if (_remote) _library = await KnownLibraryAsync(db) ?? "";
         }
-        var response = await api.PostJsonAsync("api/sync/pull", new { client_id = config.ClientId, last_sync_versions = cursors });
+        var response = await api.PostJsonAsync("api/sync/pull", new { protocol = Protocol, library = _library, client_id = config.ClientId, last_sync_versions = cursors });
         if (!response.Success) return new SyncResult { Success = false, Error = response.Error };
         var pending = new Dictionary<(string Type, int Id), JsonElement>();
         foreach (var type in response.Data.GetProperty("changes").EnumerateObject())
@@ -175,7 +267,12 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
             }
             else
             {
-                if (action == "delete") { if (entity != null) db.Remove(entity); }
+                if (action == "delete")
+                {
+                    if (entity is Link gone) // Items that were put in the folder here, meanwhile, move to the top.
+                        foreach (var child in await db.Links.Where(l => l.ParentId == gone.Id).ToListAsync()) child.ParentId = null;
+                    if (entity != null) db.Remove(entity);
+                }
                 else
                 {
                     var isNew = entity == null; entity ??= Activator.CreateInstance(PeerEntityCodec.TypeFor(type))!;
@@ -187,6 +284,8 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
                             throw new InvalidOperationException($"Missing peer parent {target}#{hostId}.");
                         PeerEntityCodec.SetReference(db, entity, field, parent.LocalId);
                     }
+                    if (entity is Notification { LinkId: > 0 } note) // Not a foreign key, but still the other device's number.
+                        note.LinkId = await db.SyncTrackingEntries.Where(e => e.EntityType == "link" && e.ServerId == note.LinkId).Select(e => (int?)e.LocalId).FirstOrDefaultAsync();
                     if (isNew) db.Add(entity);
                 }
                 await db.SaveChangesAsync();
@@ -218,13 +317,23 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
     }
     public async Task ResolveAsync(SyncConflict conflict, ConflictResolution resolution, object? mergedData)
     {
-        if (resolution == ConflictResolution.SaveAsCopy) throw new InvalidOperationException("LAN peers support Keep Server, Keep Client, and Merge. Copy an item locally before resolving if you need both.");
-        var locked = await api.PostJsonAsync("api/sync/lock", new { client_id = config.ClientId, ttl_seconds = 60 });
+        var copy = resolution == ConflictResolution.SaveAsCopy;
+        if (copy && !_remote) throw new InvalidOperationException("LAN peers support Keep Server, Keep Client, and Merge. Copy an item locally before resolving if you need both.");
+        if (copy && conflict.EntityType is not ("link" or "tag" or "component_instance")) throw new InvalidOperationException("Only items, tags and component instances can be kept as a copy. Accept the server's version or this PC's.");
+        var locked = await LockAsync(60);
         if (!locked.Success) throw new InvalidOperationException(locked.Error ?? "Sync is locked by another client.");
         try
         {
-            var response = await api.PostJsonAsync("api/sync/resolve-conflict", new { client_id = config.ClientId, entity_type = conflict.EntityType,
-                entity_id = conflict.ServerId, client_sync_version = conflict.ServerSyncVersion, resolution = resolution.ToString().ToLowerInvariant(), merged_data = mergedData });
+            if (_remote)
+            {
+                using var check = scopes.CreateScope();
+                if (PeerSyncStore.Int(locked.Data, "protocol") != ServerProtocol) throw new InvalidOperationException(OldServer);
+                _library = PeerSyncStore.Text(locked.Data, "library");
+                if (await KnownLibraryAsync(check.ServiceProvider.GetRequiredService<WinWorkDbContext>()) != _library)
+                    throw new InvalidOperationException("Everything on the server was replaced. Sync first, then look at the conflicts again.");
+            }
+            var response = await api.PostJsonAsync("api/sync/resolve-conflict", new { protocol = Protocol, library = _library, client_id = config.ClientId, entity_type = conflict.EntityType,
+                entity_id = conflict.ServerId, client_sync_version = conflict.ServerSyncVersion, resolution = (copy ? ConflictResolution.KeepServer : resolution).ToString().ToLowerInvariant(), merged_data = mergedData });
             if (!response.Success) throw new InvalidOperationException(response.Error);
             using var scope = scopes.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<WinWorkDbContext>(); db.SkipSyncTracking = true;
             using var tx = await db.Database.BeginTransactionAsync();
@@ -232,9 +341,14 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
             if (tracking.Status != SyncStatus.Conflicted || tracking.ServerSyncVersion != conflict.ServerSyncVersion)
                 throw new InvalidOperationException("The local item changed during conflict resolution. Sync and review it again before replacing local data.");
             var action = PeerSyncStore.Text(response.Data, "action"); var entity = await PeerEntityCodec.Find(db, conflict.EntityType, conflict.LocalId);
+            if (copy) await AddCopyAsync(db, entity ?? throw new InvalidOperationException("This PC's version is a deletion, so there is nothing to copy."));
             if (resolution != ConflictResolution.KeepClient)
             {
-                if (action == "delete") { if (entity != null) db.Remove(entity); }
+                if (action == "delete")
+                {
+                    if (entity is Link gone) foreach (var child in await db.Links.Where(l => l.ParentId == gone.Id).ToListAsync()) child.ParentId = null;
+                    if (entity != null) db.Remove(entity);
+                }
                 else
                 {
                     bool added = entity == null; entity ??= Activator.CreateInstance(PeerEntityCodec.TypeFor(conflict.EntityType))!;
@@ -252,13 +366,30 @@ internal sealed class PeerReplication(IRemoteApiClient api, IStorageConfiguratio
             }
             tracking.ServerSyncVersion = PeerSyncStore.Long(response.Data, "sync_version");
             tracking.Status = resolution == ConflictResolution.KeepClient ? SyncStatus.PendingPush : SyncStatus.Synced;
-            if (resolution == ConflictResolution.KeepClient && action == "delete")
-                throw new InvalidOperationException("The host deleted this item. Copy it locally and keep the server deletion before syncing the copy.");
+            if (resolution == ConflictResolution.KeepClient && action == "delete" && entity != null)
+            {
+                if (!_remote) throw new InvalidOperationException("The host deleted this item. Copy it locally and keep the server deletion before syncing the copy.");
+                // Kept although another PC deleted it, so it goes to the server as a new item.
+                tracking.ServerId = null; tracking.ServerSyncVersion = 0; tracking.Status = SyncStatus.NewLocal; tracking.PendingAction = "create";
+            }
             tracking.ConflictServerData = null; tracking.ConflictLocalData = null; tracking.ConflictAction = null;
             await db.SaveChangesAsync(); await tx.CommitAsync();
         }
-        finally { await api.DeleteAsync<JsonElement>($"api/sync/lock?client_id={Uri.EscapeDataString(config.ClientId ?? "")}"); }
+        finally { await UnlockAsync(); }
     }
+
+    /// <summary>This PC's version as a new item, which the next sync sends.</summary>
+    private static async Task AddCopyAsync(WinWorkDbContext db, object entity)
+    {
+        var copy = db.Entry(entity).CurrentValues.ToObject();
+        PeerEntityCodec.SetId(copy, 0);
+        var name = copy.GetType().GetProperty("Name")!;
+        name.SetValue(copy, (string)name.GetValue(copy)! + " (copy)");
+        db.SkipSyncTracking = false;
+        try { db.Add(copy); await db.SaveChangesAsync(); }
+        finally { db.SkipSyncTracking = true; }
+    }
+
     internal static SyncConflict Conflict(SyncTrackingEntry e) => new() { EntityType = e.EntityType, LocalId = e.LocalId, ServerId = e.ServerId ?? 0,
         ServerSyncVersion = checked((int)e.ServerSyncVersion), ServerData = e.ConflictServerData, ClientData = e.ConflictLocalData, ConflictAction = e.ConflictAction };
     private static void AddError(SyncResult r, string error) { r.Success = false; r.ErrorCount++; r.Errors.Add(error); PeerSyncLog.Write("sync", error); }

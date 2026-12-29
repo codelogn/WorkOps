@@ -8,8 +8,9 @@ A remote server keeps a copy of your WorkOps items on a server that you or someo
 
 ## Read this first
 
-- **Change your items on one PC only.** With Local + Sync in this version, that PC's changes reach the others. Items that you add or change on a second PC can stay there or be replaced, without a message.
-- **To change items on several devices,** use [LAN sync](winwork:topic/sync-lan) if they share a network. Otherwise choose **Remote Only (API Server)** on every PC, so that there is only one copy, on the server.
+- **You can change your items on every PC.** With Local + Sync, each PC sends its changes and gets the others'.
+- **Keep the server and all PCs up to date.** If their versions don't fit, a PC doesn't sync, says so and keeps its changes. See **After an update** below.
+- **On the same network,** [LAN sync](winwork:topic/sync-lan) is simpler. It needs no server.
 - **A device uses one or the other.** If this PC is paired through LAN sync, press **Unpair** there first.
 
 ## What you need
@@ -34,9 +35,25 @@ Use a plain `http` address only on a network that you trust, because the passwor
 
 ## The first sync
 
-- **On the PC that has your data:** press **Upload All Local Data** once, after the restart. It replaces everything in your account on the server, so never press it on a second PC.
-- **On every other PC:** press **Sync Now**. Start with a PC that has no items of its own, because its items can be replaced.
-- WorkOps may then report conflicts in built-in component types. You can leave them. This version can't clear them, and your own items aren't affected.
+- **On the PC that has your data:** press **Upload All Local Data** once, after the restart. It replaces everything in your account on the server, so don't press it on a second PC.
+- **On every other PC:** press **Sync Now**. Its items and the server's are merged and nothing is deleted. Equal items (same folder, name and content) are linked instead of doubled.
+- **Same name, different content:** two such folders or apps become a conflict for you to decide. Of other items, both stay.
+- WorkOps saves a copy of the PC's library in a `Backups` folder beside its database first.
+
+## When two PCs changed the same item
+
+Nothing is replaced until you choose. Open **Settings → Sync & Conflicts** and press **View & Resolve Conflicts**. **Accept Server** keeps the server's version, **Accept Local** keeps this PC's, and **Save Server as Copy** keeps both.
+
+## What syncs
+
+- **Synced:** links, folders, notes, to-dos, tag names, Hot Navs, apps and notifications, and deletions too.
+- **Not synced:** settings, saved passwords, which tags are on which item, and the files behind your links. **Upload All Local Data** also sends settings and the tags on items, for Remote Only.
+
+## After an update
+
+- **Update the server first, then every PC.** In the other order nothing is lost either: a PC that is ahead or behind says so and waits.
+- **Coming from a version before 2026-12-29:** back up the server's database and every PC's library first. The first sync then compares everything once more, as at the very first sync.
+- **Items that the older version had stored twice** on the server become one again. If two PCs had different versions of an item, you may see both. Delete the one you don't want.
 
 ## Storage modes
 
@@ -51,6 +68,7 @@ A mode change takes effect after a restart.
 - **Connection failed:** the address is wrong, the server is stopped or a firewall blocks port 5000. Try the `/api/health` address in a browser on the same PC.
 - **Auth failed:** the server was found, but the username or password is wrong.
 - **This PC isn't set up to sync yet:** the storage mode is still Local Only, or WorkOps wasn't restarted after the change.
+- **This server was updated** or **The server runs an older WorkOps version:** the server and this PC have different versions. Update the older one. Your changes stay on this PC until then.
 - **Sync is locked by another client:** another PC is syncing. Wait a minute and try again.
 - **Certificate errors with HTTPS:** the server needs a certificate that Windows trusts. A self-signed one is refused.
 - **New items don't show:** press the 🔄 Refresh button above the list, because the list doesn't refresh by itself after a sync.

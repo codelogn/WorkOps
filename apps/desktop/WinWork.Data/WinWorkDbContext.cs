@@ -148,7 +148,8 @@ public class WinWorkDbContext : DbContext
 
                     if (existing != null)
                     {
-                        existing.Status = SyncStatus.PendingPush;
+                        // A conflict stays one until somebody chooses. Sending this edit would replace the other version unseen.
+                        if (existing.Status != SyncStatus.Conflicted) existing.Status = SyncStatus.PendingPush;
                         existing.PendingAction = action;
                         existing.LocalModifiedAt = DateTime.UtcNow;
                         if (action == "delete")
