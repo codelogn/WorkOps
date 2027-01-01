@@ -17,7 +17,7 @@ public sealed class FileShareService : IDisposable
     public const string ReceiveFolderKey = "PeerSync.Files.ReceiveFolder";
     public const string FolderEnabledKey = "PeerSync.Files.FolderEnabled";
     public const string FolderPathKey = "PeerSync.Files.FolderPath";
-    public const string ChatSoundsKey = "PeerSync.Chat.Sounds", ChatNotificationsKey = "PeerSync.Chat.Notifications";
+    public const string ChatSoundsKey = "PeerSync.Chat.Sounds", ChatNotificationsKey = "PeerSync.Chat.Notifications", ChatOpensKey = "PeerSync.Chat.Opens";
     private static readonly TimeSpan LookEvery = TimeSpan.FromMinutes(1);
     private readonly FileSharePaths _paths;
     private readonly PeerSyncManager _manager;
@@ -81,6 +81,7 @@ public sealed class FileShareService : IDisposable
             Enabled = await settings.GetSettingAsync<bool>(EnabledKey) ?? false;
             FolderEnabled = await settings.GetSettingAsync<bool>(FolderEnabledKey) ?? false;
             Alerts.Sounds = await settings.GetSettingAsync<bool>(ChatSoundsKey) ?? true; Alerts.Notifications = await settings.GetSettingAsync<bool>(ChatNotificationsKey) ?? true;
+            Alerts.Opens = await settings.GetSettingAsync<bool>(ChatOpensKey) ?? true;
             FolderPath = await settings.GetSettingAsync(FolderPathKey) is { Length: > 0 } folder ? folder : _paths.Folder;
             if (await settings.GetSettingAsync(ReceiveFolderKey) is { Length: > 0 } receive)
                 try { Engine.ReceiveFolder = receive; } catch (ArgumentException) { } // Falls back to Downloads.
@@ -239,9 +240,10 @@ public sealed class FileShareService : IDisposable
         if (!await scope.ServiceProvider.GetRequiredService<ISettingsService>().SetSettingAsync(key, value)) throw new IOException("The setting could not be saved.");
     }
 
-    /// <summary>Sounds and notifications of the whole chat, on this computer only.</summary>
+    /// <summary>Sounds and notifications of the whole chat, and whether it opens by itself, on this computer only.</summary>
     public async Task SetChatSoundsAsync(bool on) { await SaveAsync(ChatSoundsKey, on ? "true" : "false"); Alerts.Sounds = on; Raise(); }
     public async Task SetChatNotificationsAsync(bool on) { await SaveAsync(ChatNotificationsKey, on ? "true" : "false"); Alerts.Notifications = on; Raise(); }
+    public async Task SetChatOpensAsync(bool on) { await SaveAsync(ChatOpensKey, on ? "true" : "false"); Alerts.Opens = on; Raise(); }
 
     /// <summary>Lets paired devices send files here, and this one send to them.</summary>
     public async Task SetEnabledAsync(bool enabled)

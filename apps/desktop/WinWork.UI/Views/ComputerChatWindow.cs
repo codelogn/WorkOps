@@ -42,7 +42,7 @@ public sealed class ComputerChatWindow : Window
         _hits = new() { Visibility = Visibility.Collapsed }, _pins = new();
     private readonly TextBlock _name = Words("", 20, bold: true), _state = Words("", 13, Soft), _empty = Words("", 14, Soft), _message = Words("", 13, Soft);
     private readonly TextBlock _answerWho = Words("", 12, bold: true), _answerText = OneLine("", 12);
-    private readonly Button _rename, _edit, _mute, _block, _delete, _earlier, _newest, _clear, _sounds, _notifications;
+    private readonly Button _rename, _edit, _mute, _block, _delete, _earlier, _newest, _clear, _sounds, _notifications, _opens;
     private readonly Border _pinned, _answer;
     private readonly TextBox _search = new() { FontSize = 13, Padding = new Thickness(8, 7, 26, 7), Foreground = Brushes.White, CaretBrush = Brushes.White, BorderBrush = Edge, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _searchHint = Words("Search", 13, Soft);
@@ -62,11 +62,26 @@ public sealed class ComputerChatWindow : Window
     public static void Open(string? conversation = null)
     {
         if (FileShareWindow.Service is not { } files) return;
-        if (_open == null) { _open = new(files); _open.Closed += (_, _) => _open = null; _open.Show(); }
+        if (_open == null) { Create(files); _open!.Show(); }
         if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal;
         _open.Activate();
         if (conversation != null) { _open._model.Select(conversation); _open.Draw(); _open._input.Focus(); }
     }
+
+    /// <summary>The open window, or null.</summary>
+    internal static ComputerChatWindow? Current => _open;
+    private static void Create(FileShareService files) { _open = new(files); _open.Closed += (_, _) => _open = null; }
+
+    /// <summary>A message came: a closed chat shows itself with the conversation, above the other windows but without taking the keyboard.</summary>
+    public static void Appear(string conversation)
+    {
+        if (_open != null || FileShareWindow.Service is not { } files) return;
+        Create(files); _open!._model.Select(conversation); _open.ShowActivated = false; _open.Show();
+        // Windows may put the window of an app in the background behind the others. On top and back again leaves it above them, still not active.
+        var handle = new System.Windows.Interop.WindowInteropHelper(_open).Handle;
+        foreach (var after in new nint[] { -1, -2 }) SetWindowPos(handle, after, 0, 0, 0, 0, 0x13); // Keeps its size and place, and isn't activated.
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
 
     private ComputerChatWindow(FileShareService files)
     {
@@ -107,7 +122,8 @@ public sealed class ComputerChatWindow : Window
         // Below the computers: sounds and notifications of the whole chat. The words say how it is now.
         _sounds = Act(ChatText.SoundsOn, async () => { var on = _view?.Sounds != true; await _model.SetSoundsAsync(on); if (on) _files.Alerts.Output?.Play(ChatSound.Message); }, ChatIcons.Sound, words: true, small: true);
         _notifications = Act(ChatText.NotificationsOn, () => _model.SetNotificationsAsync(_view?.Notifications != true), ChatIcons.Bell, words: true, small: true);
-        var alerts = new StackPanel { Margin = new Thickness(0, 12, 0, 0) }; foreach (var button in new[] { _sounds, _notifications }) { button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 0, 0, 6); alerts.Children.Add(button); }
+        _opens = Act(ChatText.OpensOn, () => _model.SetOpensAsync(_view?.Opens != true), ChatIcons.Window, words: true, small: true);
+        var alerts = new StackPanel { Margin = new Thickness(0, 12, 0, 0) }; foreach (var button in new[] { _sounds, _notifications, _opens }) { button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 0, 0, 6); alerts.Children.Add(button); }
         var side = new DockPanel(); DockPanel.SetDock(alerts, Dock.Bottom); side.Children.Add(alerts); DockPanel.SetDock(tools, Dock.Top); side.Children.Add(tools); side.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var left = new Border { Width = 240, Padding = new Thickness(12, 16, 12, 16), Background = Side, BorderBrush = Edge, BorderThickness = new Thickness(0, 0, 1, 0), CornerRadius = new CornerRadius(0, 0, 0, 7), Child = side };
         // Right: who, the messages, and what is being written.
@@ -167,9 +183,11 @@ public sealed class ComputerChatWindow : Window
         _on.Click += async (_, _) => { var on = _on.IsChecked == true; await Run(() => Task.Run(() => _files.SetEnabledAsync(on))); };
         _files.Changed += OnChanged;
         _redraw.Tick += (_, _) => { if (_changed || _view?.Selected?.Unread > 0 && IsActive) Draw(); };
-        Activated += (_, _) => _changed = true; Deactivated += (_, _) => _model.Leave();
+        // Asking for the keyboard would bring the window to the front, so one that opened by itself waits until it is pressed.
+        var ready = false; void Ready() { if (ready) return; ready = true; _input.Focus(); }
+        Activated += (_, _) => { _changed = true; if (IsLoaded) Ready(); }; Deactivated += (_, _) => _model.Leave();
         Say("");
-        Loaded += (_, _) => { _redraw.Start(); _input.Focus(); };
+        Loaded += (_, _) => { _redraw.Start(); if (ShowActivated) Ready(); };
         Closed += (_, _) => { _model.Leave(); _redraw.Stop(); _look.Stop(); _files.Changed -= OnChanged; };
         Draw();
     }
@@ -338,6 +356,7 @@ public sealed class ComputerChatWindow : Window
         void Set(Button button, string words, string icon) { if (AutomationProperties.GetName(button) == words && button.Tag != null) return; button.Tag = icon; Dress(button, words, icon, 14); Name(button, words); }
         Set(_sounds, view.Sounds ? ChatText.SoundsOn : ChatText.SoundsOff, view.Sounds ? ChatIcons.Sound : ChatIcons.SoundOff);
         Set(_notifications, view.Notifications ? ChatText.NotificationsOn : ChatText.NotificationsOff, view.Notifications ? ChatIcons.Bell : ChatIcons.BellOff);
+        Set(_opens, view.Opens ? ChatText.OpensOn : ChatText.OpensOff, view.Opens ? ChatIcons.Window : ChatIcons.WindowOff); _opens.IsEnabled = view.Notifications;
     }
 
     private void DrawContacts(ChatView view)

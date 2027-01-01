@@ -108,6 +108,8 @@ public sealed class ChatEngine : IDisposable
 
     public void MarkRead(string conversation) { if (_store.MarkRead(conversation)) { Changed?.Invoke(); WasRead?.Invoke(conversation); } }
     internal int UnreadIn(string conversation) => _store.Unread(conversation);
+    /// <summary>Unread messages that the person wants to know about: not of a muted conversation, nor of a blocked computer.</summary>
+    internal int Waiting() => _store.UnreadByConversation().Where(u => !IsMuted(u.Conversation) && !IsBlocked(u.Conversation)).Sum(u => u.Count);
 
     /// <summary>A muted conversation gets its messages without a notification or a sound, on this computer only.</summary>
     public bool IsMuted(string conversation) => _muted.Contains(conversation);

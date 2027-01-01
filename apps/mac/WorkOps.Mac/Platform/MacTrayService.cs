@@ -18,6 +18,8 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
 {
     private const string TemplateIconUri = "avares://WorkOps.Mac/Assets/tray-template.png";
     private TrayIcon? _icon;
+    private WindowIcon? _own;
+    private string? _waiting;
     private readonly NativeMenu _menu = new();
     public event EventHandler? ShowMainWindow;
     public event EventHandler? ExitApplication;
@@ -46,7 +48,8 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         _icon?.Dispose();
         using var template = icon == null ? AssetLoader.Open(new Uri(TemplateIconUri)) : null;
-        _icon = new TrayIcon { ToolTipText = applicationName, Icon = new WindowIcon(icon ?? template!), IsVisible = false };
+        _own = new WindowIcon(icon ?? template!);
+        _icon = new TrayIcon { ToolTipText = _waiting ?? applicationName, Icon = _own, IsVisible = false };
         // Monochrome template image: macOS tints it for light/dark menu bars and the highlighted state.
         if (icon == null) MacOSProperties.SetIsTemplateIcon(_icon, true);
         RefreshMenu([], []);
@@ -238,7 +241,15 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
         _sync = display; _syncPaired = paired;
         if (_syncItem != null) _syncItem.Header = display.MenuText;
         if (_syncNowItem != null) _syncNowItem.IsVisible = paired;
-        if (_icon != null) _icon.ToolTipText = display.ToolTip;
+        if (_icon != null) _icon.ToolTipText = _waiting ?? display.ToolTip;
+    }
+    /// <summary>Another picture for the icon, in one colour like its own, or its own again.</summary>
+    public void ShowPicture(WindowIcon? picture) { if (_icon != null && (picture ?? _own) is { } icon) _icon.Icon = icon; }
+    /// <summary>So many chat messages wait: the tooltip says so in place of the sync line.</summary>
+    public void ShowWaiting(int count)
+    {
+        _waiting = count == 0 ? null : WinWork.Core.FileSharing.ChatText.Waiting(count);
+        if (_icon != null) _icon.ToolTipText = _waiting ?? _sync.ToolTip;
     }
     public void Show() { if (_icon != null) _icon.IsVisible = true; }
     public void Hide() { if (_icon != null) _icon.IsVisible = false; }
@@ -248,7 +259,7 @@ public sealed class MacTrayService(IMacProcess process, IToastService notificati
     {
         if (_icon == null) return;
         MacOSProperties.SetIsTemplateIcon(_icon, false);
-        _icon.Icon = new WindowIcon(icon);
+        _icon.Icon = _own = new WindowIcon(icon);
     }
     public void UpdateText(string text) { if (_icon != null) _icon.ToolTipText = text; }
     public void Dispose()

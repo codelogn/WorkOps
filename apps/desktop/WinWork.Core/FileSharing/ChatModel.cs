@@ -14,6 +14,7 @@ public sealed record ChatView(bool Enabled, string? Problem, IReadOnlyList<ChatC
     public (string Who, string Text)? ReplyTo { get; init; }
     public bool Sounds { get; init; }
     public bool Notifications { get; init; }
+    public bool Opens { get; init; }
 }
 
 /// <summary>
@@ -47,11 +48,11 @@ public sealed class ChatModel(FileShareService files)
         if (visible && Selected != null && contacts.Any(c => c.Id == Selected && c.Unread > 0)) { chat.MarkRead(Selected); contacts = chat.Contacts(around.Peers); }
         files.Alerts.InSight = visible ? Selected ?? "" : null;
         var selected = contacts.FirstOrDefault(c => c.Id == Selected);
-        if (selected == null) return new(files.Enabled, null, contacts, null, files.Enabled ? files.StatusText : "", [], false, []) { Sounds = files.Alerts.Sounds, Notifications = files.Alerts.Notifications };
+        if (selected == null) return new(files.Enabled, null, contacts, null, files.Enabled ? files.StatusText : "", [], false, []) { Sounds = files.Alerts.Sounds, Notifications = files.Alerts.Notifications, Opens = files.Alerts.Opens };
         var (lines, earlier, later) = Now.At is { } at ? chat.LinesAround(selected.Id, around, at, Now.Before, Around) : (chat.Lines(selected.Id, around, Now.Shown), chat.Count(selected.Id) > Now.Shown, false);
         return new(files.Enabled, null, contacts, selected, files.Enabled ? ChatText.Status(selected, around) : "", lines, earlier, Now.Files.ToArray())
         {
-            Sounds = files.Alerts.Sounds, Notifications = files.Alerts.Notifications, HasLater = later, Focus = _focus, Pinned = chat.Pinned(selected.Id).Select(m => ChatText.Pinned(m, around)).ToArray(),
+            Sounds = files.Alerts.Sounds, Notifications = files.Alerts.Notifications, Opens = files.Alerts.Opens, HasLater = later, Focus = _focus, Pinned = chat.Pinned(selected.Id).Select(m => ChatText.Pinned(m, around)).ToArray(),
             ReplyTo = Now.Reply is { } reply && chat.QuoteOf(reply) is { } quote ? ChatText.Quote(quote, around) : null
         };
     }
@@ -60,6 +61,7 @@ public sealed class ChatModel(FileShareService files)
     public void Leave() => files.Alerts.InSight = null;
     public Task SetSoundsAsync(bool on) => files.SetChatSoundsAsync(on);
     public Task SetNotificationsAsync(bool on) => files.SetChatNotificationsAsync(on);
+    public Task SetOpensAsync(bool on) => files.SetChatOpensAsync(on);
     public void SetMuted(string conversation, bool muted) => Chat.Mute(conversation, muted);
     public void Select(string conversation) { if (Selected == conversation) return; if (Selected != null) ShowNewest(); Selected = conversation; }
     public void ShowEarlier() { if (Now.At == null) Now.Shown += Page; else Now.Before += Page; }

@@ -82,12 +82,19 @@ computer are shown, never anything from a link in a text. Pictures over 60 MB, a
   the conversation. When many arrive close together, the first shows at once and the rest are gathered every 5 seconds.
 - **The chat is in front:** no notification. A message in the open conversation makes a soft sound, and one in another
   conversation the usual one. Sending has a short sound of its own.
+- **The icons move until you open the message.** The WorkOps icon near the clock, or in the Mac's menu bar, takes turns with a
+  speech bubble. On Windows the chat's taskbar button flashes with the number of new messages, or the main window's while the
+  chat is closed. On the Mac the Dock icon jumps with the number, and stops jumping while a WorkOps window is in front.
+- **A closed chat opens by itself** with the new message, above your other windows. What you type still goes to the app you are
+  in, and the message counts as unread until you press the chat. A chat that is minimized or behind other windows stays there.
 - **Mute** (the bell at the top) silences one conversation. Its messages still arrive and count as unread.
-- **Sounds on** and **Notifications on**, below the computers, turn either off for the whole chat. All of this is for this
+- **Sounds on** and **Notifications on**, below the computers, turn either off for the whole chat. Without notifications the
+  icons rest and nothing opens by itself. **Opens by itself** turns off only the opening. All of this is for this
   computer only, and a blocked computer never makes itself heard.
-- **Do not disturb and Focus:** Windows and macOS hold back the notifications themselves. On Windows the sounds stop too, also
-  while a game, film or presentation fills the screen. On the Mac the sound belongs to the notification, so it stops with it;
-  the soft sounds of the open chat still play.
+- **Do not disturb and Focus:** Windows and macOS hold back the notifications themselves. On Windows the sounds stop too and the
+  chat doesn't open by itself, also while a game, film or presentation fills the screen; the icons still move. On the Mac the
+  sound belongs to the notification, so it stops with it; the soft sounds of the open chat still play. macOS doesn't tell WorkOps about Focus, so there the chat still opens; turn off
+  **Opens by itself** if that disturbs.
 - **On the Mac**, macOS shows these notifications under **Script Editor**. Look there in **System Settings → Notifications** if
   none appear. WorkOps puts the sound, **WorkOps Message**, in your Library's Sounds folder, because macOS plays it from there.
 

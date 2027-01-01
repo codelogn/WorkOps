@@ -167,6 +167,7 @@ internal sealed class ChatStore : IDisposable
         FROM (SELECT conversation, MAX(seq) AS last FROM messages GROUP BY conversation) c JOIN messages m ON m.seq=c.last ORDER BY c.last DESC
         """, r => (r.GetString(0), r.GetInt32(1), From<ChatMessage>(r.GetString(2))));
     public int Unread() => Read("SELECT COUNT(*) FROM messages WHERE unread=1", r => r.GetInt32(0))[0];
+    public IReadOnlyList<(string Conversation, int Count)> UnreadByConversation() => Read("SELECT conversation, COUNT(*) FROM messages WHERE unread=1 GROUP BY conversation", r => (r.GetString(0), r.GetInt32(1)));
     public int Unread(string conversation) => Read("SELECT COUNT(*) FROM messages WHERE conversation=$1 AND unread=1", r => r.GetInt32(0), conversation)[0];
     public bool MarkRead(string conversation) => Run("UPDATE messages SET unread=0 WHERE conversation=$1 AND unread=1", conversation) > 0;
     /// <summary>File messages that weren't finished when they were last saved.</summary>

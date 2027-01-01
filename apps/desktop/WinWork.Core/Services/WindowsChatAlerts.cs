@@ -27,6 +27,12 @@ public sealed class WindowsChatAlerts : IChatAlertOutput, IDisposable
 
     /// <summary>A notification was pressed. Raised on any thread, with its conversation.</summary>
     public event Action<string>? Pressed;
+    /// <summary>A message came while the chat is closed. Raised on any thread, with its conversation; not while a game or presentation fills the screen.</summary>
+    public event Action<string>? Opened;
+    /// <summary>How many messages wait to be opened. Raised on any thread.</summary>
+    public event Action<int>? WaitingChanged;
+    public void Open(string conversation) => Quietly(() => { if (!IsQuiet()) Opened?.Invoke(conversation); });
+    public void Waiting(int count) => Quietly(() => WaitingChanged?.Invoke(count));
     private void OnPressed(ToastNotificationActivatedEventArgsCompat e) => Quietly(() =>
     {
         var arguments = ToastArguments.Parse(e.Argument);

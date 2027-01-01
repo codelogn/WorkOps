@@ -17,6 +17,12 @@ public sealed class MacChatAlerts(MacNotifications notifications, IMacProcess pr
         notifications.Show(notice.Title, notice.Text, notice.Sound && Put(ChatSound.Message, Path.Combine(_library, SoundName + ".wav")) != null ? SoundName : null);
     /// <summary>macOS lets an app take back only what it showed under its own name, and these come through a script.</summary>
     public void Clear(string conversation) { }
+    /// <summary>A message came while the chat is closed. Raised on any thread, with its conversation.</summary>
+    public event Action<string>? Opened;
+    /// <summary>How many messages wait to be opened. Raised on any thread.</summary>
+    public event Action<int>? WaitingChanged;
+    public void Open(string conversation) => Opened?.Invoke(conversation);
+    public void Waiting(int count) => WaitingChanged?.Invoke(count);
     public void ShowFiles(string title, string text) => notifications.ShowReminder(title, text);
 
     public async void Play(ChatSound sound)
