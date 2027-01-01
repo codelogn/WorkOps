@@ -12,6 +12,8 @@ public class HotNavsTrayService : IDisposable
 {
     private readonly IServiceProvider _serviceProvider;
     private NotifyIcon? _notifyIcon;
+    private TrayChatSignal? _chatSignal;
+    private int _chatWaiting;
     private Action? _openManager;
     private Action? _openHotclicksManager;
     private Action? _openMainWindow;
@@ -89,6 +91,8 @@ public class HotNavsTrayService : IDisposable
             Visible = true
         };
 
+        ShowChatWaiting(_chatWaiting); // Messages may have come before the icon was there.
+
         _hoverTimer = new System.Windows.Forms.Timer { Interval = 50 };
         _hoverTimer.Tick += async (_, _) => await OnHoverTimerTickAsync();
         _notifyIcon.MouseMove += (_, _) =>
@@ -130,6 +134,14 @@ public class HotNavsTrayService : IDisposable
                 ShowContextMenu();
             }
         };
+    }
+
+    /// <summary>Moves the icon while so many chat messages wait to be opened; 0 puts it back. UI thread only.</summary>
+    public void ShowChatWaiting(int count)
+    {
+        _chatWaiting = count;
+        if (_disposed || _notifyIcon == null || count == 0 && _chatSignal == null) return;
+        (_chatSignal ??= new(_notifyIcon)).Show(count);
     }
 
     /// <summary>
@@ -1034,6 +1046,8 @@ public class HotNavsTrayService : IDisposable
         _currentMenu = null;
         _cachedMenu?.Dispose();
         _cachedMenu = null;
+        _chatSignal?.Dispose();
+        _chatSignal = null;
         _notifyIcon?.Dispose();
         _notifyIcon = null;
     }

@@ -61,7 +61,10 @@ public static class ChatIcons
     /// <summary>A loudspeaker.</summary>
     public const string Sound = "M11 5 L6 9 H2 V15 H6 L11 19 Z M19.07 4.93 a10 10 0 0 1 0 14.14 M15.54 8.46 a5 5 0 0 1 0 7.07";
     public const string SoundOff = "M11 5 L6 9 H2 V15 H6 L11 19 Z M23 9 L17 15 M17 9 L23 15";
+    /// <summary>A window with its title bar, and one that stays away.</summary>
+    public const string Window = "M4 3 h16 a2 2 0 0 1 2 2 v14 a2 2 0 0 1 -2 2 h-16 a2 2 0 0 1 -2 -2 v-14 a2 2 0 0 1 2 -2 M2 9 H22";
+    public const string WindowOff = "M8 3 h12 a2 2 0 0 1 2 2 v12 M19 21 h-15 a2 2 0 0 1 -2 -2 v-14 M2 9 H7 M13 9 H22 M1 1 L23 23";
     public const string Close = "M18 6 L6 18 M6 6 L18 18";
 
-    public static IReadOnlyList<string> All { get; } = [Send, Paperclip, Folder, FolderPlus, Copy, Open, Stop, Again, Rename, Block, Delete, Group, GroupPlus, Reply, Pin, Bell, BellOff, Sound, SoundOff, Close];
+    public static IReadOnlyList<string> All { get; } = [Send, Paperclip, Folder, FolderPlus, Copy, Open, Stop, Again, Rename, Block, Delete, Group, GroupPlus, Reply, Pin, Bell, BellOff, Sound, SoundOff, Window, WindowOff, Close];
 }

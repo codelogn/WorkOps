@@ -39,6 +39,7 @@ public class SettingsService : ISettingsService
         { "PeerSync.Files.FolderPath", "" },
         { "PeerSync.Chat.Sounds", "true" },
         { "PeerSync.Chat.Notifications", "true" },
+        { "PeerSync.Chat.Opens", "true" },
         { "Theme", "Dark" },
         { "GlobalHotkey", "Ctrl+Alt+L" },
         { "Hotkey.GlobalSearch", "Ctrl+Shift+W" },

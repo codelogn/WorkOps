@@ -37,6 +37,11 @@ and a history to [file sharing](FILE_SHARING.md) and has no transport of its own
 
 - **Notifications** are gathered: the first at once, the rest every 5 seconds, one sound for all. Files are told from `FileEngine.Arrived`, under
   their conversation when a message holds their key. `ChatAlerts.InSight` is the conversation in the active window.
+- **Waiting** is the number of unread messages outside muted and blocked conversations. `ChatAlerts` counts again 0.3 s after a change and
+  tells the app only a new number; 0 puts the icons back. Windows: `TrayChatSignal` and `TaskbarSignal` (`FlashWindowEx`, overlay). Mac:
+  `MacChatSignal` and `MacDock`, which calls AppKit through the Objective-C runtime.
+- **Opening by itself** shows the window with `ShowActivated = false` and raises it without activating (`SetWindowPos`, `orderFrontRegardless`).
+  The window isn't active, so nothing is marked as read. Don't focus a control before its first activation on Windows: that activates it.
 - **Quiet modes.** On Windows the toast is silent and the sound is ours, after asking `SHQueryUserNotificationState` and, for Do not disturb, an
   undocumented WNF state; without that state the sound plays. macOS gives no answer to an app without a permission of its own, so there the
   notification names the sound and macOS plays it, which needs the file in `~/Library/Sounds`.
@@ -60,5 +65,5 @@ newer WorkOps". Who a post is from comes from the key, never from the post.
 
 Tests: `FileSharing/ChatTests.cs` (engines over real HTTPS, restarts, lost answers, older versions, blocking),
 `FileSharing/ChatAlertsTests.cs` (what is told, gathered, muted), `FileSharing/ChatGroupTests.cs` (groups, replies, pins, search, picture heads, a history of version 1) and
-`WorkOps.Mac.Tests/ComputerChatTests.cs` (whole workspaces and the Mac window). Not covered: the Windows window, toasts and Do not disturb on Windows, how the sounds play, real
+`WorkOps.Mac.Tests/ComputerChatTests.cs` (whole workspaces and the Mac window). Not covered: the Windows window, toasts, the flashing button and Do not disturb on Windows, the Dock and menu bar on a Mac, how the sounds play, real
 computers, sleep and wake, the clipboard and drag and drop of either system.

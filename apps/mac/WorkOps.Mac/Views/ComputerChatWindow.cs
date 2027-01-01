@@ -37,7 +37,7 @@ public sealed class ComputerChatWindow : GlassWindow
     private readonly TextBlock _answerWho = OneLine("", 12, true), _answerText = OneLine("", 12);
     private readonly Border _pinned, _answer;
     private readonly TextBlock _name = Ui.Styled("", "title"), _state = Ui.Text("", 13, Ui.Muted), _empty = Ui.Text("", 14, Ui.Muted);
-    private readonly Button _rename, _edit, _mute, _block, _delete, _earlier, _newest, _send, _sounds, _notifications;
+    private readonly Button _rename, _edit, _mute, _block, _delete, _earlier, _newest, _send, _sounds, _notifications, _opens;
     private readonly StackPanel _lines = new() { Spacing = 10, Margin = new Thickness(0, 0, 14, 0) };
     private readonly ScrollViewer _scroll;
     private readonly WrapPanel _staged = new();
@@ -79,8 +79,9 @@ public sealed class ComputerChatWindow : GlassWindow
         // Below the computers: sounds and notifications of the whole chat. The words say how it is now.
         _sounds = Symbol(ChatText.SoundsOn, ChatIcons.Sound, () => _ = Do(async () => { var on = _view?.Sounds != true; await _model.SetSoundsAsync(on); if (on) _files.Alerts.Output?.Play(ChatSound.Message); }), words: true, small: true);
         _notifications = Symbol(ChatText.NotificationsOn, ChatIcons.Bell, () => _ = Do(() => _model.SetNotificationsAsync(_view?.Notifications != true)), words: true, small: true);
-        foreach (var button in new[] { _sounds, _notifications }) button.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var alerts = new StackPanel { Spacing = 6, Margin = new Thickness(0, 12, 0, 0), Children = { _sounds, _notifications } };
+        _opens = Symbol(ChatText.OpensOn, ChatIcons.Window, () => _ = Do(() => _model.SetOpensAsync(_view?.Opens != true)), words: true, small: true);
+        foreach (var button in new[] { _sounds, _notifications, _opens }) button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var alerts = new StackPanel { Spacing = 6, Margin = new Thickness(0, 12, 0, 0), Children = { _sounds, _notifications, _opens } };
         var side = new DockPanel(); DockPanel.SetDock(alerts, Dock.Bottom); side.Children.Add(alerts); DockPanel.SetDock(tools, Dock.Top); side.Children.Add(tools); side.Children.Add(new ScrollViewer { Content = new StackPanel { Children = { _contacts, _hits } } });
         var left = new Border { Width = 240, Padding = new Thickness(14, 20), BorderBrush = CardLine, BorderThickness = new Thickness(0, 0, 1, 0), Child = side };
         // Right: who, the messages, and what is being written.
@@ -316,6 +317,7 @@ public sealed class ComputerChatWindow : GlassWindow
         }
         Set(_sounds, view.Sounds ? ChatText.SoundsOn : ChatText.SoundsOff, view.Sounds ? ChatIcons.Sound : ChatIcons.SoundOff);
         Set(_notifications, view.Notifications ? ChatText.NotificationsOn : ChatText.NotificationsOff, view.Notifications ? ChatIcons.Bell : ChatIcons.BellOff);
+        Set(_opens, view.Opens ? ChatText.OpensOn : ChatText.OpensOff, view.Opens ? ChatIcons.Window : ChatIcons.WindowOff); _opens.IsEnabled = view.Notifications;
     }
 
     private void DrawContacts(ChatView view)

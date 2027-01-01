@@ -1849,6 +1849,12 @@ public partial class App : Application
                             var files = _host.Services.GetRequiredService<WinWork.Core.FileSharing.FileShareService>();
                             _chatAlerts = new WinWork.Core.Services.WindowsChatAlerts(_host.Services.GetRequiredService<IToastService>());
                             _chatAlerts.Pressed += conversation => Dispatcher.BeginInvoke(() => WinWork.UI.Views.ComputerChatWindow.Open(conversation));
+                            _chatAlerts.Opened += conversation => Dispatcher.BeginInvoke(() => WinWork.UI.Views.ComputerChatWindow.Appear(conversation));
+                            _chatAlerts.WaitingChanged += count => Dispatcher.BeginInvoke(() =>
+                            {
+                                _host.Services.GetService<WinWork.Core.Services.HotNavsTrayService>()?.ShowChatWaiting(count);
+                                WinWork.UI.Utils.TaskbarSignal.Show(count);
+                            });
                             files.Alerts.Output = _chatAlerts;
                             await files.StartAsync();
                         }

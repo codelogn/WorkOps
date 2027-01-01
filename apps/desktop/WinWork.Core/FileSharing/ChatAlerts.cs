@@ -23,6 +23,10 @@ public interface IChatAlertOutput
     /// <summary>The conversation was read, so its notification has nothing to say any more.</summary>
     void Clear(string conversation);
     void Play(ChatSound sound);
+    /// <summary>Opens the chat with this conversation if its window is closed, without taking the keyboard from what the person does.</summary>
+    void Open(string conversation);
+    /// <summary>So many messages wait to be opened: the icons move until it is 0.</summary>
+    void Waiting(int count);
     /// <summary>Files that came without the chat, for example from a shelf.</summary>
     void ShowFiles(string title, string text);
 }
@@ -34,28 +38,36 @@ public interface IChatAlertOutput
 /// </summary>
 public sealed class ChatAlerts : IDisposable
 {
-    internal static readonly TimeSpan Between = TimeSpan.FromSeconds(5), BetweenInChat = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan Between = TimeSpan.FromSeconds(5), BetweenInChat = TimeSpan.FromSeconds(1), LookAfter = TimeSpan.FromMilliseconds(300);
     private sealed class Held { public int Count; public string Title = "", Text = ""; }
     private readonly FileEngine _files;
     private readonly ChatEngine? _chat;
     private readonly TimeProvider _clock;
-    private readonly ITimer _timer;
+    private readonly ITimer _timer, _look;
     private readonly object _gate = new();
     private readonly Dictionary<string, Held> _held = new(StringComparer.Ordinal);
     private DateTimeOffset _next, _nextInChat;
+    private bool _looking;
+    private int _waiting;
 
     public ChatAlerts(FileEngine files, ChatEngine? chat, TimeProvider? clock = null)
     {
         _files = files; _chat = chat; _clock = clock ?? TimeProvider.System;
         _timer = _clock.CreateTimer(_ => Tell(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _look = _clock.CreateTimer(_ => Look(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         files.Arrived += OnFiles;
-        if (chat != null) { chat.Arrived += OnText; chat.WasRead += OnRead; }
+        if (chat != null) { chat.Arrived += OnText; chat.WasRead += OnRead; chat.Changed += LookSoon; }
     }
 
     /// <summary>Null until the app is ready to show something. Nothing is kept for later; the unread count says enough.</summary>
-    public IChatAlertOutput? Output { get; set; }
+    public IChatAlertOutput? Output { get => _output; set { _output = value; _waiting = 0; LookSoon(); } }
+    private volatile IChatAlertOutput? _output;
     public bool Sounds { get; set; } = true;
-    public bool Notifications { get; set; } = true;
+    /// <summary>Everything that is seen: the notification, the moving icons, and the window that opens by itself.</summary>
+    public bool Notifications { get => _notifications; set { _notifications = value; LookSoon(); } }
+    private volatile bool _notifications = true;
+    /// <summary>A closed chat opens by itself when something arrives.</summary>
+    public bool Opens { get; set; } = true;
     /// <summary>The conversation that is in sight: open, in the window in front. Null when the chat isn't in front.</summary>
     public string? InSight { get => _inSight; set => _inSight = value; }
     private volatile string? _inSight;
@@ -105,7 +117,7 @@ public sealed class ChatAlerts : IDisposable
             all = _held.Select(h => (h.Key, h.Value)).ToArray(); _held.Clear(); _next = _clock.GetUtcNow() + Between;
         }
         if (Output is not { } output) return;
-        var sound = Sounds;
+        var sound = Sounds; string? open = null;
         try
         {
             foreach (var (conversation, held) in all)
@@ -114,9 +126,29 @@ public sealed class ChatAlerts : IDisposable
                 if (Notifications) output.Show(new(conversation, held.Title, held.Count == 1 ? held.Text : $"{held.Count} new messages. {held.Text}", sound));
                 else if (sound) output.Play(ChatSound.Message);
                 sound = false; // Once for all of them.
+                open ??= conversation;
             }
+            if (open != null && Notifications && Opens) output.Open(open);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { PeerSyncLog.Error("chat", "Telling about a message", ex); }
+    }
+
+    /// <summary>The chat changes many times a second while files move, so this waits a moment and then looks once.</summary>
+    private void LookSoon()
+    {
+        lock (_gate) { if (_looking || _chat == null) return; _looking = true; _look.Change(LookAfter, Timeout.InfiniteTimeSpan); }
+    }
+
+    private void Look()
+    {
+        lock (_gate) _looking = false;
+        if (Output is not { } output) return;
+        try
+        {
+            var count = Notifications ? _chat!.Waiting() : 0;
+            if (Interlocked.Exchange(ref _waiting, count) != count) output.Waiting(count);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { PeerSyncLog.Error("chat", "Counting what waits", ex); }
     }
 
     private void OnRead(string conversation)
@@ -134,7 +166,7 @@ public sealed class ChatAlerts : IDisposable
     public void Dispose()
     {
         _files.Arrived -= OnFiles;
-        if (_chat != null) { _chat.Arrived -= OnText; _chat.WasRead -= OnRead; }
-        _timer.Dispose();
+        if (_chat != null) { _chat.Arrived -= OnText; _chat.WasRead -= OnRead; _chat.Changed -= LookSoon; }
+        _timer.Dispose(); _look.Dispose();
     }
 }

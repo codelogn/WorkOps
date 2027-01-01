@@ -258,6 +258,70 @@ public sealed class ComputerChatTests : IDisposable
         Assert.Equal(2, process.Calls.Count); Assert.Equal(["PC", "it's \"done\""], process.Calls[0].Arguments[2..]); Assert.DoesNotContain("sound", process.Calls[0].Arguments[1]);
     }
 
+    /// <summary>The Dock, which only a real Mac has.</summary>
+    private sealed class FakeDock : Platform.IMacDock
+    {
+        public bool IsActive { get; set; }
+        public List<string> All { get; } = [];
+        public void Jump() => All.Add("jump"); public void Rest() => All.Add("rest"); public void Badge(int count) => All.Add("badge " + count); public void Raise(Window window) => All.Add("raise");
+        public string[] Take() { var all = All.ToArray(); All.Clear(); return all; }
+    }
+
+    [AvaloniaFact]
+    public void Signal_MovesTheIcons_UntilNothingWaits()
+    {
+        using var notifications = new Platform.MacNotifications(new FakeProcess()); using var tray = new Platform.MacTrayService(new FakeProcess(), notifications); tray.Initialize("WorkOps");
+        var own = tray.Icon!.Icon; var dock = new FakeDock(); using var signal = new Platform.MacChatSignal(tray, dock);
+        signal.Show(0); Assert.Equal(["badge 0"], dock.Take());
+        signal.Show(2); Assert.Equal(["badge 2", "jump"], dock.Take()); Assert.Equal("WorkOps - 2 new chat messages", tray.Icon.ToolTipText);
+        var seen = new List<WindowIcon?> { tray.Icon.Icon }; for (var i = 0; i < 4; i++) { signal.Next(); seen.Add(tray.Icon.Icon); }
+        Assert.Equal(4, seen.Distinct().Count()); Assert.Same(own, seen[3]); Assert.Same(seen[0], seen[4]); Assert.Empty(dock.Take()); // It jumps on by itself.
+        tray.SetSyncStatus(Sync.SyncStatusDisplay.For(false, false, "", null, DateTime.UtcNow), false); signal.Show(1); Assert.Equal("WorkOps - 1 new chat message", tray.Icon.ToolTipText); dock.Take();
+        // WorkOps in front ends the jumping, and leaving it again without opening the message starts it anew.
+        dock.IsActive = true; signal.Next(); Assert.Empty(dock.Take()); dock.IsActive = false; signal.Next(); Assert.Equal(["jump"], dock.Take());
+        signal.Show(0); Assert.Equal(["badge 0", "rest"], dock.Take()); Assert.Same(own, tray.Icon.Icon); Assert.DoesNotContain("chat", tray.Icon.ToolTipText);
+
+        foreach (var dots in new[] { 1, 2, 3 })
+        {
+            using var picture = Platform.MacChatSignal.Picture(dots); Assert.Equal(36, picture.PixelSize.Width);
+            if (Environment.GetEnvironmentVariable("WORKOPS_RENDER_DIR") is { Length: > 0 } output) { Directory.CreateDirectory(output); picture.Save(Path.Combine(output, $"bubble-{dots}.png")); }
+        }
+    }
+
+    /// <summary>A name that AppKit doesn't know would end WorkOps, and only a Mac can tell. The checks on GitHub run there.</summary>
+    [Theory]
+    [InlineData("NSApplication", "isActive")] [InlineData("NSApplication", "requestUserAttention:")] [InlineData("NSApplication", "cancelUserAttentionRequest:")]
+    [InlineData("NSApplication", "dockTile")] [InlineData("NSDockTile", "setBadgeLabel:")] [InlineData("NSWindow", "orderFrontRegardless")]
+    public void Dock_AsksOnlyWhatAppKitKnows(string type, string method)
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        System.Runtime.InteropServices.NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
+        Assert.NotEqual(0, class_getInstanceMethod(objc_getClass(type), sel_registerName(method)));
+    }
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib")] private static extern nint objc_getClass(string name);
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib")] private static extern nint sel_registerName(string name);
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib")] private static extern nint class_getInstanceMethod(nint type, nint method);
+
+    [AvaloniaFact]
+    public async Task ClosedChat_OpensByItself_AndWaitsToBePressed()
+    {
+        await PairAsync(); var office = _mac.Files.Peers()[0]; var mac = _office.Files.Peers()[0]; var dock = new FakeDock();
+        using var session = new MacSession(new Avalonia.Controls.ApplicationLifetimes.ClassicDesktopStyleApplicationLifetime(), _mac, _process, dock: dock);
+        ComputerChatWindow? Chat() => (ComputerChatWindow?)typeof(MacSession).GetField("_chat", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(session);
+        void Write(string text) => _office.Files.Chat!.SendText(mac.Id, text, [mac]);
+
+        Write("Are you there?"); await Until(() => { Dispatcher.UIThread.RunJobs(); return Chat()?.IsVisible == true && dock.All.Contains("jump"); }, "the chat and the signal");
+        var window = Chat()!; Assert.False(window.ShowActivated); Assert.Contains("raise", dock.All); Assert.Contains("badge 1", dock.All); Assert.DoesNotContain("rest", dock.All);
+        Assert.Contains("Are you there?", Words(window));
+        // Pressed: now it is opened, and everything rests.
+        window.Activate(); await Until(() => { Settle(window); return dock.All[^1] == "rest"; }, "the message to be read"); Assert.Equal(0, _mac.Files.Chat!.Unread());
+
+        // Off: it stays closed, and the icons still move.
+        Press(window, ChatText.OpensOn); await Until(() => !_mac.Files.Alerts.Opens, "the switch"); Settle(window); Assert.Contains(ChatText.OpensOff, window.GetLogicalDescendants().OfType<Button>().Select(Label));
+        Save(window, "computer-chat-opens.png"); window.Close(); Assert.Null(Chat()); dock.Take();
+        Write("And now?"); await Until(() => { Dispatcher.UIThread.RunJobs(); return dock.All.Contains("jump"); }, "the signal"); Assert.Null(Chat());
+    }
+
     private static bool Select(ChatModel model, string conversation) { model.Select(conversation); return true; }
 
     [Fact]

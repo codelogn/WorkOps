@@ -18,6 +18,8 @@ public sealed class MacSession : IDisposable
     private readonly CarbonHotkeysService _hotkeys = new();
     private readonly MacNotifications _notifications;
     private readonly MacTrayService _tray;
+    private readonly IMacDock _dock;
+    private readonly MacChatSignal _signal;
     private QuickNoteWindow? _notes;
     private WeatherWindow? _weather;
     private RecentItemsWindow? _recent;
@@ -48,14 +50,14 @@ public sealed class MacSession : IDisposable
     public bool IsMenuBarIconVisible => _tray.IsVisible;
 
     public MacSession(IClassicDesktopStyleApplicationLifetime desktop, MacWorkspace workspace, IMacProcess process,
-        MacLoginItem? login = null)
+        MacLoginItem? login = null, IMacDock? dock = null)
     {
         _desktop = desktop; _workspace = workspace; _process = process; _login = login ?? new();
         _notifications = workspace.Toasts;
         _notifications.SetCustomNotificationHandler((title, message) =>
         {
             _overlay?.Close(); _overlay = new NotificationOverlay(title, message); _overlay.Show();
-        }); _tray = new(process, _notifications);
+        }); _tray = new(process, _notifications); _dock = dock ?? new MacDock(); _signal = new(_tray, _dock);
         Main = new(workspace);
         Main.IsEnabled = false;
         Main.QuickNotesRequested += () => _ = Main.Run(ShowNotesAsync);
@@ -96,7 +98,10 @@ public sealed class MacSession : IDisposable
             _ = Main.Run(name == SearchHotkey ? ShowSearchAsync : ShowNotesAsync));
         _workspace.PeerSync.StatusChanged += () => Dispatcher.UIThread.Post(() => _ = UpdateSyncStatusAsync());
         _workspace.PeerSync.Manager.Pairing.Changed += () => Dispatcher.UIThread.Post(ShowPairingQuestion);
-        _workspace.Files.Alerts.Output = new MacChatAlerts(_notifications, _process, Path.Combine(Path.GetDirectoryName(_workspace.DatabasePath)!, "chat-sounds"));
+        var alerts = new MacChatAlerts(_notifications, _process, Path.Combine(Path.GetDirectoryName(_workspace.DatabasePath)!, "chat-sounds"));
+        alerts.Opened += conversation => Dispatcher.UIThread.Post(() => _ = Main.Run(() => AppearChatAsync(conversation)));
+        alerts.WaitingChanged += count => Dispatcher.UIThread.Post(() => { if (!_exiting) _signal.Show(count); });
+        _workspace.Files.Alerts.Output = alerts;
         if (_workspace.Files.Chat is { } chat) chat.Changed += () => Dispatcher.UIThread.Post(ShowUnread);
         _syncClock.Tick += (_, _) => _ = UpdateSyncStatusAsync(); // Keeps "3 min ago" current.
         _workspace.Changed += OnWorkspaceChanged;
@@ -300,7 +305,17 @@ public sealed class MacSession : IDisposable
     /// <summary>Share files between paired computers.</summary>
     public Task ShowFilesAsync() => ShowToolAsync(_files, () => new FileShareWindow(_workspace.Files, _workspace.RevealAsync), w => _files = w);
     /// <summary>The chat between paired computers.</summary>
-    public Task ShowChatAsync() => ShowToolAsync(_chat, () => new ComputerChatWindow(_workspace.Files, _workspace.RevealAsync, _workspace.OpenReceivedAsync), w => _chat = w);
+    public Task ShowChatAsync() => ShowToolAsync(_chat, NewChat, w => _chat = w);
+    private ComputerChatWindow NewChat() => new(_workspace.Files, _workspace.RevealAsync, _workspace.OpenReceivedAsync);
+    /// <summary>A message came: a closed chat shows itself with the conversation, above the other windows but without taking the keyboard.</summary>
+    public async Task AppearChatAsync(string conversation)
+    {
+        if (_chat != null || _exiting) return;
+        var window = _chat = NewChat(); window.Closed += (_, _) => _chat = null;
+        window.Show(conversation); window.ApplyAppearance(await _workspace.ReadPreferencesAsync());
+        if (_chat != window || window.IsVisible) return; // Opened by hand in the meantime.
+        window.ShowActivated = false; window.Show(); _dock.Raise(window);
+    }
     private void ShowUnread()
     {
         try { Main.ShowUnread(_workspace.Files.Chat?.Unread() ?? 0); }
@@ -440,7 +455,7 @@ public sealed class MacSession : IDisposable
     {
         _exiting = true; _syncClock.Stop(); _workspace.Changed -= OnWorkspaceChanged;
         _overlay?.Close();
-        _hotkeys.Dispose(); _tray.Dispose(); _notifications.Dispose();
+        _hotkeys.Dispose(); _signal.Dispose(); _tray.Dispose(); _notifications.Dispose();
         // Stop the local whiteboard server off the UI thread so its shutdown can never wait on the dispatcher.
         if (_boards is { } boards) Task.Run(() => boards.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(3));
         _workspace.Dispose();

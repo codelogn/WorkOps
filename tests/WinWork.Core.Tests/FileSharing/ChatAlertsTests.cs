@@ -28,6 +28,10 @@ public sealed class ChatAlertsTests : IDisposable
         public void Clear(string conversation) => All.Add("read " + conversation);
         public void Play(ChatSound sound) => All.Add("♪ " + sound);
         public void ShowFiles(string title, string text) => All.Add($"{title}: {text}");
+        public List<string> Opened { get; } = []; public List<int> Waits { get; } = [];
+        public void Open(string conversation) => Opened.Add(conversation);
+        public void Waiting(int count) => Waits.Add(count);
+        public int[] TakeWaits() { var all = Waits.ToArray(); Waits.Clear(); return all; }
         public string[] Take() { var all = All.ToArray(); All.Clear(); return all; }
     }
 
@@ -106,6 +110,39 @@ public sealed class ChatAlertsTests : IDisposable
         _alerts.WasSent("pc"); Assert.Equal(["♪ Sent"], _heard.Take());
         _clock.Pass(10); _alerts.Sounds = false; Write("pc", "five"); _clock.Pass(10); Assert.Empty(_heard.Take());
         _alerts.Output = null; _alerts.Sounds = true; Write("pc", "six"); _alerts.WasSent("pc"); _clock.Pass(10); // Before the app is ready.
+    }
+
+    [Fact]
+    public void ClosedChat_OpensWithTheFirstMessage_UnlessTurnedOff()
+    {
+        Write("pc", "one"); Write("mini", "two"); _clock.Pass(); Assert.Equal(["pc"], _heard.Opened); // One window, so one conversation.
+        _alerts.InSight = "pc"; Write("pc", "three"); _clock.Pass(10); Assert.Single(_heard.Opened); _alerts.InSight = null;
+        _chat.Mute("pc", true); Write("pc", "four"); _clock.Pass(10); Assert.Single(_heard.Opened);
+        _alerts.Opens = false; Write("mini", "five"); _clock.Pass(10); Assert.Single(_heard.Opened);
+        _alerts.Opens = true; _alerts.Notifications = false; Write("mini", "six"); _clock.Pass(10); Assert.Single(_heard.Opened); // Off means nothing comes up by itself.
+        _alerts.Notifications = true; Write("mini", "seven"); _clock.Pass(10); Assert.Equal(["pc", "mini"], _heard.Opened);
+    }
+
+    [Fact]
+    public void Waiting_LastsUntilEverythingIsOpened()
+    {
+        _clock.Pass(1); Assert.Empty(_heard.TakeWaits()); // Nothing waits at the start.
+        Write("pc", "one"); Write("pc", "two"); Write("mini", "three"); Assert.Empty(_heard.Waits); _clock.Pass(1); Assert.Equal([3], _heard.TakeWaits());
+        _clock.Pass(3600); Assert.Empty(_heard.TakeWaits()); // Still waiting, so nothing new to say.
+        _chat.MarkRead("pc"); _clock.Pass(1); Assert.Equal([1], _heard.TakeWaits());
+        _chat.MarkRead("mini"); _clock.Pass(1); Assert.Equal([0], _heard.TakeWaits());
+    }
+
+    [Fact]
+    public void Waiting_LeavesOutMutedBlockedAndDeleted_AndFollowsTheSwitch()
+    {
+        void Now(params int[] expected) { _clock.Pass(1); Assert.Equal(expected, _heard.TakeWaits()); }
+        Write("pc", "one"); Write("mini", "two"); Write("nas", "three"); Now(3);
+        _chat.Mute("pc", true); Now(2); _chat.Block("mini"); Now(1); _chat.Mute("pc", false); Now(2);
+        _alerts.Notifications = false; Now(0); _alerts.Notifications = true; Now(2);
+        _chat.DeleteConversation("nas"); Now(1);
+        // What was left unread before WorkOps ended still waits after it starts again.
+        var later = new Heard(); _alerts.Output = later; _clock.Pass(1); Assert.Equal([1], later.Waits);
     }
 
     [Fact]

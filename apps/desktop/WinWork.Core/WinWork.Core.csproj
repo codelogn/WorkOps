@@ -50,6 +50,7 @@
     <Compile Remove="Services/UnifiedTrayService.cs" />
     <Compile Remove="Services/ToastService.cs" />
     <Compile Remove="Services/WindowsChatAlerts.cs" />
+    <Compile Remove="Services/TrayChatSignal.cs" />
     <Compile Remove="Services/ConPtySessionService.cs" />
     <Compile Remove="Services/ExternalTerminalLauncher.cs" />
     <Compile Remove="Services/SshSessionLauncher.cs" />
